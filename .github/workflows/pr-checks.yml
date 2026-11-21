@@ -3,7 +3,7 @@ name: PR checks
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened]
-    branches: [dev, main]
+    branches: [dev, test, main]
 
 permissions:
   contents: read
@@ -28,9 +28,9 @@ jobs:
             status=1
           fi
 
-          # dev -> main promotion PRs are allowed to use the branch name 'dev'
-          if [ "$BASE_REF" = "main" ] && [ "$HEAD_REF" = "dev" ]; then
-            echo "Promotion PR dev -> main: branch name check skipped."
+          # Promotion PRs (dev -> test, test -> main) keep the branch names 'dev' and 'test'
+          if { [ "$BASE_REF" = "test" ] && [ "$HEAD_REF" = "dev" ]; } || { [ "$BASE_REF" = "main" ] && [ "$HEAD_REF" = "test" ]; }; then
+            echo "Promotion PR $HEAD_REF -> $BASE_REF: branch name check skipped."
           else
             branch_re='^(feature|fix|docs|chore|hotfix)/GPW-[0-9]+-[a-z0-9-]+$'
             if ! printf '%s' "$HEAD_REF" | grep -Eq "$branch_re"; then
