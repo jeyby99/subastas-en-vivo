@@ -19,6 +19,7 @@ University Web Programming project: a real-time auction platform accessible from
 
 - Planning and tracking: Jira project **GPW** (every task has a key like `GPW-12`).
 - Roles rotate every sprint (weekly, Friday to Thursday).
+- Branches: `dev` (integration) -> `test` (QA) -> `main` (production).
 - Every change goes through a Pull Request reviewed by someone other than the author.
 - Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening your first branch.
 
