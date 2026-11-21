@@ -1,0 +1,42 @@
+name: PR checks
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+    branches: [dev, main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate-pr:
+    name: validate-pr
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate PR title and branch name
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          HEAD_REF: ${{ github.head_ref }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -eu
+          status=0
+
+          title_re='^(feat|fix|docs|chore|refactor|test|ci|build|style|perf)\(GPW-[0-9]+\): .+'
+          if ! printf '%s' "$PR_TITLE" | grep -Eq "$title_re"; then
+            echo "::error::PR title must look like 'docs(GPW-12): add report draft'. Got: $PR_TITLE"
+            status=1
+          fi
+
+          # dev -> main promotion PRs are allowed to use the branch name 'dev'
+          if [ "$BASE_REF" = "main" ] && [ "$HEAD_REF" = "dev" ]; then
+            echo "Promotion PR dev -> main: branch name check skipped."
+          else
+            branch_re='^(feature|fix|docs|chore|hotfix)/GPW-[0-9]+-[a-z0-9-]+$'
+            if ! printf '%s' "$HEAD_REF" | grep -Eq "$branch_re"; then
+              echo "::error::Branch must look like 'feature/GPW-12-short-name'. Got: $HEAD_REF"
+              status=1
+            fi
+          fi
+
+          exit "$status"
