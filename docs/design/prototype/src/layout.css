@@ -118,7 +118,7 @@ button {
   font-size: 0.95rem;
 }
 
-.form input,
+.form input:not([type='checkbox']),
 .form select,
 .form textarea,
 .bid-form input,
@@ -151,7 +151,7 @@ button {
   gap: 14px;
 }
 
-.form input,
+.form input:not([type='checkbox']),
 .form select,
 .form textarea {
   width: 100%;
@@ -363,6 +363,17 @@ button {
   justify-content: center;
   border-radius: 12px;
   cursor: pointer;
+}
+
+.check input {
+  width: 20px;
+  height: 20px;
+  margin: 2px 0 0;
+  flex: none;
+}
+
+.check {
+  gap: 10px;
 }
 
 /* ---------- Tablet (GPW-37): 600 px and wider ----------
