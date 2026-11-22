@@ -5,6 +5,7 @@ Clickable prototypes of Live Auctions for epic E4 (UX/UI). They are built from t
 | Size | Jira task | Reviewer | Screens |
 |---|---|---|---|
 | Mobile (390 × 844) | GPW-36 | Julian | [`mobile/`](mobile/) |
+| Tablet (834 × 1194) | GPW-37 | Joel | [`tablet/`](tablet/) |
 
 ## How to open them
 
@@ -64,3 +65,27 @@ Mobile layout choices:
 4. Open **Controles del prototipo** → **Simular que te superan**: the outbid message and a new minimum of $115.
 5. **Cerrar la subasta**: the closed state.
 6. **Vender** → fill the form → **Publicar**: confirmation screen.
+
+## Tablet (GPW-37)
+
+Breakpoint: **600 px and wider**. Same components and colors as mobile; only the layout changes (`@media (min-width: 600px)` in `layout.css`).
+
+| Screen | Image |
+|---|---|
+| Log in | [01-login.png](tablet/01-login.png) |
+| Sign up with the card block | [02-sign-up.png](tablet/02-sign-up.png) |
+| Product list | [03-product-list.png](tablet/03-product-list.png) |
+| Auction room | [04-auction-room.png](tablet/04-auction-room.png) |
+| Publish an item | [05-publish-item.png](tablet/05-publish-item.png) |
+| Bid accepted | [06-bid-accepted.png](tablet/06-bid-accepted.png) |
+| Outbid | [07-bid-outbid.png](tablet/07-bid-outbid.png) |
+| Auction closed | [08-auction-closed.png](tablet/08-auction-closed.png) |
+
+What changes from mobile:
+
+- **Top navigation** in the dark bar replaces the bottom bar; the active section is an orange pill. On a tablet the hands hold the sides, so the top is easier to reach than on a phone.
+- **Product list in two columns** with the photo on top of each card, and search next to the title.
+- **Auction room:** photo and product information side by side; the bid panel takes the full width below, with the bid field and the button on one line.
+- **Forms** (log in, sign up, publish) sit in a centered white card no wider than 480–640 px, so lines stay easy to read; price and closing time share a row.
+
+![Product list](tablet/03-product-list.png) ![Outbid](tablet/07-bid-outbid.png)
