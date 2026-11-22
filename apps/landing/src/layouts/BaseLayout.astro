@@ -1,0 +1,49 @@
+---
+interface Props {
+  title: string;
+  description: string;
+}
+
+const { title, description } = Astro.props;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={description} />
+    <title>{title}</title>
+  </head>
+  <body>
+    <slot />
+  </body>
+</html>
+
+<style is:global>
+  :root {
+    --ink: #1b1c20;
+    --muted: #5a606a;
+    --cream: #f1ede6;
+    --card: #f9f8f4;
+    --line: #ddd6cb;
+    --orange: #ff7a45;
+    --rust: #b9430f;
+    font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+    color: var(--ink);
+    background: var(--cream);
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  body {
+    margin: 0;
+    line-height: 1.6;
+  }
+
+  a {
+    color: inherit;
+  }
+</style>
