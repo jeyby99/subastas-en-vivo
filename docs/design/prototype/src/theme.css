@@ -1,0 +1,295 @@
+/* Visual design (GPW-36): colors, type and surfaces. Same palette as the project proposal deck.
+   Layout and spacing stay in layout.css. */
+
+:root {
+  --ink: #1b1c20;
+  --ink-2: #2b2e35;
+  --muted: #5a606a;
+  --cream: #f1ede6;
+  --card: #f9f8f4;
+  --line: #ddd6cb;
+  --orange: #ff7a45;
+  --rust: #b9430f;
+  --green: #2f7d4f;
+  --green-bg: #e3f1e8;
+  --amber-bg: #fff1e0;
+  --rust-bg: #fbe5dc;
+  --focus: 0 0 0 3px rgba(255, 122, 69, 0.45);
+}
+
+body {
+  background: var(--cream);
+  color: var(--ink);
+}
+
+a {
+  color: var(--rust);
+}
+
+h1 {
+  letter-spacing: -0.01em;
+}
+
+/* Frame */
+.topbar {
+  background: var(--ink);
+  color: var(--cream);
+}
+
+.brand {
+  color: var(--cream);
+}
+
+.brand::before {
+  content: '●';
+  color: var(--orange);
+  margin-right: 8px;
+}
+
+.bottomnav {
+  background: #ffffff;
+  border-top: 1px solid var(--line);
+  box-shadow: 0 -4px 16px rgba(27, 28, 32, 0.06);
+}
+
+.bottomnav a,
+.topnav a {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.bottomnav a[aria-current='page'] {
+  color: var(--ink);
+  box-shadow: inset 0 3px 0 var(--orange);
+}
+
+/* Controls */
+.btn {
+  border: 1px solid var(--line);
+  background: #ffffff;
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.btn.primary {
+  background: var(--orange);
+  border-color: var(--orange);
+  color: var(--ink);
+}
+
+.btn.primary:hover:not(:disabled) {
+  background: #ff8c5e;
+}
+
+input,
+select,
+textarea,
+.search {
+  border: 1px solid var(--line);
+  background: #ffffff;
+  color: var(--ink);
+}
+
+input:focus,
+select:focus,
+textarea:focus,
+.btn:focus-visible,
+.chip:focus-visible,
+a:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+
+input[aria-invalid='true'] {
+  border-color: var(--rust);
+}
+
+.chip {
+  border: 1px solid var(--line);
+  background: #ffffff;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.chip[aria-pressed='true'] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--cream);
+}
+
+.muted {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.error {
+  color: var(--rust);
+}
+
+/* Sign-up card block */
+.card-box {
+  border: 1px solid var(--line);
+  background: var(--card);
+}
+
+.card-box legend {
+  font-weight: 700;
+  padding: 0 6px;
+}
+
+.secure-field {
+  border: 1px dashed var(--muted);
+  background: #ffffff;
+  color: var(--muted);
+}
+
+.secure-field::before {
+  content: '🔒';
+  margin-right: 8px;
+}
+
+/* Product list */
+.auction-card {
+  background: #ffffff;
+  border: 1px solid var(--line);
+  box-shadow: 0 1px 2px rgba(27, 28, 32, 0.05);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.auction-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px rgba(27, 28, 32, 0.1);
+}
+
+.price {
+  color: var(--ink);
+}
+
+.meta {
+  color: var(--muted);
+}
+
+.urgent {
+  color: var(--rust);
+  font-weight: 700;
+}
+
+/* Photo placeholders: warm gradients until real photos exist */
+.thumb {
+  background: linear-gradient(135deg, #ffb08a, var(--orange));
+}
+
+.grid li:nth-child(4n + 2) .thumb {
+  background: linear-gradient(135deg, #9aa0a8, var(--ink-2));
+}
+
+.grid li:nth-child(4n + 3) .thumb {
+  background: linear-gradient(135deg, #8fc7a3, var(--green));
+}
+
+.grid li:nth-child(4n + 4) .thumb {
+  background: linear-gradient(135deg, #e7cfa8, var(--rust));
+}
+
+.thumb.large {
+  background: linear-gradient(135deg, #ffb08a, var(--rust));
+}
+
+/* Auction room */
+.back {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.bid-panel {
+  background: var(--ink);
+  color: var(--cream);
+}
+
+.bid-panel .price {
+  color: #ffffff;
+}
+
+.bid-panel .label,
+.bid-panel .muted {
+  color: #b4b9c1;
+}
+
+.bid-panel .timer {
+  color: var(--cream);
+}
+
+.bid-panel .timer.urgent {
+  color: var(--orange);
+}
+
+.bid-panel input {
+  background: var(--ink-2);
+  border-color: #474b55;
+  color: #ffffff;
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.bid-panel .error {
+  color: #ff9b73;
+}
+
+.status {
+  border-left: 4px solid;
+}
+
+.status.pending {
+  background: var(--amber-bg);
+  border-color: var(--orange);
+  color: var(--ink);
+}
+
+.status.accepted {
+  background: var(--green-bg);
+  border-color: var(--green);
+  color: #1d5135;
+}
+
+.status.outbid {
+  background: var(--rust-bg);
+  border-color: var(--rust);
+  color: #7a2c09;
+}
+
+.status.closed {
+  background: #e9eaec;
+  border-color: var(--muted);
+  color: var(--ink);
+}
+
+.history li {
+  border-bottom: 1px solid #3a3d45;
+}
+
+.history li:first-child strong {
+  color: var(--orange);
+}
+
+.proto-controls {
+  border: 1px dashed #474b55;
+}
+
+.proto-controls .btn {
+  background: transparent;
+  border-color: #474b55;
+  color: var(--cream);
+}
+
+/* Sell form */
+.upload {
+  border: 2px dashed var(--line);
+  background: var(--card);
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.upload:hover {
+  border-color: var(--orange);
+  color: var(--rust);
+}

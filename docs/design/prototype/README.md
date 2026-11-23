@@ -5,6 +5,9 @@ React + Vite prototype of the Live Auctions screens. It is a design artifact for
 | Task | What this folder provides |
 |---|---|
 | GPW-35 Wireframes | Screen structure and the gray wireframe look (`src/layout.css`, `src/wireframe.css`) |
+| GPW-36 Mobile prototype | Visual design (`src/theme.css`); see [`../prototypes`](../prototypes/) |
+
+Add `?wf` before the `#` in the URL (http://127.0.0.1:5180/?wf#/auctions) to see the gray wireframe instead of the visual design.
 
 ## Run
 
@@ -35,4 +38,6 @@ Open http://127.0.0.1:5180. Other commands: `npm.cmd run build`, `npm.cmd run pr
 | `src/components/Shell.tsx` | Top bar and bottom navigation |
 | `src/screens/*.tsx` | One component per screen |
 | `src/layout.css` | Structure and spacing, mobile first |
-| `src/wireframe.css` | Low-fidelity gray look |
+| `src/wireframe.css` | Low-fidelity gray look (loaded with `?wf`) |
+| `src/theme.css` | Visual design: palette, surfaces, bid state colors |
+| `src/main.tsx` | Loads `layout.css` plus either the theme or the wireframe look |
