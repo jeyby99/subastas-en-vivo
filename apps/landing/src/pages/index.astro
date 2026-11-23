@@ -1,0 +1,164 @@
+---
+// Frontmatter: this code runs at build time (or on each request in `astro dev`), never in the browser.
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { getFeaturedAuctions, getLandingSections } from '../lib/cms';
+
+// Both requests go to the CMS at the same time.
+const [sections, auctions] = await Promise.all([getLandingSections(), getFeaturedAuctions()]);
+
+// The first section (position 1) is the hero; the rest are regular sections.
+const [hero, ...otherSections] = sections;
+---
+
+<BaseLayout
+  title="Live Auctions"
+  description="Real-time auctions from local sellers, on mobile, tablet and desktop."
+>
+  <header class="topbar">
+    <span class="brand">Live Auctions</span>
+    <a class="topbar-link" href="#featured">Featured</a>
+  </header>
+
+  <main>
+    {hero && (
+      <section class="hero">
+        <p class="kicker">Real-time bidding</p>
+        <h1>{hero.title}</h1>
+        <p class="lead">{hero.body}</p>
+        <a class="cta" href="#featured">See featured auctions</a>
+      </section>
+    )}
+
+    {otherSections.map((section) => (
+      <section class="block">
+        <h2>{section.title}</h2>
+        <p>{section.body}</p>
+      </section>
+    ))}
+
+    <section id="featured" class="block">
+      <h2>Featured auctions</h2>
+      {auctions.length === 0 ? (
+        <p class="empty">There are no featured auctions right now.</p>
+      ) : (
+        <ul class="cards">
+          {auctions.map((auction) => (
+            <li class="card">
+              <h3>{auction.title}</h3>
+              <p>{auction.summary}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  </main>
+
+  <footer class="footer">Content served by the Live Auctions CMS (Strapi).</footer>
+</BaseLayout>
+
+<style>
+  .topbar,
+  main,
+  .footer {
+    max-width: 1080px;
+    margin: 0 auto;
+    padding: 0 20px;
+  }
+
+  .topbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-top: 20px;
+    padding-bottom: 20px;
+  }
+
+  .brand {
+    font-weight: 800;
+    font-size: 1.2rem;
+  }
+
+  .topbar-link {
+    color: var(--rust);
+    font-weight: 600;
+  }
+
+  .hero {
+    background: var(--ink);
+    color: var(--cream);
+    border-radius: 16px;
+    padding: 56px 28px;
+    margin: 8px 0 40px;
+  }
+
+  .kicker {
+    font-family: ui-monospace, Consolas, monospace;
+    color: var(--orange);
+    margin: 0 0 8px;
+  }
+
+  h1 {
+    font-size: clamp(2rem, 6vw, 3.4rem);
+    line-height: 1.1;
+    margin: 0 0 16px;
+  }
+
+  .lead {
+    font-size: 1.15rem;
+    max-width: 60ch;
+    margin: 0 0 28px;
+  }
+
+  .cta {
+    display: inline-block;
+    background: var(--orange);
+    color: var(--ink);
+    font-weight: 700;
+    text-decoration: none;
+    padding: 12px 22px;
+    border-radius: 10px;
+  }
+
+  .block {
+    margin-bottom: 40px;
+  }
+
+  h2 {
+    font-size: 1.6rem;
+    margin: 0 0 12px;
+  }
+
+  .cards {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: 16px;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 20px;
+  }
+
+  .card h3 {
+    margin: 0 0 6px;
+  }
+
+  .card p,
+  .empty {
+    margin: 0;
+    color: var(--muted);
+  }
+
+  .footer {
+    color: var(--muted);
+    font-size: 0.9rem;
+    padding-top: 24px;
+    padding-bottom: 32px;
+    border-top: 1px solid var(--line);
+  }
+</style>

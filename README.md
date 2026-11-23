@@ -8,7 +8,7 @@ University Web Programming project: a real-time auction platform accessible from
 
 | Path | Purpose | Status |
 |---|---|---|
-| `apps/landing` | Informational landing page (Astro, Jamstack) | Placeholder |
+| `apps/landing` | Informational landing page (Astro, Jamstack) | Jamstack demo (GPW-7) |
 | `apps/web` | Auction web app (React; Vite vs Next.js pending ADR) | Placeholder |
 | `apps/api` | Backend API (Java 17, Spring Boot) | Placeholder |
 | `docs` | Requirements, architecture, diagrams, reports (English) | In progress |
