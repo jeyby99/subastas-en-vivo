@@ -1,0 +1,377 @@
+/* Layout only: sizes, spacing and structure. Colors live in wireframe.css or theme.css.
+   Mobile first: these rules describe the phone layout. */
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  line-height: 1.5;
+}
+
+h1 {
+  font-size: 1.5rem;
+  line-height: 1.2;
+  margin: 0 0 12px;
+}
+
+h2 {
+  font-size: 1.05rem;
+  margin: 0;
+}
+
+p {
+  margin: 0 0 8px;
+}
+
+input,
+select,
+textarea,
+button {
+  font: inherit;
+}
+
+/* App frame */
+.shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 56px;
+  padding: 0 16px;
+}
+
+.brand {
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.topnav {
+  display: none; /* phones use the bottom navigation */
+}
+
+.content {
+  flex: 1;
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 16px 16px 88px; /* room for the bottom navigation */
+}
+
+.bottomnav {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 10;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  height: 64px;
+}
+
+.bottomnav a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  font-size: 0.9rem;
+}
+
+/* Shared pieces */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px; /* comfortable touch target */
+  padding: 0 18px;
+  border-radius: 10px;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+
+.form input:not([type='checkbox']),
+.form select,
+.form textarea,
+.bid-form input,
+.search {
+  min-height: 48px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-weight: 400;
+}
+
+.check {
+  flex-direction: row !important;
+  align-items: flex-start;
+  font-weight: 400 !important;
+}
+
+.row {
+  display: flex;
+  gap: 12px;
+}
+
+.row > * {
+  flex: 1;
+  min-width: 0;
+}
+
+/* On phones, paired form fields stack: a date picker does not fit next to another field */
+.form .row {
+  flex-direction: column;
+  gap: 14px;
+}
+
+.form input:not([type='checkbox']),
+.form select,
+.form textarea {
+  width: 100%;
+}
+
+.muted {
+  opacity: 0.75;
+}
+
+.small {
+  font-size: 0.85rem;
+}
+
+.center {
+  text-align: center;
+  margin-top: 16px;
+}
+
+.thumb {
+  aspect-ratio: 4 / 3;
+  border-radius: 10px;
+}
+
+.thumb.large {
+  aspect-ratio: 1 / 1;
+}
+
+/* Login and sign-up */
+.auth {
+  padding-top: 8px;
+}
+
+.card-box {
+  border-radius: 12px;
+  padding: 12px;
+  margin: 0;
+}
+
+.secure-field {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  border-radius: 10px;
+  margin: 8px 0;
+  font-size: 0.9rem;
+}
+
+/* Product list */
+.list-head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.chips {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+}
+
+.chip {
+  flex: none;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.grid {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.auction-card {
+  display: grid;
+  grid-template-columns: 112px 1fr;
+  gap: 12px;
+  padding: 10px;
+  border-radius: 12px;
+  text-decoration: none;
+  color: inherit;
+}
+
+.auction-card .thumb {
+  aspect-ratio: 1 / 1;
+}
+
+.auction-card-body h2 {
+  margin-bottom: 4px;
+}
+
+.price {
+  font-weight: 800;
+  font-size: 1.2rem;
+  margin: 0;
+}
+
+.price.big {
+  font-size: 2rem;
+  line-height: 1.1;
+}
+
+.meta {
+  display: flex;
+  flex-direction: column;
+  font-size: 0.85rem;
+  margin: 4px 0 0;
+}
+
+/* Auction room */
+.back {
+  display: inline-block;
+  margin-bottom: 12px;
+  text-decoration: none;
+}
+
+.room-media {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.bid-panel {
+  border-radius: 14px;
+  padding: 16px;
+}
+
+.bid-panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.label {
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin: 0;
+}
+
+.timer {
+  font-weight: 700;
+  margin: 0;
+}
+
+.status {
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-weight: 600;
+}
+
+.bid-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.bid-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-weight: 600;
+}
+
+.history-title {
+  margin: 8px 0;
+}
+
+.history {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 12px;
+}
+
+.history li {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 10px;
+  align-items: baseline;
+  padding: 8px 0;
+}
+
+.proto-controls {
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.proto-controls summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+/* Sell form */
+.upload {
+  min-height: 120px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.check input {
+  width: 20px;
+  height: 20px;
+  margin: 2px 0 0;
+  flex: none;
+}
+
+.check {
+  gap: 10px;
+}
