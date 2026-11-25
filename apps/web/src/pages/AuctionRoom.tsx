@@ -1,0 +1,241 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { Link, useLocation, useParams } from 'react-router';
+import { api, isApiError, type Auction, type Bid, type User } from '../api';
+import { minimumBid } from '../api/mock/engine';
+import { Countdown, ProductThumb, StatusBadge } from '../components/AuctionCard';
+import { Icon } from '../components/Icon';
+import { displayStatus, formatAgo, formatPrice, newIdempotencyKey } from '../lib/format';
+import { keys, useAuction, useBidHistory, useNow } from '../lib/queries';
+import { useSession } from '../lib/session';
+
+export function AuctionRoom() {
+  const { id = '' } = useParams();
+  const { data: auction, isPending, isError } = useAuction(id);
+  const { data: history = [] } = useBidHistory(id);
+  const { user } = useSession();
+  const now = useNow();
+  const [toast, setToast] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  if (isPending) return <p className="muted">Cargando subasta…</p>;
+  if (isError || !auction) {
+    return (
+      <div className="empty">
+        <p>Esta subasta no existe.</p>
+        <Link to="/subastas">Volver a las subastas</Link>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <Link className="back" to="/subastas">
+        <Icon name="arrowLeft" size={16} /> Todas las subastas
+      </Link>
+      {toast && (
+        <div className={toast.kind === 'ok' ? 'toast' : 'toast error'} role="status">
+          <Icon name={toast.kind === 'ok' ? 'check' : 'info'} />
+          {toast.text}
+        </div>
+      )}
+      <div className="room">
+        <div className="room-info">
+          <div className="room-media">
+            <ProductThumb auction={auction} size={48} />
+          </div>
+          <div>
+            <StatusBadge auction={auction} now={now} />
+          </div>
+          <h1>{auction.title}</h1>
+          <p className="seller">
+            <Icon name="user" size={14} /> Vende {auction.sellerName} · {auction.sellerCity}, Ecuador
+          </p>
+          <p>{auction.description}</p>
+          <div className="stats">
+            <div className="stat">
+              <span>Precio inicial</span>
+              <strong>{formatPrice(auction.startingPrice)}</strong>
+            </div>
+            <div className="stat">
+              <span>Pujas</span>
+              <strong>{auction.bidCount}</strong>
+            </div>
+            <div className="stat">
+              <span>Siguiendo</span>
+              <strong>{auction.watchers}</strong>
+            </div>
+          </div>
+        </div>
+
+        <BidPanel auction={auction} history={history} user={user} now={now} onResult={setToast} />
+      </div>
+    </>
+  );
+}
+
+interface BidPanelProps {
+  auction: Auction;
+  history: Bid[];
+  user: User | null;
+  now: number;
+  onResult(toast: { kind: 'ok' | 'error'; text: string }): void;
+}
+
+/** Organisms / Bid Panel. States: Open, Pending, Leading, Outbid, Won, Closed. */
+function BidPanel({ auction, history, user, now, onResult }: BidPanelProps) {
+  const { token } = useSession();
+  const client = useQueryClient();
+  const location = useLocation();
+  const minimum = minimumBid(auction);
+  const closed = displayStatus(auction, now) === 'closed';
+  const isSeller = user?.id === auction.sellerId;
+  const leading = !!user && auction.leaderId === user.id;
+  const myLastBid = user ? history.find((bid) => bid.bidderId === user.id) : undefined;
+
+  const form = useForm<{ amount: number }>({ defaultValues: { amount: minimum } });
+  const { register, handleSubmit, setValue, formState } = form;
+
+  // Keep the suggested amount at the new minimum whenever someone else raises the price.
+  useEffect(() => {
+    setValue('amount', minimum, { shouldValidate: false });
+  }, [minimum, setValue]);
+
+  const placeBid = useMutation({
+    mutationFn: ({ amount, key }: { amount: number; key: string }) => api.placeBid(token!, auction.id, amount, key),
+    onSuccess: (bid) => {
+      onResult({ kind: 'ok', text: `Puja registrada. Eres el mejor postor con ${formatPrice(bid.amount)}.` });
+      void client.invalidateQueries({ queryKey: keys.auction(auction.id) });
+    },
+    onError: (error) => {
+      onResult({ kind: 'error', text: isApiError(error) ? error.message : 'No pudimos enviar tu puja. Intenta de nuevo.' });
+      void client.invalidateQueries({ queryKey: keys.auction(auction.id) });
+    },
+  });
+
+  const rival = useMutation({
+    mutationFn: () => api.simulateRivalBid(auction.id),
+    onError: (error) => onResult({ kind: 'error', text: isApiError(error) ? error.message : 'No se pudo simular.' }),
+  });
+
+  const closeNow = async () => {
+    await api.closeNow(auction.id);
+    await client.invalidateQueries({ queryKey: keys.auction(auction.id) });
+  };
+
+  const winner = auction.winnerBidId ? history.find((bid) => bid.id === auction.winnerBidId) : history[0];
+  const won = closed && !!user && winner?.bidderId === user.id;
+
+  let status: { className: string; text: string } | null = null;
+  if (closed) {
+    status = won
+      ? { className: 'won', text: `¡Ganaste! Se cobrarán ${formatPrice(auction.currentPrice)} a tu tarjeta registrada.` }
+      : { className: 'closed', text: `Subasta cerrada. Precio final: ${formatPrice(auction.currentPrice)}.` };
+  } else if (placeBid.isPending) {
+    status = { className: 'pending', text: 'Enviando tu puja…' };
+  } else if (leading) {
+    status = { className: 'leading', text: `Vas ganando con ${formatPrice(auction.currentPrice)}.` };
+  } else if (myLastBid) {
+    status = { className: 'outbid', text: `Te superaron con ${formatPrice(auction.currentPrice)}. Vuelve a pujar.` };
+  }
+
+  return (
+    <aside className="bid-panel" aria-label="Panel de pujas">
+      <div className="bid-panel-head">
+        <div>
+          <p className="label">{auction.bidCount > 0 ? 'Puja actual' : 'Precio inicial'}</p>
+          <p className="price-xl" aria-live="polite">
+            {formatPrice(auction.currentPrice)}
+          </p>
+        </div>
+        <Countdown closesAt={auction.closesAt} now={now} />
+      </div>
+
+      {status && (
+        <p className={`bid-status ${status.className}`} role="status">
+          {status.className === 'leading' || status.className === 'won' ? <Icon name="check" size={16} /> : null}
+          {status.text}
+        </p>
+      )}
+
+      {!closed && !user && (
+        <Link className="btn btn-gold btn-block" to="/ingresar" state={{ from: location.pathname }}>
+          Ingresa para pujar
+        </Link>
+      )}
+      {!closed && isSeller && <p className="bid-note">Es tu subasta: no puedes pujar en ella.</p>}
+      {!closed && user && !isSeller && (
+        <form
+          className="bid-form"
+          noValidate
+          onSubmit={handleSubmit(({ amount }) => placeBid.mutate({ amount, key: newIdempotencyKey() }))}
+        >
+          <label className="sr-only" htmlFor="bid-amount">
+            Monto de tu puja en dólares
+          </label>
+          <input
+            id="bid-amount"
+            type="number"
+            inputMode="decimal"
+            step="1"
+            min={minimum}
+            aria-invalid={!!formState.errors.amount}
+            {...register('amount', {
+              valueAsNumber: true,
+              required: 'Ingresa un monto.',
+              min: { value: minimum, message: `La puja mínima es ${formatPrice(minimum)}.` },
+            })}
+          />
+          <button className="btn btn-gold" type="submit" disabled={placeBid.isPending}>
+            {placeBid.isPending ? 'Enviando…' : `Pujar ${formatPrice(form.watch('amount') || minimum)}`}
+          </button>
+          {formState.errors.amount && <p className="field-error">{formState.errors.amount.message}</p>}
+          <p className="bid-note">
+            <Icon name="lock" size={14} /> Solo se cobra a tu tarjeta si ganas.
+          </p>
+        </form>
+      )}
+
+      <section className="history">
+        <h2>Historial de pujas</h2>
+        {history.length === 0 ? (
+          <p className="bid-note">Aún no hay pujas. ¡Sé el primero!</p>
+        ) : (
+          <ol>
+            {history.slice(0, 8).map((bid) => {
+              const mine = bid.bidderId === user?.id;
+              return (
+                <li key={bid.id} className={mine ? 'mine' : undefined}>
+                  <span>{mine ? 'Tú' : bid.bidderName}</span>
+                  <strong>{formatPrice(bid.amount)}</strong>
+                  <time dateTime={bid.createdAt}>{formatAgo(bid.createdAt, now)}</time>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+      </section>
+
+      {!closed && (
+        <details className="presenter">
+          <summary>Controles de demostración</summary>
+          <p className="bid-note">Simulan lo que haría otro usuario o el servidor.</p>
+          <div className="row">
+            <button className="btn btn-sm" type="button" onClick={() => rival.mutate()} disabled={rival.isPending}>
+              Otro usuario puja
+            </button>
+            <button className="btn btn-sm" type="button" onClick={() => void closeNow()}>
+              Cerrar ahora
+            </button>
+          </div>
+        </details>
+      )}
+    </aside>
+  );
+}

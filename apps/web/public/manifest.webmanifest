@@ -1,0 +1,10 @@
+{
+  "name": "Subastas en vivo",
+  "short_name": "Subastas",
+  "description": "Puja en tiempo real desde cualquier dispositivo.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F5F7FB",
+  "theme_color": "#0B1530",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

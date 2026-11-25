@@ -1,0 +1,49 @@
+/* Design tokens from the Figma design system (GPW-50, docs/design/figma).
+   Components use these variables only; change a value here to restyle the app. */
+:root {
+  --navy-900: #0b1530;
+  --navy-800: #16224a;
+  --navy-700: #24325e;
+  --blue-600: #2e5bff;
+  --blue-700: #1f45d6;
+  --blue-50: #eef2ff;
+  --gold-500: #ffb020;
+  --gold-600: #e89a0c;
+  --gold-50: #fff6e0;
+  --green-600: #12b76a;
+  --green-50: #e7f8ef;
+  --coral-600: #f04438;
+  --coral-50: #fdecea;
+  --slate-50: #f5f7fb;
+  --slate-100: #eceff5;
+  --slate-200: #dde2ec;
+  --slate-400: #98a2b3;
+  --slate-600: #475467;
+  --ink: #101828;
+  --white: #ffffff;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+  --radius-full: 999px;
+
+  --shadow-card: 0 1px 2px rgba(16, 24, 40, 0.06), 0 1px 3px rgba(16, 24, 40, 0.08);
+  --shadow-raised: 0 12px 32px rgba(11, 21, 48, 0.18);
+
+  --font: 'Plus Jakarta Sans', 'Segoe UI', system-ui, sans-serif;
+
+  /* Product thumb gradients per category (Organisms / Product Thumb). */
+  --thumb-cameras: linear-gradient(135deg, #3b5bff 0%, #8a5cff 100%);
+  --thumb-music: linear-gradient(135deg, #ffb020 0%, #ff6a1a 100%);
+  --thumb-bikes: linear-gradient(135deg, #12b76a 0%, #0e8f7e 100%);
+  --thumb-home: linear-gradient(135deg, #f04438 0%, #b4231a 100%);
+}

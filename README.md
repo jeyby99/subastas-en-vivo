@@ -2,18 +2,34 @@
 
 University Web Programming project: a real-time auction platform accessible from mobile, tablet and desktop browsers.
 
-> Status: **Sprint 1 - planning and design foundations.** No application code yet. Technology choices below are proposals until confirmed by the team and the instructor.
+> Status: **end of Sprint 1.** The auction app runs as a functional prototype with a simulated backend. Architecture decisions are proposed in [`docs/architecture`](docs/architecture/README.md) and await team approval.
 
 ## Repository layout (monorepo)
 
 | Path | Purpose | Status |
 |---|---|---|
 | `apps/landing` | Informational landing page (Astro, Jamstack) | Jamstack demo (GPW-7) |
-| `apps/web` | Auction web app (React; Vite vs Next.js pending ADR) | Placeholder |
+| `apps/cms` | Headless CMS for the landing page (Strapi 5) | Local demo (GPW-8) |
+| `apps/web` | Auction web app (React + Vite, [ADR-0001](docs/architecture/adr/0001-web-app-react-vite.md)) | [Functional prototype](apps/web/README.md) (GPW-34) |
 | `apps/api` | Backend API (Java 17, Spring Boot) | Placeholder |
 | `docs` | Requirements, architecture, diagrams, reports (English) | In progress |
 | `infra` | Containers and deployment (no deployment in Sprint 1) | Placeholder |
 | `.github` | PR template and workflows | Ready |
+
+## Try the prototype
+
+```powershell
+cd apps/web
+npm.cmd ci
+npm.cmd run dev
+```
+
+Open http://127.0.0.1:5173 and follow the demo script in [`apps/web/README.md`](apps/web/README.md).
+
+## Planning
+
+- [Sprint 1 review](docs/sprints/sprint-1-review.md): delivered, open PRs and pending items.
+- [Sprint 2 plan](docs/sprints/sprint-2-plan.md): goal, tasks by epic and acceptance criteria.
 
 ## Team and workflow
 
