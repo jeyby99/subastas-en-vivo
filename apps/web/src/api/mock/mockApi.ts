@@ -12,7 +12,8 @@ import type { Auction, AuctionEvent, Bid, NewAuction, Registration, Session, Use
 import * as engine from './engine';
 import { createSeed, hashPassword } from './seed';
 
-const STATE_KEY = 'live-auctions.mock.state.v1';
+// Bump the version when the sample data changes, so browsers with old data reseed.
+const STATE_KEY = 'live-auctions.mock.state.v2';
 const SESSIONS_KEY = 'live-auctions.mock.sessions.v1';
 const LOCK_NAME = 'live-auctions.mock.write';
 const CHANNEL_NAME = 'live-auctions.mock.events';

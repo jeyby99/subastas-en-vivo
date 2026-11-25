@@ -48,7 +48,7 @@ export function AuctionRoom() {
       <div className="room">
         <div className="room-info">
           <div className="room-media">
-            <ProductThumb auction={auction} size={48} />
+            <ProductThumb auction={auction} size={48} eager />
           </div>
           <div>
             <StatusBadge auction={auction} now={now} />

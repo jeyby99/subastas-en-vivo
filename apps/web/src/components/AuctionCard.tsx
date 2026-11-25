@@ -22,10 +22,33 @@ export function Countdown({ closesAt, now }: { closesAt: string; now: number }) 
   );
 }
 
-export function ProductThumb({ auction, size = 32 }: { auction: Pick<Auction, 'category'>; size?: number }) {
+/**
+ * Organisms / Product Thumb: the item photo, or the category gradient and icon from the design system
+ * when the item has no photo or it fails to load.
+ */
+export function ProductThumb({
+  auction,
+  size = 32,
+  eager = false,
+}: {
+  auction: Pick<Auction, 'category'> & Partial<Pick<Auction, 'imageUrl' | 'title'>>;
+  size?: number;
+  eager?: boolean;
+}) {
+  const [failed, setFailed] = useState(false);
+  const showPhoto = !!auction.imageUrl && !failed;
   return (
-    <div className={`thumb thumb-${auction.category}`}>
-      <Icon name={categoryOf(auction.category).icon} size={size} />
+    <div className={`thumb thumb-${auction.category}${showPhoto ? ' has-photo' : ''}`}>
+      {showPhoto ? (
+        <img
+          src={auction.imageUrl!}
+          alt={auction.title ?? ''}
+          fetchPriority={eager ? 'high' : 'auto'}
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        <Icon name={categoryOf(auction.category).icon} size={size} />
+      )}
     </div>
   );
 }

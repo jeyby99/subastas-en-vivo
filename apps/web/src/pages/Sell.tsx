@@ -6,6 +6,7 @@ import { api, isApiError, type Auction, type Category } from '../api';
 import { AuctionCard } from '../components/AuctionCard';
 import { Icon } from '../components/Icon';
 import { categories, formatPrice } from '../lib/format';
+import { shrinkPhoto } from '../lib/image';
 import { keys, useAuction, useNow } from '../lib/queries';
 import { useSession } from '../lib/session';
 
@@ -29,6 +30,7 @@ export function Sell() {
   const client = useQueryClient();
   const now = useNow(30_000);
   const [error, setError] = useState<string | null>(null);
+  const [photo, setPhoto] = useState<string | null>(null);
   const { register, handleSubmit, watch, formState } = useForm<SellForm>({
     defaultValues: {
       title: '',
@@ -51,6 +53,7 @@ export function Sell() {
     title: values.title || 'Título del artículo',
     description: values.description,
     category: values.category,
+    imageUrl: photo,
     startingPrice: Number(values.startingPrice) || 0,
     currentPrice: Number(values.startingPrice) || 0,
     minimumRaise: 5,
@@ -73,6 +76,7 @@ export function Sell() {
         category: form.category,
         startingPrice: Number(form.startingPrice),
         closesAt: new Date(form.closesAt).toISOString(),
+        imageUrl: photo,
       });
       await client.invalidateQueries({ queryKey: keys.auctions });
       navigate(`/vender/publicada/${auction.id}`);
@@ -96,11 +100,34 @@ export function Sell() {
                 {error}
               </p>
             )}
-            <div className="upload" aria-label="Fotos (disponible en el Sprint 2)">
-              <Icon name="plus" />
-              Agregar fotos (hasta 5)
-              <span className="hint">La carga de fotos llega con el backend.</span>
-            </div>
+            <label className={photo ? 'upload has-photo' : 'upload'}>
+              <input
+                className="sr-only"
+                type="file"
+                accept="image/*"
+                onChange={async (event) => {
+                  const file = event.target.files?.[0];
+                  if (!file) return;
+                  try {
+                    setPhoto(await shrinkPhoto(file));
+                  } catch {
+                    setError('No pudimos leer esa imagen. Prueba con otra foto.');
+                  }
+                }}
+              />
+              {photo ? (
+                <>
+                  <img src={photo} alt="Foto elegida" />
+                  <span>Cambiar foto</span>
+                </>
+              ) : (
+                <>
+                  <Icon name="plus" />
+                  Agregar foto
+                  <span className="hint">JPG o PNG. En el prototipo se guarda solo en este navegador.</span>
+                </>
+              )}
+            </label>
             <label className="field">
               Título
               <input

@@ -37,7 +37,7 @@ Demo accounts (password `demo1234`, also offered as buttons on the sign-in scree
 3. **Realtime.** Open the same auction in a **second tab**. Bid there (or press *Controles de demostración > Otro usuario puja*). The first tab updates at once and shows "Te superaron".
 4. **Rules.** Try a bid below the minimum (form error), or sign in as the seller and open her own camera (bidding is blocked).
 5. **Closing.** Wait for the countdown or press *Cerrar ahora*. The panel shows "¡Ganaste!" or the final price.
-6. **Sell.** Go to *Vender*, fill in the form and watch the buyer preview update. Publish, then open the new auction.
+6. **Sell.** Go to *Vender*, add a photo from your computer, fill in the form and watch the buyer preview update. Publish, then open the new auction.
 7. **Responsive.** Resize the window: the layout follows the Figma templates for mobile (390), tablet (834) and desktop (1440).
 
 To start over, go to *Cuenta > Reiniciar datos de demostración*.
@@ -70,6 +70,8 @@ To start over, go to *Cuenta > Reiniciar datos de demostración*.
 | `src/components/` | Icon, Auction Card, Badge, Countdown, Nav Bar |
 | `src/pages/` | One file per flow |
 | `src/styles/tokens.css` | Figma variables: colors, spacing, radius, shadows, font |
+| `public/images/auctions/` | Sample item photos from Unsplash ([credits](public/images/auctions/CREDITS.md)) |
+| `src/lib/image.ts` | Shrinks a seller's photo in the browser before it is stored |
 
 ## Design mapping
 
@@ -87,4 +89,4 @@ Interface text is in Spanish for Ecuadorian users; code and docs are in English.
 
 ## Known limits of the prototype
 
-See *What the Sprint 1 prototype simulates* in [`docs/architecture`](../../docs/architecture/README.md#what-the-sprint-1-prototype-simulates). In short: no real server, no real payments, no photo upload, demo-only authentication.
+See *What the Sprint 1 prototype simulates* in [`docs/architecture`](../../docs/architecture/README.md#what-the-sprint-1-prototype-simulates). In short: no real server, no real payments, photos stay in the browser, demo-only authentication.

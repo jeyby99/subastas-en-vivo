@@ -90,6 +90,6 @@ Events are sent after commit. The client applies an event only if its `version` 
 | Closing scheduler on the server | Each open tab checks due auctions every second, under the lock |
 | JWT + BCrypt | Random session token + SHA-256 of the password, demo only |
 | Stripe card verification and charge | Placeholder field; no card data is collected |
-| Photo upload | Not available; category gradient is shown instead |
+| Photo upload to the API and storage | Sample photos bundled with the app; a seller's photo is shrunk in the browser and kept in `localStorage` |
 
 The prototype is not secure and must not be deployed as the product.

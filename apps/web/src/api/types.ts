@@ -33,6 +33,8 @@ export interface Auction {
   title: string;
   description: string;
   category: Category;
+  /** Main photo of the item, or null when the seller did not upload one. */
+  imageUrl: string | null;
   startingPrice: number;
   currentPrice: number;
   minimumRaise: number;
@@ -75,6 +77,8 @@ export interface NewAuction {
   category: Category;
   startingPrice: number;
   closesAt: string;
+  /** Prototype: a downscaled data URL. Sprint 2+: the URL returned by the upload endpoint. */
+  imageUrl?: string | null;
 }
 
 export interface Registration {

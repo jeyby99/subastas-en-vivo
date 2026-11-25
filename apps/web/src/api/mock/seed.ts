@@ -14,6 +14,7 @@ export const DEMO_SELLER_EMAIL = 'vendedora@demo.ec';
 interface SeedAuction {
   title: string;
   category: Category;
+  image: string;
   description: string;
   startingPrice: number;
   closesInMinutes: number;
@@ -37,6 +38,7 @@ const rivals: Record<string, string> = {
 const items: Array<SeedAuction> = [
   {
     title: 'Cámara de rollo vintage',
+    image: 'camera-vintage',
     category: 'CAMERAS',
     description:
       'Telemétrica de 35 mm de 1978. Probada con un rollo nuevo: obturador, fotómetro y lente funcionan. Incluye el estuche de cuero original.',
@@ -52,6 +54,7 @@ const items: Array<SeedAuction> = [
   },
   {
     title: 'Guitarra acústica',
+    image: 'guitar',
     category: 'MUSIC',
     description: 'Cuerdas de acero y tapa sólida de abeto. Incluye funda acolchada.',
     startingPrice: 80,
@@ -62,6 +65,7 @@ const items: Array<SeedAuction> = [
   },
   {
     title: 'Bicicleta urbana',
+    image: 'city-bike',
     category: 'BIKES',
     description: 'Aro 28, cambios Shimano de 7 velocidades y canasta delantera. Mantenimiento reciente.',
     startingPrice: 180,
@@ -76,6 +80,7 @@ const items: Array<SeedAuction> = [
   },
   {
     title: 'Cafetera espresso',
+    image: 'espresso',
     category: 'HOME',
     description: 'Bomba de 15 bares con vaporizador de leche. Nueva, en su caja sellada.',
     startingPrice: 120,
@@ -90,6 +95,7 @@ const items: Array<SeedAuction> = [
   },
   {
     title: 'Cámara instantánea',
+    image: 'camera-instant',
     category: 'CAMERAS',
     description: 'Imprime fotos al instante. Incluye dos paquetes de película.',
     startingPrice: 35,
@@ -103,6 +109,7 @@ const items: Array<SeedAuction> = [
   },
   {
     title: 'Tocadiscos de vinilo',
+    image: 'turntable',
     category: 'MUSIC',
     description: 'Tracción por correa, tres velocidades y parlantes integrados.',
     startingPrice: 100,
@@ -117,6 +124,7 @@ const items: Array<SeedAuction> = [
   },
   {
     title: 'Casco de ciclismo de ruta',
+    image: 'helmet',
     category: 'BIKES',
     description: 'Talla M, certificado, con luz trasera recargable.',
     startingPrice: 30,
@@ -127,6 +135,7 @@ const items: Array<SeedAuction> = [
   },
   {
     title: 'Juego de tazas de cerámica',
+    image: 'mugs',
     category: 'HOME',
     description: 'Seis tazas hechas a mano en Cuenca. Aptas para microondas.',
     startingPrice: 20,
@@ -212,6 +221,7 @@ export async function createSeed(now: number): Promise<State> {
       title: item.title,
       description: item.description,
       category: item.category,
+      imageUrl: `/images/auctions/${item.image}.jpg`,
       startingPrice: item.startingPrice,
       currentPrice: last ? last[1] : item.startingPrice,
       minimumRaise: 5,

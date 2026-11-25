@@ -153,6 +153,7 @@ export function createAuction(state: State, seller: User, input: NewAuction, now
     title,
     description: input.description.trim(),
     category: input.category,
+    imageUrl: input.imageUrl ?? null,
     startingPrice: input.startingPrice,
     currentPrice: input.startingPrice,
     minimumRaise: 5,
