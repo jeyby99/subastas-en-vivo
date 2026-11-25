@@ -1,59 +1,59 @@
 # Sprint 2 plan
 
-**Sprint goal:** a buyer can bid on a real auction served by Spring Boot and see the new price live on another device, using the front end validated in Sprint 1.
+- **Jira sprint:** *Sprint 2 - Core API and live bidding* (board 34), 2026-11-27 to 2026-12-03.
+- **Goal:** a signed-in buyer bids on a real auction served by Spring Boot, and every open screen shows the new price live. The front end follows the Figma design validated in the Sprint 1 prototype.
+- **Scope source:** the ranked user stories written by Julian in GPW-30 (US-01 to US-35, GPW-59 to GPW-93). Sprint 2 takes the top of the backlog that does not depend on payments.
+- **Roles this week** (Confluence, *Team and workflow*): Jhon Tech Lead + Backend, Julian UX/UI Designer + Frontend, Steven Scrum Master + DevOps, Joel Product Owner + Business Analyst. Every task has an owner and a different reviewer.
 
-Sprint length: one week (Friday to Thursday). Roles rotate; assign each task to the person holding that role this week in Jira. Every task follows CONTRIBUTING.md: branch `type/GPW-<n>-short-name`, PR to `dev`, reviewed by someone else.
+## User stories in the sprint
 
-Proposed Jira structure: one epic per area. Keys are created in Jira; the `S2-` numbers below are only for cross-references in this file.
+| Story | Jira | Epic | Priority |
+|---|---|---|---|
+| US-01 Automated delivery pipeline | GPW-59 | X. Platform and quality | Highest |
+| US-02 Create an account | GPW-60 | M1. Accounts and Access | Highest |
+| US-03 Sign in and stay signed in | GPW-61 | M1 | Highest |
+| US-04 Validate every protected request | GPW-62 | M1 | High |
+| US-05 Browse open auctions without signing in | GPW-63 | M2. Items and Auctions | High |
+| US-06 See an auction's full details | GPW-64 | M2 | Medium |
+| US-07 Publish an item for auction | GPW-65 | M2 | Highest |
+| US-12 Works on mobile, tablet and desktop; installable PWA | GPW-70 | X | High |
+| US-13 Enter the live auction room | GPW-71 | M3. Live Auction Room | Highest |
+| US-14 Place a bid | GPW-72 | M3 | Highest |
+| US-15 Reject ineligible bids | GPW-73 | M3 | High |
+| US-16 Process simultaneous bids one at a time | GPW-74 | M3 | High |
+| US-17 See the new price instantly on every screen | GPW-75 | M3 | Highest |
 
-## Epic E3 · Architecture
+## Tasks
 
-| # | Task | Role | Acceptance criteria | Depends on |
-|---|---|---|---|---|
-| S2-01 | Review and merge the open Sprint 1 PRs (#8, #11, #12, #14, #15) | Scrum Master + reviewers | All five merged into `dev` or closed with a reason | |
-| S2-02 | Approve ADR-0001 and ADR-0002 and promote GPW-34 to `test` | Architect | Both ADRs marked *Accepted*; PR to `test` approved | |
-| S2-03 | Write the OpenAPI contract `docs/api/openapi.yaml` | Architect + Backend | Covers every endpoint in `docs/architecture`; error shape and codes; `Idempotency-Key` header | S2-02 |
+| Jira | Task | Owner | Reviewer | Due | Parent |
+|---|---|---|---|---|---|
+| GPW-94 | Write the OpenAPI contract for the Sprint 2 endpoints | Jhon | Julian | 2026-12-02 | GPW-3 |
+| GPW-95 | Implement register, sign-in (BCrypt + JWT) and request validation in apps/api | Jhon | Steven | 2026-12-02 | GPW-60 |
+| GPW-96 | Implement the auctions API and Flyway schema: list, detail and publish | Jhon | Steven | 2026-12-02 | GPW-65 |
+| GPW-97 | Implement bid placement with row lock, eligibility rules and idempotency (ADR-0002) | Jhon | Steven | 2026-12-02 | GPW-72 |
+| GPW-98 | Publish price, bid and status events over STOMP after commit | Jhon | Julian | 2026-12-02 | GPW-75 |
+| GPW-99 | Connect the sign-up and sign-in screens to the API | Julian | Jhon | 2026-12-02 | GPW-61 |
+| GPW-100 | Connect the auction list, detail and publish screens to the API | Julian | Jhon | 2026-12-02 | GPW-63 |
+| GPW-101 | Build the HTTP + STOMP adapter and connect the live auction room | Julian | Jhon | 2026-12-02 | GPW-71 |
+| GPW-102 | Make apps/web an installable PWA and check mobile, tablet and desktop against Figma | Julian | Joel | 2026-12-02 | GPW-70 |
+| GPW-103 | Set up CI for apps/web and apps/api and a Docker Compose stack | Steven | Jhon | 2026-12-02 | GPW-59 |
+| GPW-104 | Merge the open Sprint 1 PRs and promote GPW-34 to test | Steven | Jhon | 2026-11-28 | GPW-5 |
+| GPW-105 | Test the bidding rules: Testcontainers integration tests and 20 parallel bids | Steven | Jhon | 2026-12-02 | GPW-74 |
+| GPW-106 | Run the Sprint 2 ceremonies: planning, daily stand-ups, review and retrospective | Steven | Joel | 2026-12-03 | GPW-5 |
+| GPW-107 | Resolve the open point on the next bidder after a voluntary withdrawal (FR-028 vs GPW-29) | Joel | Julian | 2026-11-30 | GPW-2 |
+| GPW-108 | Accept the Sprint 2 stories and prepare the Thursday demo | Joel | Steven | 2026-12-03 | GPW-5 |
 
-## Epic E5 · Backend (`apps/api`)
+Each Jira task lists its definition of done as a checklist. All tasks carry the label `sprint-2`.
 
-| # | Task | Role | Acceptance criteria | Depends on |
-|---|---|---|---|---|
-| S2-04 | Scaffold Spring Boot 3.5 / Java 17 with PostgreSQL, Flyway, profiles and `/actuator/health` | Backend | `mvnw verify` passes in CI; app starts with Docker Compose | |
-| S2-05 | Flyway V1 schema from the GPW-33 model: users, auctions, bids, constraints of ADR-0002 | Backend | Testcontainers test applies the migration and Hibernate validates the entities | S2-04 |
-| S2-06 | Register and login with BCrypt and JWT; `GET /api/auth/me` | Backend | Wrong password returns 401; token protects bid and publish endpoints | S2-05 |
-| S2-07 | Auctions: list, detail and publish (seller) with validation | Backend | Matches the OpenAPI file; `201` on create; invalid closing time returns 400 | S2-05 |
-| S2-08 | Place a bid with row lock, minimum raise, seller check and idempotency per bidder | Backend | Unit and integration tests for every rule in ADR-0002, including two parallel bids for the same amount | S2-07 |
-| S2-09 | Closing scheduler under the same lock; records the winner | Backend | Test: due auction closes once, winner is the highest bid, late bid gets `AUCTION_CLOSED` | S2-08 |
-| S2-10 | STOMP endpoint `/ws` and topics price, bids, status, published after commit | Backend | Two browser tabs receive the same events; events carry `version` | S2-08 |
+## Order of work
 
-## Epic E6 · Front end (`apps/web`)
+1. GPW-104 (merge Sprint 1 PRs) and GPW-94 (OpenAPI contract) first: they unblock everyone.
+2. Backend in this order: GPW-96 (schema and auctions), GPW-95 (auth), GPW-97 (bids), GPW-98 (STOMP).
+3. Front end can start at once against the contract and the Sprint 1 mock, then switch to the real API with GPW-101.
+4. GPW-103 (CI and Compose) early, so GPW-105 and the demo run on the full stack.
 
-| # | Task | Role | Acceptance criteria | Depends on |
-|---|---|---|---|---|
-| S2-11 | HTTP + STOMP adapter for `AuctionApi`, selected with `VITE_API_MODE=http` | Frontend | Same screens work against the real API; no page imports the adapter directly | S2-03, S2-10 |
-| S2-12 | Error and loading states for real network failures (retry with the same idempotency key) | Frontend | Lost connection shows a banner; retrying a bid never creates two bids | S2-11 |
-| S2-13 | PWA: manifest, service worker (`vite-plugin-pwa`), route code splitting | Frontend | Lighthouse PWA installable; first load under 200 KB gzip | |
-| S2-14 | Align with Figma after review: tablet and desktop details, accessibility pass | Frontend + UX | Checked against GPW-37/38 screenshots; keyboard and screen-reader pass on the bid form | |
+## Left for Sprint 3
 
-## Epic E7 · DevOps
-
-| # | Task | Role | Acceptance criteria | Depends on |
-|---|---|---|---|---|
-| S2-15 | Docker Compose: PostgreSQL, API and Nginx serving `apps/web` with `/api` and `/ws` proxy | DevOps | `docker compose up` runs the whole stack locally | S2-04 |
-| S2-16 | CI: build and test `apps/web` and `apps/api` on every PR | DevOps | Workflow fails on a broken test; required check on `dev` | S2-04 |
-
-## Epic E8 · Quality
-
-| # | Task | Role | Acceptance criteria | Depends on |
-|---|---|---|---|---|
-| S2-17 | Test plan for the bidding flow (cases from ADR-0002 and the Figma states) | QA | Document in `docs/testing`; each case linked to a task | |
-| S2-18 | Playwright smoke test: sign in, bid, see outbid in a second browser context | QA | Runs in CI against Docker Compose | S2-11, S2-15 |
-| S2-19 | Concurrency test: 20 parallel bids on one auction | QA + Backend | Exactly one accepted per price level; no duplicate on retry | S2-08 |
-
-## Not in Sprint 2 (backlog for Sprint 3)
-
-- Stripe test mode: card verification at sign-up and charge to the winner (study notes in PR #14, GPW-17).
-- Photo upload for items.
-- Admin approval of new auctions and user roles.
-- Redis price projection (only if load tests need it).
-- Deployment to the shared environment (decided separately from merging).
+- US-08 (GPW-66) card verification, and payments M5: GPW-84 to GPW-90. Ranked *Highest* by the PO but they need the Stripe sandbox study (GPW-26, still in progress).
+- Closing and awarding M4: GPW-81 to GPW-83, GPW-88, GPW-89.
+- US-09, US-10, US-11, US-18 to US-22, US-33 to US-35.

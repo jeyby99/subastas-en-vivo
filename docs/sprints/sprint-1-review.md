@@ -1,42 +1,43 @@
 # Sprint 1 review: what is delivered and what is pending
 
-Evidence: branches, merged commits and open pull requests of this repository on 2026-11-25, plus the Jamstack review deck of 2026-11-23. Jira statuses were not readable when this file was written; check them before the review meeting and correct this table if they differ.
+Sprint *Sprint 1 - Jamstack consultation & planning foundations*, 2026-11-20 to 2026-11-26. Sources: Jira GPW statuses on 2026-11-25, merged and open pull requests of this repository, and the Jamstack review deck of 2026-11-23.
 
-## Delivered (merged into `dev`)
+## Done in Jira (status *Listo*)
 
-| Jira | Work | Owner | Evidence |
+| Area | Jira | Owner | Evidence |
 |---|---|---|---|
-| GPW-39 | Monorepo skeleton, PR checks workflow, `dev` / `test` / `main` branches | Jeyby | PR #1, #2, #3 (promoted to `main`) |
-| GPW-8 | Local Strapi 5 CMS with two collections | Steven | PR #4, `apps/cms` |
-| GPW-7 | Astro landing page reading Strapi at build time | Jhon | PR #5, `apps/landing` |
-| GPW-12 | React Hook Form study and demo | | PR #6, `docs/training/react-hook-form` |
-| GPW-13 | TanStack Query study and demo | | PR #7, `docs/training/tanstack-query` |
-| GPW-35 | Wireframes | Jhon | PR #9 |
-| GPW-36 | Mobile prototype | Jhon | PR #10 |
-| GPW-50 | Figma design system and clickable prototypes | Jhon (reviewer Steven) | PR #13, `docs/design/figma` |
-| GPW-9 (deck) | Jamstack review presentation | Team | Deck of 2026-11-23 |
+| Jamstack consultation | GPW-6 notes, GPW-24, GPW-25 studies | Julian | Confluence |
+| | GPW-7 Astro landing page with CMS content | Jhon | PR #5, `apps/landing` |
+| | GPW-8 Strapi CMS and content API | Steven | PR #4, `apps/cms` |
+| | GPW-9 report, GPW-10 slides, GPW-11 Spanish defense | Joel | Deck of 2026-11-23 |
+| Technology training | GPW-12 React Hook Form, GPW-13 TanStack Query | Jhon | PR #6, PR #7 |
+| | GPW-15 to GPW-19 GraphQL, STOMP, webhooks, databases, Selenium ETL | Steven | PR #14 (open) |
+| | GPW-20 to GPW-23 Docker, GitHub Actions, Playwright, n8n | Joel | Confluence |
+| Requirements (E2) | GPW-27 FR/NFR, GPW-28 use cases, GPW-29 business flows, GPW-30 35 user stories (GPW-59 to GPW-93) | Julian | Confluence |
+| UX/UI (E4) | GPW-35 wireframes, GPW-36 mobile, GPW-37 tablet, GPW-38 desktop, GPW-50 Figma design system | Jhon | PR #9, #10, #13 merged; #11, #12 open |
+| Foundations (E5) | GPW-39 to GPW-43 repository, PR template, Jira-GitHub link, Confluence, role rotation | Joel | PR #1 to #3, Confluence |
+| | GPW-45 to GPW-48 kickoff, stand-ups, Monday refinement, mid-sprint sync | Joel | Meetings |
 
-## Done but not merged yet (open pull requests)
+## Still in progress in Jira
 
-| Jira | Work | Owner | PR | Action |
-|---|---|---|---|---|
-| GPW-14 | Next.js vs React + Vite study | Jhon | #8 | Review and merge; input for GPW-34 |
-| GPW-37 | Tablet prototype | Jhon | #11 | Review and merge |
-| GPW-38 | Desktop prototype | Jhon | #12 | Review and merge (contains #11) |
-| GPW-15 to GPW-19 | Backend study notes: STOMP demo, payment webhooks, database options, GraphQL vs REST, Selenium ETL | Steven | #14 | Review and merge |
-| GPW-31 to GPW-33 | C4, UML and relational model diagrams | Steven | #15 | Review and merge; source for ADR-0002 |
+| Jira | Work | Owner | State in the repository |
+|---|---|---|---|
+| GPW-14 | Next.js and server components vs React + Vite | Jhon | Done in PR #8 (open); used by ADR-0001 |
+| GPW-26 | Stripe and PayPal sandbox study | Julian | Not in the repository; needed before payments (Sprint 3) |
+| GPW-31, GPW-32, GPW-33 | C4, UML and database model | Steven | Done in PR #15 (open) |
+| GPW-34 | ADR: Next.js vs React + Vite | Steven | **Done in `feature/GPW-34-web-prototype`**, PR to `test` |
+| GPW-44 | Thursday planning and design delivery package | Joel | |
+| GPW-49 | Sprint 1 review and retrospective | Joel | This file is input for it |
 
-## Delivered in this branch (`feature/GPW-34-web-prototype`)
+## Delivered with GPW-34 (`feature/GPW-34-web-prototype`)
 
-| Jira | Work |
-|---|---|
-| GPW-34 | ADR-0001 (React + Vite vs Next.js) and ADR-0002 (bid concurrency), architecture overview in `docs/architecture` |
-| GPW-34 | Functional prototype of `apps/web` on the chosen stack, following the Figma design (GPW-50) |
-| GPW-34 | Sprint 1 review (this file) and Sprint 2 plan (`sprint-2-plan.md`) |
+- ADR-0001 (React + Vite vs Next.js, covering the Astro landing page and the auction app) and ADR-0002 (bid concurrency) in `docs/architecture/adr`.
+- Architecture overview: containers, REST and STOMP contracts, front-end structure.
+- Functional prototype of `apps/web` on the chosen stack with the Figma design (GPW-50).
+- This review and the Sprint 2 plan, created in Jira as sprint *Sprint 2 - Core API and live bidding* (GPW-94 to GPW-108).
 
-## Pending or to confirm in Jira
+## Open points
 
-- GPW-34 was also reserved for the team meeting: confirm that the ADR is the agreed outcome.
+- Next bidder after a voluntary withdrawal: SRS FR-028 and GPW-29 section 8 disagree (raised by Julian in GPW-30). Tracked in GPW-107.
 - PR #13 asked to add the Figma link to the *UX-UI Design* page in Confluence. Confirm it is done.
-- Requirements and use cases listed in `docs/README.md` are not in the repository yet.
-- `apps/api` and `infra` are still placeholders (planned for Sprint 2).
+- Board 34 also has an empty future sprint called *GPW Sprint 1*; delete it or rename it in the planning meeting.
