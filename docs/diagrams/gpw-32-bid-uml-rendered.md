@@ -1,9 +1,21 @@
 # Bid processing UML
 
-The diagrams describe the bid workflow from the concurrency ADR. Bid placement and closing are design behavior where the scaffold still has stubs. Payment is a proposed class.
+Aligned with the business flows of GPW-29 and with ADR-0002. Three diagrams: the domain classes, Flow 01 (place a bid), and Flows 02 and 03 (close an auction, failed payment and second bidder).
+
+## Class diagram
 
 ![diagram](./gpw-32-bid-uml-rendered-1.svg)
 
+Rules shown by the model: a seller can edit or cancel a listing only before the first accepted bid; a declined payment is not a withdrawal and carries no penalty; a voluntary withdrawal within 24 hours carries a 10% penalty.
+
+## Flow 01 · Place a bid
+
 ![diagram](./gpw-32-bid-uml-rendered-2.svg)
 
-For two bids of $105 against $100 with a $5 minimum raise, the first committed bid advances the next minimum to $110. The waiting transaction checks against that new value.
+Minimum amount: the starting price for the first bid, otherwise the current accepted bid plus USD 5. For two bids of $105 against $100, the first committed bid moves the minimum to $110 and the waiting transaction is checked against that value. The buyer never sees a bid as accepted until the server confirms it.
+
+## Flows 02 and 03 · Close an auction, failed payment and second bidder
+
+![diagram](./gpw-32-bid-uml-rendered-3.svg)
+
+A declined payment is not a voluntary withdrawal and does not trigger the penalty. No charge happens when a bid is placed; charging starts only after closing.
