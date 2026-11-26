@@ -36,4 +36,4 @@ flowchart LR
   API -.->|Sandbox integration proposal| Payments["Payment provider"]
 ```
 
-The local scaffold contains React + Vite. The frontend selection is pending GPW-34. The CMS serves editorial content separately from live auction state. The payment integration and Redis projection remain proposals or planned behavior.
+The auction app is a React + Vite PWA, as decided in ADR-0001 (GPW-34); public content stays in the Astro landing page fed by Strapi. The CMS serves editorial content separately from live auction state. The payment integration is planned for Sprint 3 and the Redis projection is optional.
