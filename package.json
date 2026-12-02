@@ -4,7 +4,8 @@
   "private": true,
   "description": "Live Auctions monorepo: auction app for web, desktop and mobile, landing page and API",
   "workspaces": [
-    "apps/web"
+    "apps/web",
+    "apps/desktop"
   ],
   "scripts": {
     "dev": "turbo run dev --filter=live-auctions-web",
