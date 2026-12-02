@@ -293,3 +293,27 @@ input[aria-invalid='true'] {
   border-color: var(--orange);
   color: var(--rust);
 }
+
+/* Tablet and desktop: top navigation on the dark bar */
+@media (min-width: 600px) {
+  .topnav a {
+    color: #b4b9c1;
+  }
+
+  .topnav a:hover {
+    color: var(--cream);
+  }
+
+  .topnav a[aria-current='page'] {
+    color: var(--ink);
+    background: var(--orange);
+  }
+
+  .auth,
+  .sell {
+    background: #ffffff;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 28px;
+  }
+}

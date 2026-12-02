@@ -375,3 +375,126 @@ button {
 .check {
   gap: 10px;
 }
+
+/* ---------- Tablet (GPW-37): 600 px and wider ----------
+   Top navigation replaces the bottom bar, the list becomes a two-column grid,
+   and the auction room shows the photo next to the product information. */
+@media (min-width: 600px) {
+  .topbar {
+    height: 64px;
+    padding: 0 24px;
+  }
+
+  .topnav {
+    display: flex;
+    gap: 4px;
+  }
+
+  .topnav a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 14px;
+    border-radius: 8px;
+    text-decoration: none;
+  }
+
+  .bottomnav {
+    display: none;
+  }
+
+  .content {
+    max-width: 880px;
+    padding: 24px 24px 40px;
+  }
+
+  h1 {
+    font-size: 1.9rem;
+  }
+
+  /* Log in and sign up: a centered card */
+  .auth {
+    max-width: 480px;
+    margin: 0 auto;
+  }
+
+  /* Paired fields sit side by side again */
+  .form .row {
+    flex-direction: row;
+  }
+
+  .sell {
+    max-width: 640px;
+    margin: 0 auto;
+  }
+
+  /* Product list */
+  .list-head {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  .list-head h1 {
+    margin: 0;
+  }
+
+  .search {
+    width: 280px;
+  }
+
+  .chips {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+
+  .grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 16px;
+  }
+
+  .auction-card {
+    grid-template-columns: 1fr;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .auction-card .thumb {
+    aspect-ratio: 16 / 10;
+    border-radius: 0;
+  }
+
+  .auction-card-body {
+    padding: 12px 16px 16px;
+  }
+
+  .meta {
+    flex-direction: row;
+    justify-content: space-between;
+  }
+
+  /* Auction room: photo and information side by side, bid panel below */
+  .room-media {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+    gap: 24px;
+  }
+
+  .bid-panel {
+    padding: 20px 24px;
+  }
+
+  .bid-form {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: end;
+    gap: 12px;
+  }
+
+  .bid-form .error {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
