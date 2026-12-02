@@ -1,0 +1,98 @@
+:root {
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color: #1b1c20;
+  background: #f1ede6;
+  line-height: 1.5;
+}
+
+body {
+  margin: 0;
+}
+
+.page {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 24px 16px;
+}
+
+.grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+}
+
+.card {
+  background: #f9f8f4;
+  border: 1px solid #ddd6cb;
+  border-radius: 12px;
+  padding: 20px;
+}
+
+h2 {
+  margin: 0 0 10px;
+}
+
+.badge {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #b9430f;
+  margin-left: 8px;
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.row {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  font: inherit;
+  padding: 10px 12px;
+  border: 1px solid #ddd6cb;
+  border-radius: 8px;
+  background: #fff;
+  cursor: pointer;
+}
+
+.row.selected {
+  border-color: #ff7a45;
+  outline: 2px solid #ff7a45;
+}
+
+.cta {
+  font: inherit;
+  font-weight: 700;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 8px;
+  background: #ff7a45;
+  color: #1b1c20;
+  cursor: pointer;
+}
+
+.cta:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.error {
+  color: #b9430f;
+}
+
+.ok {
+  color: #2f7d4f;
+}
+
+.muted {
+  color: #5a606a;
+}
+
+.small {
+  font-size: 0.85rem;
+  margin: 12px 0 0;
+}

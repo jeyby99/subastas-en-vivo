@@ -1,0 +1,213 @@
+// In-browser stand-in for the Spring Boot API, used by the Sprint 1 prototype.
+//
+// How it mirrors the real server:
+// - State is "committed" to localStorage, so every tab of the same browser sees the same auctions.
+// - Every write runs inside one Web Lock, like the row lock (SELECT ... FOR UPDATE) of ADR-0002,
+//   so two tabs bidding at the same moment are processed one after the other.
+// - Events are published only after the write is saved, through a BroadcastChannel that plays the
+//   role of the STOMP topics /topic/auctions/{id}/price|bids|status.
+
+import type { AuctionApi } from '../client';
+import type { Auction, AuctionEvent, Bid, NewAuction, Registration, Session, User } from '../types';
+import * as engine from './engine';
+import { createSeed, hashPassword } from './seed';
+
+// Bump the version when the sample data changes, so browsers with old data reseed.
+const STATE_KEY = 'live-auctions.mock.state.v2';
+const SESSIONS_KEY = 'live-auctions.mock.sessions.v1';
+const LOCK_NAME = 'live-auctions.mock.write';
+const CHANNEL_NAME = 'live-auctions.mock.events';
+const LATENCY_MS = 350;
+
+type Listener = (event: AuctionEvent) => void;
+
+function delay(ms = LATENCY_MS) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function clone<T>(value: T): T {
+  return structuredClone(value);
+}
+
+function publicUser(user: engine.StoredUser): User {
+  const { passwordHash: _ignored, ...rest } = user;
+  return rest;
+}
+
+export interface MockOptions {
+  storage?: Storage;
+  latencyMs?: number;
+  now?: () => number;
+}
+
+export function createMockApi(options: MockOptions = {}): AuctionApi {
+  const storage = options.storage ?? window.localStorage;
+  const latency = options.latencyMs ?? LATENCY_MS;
+  const now = options.now ?? (() => Date.now());
+  const listeners = new Set<Listener>();
+  const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(CHANNEL_NAME);
+  let localQueue: Promise<unknown> = Promise.resolve();
+
+  channel?.addEventListener('message', (message: MessageEvent<AuctionEvent>) => {
+    listeners.forEach((listener) => listener(message.data));
+  });
+
+  function emit(events: AuctionEvent[]) {
+    for (const event of events) {
+      listeners.forEach((listener) => listener(event));
+      channel?.postMessage(event);
+    }
+  }
+
+  async function load(): Promise<engine.State> {
+    const raw = storage.getItem(STATE_KEY);
+    if (raw) return JSON.parse(raw) as engine.State;
+    const seed = await createSeed(now());
+    storage.setItem(STATE_KEY, JSON.stringify(seed));
+    return seed;
+  }
+
+  /** Serializes writes across tabs (Web Locks) or, as a fallback, inside this tab. */
+  function withLock<T>(work: () => Promise<T>): Promise<T> {
+    if (typeof navigator !== 'undefined' && navigator.locks) {
+      return navigator.locks.request(LOCK_NAME, work) as Promise<T>;
+    }
+    const run = localQueue.then(work, work);
+    localQueue = run.catch(() => undefined);
+    return run;
+  }
+
+  /** Runs a change against the latest saved state, saves it, then publishes its events. */
+  async function transaction<T>(change: (state: engine.State) => engine.Result<T>): Promise<T> {
+    const { value, events } = await withLock(async () => {
+      const state = await load();
+      const result = change(state);
+      storage.setItem(STATE_KEY, JSON.stringify(state));
+      return result;
+    });
+    emit(events);
+    return clone(value);
+  }
+
+  function sessions(): Record<string, string> {
+    return JSON.parse(storage.getItem(SESSIONS_KEY) ?? '{}') as Record<string, string>;
+  }
+
+  async function userFor(token: string): Promise<engine.StoredUser> {
+    const userId = sessions()[token];
+    const state = await load();
+    return state.users.find((user) => user.id === userId) ?? engine.fail('UNAUTHORIZED', 'Inicia sesión para continuar.');
+  }
+
+  function openSession(user: engine.StoredUser): Session {
+    const token = `token-${crypto.randomUUID()}`;
+    storage.setItem(SESSIONS_KEY, JSON.stringify({ ...sessions(), [token]: user.id }));
+    return { token, user: publicUser(user) };
+  }
+
+  return {
+    async register(input: Registration) {
+      await delay(latency);
+      const email = input.email.trim().toLowerCase();
+      if (input.password.length < 8) engine.fail('VALIDATION_ERROR', 'La contraseña debe tener al menos 8 caracteres.');
+      const passwordHash = await hashPassword(input.password);
+      const user = await transaction((state) => {
+        if (state.users.some((existing) => existing.email === email)) {
+          engine.fail('EMAIL_TAKEN', 'Ya existe una cuenta con ese correo.');
+        }
+        const created: engine.StoredUser = {
+          id: engine.nextId(state, 'user'),
+          email,
+          displayName: input.displayName.trim(),
+          city: input.city.trim() || 'Quito',
+          roles: ['BUYER', 'SELLER'],
+          // The real app verifies the card with the payment provider (Stripe) during sign-up.
+          cardVerified: true,
+          passwordHash,
+        };
+        state.users.push(created);
+        return { value: created, events: [] };
+      });
+      return openSession(user);
+    },
+
+    async login(email, password) {
+      await delay(latency);
+      const state = await load();
+      const passwordHash = await hashPassword(password);
+      const user = state.users.find(
+        (candidate) => candidate.email === email.trim().toLowerCase() && candidate.passwordHash === passwordHash,
+      );
+      if (!user) engine.fail('INVALID_CREDENTIALS', 'Correo o contraseña incorrectos.');
+      return openSession(user);
+    },
+
+    async me(token) {
+      return publicUser(await userFor(token));
+    },
+
+    async listAuctions() {
+      await delay(latency / 2);
+      const state = await load();
+      return clone(state.auctions);
+    },
+
+    async getAuction(id) {
+      await delay(latency / 2);
+      return clone(engine.findAuction(await load(), id));
+    },
+
+    async bidHistory(id) {
+      const state = await load();
+      return clone(
+        state.bids
+          .filter((bid) => bid.auctionId === id)
+          .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)),
+      );
+    },
+
+    async createAuction(token, input: NewAuction): Promise<Auction> {
+      await delay(latency);
+      const seller = await userFor(token);
+      return transaction((state) => engine.createAuction(state, seller, input, now()));
+    },
+
+    async placeBid(token, auctionId, amount, idempotencyKey): Promise<Bid> {
+      await delay(latency);
+      const bidder = await userFor(token);
+      return transaction((state) =>
+        engine.placeBid(state, { auctionId, bidder: publicUser(bidder), amount, idempotencyKey, now: now() }),
+      );
+    },
+
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+
+    async simulateRivalBid(auctionId) {
+      await delay(latency);
+      return transaction((state) => engine.rivalBid(state, auctionId, now()));
+    },
+
+    async closeNow(auctionId) {
+      await transaction((state) => {
+        const current = now();
+        engine.findAuction(state, auctionId).closesAt = new Date(current).toISOString();
+        return engine.closeDueAuctions(state, current);
+      });
+    },
+
+    async closeDueAuctions() {
+      await transaction((state) => engine.closeDueAuctions(state, now()));
+    },
+
+    async resetDemo() {
+      await withLock(async () => {
+        storage.removeItem(STATE_KEY);
+        await load();
+      });
+      emit([{ type: 'created', auctionId: '*', version: 0 }]);
+    },
+  };
+}

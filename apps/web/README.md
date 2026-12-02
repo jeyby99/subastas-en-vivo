@@ -1,5 +1,92 @@
 # apps/web
 
-Auction web app built with **React** (mobile first, installable as a PWA). Whether it uses Vite or Next.js is pending the architecture decision record (Jira GPW-34).
+Auction web app of Live Auctions: React 19 + Vite + TypeScript, mobile first, following the Figma design system (GPW-50). The stack is decided in [ADR-0001](../../docs/architecture/adr/0001-web-app-react-vite.md) (GPW-34).
 
-Status: placeholder.
+> **Status: Sprint 1 functional prototype.** Every Figma buyer and seller screen works, but the backend is simulated in the browser. Data lives in `localStorage`; nothing is sent to a server. The real API arrives in Sprint 2.
+
+## Run
+
+Requires Node.js 22 or newer.
+
+```powershell
+cd apps/web
+npm.cmd ci
+npm.cmd run dev
+```
+
+Open http://127.0.0.1:5173. Other commands:
+
+| Command | What it does |
+|---|---|
+| `npm.cmd run build` | Type-check and build static files into `dist/` |
+| `npm.cmd run preview` | Serve the built app on http://127.0.0.1:4173 |
+| `npm.cmd test` | Unit tests of the bidding rules (Vitest) |
+| `npm.cmd run typecheck` | TypeScript only |
+
+## Demo script (about 5 minutes)
+
+Demo accounts (password `demo1234`, also offered as buttons on the sign-in screen):
+
+| Account | Role in the demo |
+|---|---|
+| `comprador@demo.ec` | Buyer, "Jhon A." |
+| `vendedora@demo.ec` | Ana M., seller of the vintage camera |
+
+1. **Browse.** Open `/subastas`. Filter by category and search in the top bar. The vintage camera ends in about 5 minutes and shows "Termina pronto".
+2. **Bid.** Sign in as the buyer, open the camera and bid $105. The panel shows "Vas ganando" and the history shows "Tú".
+3. **Realtime.** Open the same auction in a **second tab**. Bid there (or press *Controles de demostración > Otro usuario puja*). The first tab updates at once and shows "Te superaron".
+4. **Rules.** Try a bid below the minimum (form error), or sign in as the seller and open her own camera (bidding is blocked).
+5. **Closing.** Wait for the countdown or press *Cerrar ahora*. The panel shows "¡Ganaste!" or the final price.
+6. **Sell.** Go to *Vender*, add a photo from your computer, fill in the form and watch the buyer preview update. Publish, then open the new auction.
+7. **Responsive.** Resize the window: the layout follows the Figma templates for mobile (390), tablet (834) and desktop (1440).
+
+To start over, go to *Cuenta > Reiniciar datos de demostración*.
+
+## Screens and routes
+
+| Route | Screen (Figma) |
+|---|---|
+| `/subastas` | Live now: hero, category chips, auction cards (Row on mobile, Tile on tablet and desktop) |
+| `/subastas/:id` | Auction room with the Bid Panel (open, pending, leading, outbid, won, closed) |
+| `/ingresar` | Welcome back (Sign In Form) |
+| `/crear-cuenta` | Sign up with the card block |
+| `/vender` | Publish an item with buyer preview |
+| `/vender/publicada/:id` | Your auction is live |
+| `/cuenta` | My bids, my auctions, sign out, reset demo |
+| `/como-funciona` | How it works |
+
+## Code map
+
+| Path | Role |
+|---|---|
+| `src/api/types.ts` | DTOs that mirror the planned REST and STOMP contract |
+| `src/api/client.ts` | `AuctionApi`: the only interface the UI uses |
+| `src/api/mock/engine.ts` | Bidding rules as pure functions (same rules as ADR-0002) |
+| `src/api/mock/engine.test.ts` | Tests of those rules |
+| `src/api/mock/mockApi.ts` | Persistence, locking and events that stand in for the server |
+| `src/api/mock/seed.ts` | Sample auctions from the Figma file |
+| `src/lib/queries.ts` | TanStack Query hooks and realtime cache updates |
+| `src/lib/session.tsx` | Signed-in user |
+| `src/components/` | Icon, Auction Card, Badge, Countdown, Nav Bar |
+| `src/pages/` | One file per flow |
+| `src/styles/tokens.css` | Figma variables: colors, spacing, radius, shadows, font |
+| `public/images/auctions/` | Sample item photos from Unsplash ([credits](public/images/auctions/CREDITS.md)) |
+| `src/lib/image.ts` | Shrinks a seller's photo in the browser before it is stored |
+
+## Design mapping
+
+| Figma | Code |
+|---|---|
+| Variables (Navy 900, Blue 600, Gold 500, Green 600, Coral 600, Slate) | `src/styles/tokens.css` |
+| Button Primary / Gold / Secondary / Ghost | `.btn-primary`, `.btn-gold`, `.btn-secondary`, `.btn-ghost` |
+| Badge Live / Ending soon / Leading / Closed | `.badge-live`, `.badge-ending`, `.badge-leading`, `.badge-closed` |
+| Product Thumb | `ProductThumb` in `AuctionCard.tsx` |
+| Auction Card Row / Tile | `AuctionCard` (Row below 768 px, Tile above) |
+| Bid Panel | `BidPanel` in `pages/AuctionRoom.tsx` |
+| Nav Bar Mobile Top + Tabs, Tablet, Desktop | `components/Layout.tsx` |
+
+Interface text is in Spanish for Ecuadorian users; code and docs are in English.
+
+## Known limits of the prototype
+
+See *What the Sprint 1 prototype simulates* in [`docs/architecture`](../../docs/architecture/README.md#what-the-sprint-1-prototype-simulates). In short: no real server, no real payments, photos stay in the browser, demo-only authentication.

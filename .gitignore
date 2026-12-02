@@ -2,9 +2,11 @@
 node_modules/
 dist/
 build/
+release/
 target/
 .astro/
 .next/
+.turbo/
 
 # Environment and secrets
 .env
