@@ -18,4 +18,4 @@ Minimum amount: the starting price for the first bid, otherwise the current acce
 
 ![diagram](./gpw-32-bid-uml-rendered-3.svg)
 
-A declined payment is not a voluntary withdrawal and does not trigger the penalty. No charge happens when a bid is placed; charging starts only after closing.
+A declined payment is not a voluntary withdrawal and does not trigger the penalty. No charge happens when a bid is placed; charging starts only after closing. A voluntary withdrawal passes the purchase to the next eligible bidder at once, with the same single charge used when the recovery window expires (SRS PO-15, GPW-107).
