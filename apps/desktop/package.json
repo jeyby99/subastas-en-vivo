@@ -5,10 +5,31 @@
   "description": "Live Auctions desktop app: the web app in an Electron window",
   "main": "main.cjs",
   "scripts": {
-    "start": "electron ."
+    "start": "electron .",
+    "package:qa": "npm run build -w live-auctions-web -- --mode qa && electron-builder --win portable --publish never -c.artifactName=LiveAuctions-QA.exe",
+    "package:prod": "npm run build -w live-auctions-web -- --mode production && electron-builder --win portable --publish never -c.artifactName=LiveAuctions-PROD.exe"
   },
   "devDependencies": {
     "electron": "45.6.0",
     "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.liveauctions.desktop",
+    "productName": "Subastas en vivo",
+    "files": [
+      "main.cjs"
+    ],
+    "extraResources": [
+      {
+        "from": "../web/dist",
+        "to": "web"
+      }
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "win": {
+      "target": "portable"
+    }
   }
 }
