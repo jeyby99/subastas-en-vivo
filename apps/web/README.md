@@ -22,6 +22,8 @@ Open http://127.0.0.1:5173. Other commands:
 | `npm.cmd run preview` | Serve the built app on http://127.0.0.1:4173 |
 | `npm.cmd test` | Unit tests of the bidding rules (Vitest) |
 | `npm.cmd run typecheck` | TypeScript only |
+| `npm.cmd run test:coverage` | Unit tests with a coverage report in `coverage/` |
+| `npm.cmd run test:e2e` | E2E tests with Playwright (desktop and mobile) against `npm run preview`, or against `E2E_BASE_URL` |
 
 ## Demo script (about 5 minutes)
 

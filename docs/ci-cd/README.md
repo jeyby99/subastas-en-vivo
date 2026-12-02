@@ -1,0 +1,107 @@
+# CI/CD with GitHub Actions
+
+Jira: GPW-103 (story US-01, GPW-59). Workflows: [`.github/workflows/ci-cd.yml`](../../.github/workflows/ci-cd.yml) and [`.github/workflows/deploy-web.yml`](../../.github/workflows/deploy-web.yml).
+
+## Pipeline
+
+```mermaid
+flowchart LR
+    subgraph S1[1. Quality]
+        U[Web: typecheck +<br/>unit tests + coverage]
+        A[API: Maven verify]
+        S[SonarCloud]
+    end
+    U --> S
+    U --> B[2. Build<br/>Docker image]
+    A --> B
+    B --> E[3. E2E / functional<br/>Playwright]
+    B --> L[3. Load test<br/>k6]
+    E --> P[4. Push to<br/>Docker Hub]
+    L --> P
+    P -->|branch test| QA[5. Deploy QA]
+    P -->|branch main| AP{{Manual approval}} --> PROD[5. Deploy PROD]
+```
+
+| Stage | Job | What it does | Runs on |
+|---|---|---|---|
+| 1 | `web-unit-tests` | `npm ci`, TypeScript check, Vitest unit tests with V8 coverage | every push and PR |
+| 1 | `api-tests` | `mvn verify` in `apps/api` (unit and Testcontainers integration tests). Skipped with a notice while `apps/api/pom.xml` does not exist | every push and PR |
+| 1 | `sonarcloud` | Static analysis, coverage and quality gate. The gate is reported but does not stop the pipeline. Skipped with a warning if SonarCloud is not configured | every push and same-repo PR |
+| 2 | `docker-image` | Builds `apps/web/Dockerfile` once (Vite mode `qa`, or `production` on `main`) and keeps it as a run artifact | every push and PR |
+| 3 | `e2e-tests` | Starts that image and runs Playwright on desktop and mobile viewports: health, browse, search, deep link, sign-in and bid rules | every push and PR |
+| 3 | `load-tests` | Starts that image and runs k6 with 20 virtual users. Fails if more than 1% of requests fail or p95 > 500 ms | every push and PR |
+| 4 | `publish-image` | Pushes **the same tested image** to Docker Hub as `:qa` or `:prod` plus `:sha-<commit>` | push to `test` or `main` |
+| 5 | `deploy-qa` | SSH to the QA server, run the new container, check `/health`, roll back to the previous image if the check fails | push to `test` |
+| 5 | `deploy-prod` | Same as QA, but the `production` environment waits for a reviewer to approve | push to `main` |
+
+Pull requests run stages 1 to 3: nothing is published or deployed from a PR. The existing `PR checks` workflow still validates PR titles and branch names.
+
+## One-time setup (repository admin)
+
+Secrets are entered only in GitHub (**Settings > Secrets and variables > Actions**) and never in the repository.
+
+### Repository secrets and variables
+
+| Kind | Name | Value |
+|---|---|---|
+| Variable | `DOCKERHUB_USERNAME` | Docker Hub user or organization that owns `live-auctions-web` |
+| Secret | `DOCKERHUB_TOKEN` | Docker Hub access token with *Read & Write* permission (Docker Hub > Account settings > Personal access tokens) |
+| Secret | `SONAR_TOKEN` | SonarCloud token (My Account > Security) |
+| Variable | `SONAR_ORGANIZATION` | SonarCloud organization key |
+| Variable | `SONAR_PROJECT_KEY` | SonarCloud project key |
+
+In SonarCloud, turn off *Automatic Analysis* for the project (Administration > Analysis Method), because the analysis runs in GitHub Actions.
+
+### Environments
+
+Create two environments in **Settings > Environments**:
+
+| Environment | Protection | Secrets | Variables |
+|---|---|---|---|
+| `qa` | Deployment branches: `test` only | `EC2_HOST`, `EC2_USER`, `EC2_SSH_KEY` | `APP_PORT`, `PUBLIC_URL` |
+| `production` | Required reviewers (for example the instructor or the Tech Lead); deployment branches: `main` only | `EC2_HOST`, `EC2_USER`, `EC2_SSH_KEY` | `APP_PORT`, `PUBLIC_URL` |
+
+- `EC2_HOST`: public IP or DNS name of the server. `EC2_USER`: `ec2-user` (Amazon Linux) or `ubuntu`.
+- `EC2_SSH_KEY`: the full content of the private key (`.pem`) of that server.
+- `APP_PORT`: host port of the container, for example `8091` for QA and `8092` for PROD. Open it in the security group.
+- `PUBLIC_URL`: for example `http://<public-ip>:8091`. Optional; when set, the pipeline also checks `/health` from outside.
+
+Required reviewers on a private repository need a paid GitHub plan; on a public repository they are free.
+
+### Server
+
+The server needs Docker, `curl`, and the SSH user in the `docker` group. Amazon Linux 2023:
+
+```bash
+sudo dnf install -y docker
+sudo systemctl enable --now docker
+sudo usermod -aG docker ec2-user   # sign out and in again
+```
+
+The image on Docker Hub must be public, or the server must run `docker login` once.
+
+## Run the same checks locally
+
+From the repository root (Windows PowerShell: use `npm.cmd`):
+
+```bash
+npm ci
+npm run typecheck -w live-auctions-web
+npm run test:coverage -w live-auctions-web
+docker build -f apps/web/Dockerfile -t live-auctions-web:ci .
+docker run -d --name web -p 8080:8080 live-auctions-web:ci
+npx --workspace live-auctions-web playwright install chromium
+E2E_BASE_URL=http://127.0.0.1:8080 npm run test:e2e -w live-auctions-web
+k6 run apps/web/load/k6-smoke.js
+```
+
+## Rollback
+
+`infra/deploy/deploy-web.sh` remembers the image that was running, starts the new one and polls `/health` for 30 seconds. If the new container does not start or never becomes healthy, it starts the previous image again and the job fails, so the run shows red even though users still get the last good version.
+
+To roll back by hand to any earlier commit, run the script on the server with an older tag, for example `bash deploy-web.sh <user>/live-auctions-web:sha-1a2b3c4 live-auctions-web-prod 8092`.
+
+## Next steps
+
+- When `apps/api` exists: add its Dockerfile and image, its source folder to `sonar-project.properties`, and its endpoints to the k6 script.
+- Replace the single-container deployment with the Docker Compose stack, the load balancer and the API Gateway of the target architecture.
