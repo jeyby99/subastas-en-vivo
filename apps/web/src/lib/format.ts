@@ -1,5 +1,6 @@
 import type { Auction, Category } from '../api';
 import type { IconName } from '../components/Icon';
+import { randomId } from './webCrypto';
 
 const usd = new Intl.NumberFormat('es-EC', {
   style: 'currency',
@@ -60,5 +61,5 @@ export function initials(name: string): string {
 }
 
 export function newIdempotencyKey(): string {
-  return crypto.randomUUID();
+  return randomId();
 }
