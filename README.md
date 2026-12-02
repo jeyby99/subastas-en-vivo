@@ -35,7 +35,7 @@ Tasks run through [Turborepo](https://turborepo.com) (`turbo.json`), which cache
 | `npm run typecheck` | Type-checks every workspace |
 | `npx turbo run build --filter=live-auctions-web` | Builds a single app |
 
-Workspaces: `apps/web` (the desktop and mobile apps join as they are added). `apps/landing` and `apps/cms` keep their own install, because the landing build needs the CMS running. `apps/api` (Maven) builds on its own.
+Workspaces: `apps/web`, `apps/desktop` (Windows) and `apps/mobile` (Android). `apps/landing` and `apps/cms` keep their own install, because the landing build needs the CMS running. `apps/api` (Maven) builds on its own.
 
 ## Try the prototype
 
