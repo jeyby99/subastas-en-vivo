@@ -1,0 +1,665 @@
+openapi: 3.0.3
+info:
+  title: Live Auctions API
+  version: 0.1.0-sprint2
+  description: |
+    REST contract of `apps/api` for Sprint 2 (Jira GPW-94). This file is the source of truth;
+    `apps/web/src/api/types.ts` is the front-end copy and must match it.
+
+    **Errors.** Every error response has one shape: `{ code, message, params }` (schema `ApiError`).
+    The HTTP status groups the errors; the client decides what to show from `code`, never from `message`.
+
+    | HTTP | `code` | When |
+    |---|---|---|
+    | 400 | `VALIDATION_ERROR` | A field is missing or invalid; `params.field` names it |
+    | 401 | `UNAUTHORIZED` | Missing, invalid or expired JWT |
+    | 401 | `INVALID_CREDENTIALS` | Wrong email or password on sign-in |
+    | 403 | `FORBIDDEN` | Signed in, but without the role the endpoint needs |
+    | 403 | `SELLER_CANNOT_BID` | The bidder is the seller of the auction |
+    | 404 | `NOT_FOUND` | The auction does not exist |
+    | 409 | `EMAIL_TAKEN` | An account with that email already exists |
+    | 409 | `AUCTION_CLOSED` | The auction is not `OPEN` or the server time is past `closesAt` |
+    | 409 | `BID_TOO_LOW` | `amount` is below the minimum; `params.minimum` carries it |
+
+    **Bidding rules (ADR-0002).** `POST /api/auctions/{id}/bids` locks the auction row and checks, in this order:
+    the auction is open by server time, the bidder is not the seller, and
+    `amount >= currentPrice + minimumRaise` (the first bid may equal `startingPrice`).
+    A retry with the same `Idempotency-Key` by the same bidder returns the original bid with `200` and creates nothing.
+
+    **Realtime (not REST).** Clients connect to `/ws` (STOMP) and subscribe to
+    `/topic/auctions/{id}/price`, `/topic/auctions/{id}/bids` and `/topic/auctions/{id}/status`.
+    Events are published only after the transaction commits and carry the auction `version`;
+    the client ignores events older than the version it shows. Their payloads are documented
+    under `components/schemas` (`PriceEvent`, `BidEvent`, `StatusEvent`) for reference.
+
+    **Out of Sprint 2 scope:** card verification with Stripe (payments, Sprint 3), photo upload,
+    pagination of the auction list, closing and awarding (M4).
+servers:
+  - url: http://localhost:8080
+    description: Local stack (Spring Boot default port)
+tags:
+  - name: Auth
+    description: Accounts and sessions
+  - name: Auctions
+    description: Browse and publish auctions
+  - name: Bids
+    description: Bid history and bid placement
+
+paths:
+  /api/auth/register:
+    post:
+      tags: [Auth]
+      operationId: register
+      summary: Create an account
+      description: |
+        Creates a user with the roles `BUYER` and `SELLER` and signs them in.
+        The password is stored with BCrypt and never returned or logged.
+        Card verification (Stripe SetupIntent) is left for Sprint 3, so `cardVerified` is `false`.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Registration'
+      responses:
+        '201':
+          description: Account created; the user is signed in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '409':
+          description: '`EMAIL_TAKEN`: an account with that email already exists.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: EMAIL_TAKEN
+                message: An account with that email already exists.
+
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      operationId: login
+      summary: Sign in and get a JWT
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Credentials'
+      responses:
+        '200':
+          description: Signed in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          description: '`INVALID_CREDENTIALS`: wrong email or password. The message does not say which one.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: INVALID_CREDENTIALS
+                message: Wrong email or password.
+
+  /api/auth/me:
+    get:
+      tags: [Auth]
+      operationId: me
+      summary: Get the signed-in user
+      responses:
+        '200':
+          description: The user that owns the JWT.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/auctions:
+    get:
+      tags: [Auctions]
+      operationId: listAuctions
+      summary: List live and recent auctions
+      description: Public. Without filters it returns every auction, the ones closing soonest first.
+      security: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/AuctionStatus'
+        - name: category
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/Category'
+        - name: q
+          in: query
+          required: false
+          description: Text searched in the title and the description, case-insensitive.
+          schema:
+            type: string
+            maxLength: 100
+      responses:
+        '200':
+          description: Matching auctions.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Auction'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+    post:
+      tags: [Auctions]
+      operationId: createAuction
+      summary: Publish an item for auction
+      description: |
+        Needs the `SELLER` role. The auction opens at once with status `OPEN`;
+        the server sets `minimumRaise`, `currentPrice = startingPrice` and `version = 1`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewAuction'
+      responses:
+        '201':
+          description: Auction published.
+          headers:
+            Location:
+              description: URL of the new auction, `/api/auctions/{id}`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Auction'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/auctions/{id}:
+    get:
+      tags: [Auctions]
+      operationId: getAuction
+      summary: Get an auction's full details
+      description: Public. Includes `version`, which the client compares with realtime events.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/AuctionId'
+      responses:
+        '200':
+          description: The auction.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Auction'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/auctions/{id}/bids:
+    get:
+      tags: [Bids]
+      operationId: bidHistory
+      summary: Get the bid history of an auction
+      description: Public. Newest bid first.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/AuctionId'
+      responses:
+        '200':
+          description: Bids of the auction, newest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Bid'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [Bids]
+      operationId: placeBid
+      summary: Place a bid
+      description: |
+        Needs the `BUYER` role. Runs under a row lock on the auction (ADR-0002), so simultaneous
+        bids are processed one at a time. After commit the server publishes the price, bid and
+        status events.
+      parameters:
+        - $ref: '#/components/parameters/AuctionId'
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: |
+            One value per bid attempt, generated by the client (a UUID v4 is recommended) and reused
+            unchanged on retries. Unique per auction and bidder: `UNIQUE (auction_id, user_id, idempotency_key)`.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+          example: 3f6c2b1e-8a4d-4c1f-9b7e-2d5a6e8f0c13
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewBid'
+      responses:
+        '201':
+          description: Bid accepted. It is now the leading bid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Bid'
+        '200':
+          description: Retry of a request already processed with the same `Idempotency-Key`; the original bid is returned and nothing changes.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Bid'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: '`FORBIDDEN` (the user lacks the `BUYER` role) or `SELLER_CANNOT_BID`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: SELLER_CANNOT_BID
+                message: You cannot bid on your own auction.
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: '`AUCTION_CLOSED` or `BID_TOO_LOW`. For `BID_TOO_LOW`, `params.minimum` is the lowest valid amount now.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              examples:
+                bidTooLow:
+                  value:
+                    code: BID_TOO_LOW
+                    message: The minimum bid is 125.00.
+                    params:
+                      minimum: 125.00
+                auctionClosed:
+                  value:
+                    code: AUCTION_CLOSED
+                    message: The auction is already closed.
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: 'Send `Authorization: Bearer <token>` with the token from register or login.'
+
+  parameters:
+    AuctionId:
+      name: id
+      in: path
+      required: true
+      description: Auction id.
+      schema:
+        type: string
+
+  responses:
+    ValidationError:
+      description: '`VALIDATION_ERROR`: a field is missing or invalid. `params.field` names the field.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+          example:
+            code: VALIDATION_ERROR
+            message: The title must have at least 3 characters.
+            params:
+              field: title
+    Unauthorized:
+      description: '`UNAUTHORIZED`: missing, invalid or expired JWT.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+          example:
+            code: UNAUTHORIZED
+            message: Sign in to continue.
+    Forbidden:
+      description: '`FORBIDDEN`: the user does not have the role this endpoint needs.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+          example:
+            code: FORBIDDEN
+            message: You do not have permission to do this.
+    NotFound:
+      description: '`NOT_FOUND`: the auction does not exist.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+          example:
+            code: NOT_FOUND
+            message: The auction does not exist.
+
+  schemas:
+    Role:
+      type: string
+      enum: [BUYER, SELLER, ADMIN]
+    AuctionStatus:
+      type: string
+      enum: [SCHEDULED, OPEN, CLOSED]
+    BidStatus:
+      type: string
+      enum: [ACCEPTED, OUTBID, WON, LOST]
+      description: '`ACCEPTED` is the leading bid; it becomes `OUTBID` when beaten, and `WON` or `LOST` when the auction closes.'
+    Category:
+      type: string
+      enum: [CAMERAS, MUSIC, BIKES, HOME]
+    Money:
+      type: number
+      format: double
+      minimum: 0.01
+      multipleOf: 0.01
+      description: Amount with at most two decimals.
+      example: 120.00
+
+    ErrorCode:
+      type: string
+      enum:
+        - VALIDATION_ERROR
+        - UNAUTHORIZED
+        - FORBIDDEN
+        - NOT_FOUND
+        - AUCTION_CLOSED
+        - SELLER_CANNOT_BID
+        - BID_TOO_LOW
+        - EMAIL_TAKEN
+        - INVALID_CREDENTIALS
+    ApiError:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          $ref: '#/components/schemas/ErrorCode'
+        message:
+          type: string
+          description: Human-readable text. Clients may show it but must decide by `code`.
+        params:
+          type: object
+          additionalProperties: true
+          description: Extra data for the error, such as `field` or `minimum`.
+
+    Registration:
+      type: object
+      required: [displayName, email, password, city]
+      properties:
+        displayName:
+          type: string
+          minLength: 2
+          maxLength: 60
+        email:
+          type: string
+          format: email
+          maxLength: 254
+          description: Stored in lower case; must be unique.
+        password:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 72
+          writeOnly: true
+          description: At least 8 characters. BCrypt uses the first 72 bytes.
+        city:
+          type: string
+          minLength: 2
+          maxLength: 60
+    Credentials:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+          writeOnly: true
+    Session:
+      type: object
+      required: [token, user]
+      properties:
+        token:
+          type: string
+          description: 'JWT to send as `Authorization: Bearer <token>`.'
+        user:
+          $ref: '#/components/schemas/User'
+    User:
+      type: object
+      required: [id, email, displayName, city, roles, cardVerified]
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+          format: email
+        displayName:
+          type: string
+        city:
+          type: string
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/Role'
+        cardVerified:
+          type: boolean
+          description: Always `false` in Sprint 2; set by the Stripe card check in Sprint 3.
+
+    NewAuction:
+      type: object
+      required: [title, description, category, startingPrice, closesAt]
+      properties:
+        title:
+          type: string
+          minLength: 3
+          maxLength: 120
+        description:
+          type: string
+          maxLength: 2000
+        category:
+          $ref: '#/components/schemas/Category'
+        startingPrice:
+          allOf:
+            - $ref: '#/components/schemas/Money'
+          minimum: 1
+          description: At least 1.
+        closesAt:
+          type: string
+          format: date-time
+          description: Closing time in ISO 8601 with offset; at least one minute after the server time.
+        imageUrl:
+          type: string
+          format: uri
+          nullable: true
+          description: Optional photo URL. Photo upload comes in a later sprint.
+    Auction:
+      type: object
+      required:
+        - id
+        - sellerId
+        - sellerName
+        - sellerCity
+        - title
+        - description
+        - category
+        - imageUrl
+        - startingPrice
+        - currentPrice
+        - minimumRaise
+        - bidCount
+        - watchers
+        - status
+        - closesAt
+        - leaderId
+        - winnerBidId
+        - version
+        - createdAt
+      properties:
+        id:
+          type: string
+        sellerId:
+          type: string
+        sellerName:
+          type: string
+        sellerCity:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        category:
+          $ref: '#/components/schemas/Category'
+        imageUrl:
+          type: string
+          nullable: true
+          description: Main photo, or null when the seller did not upload one.
+        startingPrice:
+          $ref: '#/components/schemas/Money'
+        currentPrice:
+          $ref: '#/components/schemas/Money'
+        minimumRaise:
+          $ref: '#/components/schemas/Money'
+        bidCount:
+          type: integer
+          minimum: 0
+        watchers:
+          type: integer
+          minimum: 0
+        status:
+          $ref: '#/components/schemas/AuctionStatus'
+        closesAt:
+          type: string
+          format: date-time
+        leaderId:
+          type: string
+          nullable: true
+          description: Id of the user with the leading bid, or null with no bids.
+        winnerBidId:
+          type: string
+          nullable: true
+          description: Set when the auction closes with a winner.
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Increases on every committed change; realtime clients ignore older events.
+        createdAt:
+          type: string
+          format: date-time
+
+    NewBid:
+      type: object
+      required: [amount]
+      properties:
+        amount:
+          $ref: '#/components/schemas/Money'
+    Bid:
+      type: object
+      required: [id, auctionId, bidderId, bidderName, amount, status, idempotencyKey, createdAt]
+      properties:
+        id:
+          type: string
+        auctionId:
+          type: string
+        bidderId:
+          type: string
+        bidderName:
+          type: string
+        amount:
+          $ref: '#/components/schemas/Money'
+        status:
+          $ref: '#/components/schemas/BidStatus'
+        idempotencyKey:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    PriceEvent:
+      type: object
+      description: 'STOMP `/topic/auctions/{id}/price`, after commit.'
+      required: [type, auctionId, currentPrice, bidCount, leaderId, version]
+      properties:
+        type:
+          type: string
+          enum: [price]
+        auctionId:
+          type: string
+        currentPrice:
+          $ref: '#/components/schemas/Money'
+        bidCount:
+          type: integer
+        leaderId:
+          type: string
+          nullable: true
+        version:
+          type: integer
+          format: int64
+    BidEvent:
+      type: object
+      description: 'STOMP `/topic/auctions/{id}/bids`, after commit.'
+      required: [type, auctionId, bid, version]
+      properties:
+        type:
+          type: string
+          enum: [bid]
+        auctionId:
+          type: string
+        bid:
+          $ref: '#/components/schemas/Bid'
+        version:
+          type: integer
+          format: int64
+    StatusEvent:
+      type: object
+      description: 'STOMP `/topic/auctions/{id}/status`, after commit.'
+      required: [type, auctionId, status, winnerBidId, version]
+      properties:
+        type:
+          type: string
+          enum: [status]
+        auctionId:
+          type: string
+        status:
+          $ref: '#/components/schemas/AuctionStatus'
+        winnerBidId:
+          type: string
+          nullable: true
+        version:
+          type: integer
+          format: int64
+
+security:
+  - bearerAuth: []

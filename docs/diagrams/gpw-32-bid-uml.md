@@ -152,8 +152,15 @@ sequenceDiagram
       Clock->>DB: Payment DECLINED, recovery deadline = now + 24 h
       Clock->>Notify: Ask winner to update the card within 24 h
       alt Winner withdraws voluntarily within 24 h
-        Clock->>DB: Record withdrawal with 10% penalty
-        Note over Clock,DB: Next step follows the approved policy (open point FR-028, GPW-107)
+        Clock->>DB: Record withdrawal, no penalty because the original charge was declined
+        Clock->>DB: Find next eligible bidder by amount (PO-15, GPW-107)
+        alt No next eligible bidder
+          Clock->>DB: Outcome CLOSED_WITHOUT_SALE
+        else Next bidder exists
+          Clock->>Notify: Notify second bidder
+          Clock->>PSP: Charge the second bidder's own accepted bid
+          Clock->>DB: SOLD if it succeeds, otherwise CLOSED_WITHOUT_SALE
+        end
       else Winner fixes the card within 24 h
         Clock->>PSP: Retry charge
         Clock->>DB: Outcome SOLD if the retry succeeds
@@ -171,4 +178,4 @@ sequenceDiagram
   end
 ```
 
-A declined payment is not a voluntary withdrawal and does not trigger the penalty. No charge happens when a bid is placed; charging starts only after closing.
+A declined payment is not a voluntary withdrawal and does not trigger the penalty. No charge happens when a bid is placed; charging starts only after closing. A voluntary withdrawal passes the purchase to the next eligible bidder at once, with the same single charge used when the recovery window expires (SRS PO-15, GPW-107).
