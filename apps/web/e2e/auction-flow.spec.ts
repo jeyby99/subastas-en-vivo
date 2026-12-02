@@ -47,3 +47,26 @@ test('a buyer signs in and places a valid bid', async ({ page }) => {
   await panel.getByRole('button', { name: /^Pujar/ }).click();
   await expect(panel.getByRole('status')).toContainText('Vas ganando');
 });
+
+test('the app works on a plain http page, without a secure context', async ({ page }) => {
+  // QA is served over http on a public IP, where browsers hide crypto.subtle and crypto.randomUUID.
+  // CI runs on 127.0.0.1, which counts as secure, so remove them here to reproduce QA.
+  await page.addInitScript(() => {
+    Object.defineProperty(Crypto.prototype, 'subtle', { get: () => undefined, configurable: true });
+    Object.defineProperty(Crypto.prototype, 'randomUUID', { value: undefined, configurable: true });
+  });
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+
+  await page.goto('/ingresar');
+  await page.getByRole('button', { name: 'Comprador' }).click();
+  await page.getByRole('button', { name: 'Ingresar' }).click();
+  await expect(page).toHaveURL(/\/subastas$/);
+
+  await page.getByText('Cámara de rollo vintage').click();
+  const panel = page.getByRole('complementary', { name: 'Panel de pujas' });
+  await panel.getByLabel('Monto de tu puja en dólares').fill('150');
+  await panel.getByRole('button', { name: /^Pujar/ }).click();
+  await expect(panel.getByRole('status')).toContainText('Vas ganando');
+  expect(errors).toEqual([]);
+});

@@ -2,6 +2,7 @@
 // Closing times are relative to the moment the demo starts, so every presentation begins fresh.
 
 import type { Auction, Bid, Category } from '../types';
+import { sha256Hex } from '../../lib/webCrypto';
 import type { State, StoredUser } from './engine';
 
 const MINUTE = 60_000;
@@ -146,10 +147,8 @@ const items: Array<SeedAuction> = [
   },
 ];
 
-export async function hashPassword(password: string): Promise<string> {
-  const data = new TextEncoder().encode(`live-auctions-demo:${password}`);
-  const digest = await crypto.subtle.digest('SHA-256', data);
-  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+export function hashPassword(password: string): Promise<string> {
+  return sha256Hex(`live-auctions-demo:${password}`);
 }
 
 export async function createSeed(now: number): Promise<State> {
