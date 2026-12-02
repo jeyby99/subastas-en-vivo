@@ -9,6 +9,7 @@
 
 import type { AuctionApi } from '../client';
 import type { Auction, AuctionEvent, Bid, NewAuction, Registration, Session, User } from '../types';
+import { randomId } from '../../lib/webCrypto';
 import * as engine from './engine';
 import { createSeed, hashPassword } from './seed';
 
@@ -100,7 +101,7 @@ export function createMockApi(options: MockOptions = {}): AuctionApi {
   }
 
   function openSession(user: engine.StoredUser): Session {
-    const token = `token-${crypto.randomUUID()}`;
+    const token = `token-${randomId()}`;
     storage.setItem(SESSIONS_KEY, JSON.stringify({ ...sessions(), [token]: user.id }));
     return { token, user: publicUser(user) };
   }
