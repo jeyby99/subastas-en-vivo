@@ -1,0 +1,313 @@
+# CI/CD pipeline of Live Auctions (GPW-103).
+#
+#   1. Quality (in parallel):  web unit tests + coverage | API tests (Maven) | SonarCloud
+#   2. Build:                  Docker image of apps/web, built once and reused below
+#   3. Tests on the image:     E2E/functional (Playwright) | load (k6)
+#   4. Publish:                push the tested image to Docker Hub     (push to test or main only)
+#   5. Deploy:                 test -> QA automatically, main -> PROD after manual approval
+#
+# Pull requests run stages 1 to 3 only: nothing is published or deployed from a PR.
+# Setup of secrets, variables and environments: docs/ci-cd/README.md
+name: CI/CD
+
+on:
+  push:
+    branches: [dev, test, main]
+  pull_request:
+    branches: [dev, test, main]
+  workflow_dispatch:
+
+# A new push to the same branch or PR cancels the run that is still going,
+# except on test and main, where a deployment must never be cut in half.
+concurrency:
+  group: ci-cd-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_name != 'test' && github.ref_name != 'main' }}
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: 22
+  # The desktop workspace pulls in Electron; CI does not need its binary.
+  ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+
+jobs:
+  # ---------------------------------------------------------------- 1. Quality
+  web-unit-tests:
+    name: Web - typecheck and unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type-check
+        run: npm run typecheck -w live-auctions-web
+
+      - name: Unit tests with coverage (Vitest)
+        run: npm run test:coverage -w live-auctions-web
+
+      - name: Keep the coverage report for SonarCloud
+        uses: actions/upload-artifact@v7
+        with:
+          name: web-coverage
+          path: apps/web/coverage/lcov.info
+          retention-days: 7
+
+  api-tests:
+    name: API - build and tests (Maven)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Look for the Spring Boot project
+        id: api
+        run: |
+          if [ -f apps/api/pom.xml ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::apps/api has no pom.xml yet, so the backend tests are skipped."
+          fi
+
+      - name: Set up Java 17
+        if: steps.api.outputs.present == 'true'
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: maven
+
+      - name: Build and run unit and integration tests
+        if: steps.api.outputs.present == 'true'
+        working-directory: apps/api
+        run: |
+          if [ -f mvnw ]; then chmod +x mvnw && ./mvnw -B verify; else mvn -B verify; fi
+
+      - name: Keep the test reports
+        if: always() && steps.api.outputs.present == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: api-test-reports
+          path: apps/api/target/*-reports/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  sonarcloud:
+    name: SonarCloud analysis
+    needs: web-unit-tests
+    runs-on: ubuntu-latest
+    # Pull requests from forks do not receive secrets, so they cannot be analyzed.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # full history, so SonarCloud can tell new code from old code
+
+      - name: Check that SonarCloud is configured
+        id: sonar
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_ORGANIZATION: ${{ vars.SONAR_ORGANIZATION }}
+          SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY }}
+        run: |
+          if [ -n "$SONAR_TOKEN" ] && [ -n "$SONAR_ORGANIZATION" ] && [ -n "$SONAR_PROJECT_KEY" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::SONAR_TOKEN, SONAR_ORGANIZATION or SONAR_PROJECT_KEY is not set, so the SonarCloud analysis is skipped."
+          fi
+
+      - name: Download the coverage report
+        if: steps.sonar.outputs.configured == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: web-coverage
+          path: apps/web/coverage
+
+      - name: Make coverage paths relative to the repository root
+        if: steps.sonar.outputs.configured == 'true'
+        run: sed -i 's|^SF:src/|SF:apps/web/src/|' apps/web/coverage/lcov.info
+
+      - name: Scan
+        if: steps.sonar.outputs.configured == 'true'
+        uses: SonarSource/sonarqube-scan-action@v8
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        with:
+          args: >
+            -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }}
+            -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY }}
+
+  # ---------------------------------------------------------------- 2. Build
+  docker-image:
+    name: Docker - build the web image
+    needs: [web-unit-tests, api-tests]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Choose the Vite mode
+        id: mode
+        run: |
+          if [ "$GITHUB_REF_NAME" = "main" ] && [ "$GITHUB_EVENT_NAME" != "pull_request" ]; then
+            echo "value=production" >> "$GITHUB_OUTPUT"
+          else
+            echo "value=qa" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build the image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: apps/web/Dockerfile
+          build-args: BUILD_MODE=${{ steps.mode.outputs.value }}
+          tags: live-auctions-web:ci
+          outputs: type=docker,dest=${{ runner.temp }}/web-image.tar
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # The same file is tested in stage 3 and pushed in stage 4:
+      # what reaches Docker Hub is exactly what passed the tests.
+      - name: Keep the image for the next jobs
+        uses: actions/upload-artifact@v7
+        with:
+          name: web-image
+          path: ${{ runner.temp }}/web-image.tar
+          retention-days: 1
+
+  # ---------------------------------------------------------------- 3. Tests on the image
+  e2e-tests:
+    name: Web - E2E and functional tests (Playwright)
+    needs: docker-image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/start-web-container
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Install dependencies and the Chromium browser
+        run: |
+          npm ci
+          npx --workspace live-auctions-web playwright install --with-deps chromium
+
+      - name: Run Playwright on desktop and mobile viewports
+        run: npm run test:e2e -w live-auctions-web
+        env:
+          E2E_BASE_URL: http://127.0.0.1:8080
+
+      - name: Keep the Playwright report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: apps/web/playwright-report/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  load-tests:
+    name: Web - load test (k6)
+    needs: docker-image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/start-web-container
+
+      - uses: grafana/setup-k6-action@v1
+
+      - name: Run 20 virtual users against the container
+        run: k6 run --summary-export k6-summary.json apps/web/load/k6-smoke.js
+        env:
+          BASE_URL: http://127.0.0.1:8080
+
+      - name: Keep the k6 summary
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: k6-summary
+          path: k6-summary.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # ---------------------------------------------------------------- 4. Publish
+  publish-image:
+    name: Docker Hub - push the tested image
+    needs: [e2e-tests, load-tests]
+    if: github.event_name != 'pull_request' && (github.ref_name == 'test' || github.ref_name == 'main')
+    runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.tags.outputs.image }}
+    steps:
+      - name: Check the Docker Hub settings
+        env:
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          if [ -z "$DOCKERHUB_USERNAME" ] || [ -z "$DOCKERHUB_TOKEN" ]; then
+            echo "::error::Set the DOCKERHUB_USERNAME variable and the DOCKERHUB_TOKEN secret (see docs/ci-cd/README.md)."
+            exit 1
+          fi
+
+      - name: Download the tested image
+        uses: actions/download-artifact@v8
+        with:
+          name: web-image
+          path: ${{ runner.temp }}
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v4
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Tag with the environment and the commit, then push
+        id: tags
+        env:
+          REPOSITORY: ${{ vars.DOCKERHUB_USERNAME }}/live-auctions-web
+        run: |
+          if [ "$GITHUB_REF_NAME" = "main" ]; then environment_tag=prod; else environment_tag=qa; fi
+          commit_tag="sha-${GITHUB_SHA::7}"
+          docker load --input "$RUNNER_TEMP/web-image.tar"
+          for tag in "$environment_tag" "$commit_tag"; do
+            docker tag live-auctions-web:ci "$REPOSITORY:$tag"
+            docker push "$REPOSITORY:$tag"
+          done
+          echo "image=$REPOSITORY:$commit_tag" >> "$GITHUB_OUTPUT"
+          echo "Pushed \`$REPOSITORY:$environment_tag\` and \`$REPOSITORY:$commit_tag\`" >> "$GITHUB_STEP_SUMMARY"
+
+  # ---------------------------------------------------------------- 5. Deploy
+  deploy-qa:
+    name: Deploy QA
+    needs: publish-image
+    if: github.ref_name == 'test'
+    uses: ./.github/workflows/deploy-web.yml
+    with:
+      environment: qa
+      image: ${{ needs.publish-image.outputs.image }}
+      container-name: live-auctions-web-qa
+    secrets: inherit
+
+  deploy-prod:
+    name: Deploy PROD
+    needs: publish-image
+    if: github.ref_name == 'main'
+    uses: ./.github/workflows/deploy-web.yml
+    with:
+      environment: production
+      image: ${{ needs.publish-image.outputs.image }}
+      container-name: live-auctions-web-prod
+    secrets: inherit
