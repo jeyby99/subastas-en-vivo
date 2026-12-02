@@ -25,11 +25,15 @@ npm.cmd ci
 npm.cmd run dev
 ```
 
+Tasks run through [Turborepo](https://turborepo.com) (`turbo.json`), which caches builds and runs them in dependency order.
+
 | Command (from the root) | What it does |
 |---|---|
 | `npm run dev` | Starts the auction web app (`apps/web`) |
-| `npm run build` | Builds every workspace |
+| `npm run build` | Builds every workspace (cached) |
 | `npm run test` | Runs the tests of every workspace |
+| `npm run typecheck` | Type-checks every workspace |
+| `npx turbo run build --filter=live-auctions-web` | Builds a single app |
 
 Workspaces: `apps/web` (the desktop and mobile apps join as they are added). `apps/landing` and `apps/cms` keep their own install, because the landing build needs the CMS running. `apps/api` (Maven) builds on its own.
 

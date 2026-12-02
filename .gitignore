@@ -5,6 +5,7 @@ build/
 target/
 .astro/
 .next/
+.turbo/
 
 # Environment and secrets
 .env
