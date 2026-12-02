@@ -16,15 +16,26 @@ University Web Programming project: a real-time auction platform accessible from
 | `infra` | Containers and deployment (no deployment in Sprint 1) | Placeholder |
 | `.github` | PR template and workflows | Ready |
 
-## Try the prototype
+## Working in the monorepo
+
+The auction app is an npm workspace. Install it once from the repository root (Node 22, see `.nvmrc`):
 
 ```powershell
-cd apps/web
 npm.cmd ci
 npm.cmd run dev
 ```
 
-Open http://127.0.0.1:5173 and follow the demo script in [`apps/web/README.md`](apps/web/README.md).
+| Command (from the root) | What it does |
+|---|---|
+| `npm run dev` | Starts the auction web app (`apps/web`) |
+| `npm run build` | Builds every workspace |
+| `npm run test` | Runs the tests of every workspace |
+
+Workspaces: `apps/web` (the desktop and mobile apps join as they are added). `apps/landing` and `apps/cms` keep their own install, because the landing build needs the CMS running. `apps/api` (Maven) builds on its own.
+
+## Try the prototype
+
+After `npm run dev`, open http://127.0.0.1:5173 and follow the demo script in [`apps/web/README.md`](apps/web/README.md).
 
 ## Planning
 

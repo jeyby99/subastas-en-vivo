@@ -1,0 +1,17 @@
+{
+  "name": "live-auctions",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Live Auctions monorepo: auction app for web, desktop and mobile, landing page and API",
+  "workspaces": [
+    "apps/web"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace apps/web",
+    "build": "npm run build --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present"
+  },
+  "engines": {
+    "node": ">=22.23.4"
+  }
+}
