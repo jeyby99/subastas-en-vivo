@@ -498,3 +498,68 @@ button {
     grid-row: 2;
   }
 }
+
+/* ---------- Desktop (GPW-38): 1024 px and wider ----------
+   Wider content, a four-column product grid, and an auction room in two columns
+   where the bid panel stays visible (sticky) while the product details scroll. */
+@media (min-width: 1024px) {
+  .topbar {
+    padding: 0 max(32px, calc((100vw - 1200px) / 2 + 32px)); /* aligns with the content column */
+  }
+
+  .content {
+    max-width: 1200px;
+    padding: 32px 32px 56px;
+  }
+
+  h1 {
+    font-size: 2.1rem;
+  }
+
+  .search {
+    width: 360px;
+  }
+
+  .grid {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 20px;
+  }
+
+  .room {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 400px;
+    grid-template-areas:
+      'back back'
+      'media panel';
+    column-gap: 32px;
+    align-items: start;
+  }
+
+  .back {
+    grid-area: back;
+  }
+
+  .room-media {
+    grid-area: media;
+    grid-template-columns: 1fr;
+    margin-bottom: 0;
+  }
+
+  .thumb.large {
+    aspect-ratio: 4 / 3;
+  }
+
+  .bid-panel {
+    grid-area: panel;
+    position: sticky;
+    top: 88px; /* below the top bar */
+  }
+
+  .bid-form {
+    grid-template-columns: 1fr;
+  }
+
+  .bid-form .error {
+    grid-row: auto;
+  }
+}

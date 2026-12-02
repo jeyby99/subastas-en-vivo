@@ -6,6 +6,7 @@ Clickable prototypes of Live Auctions for epic E4 (UX/UI). They are built from t
 |---|---|---|---|
 | Mobile (390 × 844) | GPW-36 | Julian | [`mobile/`](mobile/) |
 | Tablet (834 × 1194) | GPW-37 | Joel | [`tablet/`](tablet/) |
+| Desktop (1440 × 1024) | GPW-38 | Joel | [`desktop/`](desktop/) |
 
 ## How to open them
 
@@ -89,3 +90,32 @@ What changes from mobile:
 - **Forms** (log in, sign up, publish) sit in a centered white card no wider than 480–640 px, so lines stay easy to read; price and closing time share a row.
 
 ![Product list](tablet/03-product-list.png) ![Outbid](tablet/07-bid-outbid.png)
+
+## Desktop (GPW-38)
+
+Breakpoint: **1024 px and wider** (`@media (min-width: 1024px)` in `layout.css`). It builds on the tablet layout.
+
+| Screen | Image |
+|---|---|
+| Log in | [01-login.png](desktop/01-login.png) |
+| Sign up with the card block | [02-sign-up.png](desktop/02-sign-up.png) |
+| Product list | [03-product-list.png](desktop/03-product-list.png) |
+| Auction room | [04-auction-room.png](desktop/04-auction-room.png) |
+| Publish an item | [05-publish-item.png](desktop/05-publish-item.png) |
+| Bid accepted | [06-bid-accepted.png](desktop/06-bid-accepted.png) |
+| Outbid | [07-bid-outbid.png](desktop/07-bid-outbid.png) |
+| Auction closed | [08-auction-closed.png](desktop/08-auction-closed.png) |
+
+What changes from tablet:
+
+- **Content column of 1200 px**, centered, with the top bar aligned to it.
+- **Product list in four columns**, so the whole sample catalog fits above the fold.
+- **Auction room in two columns:** product photo and details on the left, and a **400 px bid panel on the right that stays visible (sticky)** while the user scrolls through the description and the bid history. Price, state message and bid button are always in view.
+- Forms keep the centered card from the tablet layout.
+
+![Product list](desktop/03-product-list.png) ![Bid accepted](desktop/06-bid-accepted.png)
+
+## Consistency across sizes
+
+The three layouts share one component tree, one color palette and the same interface text. Only `layout.css` changes per breakpoint (mobile first: base rules, then `min-width: 600px`, then `min-width: 1024px`). A change to a screen updates all three sizes at once.
+

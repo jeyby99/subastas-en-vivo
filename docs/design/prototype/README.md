@@ -7,6 +7,7 @@ React + Vite prototype of the Live Auctions screens. It is a design artifact for
 | GPW-35 Wireframes | Screen structure and the gray wireframe look (`src/layout.css`, `src/wireframe.css`) |
 | GPW-36 Mobile prototype | Visual design (`src/theme.css`); see [`../prototypes`](../prototypes/) |
 | GPW-37 Tablet prototype | Tablet layout: `@media (min-width: 600px)` in `src/layout.css` |
+| GPW-38 Desktop prototype | Desktop layout: `@media (min-width: 1024px)` in `src/layout.css` |
 
 Add `?wf` before the `#` in the URL (http://127.0.0.1:5180/?wf#/auctions) to see the gray wireframe instead of the visual design.
 
