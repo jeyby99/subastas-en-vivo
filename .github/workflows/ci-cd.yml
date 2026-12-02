@@ -2,6 +2,7 @@
 #
 #   1. Quality (in parallel):  web unit tests + coverage | API tests (Maven) | SonarCloud
 #   2. Build:                  Docker image of apps/web, built once and reused below
+#                              | Android debug APKs for QA and PROD (apps/mobile, run artifacts)
 #   3. Tests on the image:     E2E/functional (Playwright) | load (k6)
 #   4. Publish:                push the tested image to Docker Hub     (push to test or main only)
 #   5. Deploy:                 test -> QA automatically, main -> PROD after manual approval
@@ -183,6 +184,53 @@ jobs:
           name: web-image
           path: ${{ runner.temp }}/web-image.tar
           retention-days: 1
+
+  android-apk:
+    name: Android - build the ${{ matrix.label }} APK
+    needs: web-unit-tests
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - env: qa
+            label: QA
+          - env: prod
+            label: PROD
+    steps:
+      - uses: actions/checkout@v7
+
+      # Capacitor CLI 9 needs Node.js 24.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Set up Java 21 for the Android build
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build the web app for ${{ matrix.label }} and copy it into the Android project
+        run: npm run sync:${{ matrix.env }} -w live-auctions-mobile
+
+      - name: Build the debug APK
+        working-directory: apps/mobile/android
+        run: ./gradlew assembleDebug -PliveAuctionsEnv=${{ matrix.env }} --no-daemon
+
+      - name: Name the APK after its environment
+        run: cp apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/LiveAuctions-${{ matrix.label }}.apk"
+
+      - name: Keep the APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-apk-${{ matrix.env }}
+          path: ${{ runner.temp }}/LiveAuctions-${{ matrix.label }}.apk
+          retention-days: 14
 
   # ---------------------------------------------------------------- 3. Tests on the image
   e2e-tests:
