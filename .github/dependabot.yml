@@ -1,0 +1,79 @@
+# Dependabot version updates (GPW-123, OWASP A03 Software Supply Chain Failures).
+#
+# Dependabot alerts and security updates (PRs for known vulnerabilities) are turned on
+# by a repository admin in Settings > Code security. The version updates below open
+# PRs into dev, like any other change, so they go through the whole pipeline.
+#
+# Minor and patch updates of each ecosystem come grouped in one weekly PR, so the
+# team reviews a few PRs a week instead of one per package. Major updates come one
+# per PR, because they may need code changes.
+version: 2
+
+updates:
+  # Root npm workspaces (apps/web, apps/desktop, apps/mobile) share one lockfile.
+  # apps/landing and apps/cms are not workspaces and have their own lockfiles.
+  - package-ecosystem: npm
+    directories:
+      - /
+      - /apps/landing
+      - /apps/cms
+    target-branch: dev
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      npm-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: maven
+    directory: /apps/api
+    target-branch: dev
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      maven-minor-and-patch:
+        update-types: [minor, patch]
+
+  # Base images of apps/web/Dockerfile and apps/api/Dockerfile. A new major of Node.js
+  # or of the JDK is a platform decision (engines, CI, Java 17), not a routine bump.
+  - package-ecosystem: docker
+    directories:
+      - /apps/web
+      - /apps/api
+    target-branch: dev
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore
+      include: scope
+    ignore:
+      - dependency-name: '*'
+        update-types: [version-update:semver-major]
+
+  # Workflows in .github/workflows and the composite action used by the E2E and load jobs.
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /.github/actions/start-web-container
+    target-branch: dev
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      github-actions:
+        patterns: ['*']

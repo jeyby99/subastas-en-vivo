@@ -16,7 +16,14 @@ ARG BUILD_MODE=production
 RUN npm run build -w live-auctions-web -- --mode "$BUILD_MODE"
 
 # Stage 2: serve the files with nginx running as a non-root user on port 8080.
-FROM nginxinc/nginx-unprivileged:stable-alpine
+# The official unprivileged Nginx image is published on GitHub Container Registry; the
+# nginxinc/nginx-unprivileged copy on Docker Hub stopped getting new builds in October 2026.
+FROM ghcr.io/nginx/nginx-unprivileged:stable-alpine
+# Install the Alpine security fixes released after the base image was built, so the Trivy
+# gate in CI passes (GPW-123). The base image runs as user 101; apk needs root.
+USER root
+RUN apk upgrade --no-cache
+USER 101
 COPY apps/web/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /repo/apps/web/dist /usr/share/nginx/html
 EXPOSE 8080

@@ -17,7 +17,7 @@ Status values:
 |---|---|---|---|
 | A01 | A01 | Broken Access Control | Planned (contract done) |
 | A02 | A05 | Security Misconfiguration | Partial |
-| A03 | A06 | Software Supply Chain Failures | Partial |
+| A03 | A06 | Software Supply Chain Failures | Partial (CI scans done; Dependabot alerts off in settings) |
 | A04 | A02 | Cryptographic Failures | Planned |
 | A05 | A03 | Injection | Planned |
 | A06 | A04 | Insecure Design | Partial |
@@ -67,7 +67,7 @@ SSRF, category A10 in 2021, is now part of A01. Live Auctions makes no server-si
 - Nginx in the web image:
   - Sends `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: strict-origin-when-cross-origin`.
   - Has `server_tokens off`.
-  - Runs as a non-root user on port 8080 (`nginxinc/nginx-unprivileged`).
+  - Runs as a non-root user on port 8080 (`ghcr.io/nginx/nginx-unprivileged`).
 - To add:
   - A `Content-Security-Policy` that allows `self`, the API origin and the WebSocket origin.
   - `Strict-Transport-Security` once QA and PROD serve HTTPS.
@@ -97,20 +97,38 @@ SSRF, category A10 in 2021, is now part of A01. Live Auctions makes no server-si
 **Control.**
 - Exact dependency trees from `package-lock.json`, installed with `npm ci`.
 - SonarCloud on every PR.
-- Official base images: `node:22-alpine` and `nginxinc/nginx-unprivileged:stable-alpine`.
+- Official base images: `node:22-alpine`, `ghcr.io/nginx/nginx-unprivileged:stable-alpine` and `eclipse-temurin:17-jre-alpine`. The Nginx image comes from GitHub Container Registry because its Docker Hub copy (`nginxinc/nginx-unprivileged`) stopped getting new builds in October 2026, which left a fixable critical Nginx vulnerability in our image (GPW-123).
 - The same tested image is pushed and deployed, by commit tag `sha-<commit>`.
-- To add:
-  - Dependabot alerts and security updates, for npm, Maven, Docker and GitHub Actions.
-  - `npm audit --audit-level=high` in CI.
-  - A Trivy scan of the image before the push.
+- Dependabot version updates, every Monday, into `dev` (GPW-123):
+  - npm: the root workspaces (`apps/web`, `apps/desktop`, `apps/mobile`), `apps/landing` and `apps/cms`.
+  - Maven: `apps/api`.
+  - Docker: the base images of `apps/web/Dockerfile` and `apps/api/Dockerfile`. Major versions of Node.js and the JDK are left out, because they are a platform decision.
+  - GitHub Actions: the workflows and the composite action `start-web-container`.
+  - Minor and patch updates come grouped in one PR per ecosystem.
+- `npm audit` in the `web-unit-tests` job (GPW-123):
+  - It fails on a high or critical advisory in the packages that run in the apps (`npm audit --omit=dev --audit-level=high`).
+  - Advisories in build tools (devDependencies such as Electron Builder, the Capacitor CLI and node-gyp) are written to the job summary as a warning. Their fix usually depends on the tool's maintainers, and Dependabot opens the PR when there is one.
+- Trivy scans of the web and API images, in the `docker-image` and `api-image` jobs, before any job tests or pushes them (GPW-123):
+  - A report of every high and critical finding goes to the job summary.
+  - The job fails on a critical finding that already has a fixed version, so `publish-image` never pushes that image to Docker Hub.
+  - The Trivy action is pinned to a commit SHA, not to a tag, because its tags were hijacked in a supply-chain attack in March 2026.
+- The web image runs `apk upgrade` on top of its base image, so the Alpine security fixes released since the base image was built are installed (GPW-123). The image then runs again as the non-root user 101.
+- To add: turn on Dependabot alerts and Dependabot security updates in **Settings > Code security** (a repository admin must do it; both were off on 2026-12-02).
 
-**Why this control.** Lockfiles and `npm ci` make builds repeatable, so a new malicious version cannot slip in between the tests and the deploy. Dependabot is free on GitHub and covers all four ecosystems we use without extra infrastructure. A Trivy scan catches problems in the OS packages of the base image, which `npm audit` does not see.
+**Why this control.** Lockfiles and `npm ci` make builds repeatable, so a new malicious version cannot slip in between the tests and the deploy. Dependabot is free on GitHub and covers all four ecosystems we use without extra infrastructure. `npm audit` stops a known vulnerable package before it reaches a build. A Trivy scan catches problems in the OS packages of the base image and in the jars of the API, which `npm audit` does not see. The gates block only what is in the shipped apps and has a fix, so the team can always act on a red build; everything else is reported, not hidden.
 
 **Where.**
-- `package-lock.json` and `.github/workflows/ci-cd.yml`: done.
-- `.github/dependabot.yml`, the audit step and the image scan: planned.
+- `package-lock.json` and `.github/workflows/ci-cd.yml` (`web-unit-tests`, `docker-image`, `api-image`): done.
+- `apk upgrade` in `apps/web/Dockerfile`: done.
+- `.github/dependabot.yml`: done.
+- `.github/workflows/pr-checks.yml` accepts Dependabot PRs, whose titles and branches have no Jira key: done.
+- Dependabot alerts and security updates: repository settings, off.
 
-**Status.** Partial.
+**Status.** Partial. The CI scans and the version updates are done; the alerts and security updates must be turned on in the settings.
+
+Findings on 2026-12-02:
+- `npm audit`: no advisory in the app dependencies. One high advisory in a build tool: `tar` 7.5.24 (fixed only in `tar` 8.0.2), used by `@capacitor/cli`, `app-builder-lib` (Electron Builder) and `node-gyp`, which all ask for `tar` 7. Six moderate advisories in `minimatch` through Electron Builder.
+- `apps/landing` and `apps/cms`: no advisories.
 
 ## A04 Cryptographic Failures
 

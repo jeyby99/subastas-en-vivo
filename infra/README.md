@@ -15,7 +15,7 @@ Images (GPW-110):
 
 | Image | Dockerfile | Runs as | Docker Hub tags |
 |---|---|---|---|
-| `live-auctions-web` | [`apps/web/Dockerfile`](../apps/web/Dockerfile): Node build stage, then Nginx | non-root (`nginx-unprivileged`), port 8080, `/health` | `:qa` from `test`, `:prod` from `main`, and `:sha-<commit>` |
+| `live-auctions-web` | [`apps/web/Dockerfile`](../apps/web/Dockerfile): Node build stage, then Nginx | non-root (`ghcr.io/nginx/nginx-unprivileged`), port 8080, `/health` | `:qa` from `test`, `:prod` from `main`, and `:sha-<commit>` |
 | `live-auctions-api` | [`apps/api/Dockerfile`](../apps/api/Dockerfile): Maven build stage, then a Java 17 JRE | non-root user `app`, port 8080, `/actuator/health` | the same tags, pushed by the same pipeline run once `apps/api` exists |
 
 Nginx in the web image serves the app and sends `/api/` and `/ws` (STOMP over WebSocket) to the `api` service of the Compose stack, so the browser talks to one origin.
