@@ -68,8 +68,11 @@ SSRF, category A10 in 2021, is now part of A01. Live Auctions makes no server-si
   - Sends `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: strict-origin-when-cross-origin`.
   - Has `server_tokens off`.
   - Runs as a non-root user on port 8080 (`ghcr.io/nginx/nginx-unprivileged`).
+  - Sends a `Content-Security-Policy` (GPW-122). Scripts load only from the app's own origin, with no
+    inline or `eval` code. `/api` and `/ws` are on that same origin. Only the Google Fonts origins
+    and `data:` images are added. Plugins are blocked and no other site can frame the app.
+    Every E2E test fails if a page reports a violation (`apps/web/e2e/fixtures.ts`).
 - To add:
-  - A `Content-Security-Policy` that allows `self`, the API origin and the WebSocket origin.
   - `Strict-Transport-Security` once QA and PROD serve HTTPS.
 - API:
   - CORS allows only the web, mobile and desktop origins of each environment, read from configuration.
@@ -80,12 +83,12 @@ SSRF, category A10 in 2021, is now part of A01. Live Auctions makes no server-si
 **Why this control.** The headers cost one line each in Nginx and protect every page at once, which is cheaper than handling each risk in React. A CORS allow-list that comes from configuration lets QA and PROD differ without code changes. A wildcard would let any website use a stolen token from a user's browser. Running as non-root limits what an attacker gains from an exploit in Nginx.
 
 **Where.**
-- `apps/web/nginx.conf` and `apps/web/Dockerfile`: done.
+- `apps/web/nginx.conf` (headers and CSP) and `apps/web/Dockerfile`: done.
 - `apps/desktop/main.cjs`: done.
 - `SecurityConfig` CORS, `application-qa.yml` and `application-prod.yml`: planned.
 - Release checklist item 6.1 checks CORS.
 
-**Status.** Partial. The CSP, HSTS (QA serves plain `http://` on a public IP) and API CORS are missing.
+**Status.** Partial. HSTS (QA serves plain `http://` on a public IP) and API CORS are missing.
 
 ## A03 Software Supply Chain Failures
 
@@ -167,12 +170,12 @@ Findings on 2026-12-02:
 **Control.**
 - Spring Data JPA repositories and named parameters only. No SQL is built by joining strings, and the Flyway migrations are static.
 - Bean Validation (`@Valid`, `@Size`, `@Email`, `@Positive`) on every request DTO, with the limits from the contract.
-- React escapes text by default. The code does not use `dangerouslySetInnerHTML`, and the CSP (A02) is a second barrier.
+- React escapes text by default. The code does not use `dangerouslySetInnerHTML`, and the CSP (A02, done in GPW-122) is a second barrier: it blocks inline scripts, so injected markup cannot run code.
 
 **Why this control.** Parameterized queries remove SQL injection at the source, while escaping and blocklists only catch the cases someone thought of. Validation at the API edge rejects bad input once, for every client: web, Android and desktop. React's escaping covers XSS without a sanitizing library, as long as we never render HTML from users.
 
 **Where.**
-- Web: done. A search of `apps/web/src` finds no `dangerouslySetInnerHTML`.
+- Web: done. A search of `apps/web/src` finds no `dangerouslySetInnerHTML`, and `apps/web/nginx.conf` sends the CSP.
 - API, planned: the DTOs and repositories of GPW-95 to GPW-97.
 
 **Status.** Planned for the API, done for the web app.

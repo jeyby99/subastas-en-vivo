@@ -1,12 +1,24 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 // Functional and end-to-end checks of the main buyer flow, run in a real browser
 // against the built app (the same Docker image that is pushed to Docker Hub).
+// Every test also fails on a Content-Security-Policy violation (see fixtures.ts).
 
 test('the health endpoint reports UP', async ({ request }) => {
   const response = await request.get('/health');
   expect(response.ok()).toBeTruthy();
   expect(await response.json()).toEqual({ status: 'UP' });
+});
+
+test('the web image sends a strict Content-Security-Policy', async ({ request }) => {
+  test.skip(!process.env.E2E_BASE_URL, 'Only the web image (Nginx) sends the header, not vite preview.');
+  for (const path of ['/subastas', '/health']) {
+    const policy = (await request.get(path)).headers()['content-security-policy'] ?? '';
+    expect(policy, path).toContain("script-src 'self';");
+    expect(policy, path).toContain("object-src 'none'");
+    expect(policy, path).toContain("frame-ancestors 'none'");
+    expect(policy, path).not.toContain('unsafe');
+  }
 });
 
 test('a visitor browses the open auctions and filters by search', async ({ page }) => {
