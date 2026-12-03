@@ -21,7 +21,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** Runs the adapter against PostgreSQL 16 in Docker, with the Flyway V1 schema applied. */
+/** Runs the adapter against PostgreSQL 17 in Docker, with the Flyway V1 schema applied. */
 @SpringBootTest
 @Import(TestcontainersConfiguration.class)
 class AuctionPersistenceAdapterTest {

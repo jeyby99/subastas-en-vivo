@@ -16,6 +16,10 @@ import com.liveauctions.api.user.domain.InvalidCredentialsException;
 import com.liveauctions.api.user.domain.InvalidUserException;
 import com.liveauctions.api.user.domain.UnknownUserException;
 import com.liveauctions.api.user.domain.TooManyLoginAttemptsException;
+import com.liveauctions.api.auction.domain.AuctionClosedException;
+import com.liveauctions.api.auction.domain.BidTooLowException;
+import com.liveauctions.api.auction.domain.SellerCannotBidException;
+import java.util.Map;
 
 /** Turns exceptions into the contract's error responses. Clients decide by "code", never by "message". */
 @RestControllerAdvice
@@ -33,6 +37,25 @@ class ApiExceptionHandler {
     @ResponseStatus(HttpStatus.NOT_FOUND)
     ApiError auctionNotFound() {
         return ApiError.of("NOT_FOUND", "The auction does not exist.");
+    }
+
+    @ExceptionHandler(AuctionClosedException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    ApiError auctionClosed(AuctionClosedException e) {
+        return ApiError.of("AUCTION_CLOSED", e.getMessage());
+    }
+
+    @ExceptionHandler(SellerCannotBidException.class)
+    @ResponseStatus(HttpStatus.FORBIDDEN)
+    ApiError sellerCannotBid(SellerCannotBidException e) {
+        return ApiError.of("SELLER_CANNOT_BID", e.getMessage());
+    }
+
+    /** params.minimum lets the client show the lowest valid amount right away. */
+    @ExceptionHandler(BidTooLowException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    ApiError bidTooLow(BidTooLowException e) {
+        return new ApiError("BID_TOO_LOW", e.getMessage(), Map.of("minimum", e.minimum()));
     }
 
     /** A query or path value of the wrong type, e.g. ?status=FINISHED or an id that is not a UUID. */

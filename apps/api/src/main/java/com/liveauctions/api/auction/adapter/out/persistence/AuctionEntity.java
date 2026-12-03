@@ -102,4 +102,12 @@ class AuctionEntity {
                 version,
                 createdAt);
     }
+
+        /** A bid was accepted: new price, one more bid, new leader and a new version for the clients. */
+    void applyBid(UUID bidderId, BigDecimal amount) {
+        currentPrice = amount;
+        bidCount++;
+        leaderId = bidderId;
+        version++;
+    }
 }
