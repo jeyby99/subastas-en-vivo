@@ -80,7 +80,7 @@ This branch builds on the HTTP client of GPW-100 (pull request #63), which is no
   "Ya existe una cuenta con ese correo." on the email field (`409`). Five wrong passwords showed
   the generic message (`401`) and the sixth showed the 15-minute limit (`429`). Signing in with
   the email in capitals worked. The demo accounts were hidden.
-- [ ] Reviewed by Jhon.
+- [x] Reviewed by Jhon: pull request #70 approved on 2026-12-03, with every CI check passing.
 
 ## Test plan
 
