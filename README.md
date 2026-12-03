@@ -37,6 +37,55 @@ Tasks run through [Turborepo](https://turborepo.com) (`turbo.json`), which cache
 
 Workspaces: `apps/web`, `apps/desktop` (Windows) and `apps/mobile` (Android). `apps/landing` and `apps/cms` keep their own install, because the landing build needs the CMS running. `apps/api` (Maven) builds on its own.
 
+## Run the full stack locally
+
+Every team member can run PostgreSQL, the API and the web app on their own machine (GPW-115). The database and the API run in Docker; the web app runs on your machine with Vite, so changes reload at once.
+
+You need Docker Desktop (running) and Node.js 22.23.4 or newer (`.nvmrc`). A JDK is not needed: Docker builds the API. From the repository root:
+
+```powershell
+docker compose -f infra/compose.local.yml up --build -d --wait
+npm.cmd ci
+npx turbo run dev
+```
+
+The first `up` takes a few minutes while Maven downloads the API dependencies. Then open http://127.0.0.1:5173.
+
+| What | Where | Notes |
+|---|---|---|
+| Web app (Vite) | http://127.0.0.1:5173 | The Vite dev server sends `/api` and `/ws` to the API, like Nginx does in the web image |
+| API | http://localhost:8081/api/auctions, http://localhost:8081/actuator/health | Built from `apps/api`; Flyway creates the schema when it starts |
+| PostgreSQL | `localhost:5432`, database, user and password `live_auctions` | For IDE database tools; only reachable from your machine |
+
+The web app still uses its in-browser mock API until GPW-99 to GPW-101 connect it to the real one (`VITE_API_MODE` in `apps/web/.env.example`), but the proxy is ready for it.
+
+Stop the stack with `docker compose -f infra/compose.local.yml down`; add `-v` to delete the database. `infra/compose.local.yml` reuses the `db` and `api` services of the root `compose.yaml`; run `docker compose up --build` instead to get the whole stack in containers, web included, on http://localhost:8080.
+
+**Desktop app against the local stack.** With `npx turbo run dev` running, start `npm.cmd run start:local -w live-auctions-desktop`. The Electron window loads the Vite dev server instead of `apps/web/dist`, so it calls the local API through the same proxy. Packaged `.exe` files ignore this option.
+
+**Android app against the local stack (emulator).** With `npx turbo run dev` running:
+
+```powershell
+npm.cmd run sync:local -w live-auctions-mobile
+cd apps/mobile/android
+.\gradlew.bat assembleDebug -PliveAuctionsEnv=local
+```
+
+Install `app/build/outputs/apk/debug/app-debug.apk` on the emulator. The app is called "Subastas Local" (`com.liveauctions.mobile.local`) and loads the Vite dev server at `http://10.0.2.2:5173`, the address of your computer as seen from the Android emulator. To use another address, set `$env:LIVE_AUCTIONS_DEV_URL` before `sync:local`. Only this local variant allows plain `http`; the QA and PROD apps keep cleartext traffic and mixed content off. Run `sync:qa` or `sync:prod` again before building those.
+
+### Common problems
+
+| Problem | Fix |
+|---|---|
+| `ports are not available` or `address already in use` for 5432 or 8081 | Another program uses the port, often a PostgreSQL installed on Windows. Find it with `netstat -ano \| findstr :5432` and stop it, or move the container: `$env:DB_PORT=5433` (or `$env:API_PORT=8082`) before `docker compose ... up`. If you move the API, also set `$env:DEV_API_PROXY_TARGET="http://127.0.0.1:8082"` before `npx turbo run dev`. |
+| Vite prints `Port 5173 is in use, trying another one` | Another dev server is running. Use the URL Vite prints, or stop the other server: the desktop and Android local builds expect port 5173. |
+| `401 Unauthorized` or `authentication required` when Docker pulls an image | Docker Desktop keeps an old Docker Hub login. Run `docker logout` (public images need no login) or `docker login` again, then retry. |
+| `error during connect` or `cannot find the file specified ... dockerDesktopLinuxEngine` | Docker Desktop is not running. Start it and wait until it says it is running. |
+| `/bin/sh^M: bad interpreter` or `./mvnw: not found` when running `mvnw` outside Docker | The Maven wrapper got Windows (CRLF) line endings. `.gitattributes` keeps it LF: run `git checkout -- apps/api/mvnw` after pulling, or use `apps\api\mvnw.cmd` on Windows. The Docker build already removes CR characters. |
+| `npm ci` fails with `EBADENGINE`, or the API does not compile | Check the versions: Node.js 22.23.4 or newer for the workspace (`node -v`), Node.js 24 for the Capacitor CLI (`sync:*`), JDK 17 to build the API outside Docker (`java -version`), JDK 21 and the Android SDK for the Android app. |
+| API tests (`mvnw.cmd test`) fail with `Could not find a valid Docker environment` | The tests start PostgreSQL with Testcontainers, which needs Docker. Start Docker Desktop before running them. |
+| The `api` container stays `unhealthy` or restarts | Read `docker compose -f infra/compose.local.yml logs api`. A database left by an older branch can fail the Flyway check: `down -v` deletes it, then run `up` again. |
+
 ## Try the prototype
 
 After `npm run dev`, open http://127.0.0.1:5173 and follow the demo script in [`apps/web/README.md`](apps/web/README.md).

@@ -6,6 +6,7 @@ Containers and deployment definitions (Docker, AWS).
 |---|---|
 | `deploy/deploy-web.sh` | Runs on the EC2 server over SSH: deploys a web image, checks `/health` and rolls back on failure. Called by the CI/CD pipeline ([docs/ci-cd](../docs/ci-cd/README.md)). |
 | [`../compose.yaml`](../compose.yaml) | Full stack built from the repository, for any team member's machine: PostgreSQL, the API and the web app |
+| `compose.local.yml` | PostgreSQL and the API of `../compose.yaml` only, for developers who run the web app with Vite (`npx turbo run dev`). PostgreSQL is published on `127.0.0.1:5432`. See [Run the full stack locally](../README.md#run-the-full-stack-locally) (GPW-115) |
 | `compose.qa.yml`, `compose.prod.yml` | Stack of each server: pulls the Docker Hub images of that environment and runs two API replicas |
 | `qa.env.example`, `prod.env.example` | Values each server needs. Copy to `qa.env` or `prod.env` on the server; those files are ignored by Git |
 

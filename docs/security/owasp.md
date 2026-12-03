@@ -230,20 +230,23 @@ Findings on 2026-12-02:
 **Risk in Live Auctions.**
 - An image deployed that was not tested.
 - A changed artifact in a release.
+- A tampered or look-alike APK that installs over the real PROD app.
 - A client that trusts data it should check, such as the price.
 
 **Control.**
 - The pipeline builds the image once, tests it, and pushes and deploys it by its `sha-<commit>` tag.
 - PROD needs an approval in the `production` environment.
 - Releases attach the APK and the `.exe` built by CI.
+- The PROD APK is a release build signed with the project's release key (GPW-125). The keystore and its passwords exist only in four GitHub secrets and the owner's password manager, never in the repository (`.gitignore` blocks `*.jks`, `*.keystore` and `*.p12`). Only the PROD build step on pushes to `test` and `main` receives them, and the decoded keystore is deleted when the step ends. `apksigner verify --print-certs` runs on every PROD APK and the job fails if it is signed with the Android debug key. Pull requests sign with a throwaway key, so the signing path is tested without the real key.
 - The client never decides a price or the close. The server accepts or rejects every bid, and the client applies an event only if its `version` is newer.
-- To add: branch protection with required checks and reviews on `test` and `main`, and APK signing with a key kept in GitHub secrets.
+- Done: `test` and `main` are protected: pull request with one approval, required CI checks, no direct or force pushes (GPW-124, see CONTRIBUTING.md).
 
-**Why this control.** Deploying the exact tested image by its commit tag, and not by a mutable tag like `latest`, means what we tested is what runs. Branch protection closes the gap where someone can merge to `main` without review, which is open today (US-01 AC2).
+**Why this control.** Deploying the exact tested image by its commit tag, and not by a mutable tag like `latest`, means what we tested is what runs. Android installs an update only if it is signed with the same key as the installed app, so a stable release key kept out of the repository stops a tampered APK from replacing the real PROD app, and the certificate fingerprint in the job summary lets anyone check where an APK came from. Branch protection closes the gap where someone can merge to `main` without review (US-01 AC2). It also matters for the key: repository secrets reach any run from a branch of this repository, including a pull request that edits the workflow, so the step condition only keeps the key out of normal pull request and `dev` runs. Who can push, and review of workflow changes, is what keeps the key from leaking. A later step is to move the four secrets into a GitHub environment that only `test` and `main` can use.
 
 **Where.**
 - `.github/workflows/ci-cd.yml` and `deploy-web.yml`, and `apps/web/src/lib/queries.ts` (`applyEvent`): done.
-- Branch protection and APK signing: planned.
+- APK signing: `apps/mobile/android/app/build.gradle` (`signingConfigs.release`) and the `android-apk` job of `ci-cd.yml`: done. Setup and key rotation: [`apps/mobile/README.md`](../../apps/mobile/README.md#release-signing). The release key itself is created by the repository admin.
+- Branch protection: done in the GitHub settings (GPW-124).
 
 **Status.** Partial.
 

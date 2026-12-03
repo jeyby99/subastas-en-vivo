@@ -1,0 +1,29 @@
+# Backend for local development (GPW-115): PostgreSQL and the API from ../compose.yaml, without the
+# web container. Run the web app on your machine with Vite: its dev server sends /api and /ws to the
+# API published here (see apps/web/vite.config.ts).
+#
+#   docker compose -f infra/compose.local.yml up --build -d     from the repository root
+#   npx turbo run dev                                            then open http://127.0.0.1:5173
+#   docker compose -f infra/compose.local.yml down               stop it (add -v to delete the database)
+#
+# The services come from ../compose.yaml through "extends", so both files stay in step.
+# For local use only: the database password in ../compose.yaml is not a secret.
+name: live-auctions-local
+
+services:
+  db:
+    extends:
+      file: ../compose.yaml
+      service: db
+    ports:
+      # For IDE database tools: localhost:5432, database, user and password "live_auctions".
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
+
+  api:
+    # Built from apps/api. Published on http://localhost:8081 (API_PORT), as in ../compose.yaml.
+    extends:
+      file: ../compose.yaml
+      service: api
+
+volumes:
+  db-data:
