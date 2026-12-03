@@ -7,6 +7,20 @@ def junitVersion = rootProject.ext.junitVersion
 def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
+// Release signing (GPW-125, OWASP A08). The keystore and its passwords never live in the repository:
+// they come from environment variables (CI decodes them from GitHub secrets) or from Gradle properties
+// in ~/.gradle/gradle.properties on a developer's machine. Without all four, assembleRelease still
+// works but produces an unsigned APK (app-release-unsigned.apk). See apps/mobile/README.md.
+def releaseSigningValue = { String name ->
+    def value = providers.environmentVariable(name).orElse(providers.gradleProperty(name)).getOrNull()
+    return value ? value.toString() : null
+}
+def releaseKeystoreFile = releaseSigningValue('ANDROID_KEYSTORE_FILE')
+def releaseKeystorePassword = releaseSigningValue('ANDROID_KEYSTORE_PASSWORD')
+def releaseKeyAlias = releaseSigningValue('ANDROID_KEY_ALIAS')
+def releaseKeyPassword = releaseSigningValue('ANDROID_KEY_PASSWORD')
+def hasReleaseKey = [releaseKeystoreFile, releaseKeystorePassword, releaseKeyAlias, releaseKeyPassword].every { it }
+
 android {
     namespace = "com.liveauctions.mobile"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -32,8 +46,21 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        if (hasReleaseKey) {
+            release {
+                storeFile = file(releaseKeystoreFile)
+                storePassword = releaseKeystorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
     buildTypes {
         release {
+            if (hasReleaseKey) {
+                signingConfig = signingConfigs.release
+            }
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }

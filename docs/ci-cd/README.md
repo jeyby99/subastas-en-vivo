@@ -29,7 +29,7 @@ flowchart LR
 | 1 | `sonarcloud` | Static analysis, coverage and quality gate. The gate is reported but does not stop the pipeline. Skipped with a warning if SonarCloud is not configured | every push and same-repo PR |
 | 2 | `docker-image` | Builds `apps/web/Dockerfile` once (Vite mode `qa`, or `production` on `main`) and keeps it as a run artifact | every push and PR |
 | 2 | `api-image` | Builds `apps/api/Dockerfile` (multi-stage, non-root) once and keeps it as a run artifact. Skipped with a notice while `apps/api/pom.xml` does not exist | every push and PR |
-| 2 | `android-apk` | Builds the web app in Vite mode `qa` or `production`, copies it into `apps/mobile` with Capacitor and builds `LiveAuctions-QA.apk` and `LiveAuctions-PROD.apk` (debug). Download them from the run's artifacts | every push and PR |
+| 2 | `android-apk` | Builds the web app in Vite mode `qa` or `production`, copies it into `apps/mobile` with Capacitor and builds `LiveAuctions-QA.apk` (debug) and `LiveAuctions-PROD.apk` (release, signed, checked with `apksigner verify`). Download them from the run's artifacts. See [release signing](../../apps/mobile/README.md#release-signing) | every push and PR |
 | 2 | `desktop-exe` | On a Windows runner, builds the web app and packages `apps/desktop` as `LiveAuctions-QA.exe` (or `LiveAuctions-PROD.exe` for `main`), a portable app | every push and PR |
 | 3 | `e2e-tests` | Starts that image and runs Playwright on desktop and mobile viewports: health, browse, search, deep link, sign-in and bid rules | every push and PR |
 | 3 | `load-tests` | Starts that image and runs k6 with 20 virtual users. Fails if more than 1% of requests fail or p95 > 500 ms | every push and PR |
@@ -53,6 +53,12 @@ Secrets are entered only in GitHub (**Settings > Secrets and variables > Actions
 | Secret | `SONAR_TOKEN` | SonarCloud token (My Account > Security) |
 | Variable | `SONAR_ORGANIZATION` | SonarCloud organization key |
 | Variable | `SONAR_PROJECT_KEY` | SonarCloud project key |
+| Secret | `ANDROID_KEYSTORE_BASE64` | Release keystore of the Android app, in base64 |
+| Secret | `ANDROID_KEYSTORE_PASSWORD` | Its password |
+| Secret | `ANDROID_KEY_ALIAS` | Alias of the release key |
+| Secret | `ANDROID_KEY_PASSWORD` | Password of the release key |
+
+Create the four Android secrets with the commands in [apps/mobile/README.md](../../apps/mobile/README.md#create-the-key-and-the-secrets-once-repository-admin). Without them, the PROD APK is signed with a throwaway key and the run shows a warning.
 
 In SonarCloud, turn off *Automatic Analysis* for the project (Administration > Analysis Method), because the analysis runs in GitHub Actions.
 
