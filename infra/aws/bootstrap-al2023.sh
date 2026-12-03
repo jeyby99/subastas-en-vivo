@@ -5,10 +5,11 @@
 # 2. Installs the Docker Compose plugin (pinned version, checked with its SHA-256).
 # 3. Adds a swap file, so PostgreSQL, two API replicas and the web app fit on a small server.
 # 4. With --env: downloads infra/compose.<env>.yml to /opt/live-auctions, creates <env>.env with a
-#    database password generated on the server (it never leaves it) and starts the stack.
+#    database password and a token signing key (APP_JWT_SECRET) generated on the server (they never
+#    leave it) and starts the stack.
 #
 # The CloudFormation template (live-auctions-environment.yaml) runs it at first boot. On a server
-# that already exists, run it by hand; running it again is safe and never changes the password:
+# that already exists, run it by hand; running it again is safe and never changes either secret:
 #
 #   curl -fsSLO https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/infra/aws/bootstrap-al2023.sh
 #   sudo bash bootstrap-al2023.sh                                   # Docker + Compose only
@@ -120,6 +121,17 @@ new_password() {
   head -c 48 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | cut -c1-32
 }
 
+# Key that signs the sign-in tokens (APP_JWT_SECRET): 48 random bytes in Base64, one line, no padding.
+# The API needs at least 32 bytes. Base64 has no | or &, so set_value can write it.
+new_jwt_secret() {
+  head -c 48 /dev/urandom | base64 | tr -d '\n'
+}
+
+# True when KEY has a value in FILE (blank, or only spaces or a carriage return, counts as empty).
+has_value() {
+  grep -Eq "^$1=[^[:space:]]" "$2"
+}
+
 start_stack() {
   [ -n "$ENV_NAME" ] || { log "No --env given: Docker and Compose are ready, no stack started"; return; }
 
@@ -140,11 +152,17 @@ start_stack() {
   else
     log "Keeping ${APP_DIR}/${env_file} and its database password"
   fi
+  # A server set up before this key existed has an empty APP_JWT_SECRET. Create it once and never
+  # replace it: a new key would sign everyone out.
+  if ! has_value APP_JWT_SECRET "$env_file"; then
+    log "Adding a new APP_JWT_SECRET to ${APP_DIR}/${env_file}"
+    set_value APP_JWT_SECRET "$(new_jwt_secret)" "$env_file"
+  fi
   [ -z "$DOCKERHUB_USER" ] || set_value DOCKERHUB_USERNAME "$DOCKERHUB_USER" "$env_file"
   [ -z "$CORS_ORIGINS" ] || set_value APP_CORS_ALLOWED_ORIGINS "$CORS_ORIGINS" "$env_file"
   chmod 600 "$env_file"
 
-  if ! grep -q '^DOCKERHUB_USERNAME=..*' "$env_file"; then
+  if ! has_value DOCKERHUB_USERNAME "$env_file"; then
     log "DOCKERHUB_USERNAME is empty in ${env_file}: fill it in and run this script again"
     return
   fi

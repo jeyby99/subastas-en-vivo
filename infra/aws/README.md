@@ -51,7 +51,7 @@ PostgreSQL is not published on the host. The containers cannot be reached from t
 ### Secrets
 
 - No AWS credential is needed by the stack or stored in the repository. Create the stacks from the console with your lab session.
-- The database password is generated on the server by `bootstrap-al2023.sh` and stays in `/opt/live-auctions/<env>.env` (mode 600). It is not a stack parameter, so it does not appear in CloudFormation, in the user data or in Git.
+- The database password and the key that signs the sign-in tokens (`APP_JWT_SECRET`, 48 random bytes in Base64) are generated on the server by `bootstrap-al2023.sh` and stay in `/opt/live-auctions/<env>.env` (mode 600). They are not stack parameters, so they do not appear in CloudFormation, in the user data or in Git. Running the script again keeps both; on a server set up before the key existed, it adds the key once.
 - If the pipeline ever calls AWS (for example a CloudFormation update), the keys go only in GitHub secrets (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` for AWS Academy) or in a local AWS profile.
 
 ## Create an environment in the console
