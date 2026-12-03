@@ -1,6 +1,6 @@
 import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { Link, Navigate, useNavigate } from 'react-router';
-import { api } from '../api';
+import { api, isDemo } from '../api';
 import { Icon } from '../components/Icon';
 import { displayStatus, formatPrice, initials } from '../lib/format';
 import { keys, useAuctions, useNow } from '../lib/queries';
@@ -91,9 +91,11 @@ export function Account() {
         <button className="btn btn-secondary" type="button" onClick={logout}>
           Cerrar sesión
         </button>
-        <button className="btn btn-ghost" type="button" onClick={() => void reset()}>
-          <Icon name="clock" /> Reiniciar datos de demostración
-        </button>
+        {isDemo && (
+          <button className="btn btn-ghost" type="button" onClick={() => void reset()}>
+            <Icon name="clock" /> Reiniciar datos de demostración
+          </button>
+        )}
       </div>
     </section>
   );

@@ -1,19 +1,20 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useLocation, useParams } from 'react-router';
-import { api, isApiError, type Auction, type Bid, type User } from '../api';
+import { api, isApiError, isDemo, type Auction, type Bid, type User } from '../api';
 import { minimumBid } from '../api/mock/engine';
 import { Countdown, ProductThumb, StatusBadge } from '../components/AuctionCard';
 import { Icon } from '../components/Icon';
 import { displayStatus, formatAgo, formatPrice, newIdempotencyKey } from '../lib/format';
-import { keys, useAuction, useBidHistory, useNow } from '../lib/queries';
+import { keys, useAuction, useBidHistory, useNow, useWatchAuction } from '../lib/queries';
 import { useSession } from '../lib/session';
 
 export function AuctionRoom() {
   const { id = '' } = useParams();
   const { data: auction, isPending, isError } = useAuction(id);
   const { data: history = [] } = useBidHistory(id);
+  useWatchAuction(id);
   const { user } = useSession();
   const now = useNow();
   const [toast, setToast] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
@@ -88,6 +89,16 @@ interface BidPanelProps {
   onResult(toast: { kind: 'ok' | 'error'; text: string }): void;
 }
 
+/** Text for a failed bid. For BID_TOO_LOW the server says which amount is the minimum now. */
+function bidErrorText(error: unknown): string {
+  if (!isApiError(error)) return 'No pudimos enviar tu puja. Intenta de nuevo.';
+  const minimum = Number(error.params?.minimum);
+  if (error.code === 'BID_TOO_LOW' && error.params?.minimum != null && Number.isFinite(minimum)) {
+    return `Tu puja es menor que la puja mínima de ${formatPrice(minimum)}.`;
+  }
+  return error.message;
+}
+
 /** Organisms / Bid Panel. States: Open, Pending, Leading, Outbid, Won, Closed. */
 function BidPanel({ auction, history, user, now, onResult }: BidPanelProps) {
   const { token } = useSession();
@@ -107,14 +118,28 @@ function BidPanel({ auction, history, user, now, onResult }: BidPanelProps) {
     setValue('amount', minimum, { shouldValidate: false });
   }, [minimum, setValue]);
 
+  // One bid attempt, one Idempotency-Key. When a request fails without an answer from the API (network
+  // failure or 5xx), the bid may have been saved, so sending the same amount again reuses the key and
+  // the API answers with the first bid instead of creating a second one.
+  const attempt = useRef<{ amount: number; key: string } | null>(null);
+  const keyFor = (amount: number) => {
+    if (attempt.current?.amount !== amount) attempt.current = { amount, key: newIdempotencyKey() };
+    return attempt.current.key;
+  };
+
   const placeBid = useMutation({
     mutationFn: ({ amount, key }: { amount: number; key: string }) => api.placeBid(token!, auction.id, amount, key),
+    // A retry sends the same variables, so the same key. Contract errors are final answers.
+    retry: (failures, error) => failures < 1 && !isApiError(error),
+    retryDelay: 1000,
     onSuccess: (bid) => {
+      attempt.current = null;
       onResult({ kind: 'ok', text: `Puja registrada. Eres el mejor postor con ${formatPrice(bid.amount)}.` });
       void client.invalidateQueries({ queryKey: keys.auction(auction.id) });
     },
     onError: (error) => {
-      onResult({ kind: 'error', text: isApiError(error) ? error.message : 'No pudimos enviar tu puja. Intenta de nuevo.' });
+      if (isApiError(error)) attempt.current = null;
+      onResult({ kind: 'error', text: bidErrorText(error) });
       void client.invalidateQueries({ queryKey: keys.auction(auction.id) });
     },
   });
@@ -174,7 +199,7 @@ function BidPanel({ auction, history, user, now, onResult }: BidPanelProps) {
         <form
           className="bid-form"
           noValidate
-          onSubmit={handleSubmit(({ amount }) => placeBid.mutate({ amount, key: newIdempotencyKey() }))}
+          onSubmit={handleSubmit(({ amount }) => placeBid.mutate({ amount, key: keyFor(amount) }))}
         >
           <label className="sr-only" htmlFor="bid-amount">
             Monto de tu puja en dólares
@@ -227,7 +252,7 @@ function BidPanel({ auction, history, user, now, onResult }: BidPanelProps) {
         )}
       </section>
 
-      {!closed && (
+      {isDemo && !closed && (
         <details className="presenter">
           <summary>Controles de demostración</summary>
           <p className="bid-note">Simulan lo que haría otro usuario o el servidor.</p>

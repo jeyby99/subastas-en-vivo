@@ -86,5 +86,17 @@ Changes to an auction and its bids go through the aggregate, inside one transact
 
 | Task | Spec | Owner | Status |
 |---|---|---|---|
+| GPW-99 | [Connect the sign-up and sign-in screens to the API](GPW-99-auth-api.md) | Julián Guevara | Draft |
+| GPW-100 | [Connect the catalog screens to the API](GPW-100-catalog-api.md) | Julián Guevara | Draft |
+| GPW-101 | [Build the HTTP + STOMP adapter and connect the live auction room](GPW-101-live-room.md) | Julián Guevara | Draft |
 | GPW-102 | [Installable and responsive web app](GPW-102-installable-pwa.md) | Julián Guevara | Draft |
+| GPW-110 | [Build and push Docker images to Docker Hub per environment](GPW-110-docker-images.md) | Joel Paredes | Draft |
+| GPW-113 | [Provision the AWS QA and PROD environments](GPW-113-aws-environments.md) | Joel Paredes | Draft |
+| GPW-114 | [Automate CI/CD: checks on every PR, deploy test to QA and main to PROD](GPW-114-ci-cd-pipeline.md) | Joel Paredes | Draft |
+| GPW-115 | [Run the full stack locally on every team member's machine](GPW-115-local-stack.md) | Joel Paredes | Draft |
+| GPW-121 | [Serve QA and PROD over HTTPS and add HSTS](GPW-121-https-hsts.md) | Joel Paredes | Draft |
+| GPW-122 | [Add a Content-Security-Policy to the web app Nginx](GPW-122-web-csp.md) | Julián Guevara | Draft |
+| GPW-94, GPW-107, GPW-112 | No spec: the deliverable is itself the document that is reviewed (`docs/api/openapi.yaml`, the next bidder rule PO-15 in `docs/diagrams/gpw-32-bid-uml.md`, `docs/security/owasp.md`) | Joel Paredes | n/a |
+| GPW-103 | Covered by the specs of GPW-110 and GPW-114, which extend its CI and Docker Compose stack | Joel Paredes | n/a |
+| GPW-108, GPW-111 | No spec: process tasks (accepting the sprint and the demo, this SDD guide) | Joel Paredes | n/a |
 | Every other Sprint 2 task (GPW-94 to GPW-118) | To be written by each owner from `_template.md` and added to this table | Task owner | Missing |

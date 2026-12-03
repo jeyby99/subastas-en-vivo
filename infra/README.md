@@ -60,11 +60,11 @@ docker compose -f compose.qa.yml --env-file qa.env up -d
 
 To run or roll back to a given release, set `IMAGE_TAG=sha-<commit>` in the `.env` file and run `up -d` again.
 
-Today the pipeline still deploys the web image alone with `deploy/deploy-web.sh` on port 8091 (QA) and 8092 (PROD). Before starting the Compose stack on a server, stop that container (`docker rm -f live-auctions-web-qa`), because both use the same port; the bootstrap script does it for you. The pipeline moves to the Compose files once the API is merged (see [docs/ci-cd](../docs/ci-cd/README.md#next-steps)).
+The pipeline deploys with `deploy/deploy-web.sh` on port 8091 (QA) and 8092 (PROD). On a server that runs this Compose stack, it sets `IMAGE_TAG` to the new `sha-<commit>` tag and runs `up -d`, so the web app and the API move together; on a server without it, it runs the web image alone. Before starting the Compose stack on a server, stop that single container (`docker rm -f live-auctions-web-qa`), because both use the same port; the bootstrap script does it for you.
 
 ## AWS environments
 
-Each environment is one CloudFormation stack, created from the console with [`aws/live-auctions-environment.yaml`](aws/live-auctions-environment.yaml). Step-by-step guide, security groups and costs: [aws/README.md](aws/README.md).
+Each environment is one CloudFormation stack, created from the console with [`aws/live-auctions-environment.yaml`](aws/live-auctions-environment.yaml), or around the current server with the **AWS environment** workflow (Actions tab). Step-by-step guide, security groups and costs: [aws/README.md](aws/README.md).
 
 ```mermaid
 flowchart LR
@@ -98,7 +98,7 @@ The server IPs are not listed here: they are in the stack outputs and in the `EC
 
 ### Teardown
 
-To stop paying for an environment, delete its stack in **CloudFormation > Stacks > Delete**: it removes API Gateway, the load balancer, the server with its database, the Elastic IP and the security groups. Back up the database first if the data matters. Stopping the server only pauses the EC2 cost; the load balancer and the public IP keep costing. Details: [aws/README.md](aws/README.md#cost-and-teardown).
+To stop paying for an environment, delete its stack in **CloudFormation > Stacks > Delete** or with the **AWS environment** workflow (action `delete`): it removes API Gateway, the load balancer, the server with its database (only if the stack created it), the Elastic IP and the security groups. Back up the database first if the data matters. Stopping the server only pauses the EC2 cost; the load balancer and the public IP keep costing. Details: [aws/README.md](aws/README.md#cost-and-teardown).
 
 ## Roll back
 

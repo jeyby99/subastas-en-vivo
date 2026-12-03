@@ -186,6 +186,11 @@ export function createMockApi(options: MockOptions = {}): AuctionApi {
       return () => listeners.delete(listener);
     },
 
+    // Every tab of the mock already receives every event over its BroadcastChannel.
+    watchAuction() {
+      return () => undefined;
+    },
+
     async simulateRivalBid(auctionId) {
       await delay(latency);
       return transaction((state) => engine.rivalBid(state, auctionId, now()));

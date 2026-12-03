@@ -9,6 +9,7 @@ export type Category = 'CAMERAS' | 'MUSIC' | 'BIKES' | 'HOME';
 export type ErrorCode =
   | 'VALIDATION_ERROR'
   | 'UNAUTHORIZED'
+  | 'FORBIDDEN'
   | 'NOT_FOUND'
   | 'AUCTION_CLOSED'
   | 'SELLER_CANNOT_BID'

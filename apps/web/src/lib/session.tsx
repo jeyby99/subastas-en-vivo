@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { api, type Registration, type Session, type User } from '../api';
+import { api, isApiError, type Registration, type Session, type User } from '../api';
 
 const TOKEN_KEY = 'live-auctions.token';
 
@@ -37,8 +37,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     api
       .me(token)
       .then((me) => active && setUser(me))
-      .catch(() => {
-        if (!active) return;
+      .catch((error) => {
+        // Drop the token only when the API rejects it. After a network failure it is kept, so a
+        // reload signs the user back in once the API answers again.
+        if (!active || !isApiError(error)) return;
         window.localStorage.removeItem(TOKEN_KEY);
         setToken(null);
       })

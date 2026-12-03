@@ -1,0 +1,150 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { NewAuction } from '../types';
+import { createHttpAccountsApi, createHttpApi, createHttpBiddingApi, createHttpCatalogApi } from './httpApi';
+import type { HttpClient } from './httpClient';
+import type { Realtime } from './realtime';
+
+function fakeHttp(result: unknown = {}) {
+  const http = { get: vi.fn().mockResolvedValue(result), post: vi.fn().mockResolvedValue(result) };
+  return { http: http as unknown as HttpClient, get: http.get, post: http.post };
+}
+
+function fakeRealtime() {
+  const stop = vi.fn();
+  const realtime = { subscribe: vi.fn().mockReturnValue(stop), watchAuction: vi.fn().mockReturnValue(stop) };
+  return { realtime: realtime as Realtime, stop, ...realtime };
+}
+
+const newAuction: NewAuction = {
+  title: 'Guitarra acústica',
+  description: 'Cuerdas nuevas.',
+  category: 'MUSIC',
+  startingPrice: 80,
+  closesAt: '2026-12-04T20:00:00-05:00',
+};
+
+describe('createHttpCatalogApi', () => {
+  it('lists the auctions from GET /api/auctions', async () => {
+    const { http, get } = fakeHttp([{ id: 'a1' }]);
+
+    await expect(createHttpCatalogApi(http).listAuctions()).resolves.toEqual([{ id: 'a1' }]);
+    expect(get).toHaveBeenCalledWith('/api/auctions');
+  });
+
+  it('reads one auction from GET /api/auctions/{id}, encoding the id', async () => {
+    const { http, get } = fakeHttp({ id: 'a/1' });
+
+    await createHttpCatalogApi(http).getAuction('a/1');
+
+    expect(get).toHaveBeenCalledWith('/api/auctions/a%2F1');
+  });
+
+  it('publishes with POST /api/auctions and the session token', async () => {
+    const { http, post } = fakeHttp({ id: 'a2' });
+
+    await createHttpCatalogApi(http).createAuction('jwt-1', { ...newAuction, imageUrl: 'https://cdn.example/g.jpg' });
+
+    expect(post).toHaveBeenCalledWith('/api/auctions', {
+      token: 'jwt-1',
+      body: { ...newAuction, imageUrl: 'https://cdn.example/g.jpg' },
+    });
+  });
+
+  it('does not send an image that is not a web address, since photo upload comes later', async () => {
+    const { http, post } = fakeHttp({ id: 'a3' });
+
+    await createHttpCatalogApi(http).createAuction('jwt-1', { ...newAuction, imageUrl: 'data:image/jpeg;base64,AAAA' });
+
+    expect(post.mock.calls[0][1].body.imageUrl).toBeNull();
+  });
+});
+
+describe('createHttpAccountsApi', () => {
+  const session = { token: 'jwt-1', user: { id: 'u1' } };
+
+  it('creates an account with POST /api/auth/register and no token', async () => {
+    const { http, post } = fakeHttp(session);
+    const registration = { displayName: 'Ana Pérez', email: 'ana@correo.com', password: 'secreto123', city: 'Quito' };
+
+    await expect(createHttpAccountsApi(http).register(registration)).resolves.toEqual(session);
+    expect(post).toHaveBeenCalledWith('/api/auth/register', { body: registration });
+  });
+
+  it('signs in with POST /api/auth/login and the credentials only', async () => {
+    const { http, post } = fakeHttp(session);
+
+    await expect(createHttpAccountsApi(http).login('ana@correo.com', 'secreto123')).resolves.toEqual(session);
+    expect(post).toHaveBeenCalledWith('/api/auth/login', { body: { email: 'ana@correo.com', password: 'secreto123' } });
+  });
+
+  it('reads the signed-in user from GET /api/auth/me with the token', async () => {
+    const { http, get } = fakeHttp({ id: 'u1' });
+
+    await createHttpAccountsApi(http).me('jwt-1');
+
+    expect(get).toHaveBeenCalledWith('/api/auth/me', { token: 'jwt-1' });
+  });
+});
+
+describe('createHttpApi', () => {
+  it('sends the sign-in calls to the API', async () => {
+    const { http, post } = fakeHttp({ token: 't', user: {} });
+
+    await createHttpApi(http, fakeRealtime().realtime).login('a@b.c', 'secreto123');
+
+    expect(post).toHaveBeenCalledWith('/api/auth/login', { body: { email: 'a@b.c', password: 'secreto123' } });
+  });
+
+  it('sends the catalog calls to the API', async () => {
+    const { http, get } = fakeHttp([]);
+
+    await createHttpApi(http, fakeRealtime().realtime).listAuctions();
+
+    expect(get).toHaveBeenCalledWith('/api/auctions');
+  });
+
+  it('fails the prototype-only controls instead of mixing in mock data', async () => {
+    const api = createHttpApi(fakeHttp().http, fakeRealtime().realtime);
+
+    await expect(api.simulateRivalBid('a1')).rejects.toThrow('prototype only');
+    await expect(api.closeNow('a1')).rejects.toThrow('prototype only');
+    await expect(api.resetDemo()).rejects.toThrow('prototype only');
+  });
+
+  it('leaves closing to the server', async () => {
+    await expect(createHttpApi(fakeHttp().http, fakeRealtime().realtime).closeDueAuctions()).resolves.toBeUndefined();
+  });
+});
+
+describe('createHttpBiddingApi', () => {
+  it('reads the bid history from GET /api/auctions/{id}/bids, encoding the id', async () => {
+    const { http, get } = fakeHttp([{ id: 'b1' }]);
+
+    await expect(createHttpBiddingApi(http, fakeRealtime().realtime).bidHistory('a/1')).resolves.toEqual([{ id: 'b1' }]);
+    expect(get).toHaveBeenCalledWith('/api/auctions/a%2F1/bids');
+  });
+
+  it('places a bid with the token, the amount and the Idempotency-Key header', async () => {
+    const { http, post } = fakeHttp({ id: 'b2' });
+
+    await createHttpBiddingApi(http, fakeRealtime().realtime).placeBid('jwt-1', 'a1', 245, 'key-1');
+
+    expect(post).toHaveBeenCalledWith('/api/auctions/a1/bids', {
+      token: 'jwt-1',
+      body: { amount: 245 },
+      headers: { 'Idempotency-Key': 'key-1' },
+    });
+  });
+
+  it('passes subscriptions and watches to the realtime client', () => {
+    const { realtime, subscribe, watchAuction, stop } = fakeRealtime();
+    const api = createHttpBiddingApi(fakeHttp().http, realtime);
+    const listener = vi.fn();
+    const onResync = vi.fn();
+
+    expect(api.subscribe(listener)).toBe(stop);
+    expect(api.watchAuction('a1', onResync)).toBe(stop);
+    expect(subscribe).toHaveBeenCalledWith(listener);
+    expect(watchAuction).toHaveBeenCalledWith('a1', onResync);
+  });
+});

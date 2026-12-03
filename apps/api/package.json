@@ -1,0 +1,10 @@
+{
+  "name": "live-auctions-api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Spring Boot API of Live Auctions. These scripts wrap the Maven wrapper; tests need Docker (Testcontainers).",
+  "scripts": {
+    "build": "node scripts/maven.cjs -B -q package -DskipTests",
+    "test": "node scripts/maven.cjs -B verify"
+  }
+}

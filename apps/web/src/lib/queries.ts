@@ -1,7 +1,7 @@
 // Server state with TanStack Query (studied in GPW-13), kept fresh by realtime events.
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { api, type Auction, type AuctionEvent, type Bid } from '../api';
+import { api, isDemo, type Auction, type AuctionEvent, type Bid } from '../api';
 
 export const keys = {
   auctions: ['auctions'] as const,
@@ -61,12 +61,25 @@ export function useRealtime() {
   const client = useQueryClient();
   useEffect(() => {
     const unsubscribe = api.subscribe((event) => applyEvent(client, event));
-    const closing = window.setInterval(() => void api.closeDueAuctions(), 1000);
+    const closing = isDemo ? window.setInterval(() => void api.closeDueAuctions(), 1000) : undefined;
     return () => {
       unsubscribe();
       window.clearInterval(closing);
     };
   }, [client]);
+}
+
+/**
+ * Receives the realtime events of one auction while its room is open. When the subscription starts on a
+ * new connection, the auction and its bids are reloaded, since events sent while it was down are lost.
+ */
+export function useWatchAuction(id: string) {
+  const client = useQueryClient();
+  useEffect(() => {
+    if (!id) return undefined;
+    // keys.auction(id) is a prefix of keys.bids(id), so both are reloaded.
+    return api.watchAuction(id, () => void client.invalidateQueries({ queryKey: keys.auction(id) }));
+  }, [client, id]);
 }
 
 /** Current time, refreshed every second, for countdowns. */

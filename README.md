@@ -31,11 +31,11 @@ Tasks run through [Turborepo](https://turborepo.com) (`turbo.json`), which cache
 |---|---|
 | `npm run dev` | Starts the auction web app (`apps/web`) |
 | `npm run build` | Builds every workspace (cached) |
-| `npm run test` | Runs the tests of every workspace |
+| `npm run test` | Runs the tests of every workspace (the API tests need Docker running) |
 | `npm run typecheck` | Type-checks every workspace |
 | `npx turbo run build --filter=live-auctions-web` | Builds a single app |
 
-Workspaces: `apps/web`, `apps/desktop` (Windows) and `apps/mobile` (Android). `apps/landing` and `apps/cms` keep their own install, because the landing build needs the CMS running. `apps/api` (Maven) builds on its own.
+Workspaces: `apps/web`, `apps/desktop` (Windows), `apps/mobile` (Android) and `apps/api` (Spring Boot; its `build` and `test` scripts run the Maven wrapper and need a JDK 17). `apps/landing` and `apps/cms` keep their own install, because the landing build needs the CMS running.
 
 ## Run the full stack locally
 
