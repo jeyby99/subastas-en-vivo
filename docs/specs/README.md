@@ -87,4 +87,5 @@ Changes to an auction and its bids go through the aggregate, inside one transact
 | Task | Spec | Owner | Status |
 |---|---|---|---|
 | GPW-102 | [Installable and responsive web app](GPW-102-installable-pwa.md) | Julián Guevara | Draft |
+| GPW-122 | [Add a Content-Security-Policy to the web app Nginx](GPW-122-web-csp.md) | Julián Guevara | Draft |
 | Every other Sprint 2 task (GPW-94 to GPW-118) | To be written by each owner from `_template.md` and added to this table | Task owner | Missing |
