@@ -36,6 +36,13 @@ Examples:
 
 The `PR checks` workflow blocks a PR whose title or branch name does not follow these rules.
 
+`test` and `main` are protected branches (GPW-124):
+
+- Changes arrive only through a pull request with at least one approval.
+- These checks must pass: `validate-pr`, web unit tests, API tests, the web and API Docker images, the Android and Windows builds, Playwright and k6. The SonarCloud quality gate is reported but not required.
+- Direct pushes, force pushes and deleting the branch are blocked.
+- Repository admins can still merge without the approval in an emergency (for example a hotfix). Say why in the PR when you do.
+
 ## What happens after each merge
 
 | Merge into | Pipeline (`.github/workflows/ci-cd.yml`) |
