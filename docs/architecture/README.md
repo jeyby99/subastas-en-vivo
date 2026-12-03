@@ -37,6 +37,7 @@ flowchart LR
 
 - [ADR-0001](adr/0001-web-app-react-vite.md): `apps/web` is a React + Vite SPA; public content stays in Astro.
 - [ADR-0002](adr/0002-bid-concurrency.md): bids and closing are serialized on the auction row; idempotency keys per bidder; events after commit.
+- [ADR-0003](adr/0003-hexagonal-api.md): the API is hexagonal and organized by feature; domain and application have no framework imports.
 
 ## Front end structure (`apps/web`)
 
