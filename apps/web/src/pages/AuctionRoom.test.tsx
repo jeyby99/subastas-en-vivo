@@ -22,7 +22,7 @@ vi.mock('../lib/queries', () => ({
   useNow: () => Date.now(),
 }));
 vi.mock('../lib/session', () => ({ useSession: () => ({ user, token: 'test-token' }) }));
-vi.mock('../api', () => ({ api: { placeBid: vi.fn() }, isApiError: () => false }));
+vi.mock('../api', () => ({ api: { placeBid: vi.fn() }, isApiError: () => false, isDemo: false }));
 vi.mock('../components/AuctionCard', () => ({
   Countdown: () => <span>Countdown</span>,
   ProductThumb: () => <div>Product</div>,

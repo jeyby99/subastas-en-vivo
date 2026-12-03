@@ -1,0 +1,100 @@
+import { isApiError, type ApiError, type ErrorCode } from '../types';
+
+type Fetch = typeof fetch;
+
+export interface HttpClientOptions {
+  /** API address without a trailing slash, or '' to call the page's own origin. */
+  baseUrl: string;
+  fetch?: Fetch;
+}
+
+export interface RequestOptions {
+  token?: string;
+  body?: unknown;
+}
+
+export interface HttpClient {
+  get<T>(path: string, options?: RequestOptions): Promise<T>;
+  post<T>(path: string, options?: RequestOptions): Promise<T>;
+}
+
+/**
+ * Text shown for each contract error. The server's `message` is in English and the contract says
+ * clients decide by `code`, so the screens get Spanish text chosen from the code.
+ */
+const MESSAGES: Record<ErrorCode, string> = {
+  VALIDATION_ERROR: 'Revisa los datos ingresados.',
+  UNAUTHORIZED: 'Tu sesión expiró. Ingresa de nuevo.',
+  FORBIDDEN: 'Tu cuenta no tiene permiso para hacer esto.',
+  NOT_FOUND: 'La subasta no existe o ya no está disponible.',
+  AUCTION_CLOSED: 'La subasta ya está cerrada.',
+  SELLER_CANNOT_BID: 'No puedes pujar en tu propia subasta.',
+  BID_TOO_LOW: 'Tu puja es menor que la puja mínima.',
+  EMAIL_TAKEN: 'Ya existe una cuenta con ese correo.',
+  INVALID_CREDENTIALS: 'El correo o la contraseña no son correctos.',
+  TOO_MANY_ATTEMPTS: 'Demasiados intentos fallidos. Intenta de nuevo en 15 minutos.',
+};
+
+function isContractCode(code: unknown): code is ErrorCode {
+  return typeof code === 'string' && Object.hasOwn(MESSAGES, code);
+}
+
+async function readJson(response: Response): Promise<unknown> {
+  const text = await response.text();
+  if (!text) return undefined;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Small `fetch` wrapper for the REST contract in docs/api/openapi.yaml.
+ * A contract error becomes an `ApiError`; anything else (network failure, 5xx without a contract
+ * body) becomes a plain `Error`, which the screens already show as a generic failure.
+ */
+export function createHttpClient({ baseUrl, fetch: fetchImpl }: HttpClientOptions): HttpClient {
+  const send: Fetch = fetchImpl ?? ((input, init) => fetch(input, init));
+
+  async function request<T>(method: 'GET' | 'POST', path: string, { token, body }: RequestOptions = {}): Promise<T> {
+    const headers: Record<string, string> = { Accept: 'application/json' };
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    if (token) headers.Authorization = `Bearer ${token}`;
+
+    const response = await send(`${baseUrl}${path}`, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const payload = await readJson(response);
+
+    if (response.ok) return payload as T;
+    if (isApiError(payload) && isContractCode(payload.code)) {
+      const error: ApiError = { code: payload.code, message: MESSAGES[payload.code], params: payload.params };
+      throw error;
+    }
+    throw new Error(`${method} ${path} failed with HTTP ${response.status}`);
+  }
+
+  return {
+    get: (path, options) => request('GET', path, options),
+    post: (path, options) => request('POST', path, options),
+  };
+}
+
+/**
+ * Origins of the apps that load the web build from their own files: the Android app (Capacitor)
+ * and the desktop app (Electron). They are the same app origins the API allows in CORS.
+ */
+const APP_ORIGINS = ['https://localhost', 'app://web'];
+
+/**
+ * The browser calls its own origin, where Nginx or the load balancer sends /api to the API.
+ * The Android and desktop apps have no API behind their origin, so they call the environment's
+ * API Gateway URL, set at build time in VITE_API_BASE_URL.
+ */
+export function apiBaseUrl(pageOrigin: string, configured: string | undefined): string {
+  if (!APP_ORIGINS.includes(pageOrigin)) return '';
+  return (configured ?? '').replace(/\/+$/, '');
+}

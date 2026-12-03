@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router';
+import { isDemo } from '../api';
 import { initials } from '../lib/format';
 import { useRealtime } from '../lib/queries';
 import { useSession } from '../lib/session';
@@ -34,9 +35,11 @@ export function Layout() {
 
   return (
     <div className="app">
-      <div className="demo-bar" role="note">
-        Prototipo Sprint 1: datos de ejemplo guardados en este navegador. Abre dos pestañas para ver las pujas en vivo.
-      </div>
+      {isDemo && (
+        <div className="demo-bar" role="note">
+          Prototipo Sprint 1: datos de ejemplo guardados en este navegador. Abre dos pestañas para ver las pujas en vivo.
+        </div>
+      )}
       <header className="navbar">
         <div className="navbar-inner">
           <Link className="brand" to="/">

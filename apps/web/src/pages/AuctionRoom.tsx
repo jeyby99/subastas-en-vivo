@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useLocation, useParams } from 'react-router';
-import { api, isApiError, type Auction, type Bid, type User } from '../api';
+import { api, isApiError, isDemo, type Auction, type Bid, type User } from '../api';
 import { minimumBid } from '../api/mock/engine';
 import { Countdown, ProductThumb, StatusBadge } from '../components/AuctionCard';
 import { Icon } from '../components/Icon';
@@ -227,7 +227,7 @@ function BidPanel({ auction, history, user, now, onResult }: BidPanelProps) {
         )}
       </section>
 
-      {!closed && (
+      {isDemo && !closed && (
         <details className="presenter">
           <summary>Controles de demostración</summary>
           <p className="bid-note">Simulan lo que haría otro usuario o el servidor.</p>
