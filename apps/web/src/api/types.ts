@@ -14,7 +14,8 @@ export type ErrorCode =
   | 'SELLER_CANNOT_BID'
   | 'BID_TOO_LOW'
   | 'EMAIL_TAKEN'
-  | 'INVALID_CREDENTIALS';
+  | 'INVALID_CREDENTIALS'
+  | 'TOO_MANY_ATTEMPTS';
 
 export interface User {
   id: string;

@@ -107,4 +107,16 @@ class AuthControllerTest {
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
                 .andExpect(jsonPath("$.params.field").value("password"));
     }
+
+    @Test
+    void answersTooManyAttemptsAfterFiveWrongPasswords() throws Exception {
+        register(email, "secret-123").andExpect(status().isCreated());
+        for (int i = 0; i < 5; i++) {
+            login(email, "wrong-password").andExpect(status().isUnauthorized());
+        }
+
+        login(email, "secret-123")
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value("TOO_MANY_ATTEMPTS"));
+    }
 }

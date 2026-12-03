@@ -20,13 +20,15 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import com.liveauctions.api.user.application.port.out.LoginAttempts;
+import com.liveauctions.api.user.domain.TooManyLoginAttemptsException;
 
 /** The use cases with in-memory fakes instead of PostgreSQL, BCrypt and JWT. */
 class UserServiceTest {
 
     private final InMemoryAccounts accounts = new InMemoryAccounts();
     private final UserService service = new UserService(accounts, new FakeHasher(),
-            account -> "token-for-" + account.id());
+        account -> "token-for-" + account.id(), new CountingAttempts());
 
     private static Registration registration(String email) {
         return new Registration("Ana", email, "secret-123", "Quito");
@@ -81,6 +83,18 @@ class UserServiceTest {
                 .isInstanceOf(UnknownUserException.class);
     }
 
+    @Test
+    void blocksTheEmailAfterFiveFailedSignInsEvenWithTheRightPassword() {
+        service.register(registration("ana@mail.com"));
+        for (int i = 0; i < 5; i++) {
+            assertThatThrownBy(() -> service.login(new Credentials("ana@mail.com", "wrong-password")))
+                    .isInstanceOf(InvalidCredentialsException.class);
+        }
+
+        assertThatThrownBy(() -> service.login(new Credentials("ana@mail.com", "secret-123")))
+                .isInstanceOf(TooManyLoginAttemptsException.class);
+    }
+
     /** "Hash" that is easy to read in a test. Never use this outside tests. */
     private static final class FakeHasher implements PasswordHasher {
 
@@ -123,6 +137,26 @@ class UserServiceTest {
                     .map(StoredCredentials::account)
                     .filter(account -> account.id().equals(id))
                     .findFirst();
+        }
+    }
+
+    private static final class CountingAttempts implements LoginAttempts {
+
+        private final Map<String, Integer> failures = new HashMap<>();
+
+        @Override
+        public boolean isBlocked(String email) {
+            return failures.getOrDefault(email, 0) >= 5;
+        }
+
+        @Override
+        public void recordFailure(String email) {
+            failures.merge(email, 1, Integer::sum);
+        }
+
+        @Override
+        public void reset(String email) {
+            failures.remove(email);
         }
     }
 }

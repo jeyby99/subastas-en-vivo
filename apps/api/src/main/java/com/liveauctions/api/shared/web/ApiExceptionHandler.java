@@ -15,6 +15,7 @@ import com.liveauctions.api.user.domain.EmailTakenException;
 import com.liveauctions.api.user.domain.InvalidCredentialsException;
 import com.liveauctions.api.user.domain.InvalidUserException;
 import com.liveauctions.api.user.domain.UnknownUserException;
+import com.liveauctions.api.user.domain.TooManyLoginAttemptsException;
 
 /** Turns exceptions into the contract's error responses. Clients decide by "code", never by "message". */
 @RestControllerAdvice
@@ -76,6 +77,12 @@ class ApiExceptionHandler {
     @ResponseStatus(HttpStatus.UNAUTHORIZED)
     ApiError unknownUser() {
         return ApiError.of("UNAUTHORIZED", "Sign in to continue.");
+    }
+
+    @ExceptionHandler(TooManyLoginAttemptsException.class)
+    @ResponseStatus(HttpStatus.TOO_MANY_REQUESTS)
+    ApiError tooManyLoginAttempts(TooManyLoginAttemptsException e) {
+        return ApiError.of("TOO_MANY_ATTEMPTS", e.getMessage());
     }
 
     /** Anything unexpected: log it for us, and never send the stack trace to the client. */

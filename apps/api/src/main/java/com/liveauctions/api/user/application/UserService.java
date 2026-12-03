@@ -17,6 +17,9 @@ import com.liveauctions.api.user.domain.UnknownUserException;
 import com.liveauctions.api.user.domain.UserAccount;
 import java.util.Set;
 import java.util.UUID;
+import com.liveauctions.api.user.application.port.out.LoginAttempts;
+import com.liveauctions.api.user.domain.TooManyLoginAttemptsException;
+import java.util.Optional;
 
 /** Sign-up, sign-in and "who am I". Plain Java: the adapters plug in the database, BCrypt and JWT. */
 public class UserService implements RegisterUseCase, LoginUseCase, CurrentUserUseCase {
@@ -26,11 +29,14 @@ public class UserService implements RegisterUseCase, LoginUseCase, CurrentUserUs
     private final UserAccounts accounts;
     private final PasswordHasher passwords;
     private final TokenIssuer tokens;
+    private final LoginAttempts attempts;
 
-    public UserService(UserAccounts accounts, PasswordHasher passwords, TokenIssuer tokens) {
+    public UserService(UserAccounts accounts, PasswordHasher passwords, TokenIssuer tokens,
+            LoginAttempts attempts) {
         this.accounts = accounts;
         this.passwords = passwords;
         this.tokens = tokens;
+        this.attempts = attempts;
     }
 
     @Override
@@ -43,12 +49,21 @@ public class UserService implements RegisterUseCase, LoginUseCase, CurrentUserUs
         return new Session(tokens.issue(account), account);
     }
 
-    @Override
+     @Override
     public Session login(Credentials credentials) {
-        StoredCredentials stored = accounts.findCredentials(credentials.email())
-                .filter(found -> passwords.matches(credentials.password(), found.passwordHash()))
-                .orElseThrow(InvalidCredentialsException::new);
-        return new Session(tokens.issue(stored.account()), stored.account());
+        String email = credentials.email();
+        if (attempts.isBlocked(email)) {
+            throw new TooManyLoginAttemptsException();
+        }
+        Optional<StoredCredentials> stored = accounts.findCredentials(email)
+                .filter(found -> passwords.matches(credentials.password(), found.passwordHash()));
+        if (stored.isEmpty()) {
+            attempts.recordFailure(email);
+            throw new InvalidCredentialsException();
+        }
+        attempts.reset(email);
+        UserAccount account = stored.get().account();
+        return new Session(tokens.issue(account), account);
     }
 
     @Override

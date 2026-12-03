@@ -6,13 +6,15 @@ import com.liveauctions.api.user.application.port.out.TokenIssuer;
 import com.liveauctions.api.user.application.port.out.UserAccounts;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import com.liveauctions.api.user.application.port.out.LoginAttempts;
 
 /** Wires the framework-free user application layer into Spring. */
 @Configuration
 class UserConfiguration {
 
     @Bean
-    UserService userService(UserAccounts accounts, PasswordHasher passwords, TokenIssuer tokens) {
-        return new UserService(accounts, passwords, tokens);
+    UserService userService(UserAccounts accounts, PasswordHasher passwords, TokenIssuer tokens,
+            LoginAttempts attempts) {
+        return new UserService(accounts, passwords, tokens, attempts);
     }
 }
