@@ -72,7 +72,8 @@ Parameters:
     Default: ""
     Description: >-
       Use a server that already exists instead of creating one. Then attach the InstanceSecurityGroup
-      output to it and run bootstrap-al2023.sh on it by hand (see infra/aws/README.md).
+      output to it and run bootstrap-al2023.sh on it, by hand or with the AWS environment workflow
+      (see infra/aws/README.md).
   InstanceType:
     Type: String
     Default: t3.medium

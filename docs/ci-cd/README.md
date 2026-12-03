@@ -1,6 +1,6 @@
 # CI/CD with GitHub Actions
 
-Jira: GPW-103 (story US-01, GPW-59). Workflows: [`.github/workflows/ci-cd.yml`](../../.github/workflows/ci-cd.yml) and [`.github/workflows/deploy-web.yml`](../../.github/workflows/deploy-web.yml).
+Jira: GPW-103 (story US-01, GPW-59). Workflows: [`.github/workflows/ci-cd.yml`](../../.github/workflows/ci-cd.yml) and [`.github/workflows/deploy-web.yml`](../../.github/workflows/deploy-web.yml). The load balancer and API Gateway of each environment are created and deleted by hand with [`.github/workflows/aws-environment.yml`](../../.github/workflows/aws-environment.yml) (GPW-113, see [infra/aws](../../infra/aws/README.md#create-and-delete-with-github-actions)).
 
 ## Pipeline
 
@@ -35,7 +35,7 @@ flowchart LR
 | 3 | `e2e-tests` | Starts that image and runs Playwright on desktop and mobile viewports: health, browse, search, deep link, sign-in and bid rules | every push and PR |
 | 3 | `load-tests` | Starts that image and runs k6 with 20 virtual users. Fails if more than 1% of requests fail or p95 > 500 ms | every push and PR |
 | 4 | `publish-image` | Pushes **the same tested images** to Docker Hub as `live-auctions-web` and `live-auctions-api`, each tagged `:qa` or `:prod`, `:sha-<commit>` and the release version (`:1.2.0` on `main`, `:1.2.0-qa.<run>` on `test`) | push to `test` or `main` |
-| 5 | `deploy-qa` | SSH to the QA server, run the new container, check `/health`, roll back to the previous image if the check fails | push to `test` |
+| 5 | `deploy-qa` | SSH to the QA server and deploy the release: through the Compose stack when the server has it (web app and two API replicas, checks `/health` and `/api/auctions`), otherwise the web container alone (checks `/health`). Rolls back to the previous release if the check fails | push to `test` |
 | 5 | `deploy-prod` | Same as QA, but the `production` environment waits for a reviewer to approve | push to `main` |
 | 6 | `release-apps` | After a successful deployment, creates the GitHub release `vX.Y.Z` (PROD) or `vX.Y.Z-qa.<run>` (QA, pre-release) with the list of changes, and attaches the APK and the Windows app of that environment | push to `test` or `main` |
 
@@ -109,13 +109,14 @@ Create two environments in **Settings > Environments**:
 
 | Environment | Protection | Secrets | Variables |
 |---|---|---|---|
-| `qa` | Deployment branches: `test` only | `EC2_HOST`, `EC2_USER`, `EC2_SSH_KEY` | `APP_PORT`, `PUBLIC_URL` |
-| `production` | Required reviewers (for example the instructor or the Tech Lead); deployment branches: `main` only | `EC2_HOST`, `EC2_USER`, `EC2_SSH_KEY` | `APP_PORT`, `PUBLIC_URL` |
+| `qa` | Deployment branches: `test` only | `EC2_HOST`, `EC2_USER`, `EC2_SSH_KEY`; for the AWS environment workflow also `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` | `APP_PORT`, `PUBLIC_URL`; optional `AWS_REGION`, `AWS_INSTANCE_ID` |
+| `production` | Required reviewers (for example the instructor or the Tech Lead); deployment branches: `main` only | the same as `qa` | the same as `qa` |
 
 - `EC2_HOST`: public IP or DNS name of the server. `EC2_USER`: `ec2-user` (Amazon Linux) or `ubuntu`.
 - `EC2_SSH_KEY`: the full content of the private key (`.pem`) of that server.
 - `APP_PORT`: host port of the container, for example `8091` for QA and `8092` for PROD. Open it in the security group.
-- `PUBLIC_URL`: for example `http://<public-ip>:8091`. Optional; when set, the pipeline also checks `/health` from outside.
+- `PUBLIC_URL`: for example `http://<public-ip>:8091`, or the `LoadBalancerUrl` once the load balancer exists. Optional; when set, the pipeline also checks `/health` from outside.
+- `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`: the lab credentials from **AWS Details**. They expire with each AWS Academy lab session, so they are updated before each run of the AWS environment workflow.
 
 Required reviewers on a private repository need a paid GitHub plan; on a public repository they are free.
 
@@ -148,11 +149,11 @@ k6 run apps/web/load/k6-smoke.js
 
 ## Rollback
 
-`infra/deploy/deploy-web.sh` remembers the image that was running, starts the new one and polls `/health` for 30 seconds. If the new container does not start or never becomes healthy, it starts the previous image again and the job fails, so the run shows red even though users still get the last good version.
+`infra/deploy/deploy-web.sh` remembers the release that was running, starts the new one and checks its health (`/health` for 30 seconds; with the Compose stack also `/api/auctions` for up to 2 more minutes). If the new release does not start or never becomes healthy, it starts the previous one again and the job fails, so the run shows red even though users still get the last good version.
 
 To roll back by hand to any earlier commit, see [infra/README.md](../../infra/README.md#roll-back).
 
 ## Next steps
 
 - When `apps/api` is merged: add its source folder to `sonar-project.properties` and its endpoints to the k6 script.
-- Deploy QA and PROD with `infra/compose.qa.yml` and `infra/compose.prod.yml` instead of the single web container, then add the load balancer and the API Gateway (GPW-113).
+- Delete the AWS environment automatically after some hours (for example a timer inside AWS), because a scheduled GitHub run cannot use expired lab credentials.

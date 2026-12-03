@@ -6,6 +6,7 @@ One CloudFormation stack per environment creates everything the environment need
 |---|---|
 | [`live-auctions-environment.yaml`](live-auctions-environment.yaml) | CloudFormation template: security groups, EC2 server, Application Load Balancer with its target groups, HTTP API in Amazon API Gateway with throttling |
 | [`bootstrap-al2023.sh`](bootstrap-al2023.sh) | Runs on the server at first boot: installs Docker and the Docker Compose plugin, adds a swap file and starts [`../compose.qa.yml`](../compose.qa.yml) or [`../compose.prod.yml`](../compose.prod.yml) |
+| [`manage-environment.sh`](manage-environment.sh) | Creates or deletes the stack around a server that already exists, from the **AWS environment** workflow (see [Create and delete with GitHub Actions](#create-and-delete-with-github-actions)) |
 
 ## Architecture
 
@@ -50,9 +51,30 @@ PostgreSQL is not published on the host. The containers cannot be reached from t
 
 ### Secrets
 
-- No AWS credential is needed by the stack or stored in the repository. Create the stacks from the console with your lab session.
+- No AWS credential is needed by the stack or stored in the repository. Create the stacks from the console with your lab session, or with the **AWS environment** workflow.
 - The database password and the key that signs the sign-in tokens (`APP_JWT_SECRET`, 48 random bytes in Base64) are generated on the server by `bootstrap-al2023.sh` and stay in `/opt/live-auctions/<env>.env` (mode 600). They are not stack parameters, so they do not appear in CloudFormation, in the user data or in Git. Running the script again keeps both; on a server set up before the key existed, it adds the key once.
-- If the pipeline ever calls AWS (for example a CloudFormation update), the keys go only in GitHub secrets (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` for AWS Academy) or in a local AWS profile.
+- The **AWS environment** workflow reads the lab keys from the secrets `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN` of the GitHub environment (`qa` or `production`). They are never written to the repository, and they stop working when the lab session ends.
+
+## Create and delete with GitHub Actions
+
+The **AWS environment** workflow ([`.github/workflows/aws-environment.yml`](../../.github/workflows/aws-environment.yml)) does the steps of [Use a server that already exists](#use-a-server-that-already-exists) for you, so the load balancer and API Gateway exist only while they are needed. It runs [`manage-environment.sh`](manage-environment.sh), which also works from a computer with the AWS CLI.
+
+| Action | What it does |
+|---|---|
+| `create` | Finds the server from the `EC2_HOST` secret (or the `AWS_INSTANCE_ID` variable), creates or updates the stack `live-auctions-<env>` with `ExistingInstanceId` and two public subnets of the server's VPC, adds the stack's security group to the server next to the groups it already has, runs `bootstrap-al2023.sh` on it over SSH with the `CorsOrigins` output, and waits until the web app answers through the load balancer and the API through API Gateway. The run summary shows `ApiGatewayUrl` and `LoadBalancerUrl`. Running it again only applies changes |
+| `delete` | Takes the stack's security group off the server and deletes the stack (load balancer, API Gateway, target groups, its security groups), then checks that nothing named `live-auctions-<env>` is left. The server and its containers keep running |
+
+The server's other security groups are never changed, and the bootstrap script keeps the Docker Compose version the server already has, so other containers on the same server are not affected.
+
+**Each lab session** (AWS Academy credentials expire when the session ends):
+
+1. Start the lab and open **AWS Details > AWS CLI: Show**.
+2. In GitHub, **Settings > Environments > `qa`** (or `production`), update the secrets `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN` with those values. Only a repository admin enters them, and only in GitHub.
+3. **Actions > AWS environment > Run workflow**. Choose the branch `test` for `qa` or `main` for `prod` (the environments accept only those branches; `production` also waits for a reviewer), then the action.
+
+The same environment also needs `EC2_HOST`, `EC2_USER` and `EC2_SSH_KEY` (already there for the deployment) and the repository variable `DOCKERHUB_USERNAME`. Optional variables: `AWS_REGION` (default `us-east-1`) and `AWS_INSTANCE_ID`.
+
+Delete the environment when the demo or test is over: the load balancer and its public IPs keep costing while the lab is stopped. A scheduled deletion from GitHub would fail once the lab credentials expire, so it is not automatic yet.
 
 ## Create an environment in the console
 
@@ -117,7 +139,7 @@ On the server, the first boot log is `/var/log/live-auctions-bootstrap.log`, and
 
 ## Use a server that already exists
 
-To keep the current QA server (the one the pipeline deploys to today), set `ExistingInstanceId` to its instance ID. The stack then creates everything except the server and the Elastic IP, and two steps stay manual:
+To keep the current QA server (the one the pipeline deploys to today), set `ExistingInstanceId` to its instance ID. The stack then creates everything except the server and the Elastic IP, and two steps stay manual (the **AWS environment** workflow does both):
 
 1. **EC2 > Instances > the server > Actions > Security > Change security groups**: add the `InstanceSecurityGroup` output (`live-auctions-qa-server`). Then remove the old rules that open the web port to the internet, so only the load balancer reaches the containers.
 2. Connect to the server and run the bootstrap script with the `CorsOrigins` output:
@@ -135,7 +157,7 @@ The CD pipeline ([docs/ci-cd](../../docs/ci-cd/README.md)) reaches the server ov
 
 GitHub-hosted runners do not have fixed IPs, so SSH limited to the team IPs blocks the deploy job. Until the pipeline deploys another way (for example by opening port 22 to the runner's IP for the duration of the job with the AWS keys in GitHub secrets, or with Systems Manager), add a temporary SSH rule in the server's security group before a deployment and remove it afterwards.
 
-The first pipeline still deploys the web image alone with `deploy-web.sh`, which conflicts with the web service of the Compose stack on the same port. Moving the deploy job to the Compose files is part of GPW-114.
+Once the server runs the Compose stack, `deploy-web.sh` deploys through it: it sets `IMAGE_TAG` in `/opt/live-auctions/<env>.env` to the new `sha-<commit>` tag, so the web app and both API replicas move to the same release, checks `/health` and `/api/auctions`, and goes back to the previous tag if the check fails. On a server without the stack it still runs the web image alone.
 
 ## Cost and teardown
 
@@ -157,7 +179,7 @@ That is about USD 0.07 per hour, or USD 1.70 per day, for each environment.
 
 1. If the data matters, back it up first:
    `docker compose -f /opt/live-auctions/compose.qa.yml --env-file /opt/live-auctions/qa.env exec db pg_dump -U live_auctions_qa live_auctions_qa > qa-backup.sql`
-2. **CloudFormation > Stacks > `live-auctions-qa` > Delete**. CloudFormation removes the API Gateway API, the load balancer, the target groups, the server with its disk, the Elastic IP and the security groups.
+2. **CloudFormation > Stacks > `live-auctions-qa` > Delete**, or the **AWS environment** workflow with the action `delete`. CloudFormation removes the API Gateway API, the load balancer, the target groups, the server with its disk (only when the stack created it), the Elastic IP and the security groups.
 3. With `ExistingInstanceId`, first remove the `live-auctions-qa-server` security group from that server, or the stack cannot delete it.
 4. Check **EC2 > Load balancers**, **EC2 > Elastic IPs** and **API Gateway** for anything left behind.
 
