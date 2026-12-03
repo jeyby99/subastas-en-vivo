@@ -69,6 +69,19 @@ export function useRealtime() {
   }, [client]);
 }
 
+/**
+ * Receives the realtime events of one auction while its room is open. When the subscription starts on a
+ * new connection, the auction and its bids are reloaded, since events sent while it was down are lost.
+ */
+export function useWatchAuction(id: string) {
+  const client = useQueryClient();
+  useEffect(() => {
+    if (!id) return undefined;
+    // keys.auction(id) is a prefix of keys.bids(id), so both are reloaded.
+    return api.watchAuction(id, () => void client.invalidateQueries({ queryKey: keys.auction(id) }));
+  }, [client, id]);
+}
+
 /** Current time, refreshed every second, for countdowns. */
 export function useNow(intervalMs = 1000): number {
   const [now, setNow] = useState(() => Date.now());
