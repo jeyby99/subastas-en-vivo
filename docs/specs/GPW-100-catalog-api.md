@@ -93,6 +93,9 @@ The API side is GPW-96. On `dev`, `GET /api/auctions` and `GET /api/auctions/{id
 - [ ] End-to-end publish check (decision 1). `POST /api/auctions` and the JWT reached `dev`
   with GPW-95 (#62) on 2026-12-03; the check waits for sign-in in the web app (GPW-99).
   Until it passes, criterion 6 is not met and GPW-100 stays open.
+  On 2026-12-03 it passed locally on the GPW-99 branch, which builds on this one: a signed-in
+  seller published (`POST /api/auctions` `201`) and the auction showed in the list without a
+  reload. It is checked off when GPW-99 is merged and the check is repeated on `dev`.
 
 ## Test plan
 
