@@ -28,11 +28,12 @@ flowchart LR
 | 1 | `api-tests` | `mvn verify` in `apps/api` (unit and Testcontainers integration tests). Skipped with a notice while `apps/api/pom.xml` does not exist | every push and PR |
 | 1 | `sonarcloud` | Static analysis, coverage and quality gate. The gate is reported but does not stop the pipeline. Skipped with a warning if SonarCloud is not configured | every push and same-repo PR |
 | 2 | `docker-image` | Builds `apps/web/Dockerfile` once (Vite mode `qa`, or `production` on `main`) and keeps it as a run artifact | every push and PR |
+| 2 | `api-image` | Builds `apps/api/Dockerfile` (multi-stage, non-root) once and keeps it as a run artifact. Skipped with a notice while `apps/api/pom.xml` does not exist | every push and PR |
 | 2 | `android-apk` | Builds the web app in Vite mode `qa` or `production`, copies it into `apps/mobile` with Capacitor and builds `LiveAuctions-QA.apk` and `LiveAuctions-PROD.apk` (debug). Download them from the run's artifacts | every push and PR |
 | 2 | `desktop-exe` | On a Windows runner, builds the web app and packages `apps/desktop` as `LiveAuctions-QA.exe` (or `LiveAuctions-PROD.exe` for `main`), a portable app | every push and PR |
 | 3 | `e2e-tests` | Starts that image and runs Playwright on desktop and mobile viewports: health, browse, search, deep link, sign-in and bid rules | every push and PR |
 | 3 | `load-tests` | Starts that image and runs k6 with 20 virtual users. Fails if more than 1% of requests fail or p95 > 500 ms | every push and PR |
-| 4 | `publish-image` | Pushes **the same tested image** to Docker Hub as `:qa` or `:prod` plus `:sha-<commit>` | push to `test` or `main` |
+| 4 | `publish-image` | Pushes **the same tested images** to Docker Hub as `live-auctions-web` and `live-auctions-api`, each tagged `:qa` or `:prod` plus `:sha-<commit>` | push to `test` or `main` |
 | 5 | `deploy-qa` | SSH to the QA server, run the new container, check `/health`, roll back to the previous image if the check fails | push to `test` |
 | 5 | `deploy-prod` | Same as QA, but the `production` environment waits for a reviewer to approve | push to `main` |
 | 6 | `release-apps` | After a successful deployment, creates the GitHub release `qa-<commit>` (pre-release) or `prod-<commit>` and attaches the APK and the Windows app of that environment | push to `test` or `main` |
@@ -47,7 +48,7 @@ Secrets are entered only in GitHub (**Settings > Secrets and variables > Actions
 
 | Kind | Name | Value |
 |---|---|---|
-| Variable | `DOCKERHUB_USERNAME` | Docker Hub user or organization that owns `live-auctions-web` |
+| Variable | `DOCKERHUB_USERNAME` | Docker Hub user or organization that owns `live-auctions-web` and `live-auctions-api` |
 | Secret | `DOCKERHUB_TOKEN` | Docker Hub access token with *Read & Write* permission (Docker Hub > Account settings > Personal access tokens) |
 | Secret | `SONAR_TOKEN` | SonarCloud token (My Account > Security) |
 | Variable | `SONAR_ORGANIZATION` | SonarCloud organization key |
@@ -106,5 +107,5 @@ To roll back by hand to any earlier commit, see [infra/README.md](../../infra/RE
 
 ## Next steps
 
-- When `apps/api` exists: add its Dockerfile and image, its source folder to `sonar-project.properties`, and its endpoints to the k6 script.
-- Replace the single-container deployment with the Docker Compose stack, the load balancer and the API Gateway of the target architecture.
+- When `apps/api` is merged: add its source folder to `sonar-project.properties` and its endpoints to the k6 script.
+- Deploy QA and PROD with `infra/compose.qa.yml` and `infra/compose.prod.yml` instead of the single web container, then add the load balancer and the API Gateway (GPW-113).

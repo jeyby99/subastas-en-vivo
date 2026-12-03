@@ -1,11 +1,11 @@
 # CI/CD pipeline of Live Auctions (GPW-103).
 #
 #   1. Quality (in parallel):  web unit tests + coverage | API tests (Maven) | SonarCloud
-#   2. Build:                  Docker image of apps/web, built once and reused below
+#   2. Build:                  Docker images of apps/web and apps/api, built once and reused below
 #                              | Android debug APKs for QA and PROD (apps/mobile, run artifacts)
 #                              | Windows app (apps/desktop), portable .exe (run artifact)
 #   3. Tests on the image:     E2E/functional (Playwright) | load (k6)
-#   4. Publish:                push the tested image to Docker Hub     (push to test or main only)
+#   4. Publish:                push the tested images to Docker Hub    (push to test or main only)
 #   5. Deploy:                 test -> QA automatically, main -> PROD after manual approval
 #   6. Release:                GitHub release with the APK and the Windows app of that environment
 #
@@ -188,6 +188,46 @@ jobs:
           path: ${{ runner.temp }}/web-image.tar
           retention-days: 1
 
+  api-image:
+    name: Docker - build the API image
+    needs: [api-tests]
+    runs-on: ubuntu-latest
+    outputs:
+      built: ${{ steps.api.outputs.present }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Look for the Spring Boot project
+        id: api
+        run: |
+          if [ -f apps/api/pom.xml ] && [ -f apps/api/Dockerfile ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::apps/api has no pom.xml yet, so there is no API image to build."
+          fi
+
+      - uses: docker/setup-buildx-action@v4
+        if: steps.api.outputs.present == 'true'
+
+      - name: Build the image
+        if: steps.api.outputs.present == 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: apps/api
+          tags: live-auctions-api:ci
+          outputs: type=docker,dest=${{ runner.temp }}/api-image.tar
+          cache-from: type=gha,scope=api-image
+          cache-to: type=gha,mode=max,scope=api-image
+
+      - name: Keep the image for the push
+        if: steps.api.outputs.present == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: api-image
+          path: ${{ runner.temp }}/api-image.tar
+          retention-days: 1
+
   android-apk:
     name: Android - build the ${{ matrix.label }} APK
     needs: web-unit-tests
@@ -336,11 +376,12 @@ jobs:
   # ---------------------------------------------------------------- 4. Publish
   publish-image:
     name: Docker Hub - push the tested image
-    needs: [e2e-tests, load-tests]
+    needs: [e2e-tests, load-tests, api-image]
     if: github.event_name != 'pull_request' && (github.ref_name == 'test' || github.ref_name == 'main')
     runs-on: ubuntu-latest
     outputs:
       image: ${{ steps.tags.outputs.image }}
+      api-image: ${{ steps.api-tags.outputs.image }}
     steps:
       - name: Check the Docker Hub settings
         env:
@@ -374,6 +415,29 @@ jobs:
           docker load --input "$RUNNER_TEMP/web-image.tar"
           for tag in "$environment_tag" "$commit_tag"; do
             docker tag live-auctions-web:ci "$REPOSITORY:$tag"
+            docker push "$REPOSITORY:$tag"
+          done
+          echo "image=$REPOSITORY:$commit_tag" >> "$GITHUB_OUTPUT"
+          echo "Pushed \`$REPOSITORY:$environment_tag\` and \`$REPOSITORY:$commit_tag\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Download the API image
+        if: needs.api-image.outputs.built == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: api-image
+          path: ${{ runner.temp }}
+
+      - name: Tag the API image with the environment and the commit, then push
+        id: api-tags
+        if: needs.api-image.outputs.built == 'true'
+        env:
+          REPOSITORY: ${{ vars.DOCKERHUB_USERNAME }}/live-auctions-api
+        run: |
+          if [ "$GITHUB_REF_NAME" = "main" ]; then environment_tag=prod; else environment_tag=qa; fi
+          commit_tag="sha-${GITHUB_SHA::7}"
+          docker load --input "$RUNNER_TEMP/api-image.tar"
+          for tag in "$environment_tag" "$commit_tag"; do
+            docker tag live-auctions-api:ci "$REPOSITORY:$tag"
             docker push "$REPOSITORY:$tag"
           done
           echo "image=$REPOSITORY:$commit_tag" >> "$GITHUB_OUTPUT"

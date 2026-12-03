@@ -1,0 +1,26 @@
+# API image. Build it from this folder:
+#   docker build -t live-auctions-api apps/api
+# The tests run in the CI job "API - build and tests (Maven)", so the image build skips them.
+
+# Stage 1: build the Spring Boot jar with the Maven wrapper.
+FROM eclipse-temurin:17-jdk-alpine AS build
+WORKDIR /app
+COPY .mvn .mvn
+COPY mvnw pom.xml ./
+# A Windows checkout may turn the wrapper into CRLF, which /bin/sh cannot run.
+RUN sed -i 's/\r$//' mvnw && chmod +x mvnw && ./mvnw -B -q dependency:go-offline
+COPY src src
+RUN ./mvnw -B -q package -DskipTests && cp target/*.jar app.jar
+
+# Stage 2: run the jar on a JRE as a non-root user.
+FROM eclipse-temurin:17-jre-alpine
+RUN addgroup -S app && adduser -S -G app app
+WORKDIR /app
+COPY --from=build /app/app.jar app.jar
+USER app
+EXPOSE 8080
+# Size the heap from the container memory limit, not from the host memory.
+ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75"
+HEALTHCHECK --interval=15s --timeout=3s --start-period=60s --retries=3 \
+  CMD wget -qO- http://127.0.0.1:8080/actuator/health || exit 1
+ENTRYPOINT ["java", "-jar", "/app/app.jar"]
