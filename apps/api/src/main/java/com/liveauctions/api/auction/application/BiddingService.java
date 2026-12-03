@@ -1,0 +1,64 @@
+package com.liveauctions.api.auction.application;
+
+import com.liveauctions.api.auction.application.port.in.BidHistoryUseCase;
+import com.liveauctions.api.auction.application.port.in.BidPlacement;
+import com.liveauctions.api.auction.application.port.in.PlaceBidUseCase;
+import com.liveauctions.api.auction.application.port.out.AuctionRepository;
+import com.liveauctions.api.auction.application.port.out.BidRepository;
+import com.liveauctions.api.auction.application.port.out.Transactions;
+import com.liveauctions.api.auction.domain.Auction;
+import com.liveauctions.api.auction.domain.AuctionNotFoundException;
+import com.liveauctions.api.auction.domain.Bid;
+import com.liveauctions.api.auction.domain.NewBid;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * The bidding use cases (ADR-0002). Lock, idempotency check, rules and save run in one
+ * transaction, so two buyers can never both win the same price.
+ */
+public class BiddingService implements PlaceBidUseCase, BidHistoryUseCase {
+
+    private final AuctionRepository auctions;
+    private final BidRepository bids;
+    private final Transactions transactions;
+    private final Clock clock;
+
+    public BiddingService(AuctionRepository auctions, BidRepository bids,
+                          Transactions transactions, Clock clock) {
+        this.auctions = auctions;
+        this.bids = bids;
+        this.transactions = transactions;
+        this.clock = clock;
+    }
+
+    @Override
+    public BidPlacement place(UUID auctionId, UUID bidderId, NewBid newBid) {
+        return transactions.inTransaction(() -> {
+            Auction auction = bids.lockAuction(auctionId)
+                    .orElseThrow(() -> new AuctionNotFoundException(auctionId));
+
+            Optional<Bid> retry = bids.findRetry(auctionId, bidderId, newBid.idempotencyKey());
+            if (retry.isPresent()) {
+                return new BidPlacement(retry.get(), auction, true);
+            }
+
+            Instant now = clock.instant();
+            auction.requireAcceptsBid(bidderId, newBid.amount(), now);
+            Bid bid = bids.accept(auction, bidderId, newBid, now);
+            Auction updated = auctions.findById(auctionId).orElseThrow();
+            return new BidPlacement(bid, updated, false);
+        });
+    }
+
+    @Override
+    public List<Bid> history(UUID auctionId) {
+        if (auctions.findById(auctionId).isEmpty()) {
+            throw new AuctionNotFoundException(auctionId);
+        }
+        return bids.history(auctionId);
+    }
+}
