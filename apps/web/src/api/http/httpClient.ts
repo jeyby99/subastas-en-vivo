@@ -11,6 +11,8 @@ export interface HttpClientOptions {
 export interface RequestOptions {
   token?: string;
   body?: unknown;
+  /** Extra headers, such as `Idempotency-Key`. */
+  headers?: Record<string, string>;
 }
 
 export interface HttpClient {
@@ -57,8 +59,8 @@ async function readJson(response: Response): Promise<unknown> {
 export function createHttpClient({ baseUrl, fetch: fetchImpl }: HttpClientOptions): HttpClient {
   const send: Fetch = fetchImpl ?? ((input, init) => fetch(input, init));
 
-  async function request<T>(method: 'GET' | 'POST', path: string, { token, body }: RequestOptions = {}): Promise<T> {
-    const headers: Record<string, string> = { Accept: 'application/json' };
+  async function request<T>(method: 'GET' | 'POST', path: string, { token, body, headers: extra }: RequestOptions = {}): Promise<T> {
+    const headers: Record<string, string> = { ...extra, Accept: 'application/json' };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     if (token) headers.Authorization = `Bearer ${token}`;
 
