@@ -107,7 +107,7 @@ To stop paying for an environment, delete its stack in **CloudFormation > Stacks
 **By hand.** Every image pushed to Docker Hub keeps its commit tag (`sha-<7 characters>`), so any earlier release can come back. Choose one of these:
 
 - **From GitHub (preferred).** Open the last good run of the `CI/CD` workflow on `test` (QA) or `main` (PROD) in the Actions tab and choose *Re-run all jobs*. The pipeline builds and deploys that commit again.
-- **On the server.** Find the tag of the last good release, either in Docker Hub or in the GitHub release `qa-<commit>` or `prod-<commit>`. Then connect to the server and run the script with that tag:
+- **On the server.** Find the tag of the last good release, either in Docker Hub or in the GitHub release `vX.Y.Z-qa.<run>` or `vX.Y.Z` (older releases: `qa-<commit>` or `prod-<commit>`). Each image also has its version tag, for example `:1.2.0`. Then connect to the server and run the script with that tag:
 
   ```bash
   # QA (port 8091)

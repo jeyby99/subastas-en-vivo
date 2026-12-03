@@ -10,6 +10,7 @@ If an item fails, fix it on the spot in a `hotfix/GPW-<n>-<short-name>` branch, 
 
 | Field | QA | PROD |
 |---|---|---|
+| Version (GitHub release) | `vX.Y.Z-qa.<run>` | `vX.Y.Z` |
 | Branch and commit | `test` @ | `main` @ |
 | Docker Hub images (tag and commit) | `:qa` | `:prod` |
 | API Gateway URL | | |
@@ -58,7 +59,7 @@ If an item fails, fix it on the spot in a `hotfix/GPW-<n>-<short-name>` branch, 
 
 | # | Check | QA | PROD |
 |---|---|---|---|
-| 5.1 | `LiveAuctions-<environment>.exe` starts on Windows without installation | | |
+| 5.1 | `LiveAuctions-<environment>-<version>.exe` starts on Windows without installation | | |
 | 5.2 | The app lists the auctions from the API Gateway of the same environment | | |
 | 5.3 | A link to another site opens in the system browser, not inside the app | | |
 

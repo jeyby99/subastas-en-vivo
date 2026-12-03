@@ -27,15 +27,17 @@ android {
     defaultConfig {
         applicationId "com.liveauctions.mobile"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 1
-        versionName "1.0"
+        // Release version (GPW-114): CI passes the version worked out by scripts/release-version.sh,
+        // for example -PliveAuctionsVersionName=1.2.0 -PliveAuctionsVersionCode=1002000 (QA: 1.2.0-qa.57).
+        // versionCode = MAJOR * 1000000 + MINOR * 1000 + PATCH, so each new release installs over the last one.
+        versionCode = (project.findProperty('liveAuctionsVersionCode') ?: '1').toString().toInteger()
+        versionName = (project.findProperty('liveAuctionsVersionName') ?: '0.0.0').toString()
         // One build per environment: ./gradlew assembleDebug -PliveAuctionsEnv=qa (or local, or prod, the default).
         // The QA and local apps get their own id and name, so they can live next to the PROD app on the same phone.
         // Only the local app, which loads the Vite dev server of the computer (npm run sync:local), may use plain http.
         def liveAuctionsEnv = (project.findProperty('liveAuctionsEnv') ?: 'prod').toString()
         if (liveAuctionsEnv == 'qa') {
             applicationIdSuffix = ".qa"
-            versionNameSuffix = "-qa"
             manifestPlaceholders = [appLabel: "Subastas QA", usesCleartextTraffic: "false"]
         } else if (liveAuctionsEnv == 'local') {
             applicationIdSuffix = ".local"
