@@ -32,6 +32,7 @@ const MESSAGES: Record<ErrorCode, string> = {
   BID_TOO_LOW: 'Tu puja es menor que la puja mínima.',
   EMAIL_TAKEN: 'Ya existe una cuenta con ese correo.',
   INVALID_CREDENTIALS: 'El correo o la contraseña no son correctos.',
+  TOO_MANY_ATTEMPTS: 'Demasiados intentos fallidos. Intenta de nuevo en 15 minutos.',
 };
 
 function isContractCode(code: unknown): code is ErrorCode {
