@@ -24,16 +24,18 @@ flowchart LR
 
 | Stage | Job | What it does | Runs on |
 |---|---|---|---|
-| 1 | `web-unit-tests` | `npm ci`, TypeScript check, Vitest unit tests with V8 coverage | every push and PR |
+| 1 | `web-unit-tests` | `npm ci`, then TypeScript check and Vitest unit tests with V8 coverage through Turborepo (`turbo run typecheck`, `turbo run test:coverage`) | every push and PR |
 | 1 | `api-tests` | `mvn verify` in `apps/api` (unit and Testcontainers integration tests). Skipped with a notice while `apps/api/pom.xml` does not exist | every push and PR |
 | 1 | `sonarcloud` | Static analysis, coverage and quality gate. The gate is reported but does not stop the pipeline. Skipped with a warning if SonarCloud is not configured | every push and same-repo PR |
 | 2 | `docker-image` | Builds `apps/web/Dockerfile` once (Vite mode `qa`, or `production` on `main`) and keeps it as a run artifact | every push and PR |
 | 2 | `android-apk` | Builds the web app in Vite mode `qa` or `production`, copies it into `apps/mobile` with Capacitor and builds `LiveAuctions-QA.apk` and `LiveAuctions-PROD.apk` (debug). Download them from the run's artifacts | every push and PR |
+| 2 | `desktop-exe` | On a Windows runner, builds the web app and packages `apps/desktop` as `LiveAuctions-QA.exe` (or `LiveAuctions-PROD.exe` for `main`), a portable app | every push and PR |
 | 3 | `e2e-tests` | Starts that image and runs Playwright on desktop and mobile viewports: health, browse, search, deep link, sign-in and bid rules | every push and PR |
 | 3 | `load-tests` | Starts that image and runs k6 with 20 virtual users. Fails if more than 1% of requests fail or p95 > 500 ms | every push and PR |
 | 4 | `publish-image` | Pushes **the same tested image** to Docker Hub as `:qa` or `:prod` plus `:sha-<commit>` | push to `test` or `main` |
 | 5 | `deploy-qa` | SSH to the QA server, run the new container, check `/health`, roll back to the previous image if the check fails | push to `test` |
 | 5 | `deploy-prod` | Same as QA, but the `production` environment waits for a reviewer to approve | push to `main` |
+| 6 | `release-apps` | After a successful deployment, creates the GitHub release `qa-<commit>` (pre-release) or `prod-<commit>` and attaches the APK and the Windows app of that environment | push to `test` or `main` |
 
 Pull requests run stages 1 to 3: nothing is published or deployed from a PR. The existing `PR checks` workflow still validates PR titles and branch names.
 
@@ -100,7 +102,7 @@ k6 run apps/web/load/k6-smoke.js
 
 `infra/deploy/deploy-web.sh` remembers the image that was running, starts the new one and polls `/health` for 30 seconds. If the new container does not start or never becomes healthy, it starts the previous image again and the job fails, so the run shows red even though users still get the last good version.
 
-To roll back by hand to any earlier commit, run the script on the server with an older tag, for example `bash deploy-web.sh <user>/live-auctions-web:sha-1a2b3c4 live-auctions-web-prod 8092`.
+To roll back by hand to any earlier commit, see [infra/README.md](../../infra/README.md#roll-back).
 
 ## Next steps
 

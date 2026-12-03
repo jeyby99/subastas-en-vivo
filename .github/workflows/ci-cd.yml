@@ -3,9 +3,11 @@
 #   1. Quality (in parallel):  web unit tests + coverage | API tests (Maven) | SonarCloud
 #   2. Build:                  Docker image of apps/web, built once and reused below
 #                              | Android debug APKs for QA and PROD (apps/mobile, run artifacts)
+#                              | Windows app (apps/desktop), portable .exe (run artifact)
 #   3. Tests on the image:     E2E/functional (Playwright) | load (k6)
 #   4. Publish:                push the tested image to Docker Hub     (push to test or main only)
 #   5. Deploy:                 test -> QA automatically, main -> PROD after manual approval
+#   6. Release:                GitHub release with the APK and the Windows app of that environment
 #
 # Pull requests run stages 1 to 3 only: nothing is published or deployed from a PR.
 # Setup of secrets, variables and environments: docs/ci-cd/README.md
@@ -48,11 +50,12 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # Turborepo runs each task in every workspace that defines it (today apps/web).
       - name: Type-check
-        run: npm run typecheck -w live-auctions-web
+        run: npx turbo run typecheck
 
       - name: Unit tests with coverage (Vitest)
-        run: npm run test:coverage -w live-auctions-web
+        run: npx turbo run test:coverage
 
       - name: Keep the coverage report for SonarCloud
         uses: actions/upload-artifact@v7
@@ -232,6 +235,45 @@ jobs:
           path: ${{ runner.temp }}/LiveAuctions-${{ matrix.label }}.apk
           retention-days: 14
 
+  desktop-exe:
+    name: Desktop - build the Windows app
+    needs: web-unit-tests
+    # Built on every run, like the APKs, so a change that breaks the Windows app shows up in its PR.
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Choose the environment
+        id: env
+        run: |
+          if [ "$GITHUB_REF_NAME" = "main" ] || [ "$GITHUB_BASE_REF" = "main" ]; then
+            echo "name=prod" >> "$GITHUB_OUTPUT"; echo "label=PROD" >> "$GITHUB_OUTPUT"
+          else
+            echo "name=qa" >> "$GITHUB_OUTPUT"; echo "label=QA" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build the web app and package it as a portable .exe
+        run: npm run package:${{ steps.env.outputs.name }} -w live-auctions-desktop
+
+      - name: Keep the executable
+        uses: actions/upload-artifact@v7
+        with:
+          name: desktop-exe-${{ steps.env.outputs.name }}
+          path: apps/desktop/release/LiveAuctions-${{ steps.env.outputs.label }}.exe
+          if-no-files-found: error
+          retention-days: 14
+
   # ---------------------------------------------------------------- 3. Tests on the image
   e2e-tests:
     name: Web - E2E and functional tests (Playwright)
@@ -359,3 +401,59 @@ jobs:
       image: ${{ needs.publish-image.outputs.image }}
       container-name: live-auctions-web-prod
     secrets: inherit
+
+  # ---------------------------------------------------------------- 6. Release
+  # After a successful deployment, the APK and the Windows app of the same environment are
+  # attached to a GitHub release, so testers download the build that matches QA or PROD.
+  release-apps:
+    name: GitHub release - attach the APK and the Windows app
+    needs: [android-apk, desktop-exe, deploy-qa, deploy-prod]
+    if: >-
+      always() && github.event_name == 'push' &&
+      needs.android-apk.result == 'success' && needs.desktop-exe.result == 'success' &&
+      (needs.deploy-qa.result == 'success' || needs.deploy-prod.result == 'success')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Choose the environment
+        id: env
+        run: |
+          if [ "$GITHUB_REF_NAME" = "main" ]; then
+            echo "name=prod" >> "$GITHUB_OUTPUT"; echo "label=PROD" >> "$GITHUB_OUTPUT"; echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "name=qa" >> "$GITHUB_OUTPUT"; echo "label=QA" >> "$GITHUB_OUTPUT"; echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Download the APK
+        uses: actions/download-artifact@v8
+        with:
+          name: android-apk-${{ steps.env.outputs.name }}
+          path: ${{ runner.temp }}/release
+
+      - name: Download the Windows app
+        uses: actions/download-artifact@v8
+        with:
+          name: desktop-exe-${{ steps.env.outputs.name }}
+          path: ${{ runner.temp }}/release
+
+      - name: Create or update the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ENV_NAME: ${{ steps.env.outputs.name }}
+          LABEL: ${{ steps.env.outputs.label }}
+          PRERELEASE: ${{ steps.env.outputs.prerelease }}
+        run: |
+          tag="$ENV_NAME-${GITHUB_SHA::7}"
+          files=("$RUNNER_TEMP"/release/*)
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            flags=()
+            if [ "$PRERELEASE" = "true" ]; then flags+=(--prerelease); else flags+=(--latest); fi
+            gh release create "$tag" "${files[@]}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --title "$LABEL ${GITHUB_SHA::7}" \
+              --notes "Apps of the $LABEL environment built from commit $GITHUB_SHA (branch $GITHUB_REF_NAME). Android: install the APK (debug build). Windows: run the portable .exe, no installation needed." \
+              "${flags[@]}"
+          fi
+          echo "Release $tag: $(ls "$RUNNER_TEMP/release" | xargs)" >> "$GITHUB_STEP_SUMMARY"
