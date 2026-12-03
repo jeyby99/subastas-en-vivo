@@ -287,15 +287,15 @@ The table below lists the controls from the Jira task to check against the code 
 
 ## Open risks for the backlog
 
-These risks need a Jira task each, proposed for Sprint 3. The owner is a suggestion based on the Sprint 2 roles.
+Each risk has a Jira task for Sprint 3 (label `security`, created on 2026-12-02).
 
-| Risk | Category | Suggested owner |
-|---|---|---|
-| Implement and test the six Sprint 2 controls above in `apps/api` | A01, A04, A05, A07, A09 | Jhon |
-| HTTPS on QA and PROD (load balancer or API Gateway with a certificate), then HSTS | A02, A04 | Steven (GPW-113) |
-| Content-Security-Policy in `apps/web/nginx.conf` | A02, A05 | Julian |
-| Dependabot, `npm audit` and a Trivy scan in CI | A03 | Joel |
-| Branch protection with required checks and reviews on `test` and `main` | A08 | Joel |
-| Sign the release APK with a key stored in GitHub secrets | A08 | Joel |
-| Move the token from `localStorage` to an `HttpOnly` cookie, or document the accepted risk in an ADR | A07 | Julian |
-| Alert on spikes of failed logins | A09 | Steven |
+| Jira | Risk | Category | Owner | Reviewer |
+|---|---|---|---|---|
+| GPW-120 | Implement and test the six Sprint 2 controls above in `apps/api` | A01, A04, A05, A07, A09 | Jhon | Joel |
+| GPW-121 | HTTPS on QA and PROD (load balancer or API Gateway with a certificate), then HSTS; related to GPW-113 | A02, A04 | Joel | Steven |
+| GPW-122 | Content-Security-Policy in `apps/web/nginx.conf` | A02, A05 | Julian | Jhon |
+| GPW-123 | Dependabot, `npm audit` and a Trivy scan in CI | A03 | Joel | Steven |
+| GPW-124 | Branch protection with required checks and reviews on `test` and `main` | A08 | Joel | Steven |
+| GPW-125 | Sign the release APK with a key stored in GitHub secrets | A08 | Joel | Steven |
+| GPW-126 | Move the token from `localStorage` to an `HttpOnly` cookie, or document the accepted risk in an ADR | A07 | Julian | Jhon |
+| GPW-127 | Alert on spikes of failed logins | A09 | Steven | Joel |
