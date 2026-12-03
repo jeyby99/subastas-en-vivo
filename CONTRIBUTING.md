@@ -27,11 +27,12 @@ Examples:
 
 ## Pull Requests
 
-1. Branch from `dev`.
-2. Open the PR against `dev`. The title follows the commit format, for example `docs(GPW-9): add Jamstack report`.
-3. Fill in the PR template and request the reviewer named in the Jira task.
-4. The author never reviews their own PR. At least one approval is required.
-5. Promotion path: `dev` -> `test` (QA) -> `main` (production). Each step is a PR. The `test` -> `main` PR is reviewed and approved by the instructor.
+1. Write the spec of the task in `docs/specs/` and get it approved by the Product Owner before coding (see [`docs/specs/README.md`](docs/specs/README.md)).
+2. Branch from `dev`.
+3. Open the PR against `dev`. The title follows the commit format, for example `docs(GPW-9): add Jamstack report`.
+4. Fill in the PR template, link the spec, and request the reviewer named in the Jira task.
+5. The author never reviews their own PR. At least one approval is required.
+6. Promotion path: `dev` -> `test` (QA) -> `main` (production). Each step is a PR. The `test` -> `main` PR is reviewed and approved by the instructor.
 
 The `PR checks` workflow blocks a PR whose title or branch name does not follow these rules.
 
