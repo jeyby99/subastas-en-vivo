@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { NewAuction } from '../types';
-import { createHttpCatalogApi } from './httpApi';
+import { createHttpApi, createHttpCatalogApi } from './httpApi';
 import type { HttpClient } from './httpClient';
 
 function fakeHttp(result: unknown = {}) {
@@ -49,5 +49,32 @@ describe('createHttpCatalogApi', () => {
     await createHttpCatalogApi(http).createAuction('jwt-1', { ...newAuction, imageUrl: 'data:image/jpeg;base64,AAAA' });
 
     expect(post.mock.calls[0][1].body.imageUrl).toBeNull();
+  });
+});
+
+describe('createHttpApi', () => {
+  it('sends the catalog calls to the API', async () => {
+    const { http, get } = fakeHttp([]);
+
+    await createHttpApi(http).listAuctions();
+
+    expect(get).toHaveBeenCalledWith('/api/auctions');
+  });
+
+  it('fails the calls of other tasks instead of mixing in mock data', async () => {
+    const api = createHttpApi(fakeHttp().http);
+
+    await expect(api.login('a@b.c', 'secret')).rejects.toThrow('GPW-99');
+    await expect(api.placeBid('jwt', 'a1', 105, 'k1')).rejects.toThrow('GPW-101');
+    await expect(api.resetDemo()).rejects.toThrow('prototype only');
+  });
+
+  it('leaves closing to the server and pushes no realtime events yet', async () => {
+    const api = createHttpApi(fakeHttp().http);
+    const listener = vi.fn();
+
+    await expect(api.closeDueAuctions()).resolves.toBeUndefined();
+    api.subscribe(listener)();
+    expect(listener).not.toHaveBeenCalled();
   });
 });

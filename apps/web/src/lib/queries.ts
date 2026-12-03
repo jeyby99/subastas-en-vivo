@@ -1,7 +1,7 @@
 // Server state with TanStack Query (studied in GPW-13), kept fresh by realtime events.
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { api, type Auction, type AuctionEvent, type Bid } from '../api';
+import { api, isDemo, type Auction, type AuctionEvent, type Bid } from '../api';
 
 export const keys = {
   auctions: ['auctions'] as const,
@@ -61,7 +61,7 @@ export function useRealtime() {
   const client = useQueryClient();
   useEffect(() => {
     const unsubscribe = api.subscribe((event) => applyEvent(client, event));
-    const closing = window.setInterval(() => void api.closeDueAuctions(), 1000);
+    const closing = isDemo ? window.setInterval(() => void api.closeDueAuctions(), 1000) : undefined;
     return () => {
       unsubscribe();
       window.clearInterval(closing);

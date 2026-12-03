@@ -1,13 +1,19 @@
 import type { AuctionApi } from './client';
+import { createHttpApi } from './http/httpApi';
+import { apiBaseUrl, createHttpClient } from './http/httpClient';
 import { createMockApi } from './mock/mockApi';
 
-// Sprint 1 ships only the in-browser mock. Sprint 2 adds an HTTP + STOMP adapter for apps/api
-// that implements the same AuctionApi interface and is selected with VITE_API_MODE=http.
-const mode = import.meta.env.VITE_API_MODE ?? 'mock';
-if (mode !== 'mock') {
-  console.warn(`VITE_API_MODE=${mode} is not available yet; using the in-browser mock API.`);
-}
+// "mock" (default): the in-browser Sprint 1 prototype. "http": the REST API of apps/api (GPW-100),
+// with sign-in (GPW-99) and bids over STOMP (GPW-101) still to be connected.
+export const apiMode: 'mock' | 'http' = import.meta.env.VITE_API_MODE === 'http' ? 'http' : 'mock';
 
-export const api: AuctionApi = createMockApi();
+/** True while the app runs on sample data, so the screens can show the prototype-only controls. */
+export const isDemo = apiMode === 'mock';
+
+export const api: AuctionApi =
+  apiMode === 'http'
+    ? createHttpApi(createHttpClient({ baseUrl: apiBaseUrl(window.location.origin, import.meta.env.VITE_API_BASE_URL) }))
+    : createMockApi();
+
 export type { AuctionApi } from './client';
 export * from './types';
