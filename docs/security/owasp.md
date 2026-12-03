@@ -4,7 +4,7 @@ Jira: GPW-112. Owner: Joel. Reviewer: Jhon.
 
 This document maps each risk of the [OWASP Top 10:2025](https://owasp.org/Top10/) to Live Auctions. For each risk it gives the threat in our system, the control we chose and why, where the control lives, and whether it is done. The 2021 category is shown too, because some course material still uses it.
 
-**State on 2026-12-02.** `apps/api` holds only a README: the Spring Boot code of GPW-95 to GPW-98 is not written yet. The web app runs against the in-browser mock, which is not secure and must not be deployed as the product (see [architecture](../architecture/README.md#what-the-sprint-1-prototype-simulates)). Controls that belong to the API are therefore **Planned**. Each one names the class or setting where it must live, so the reviewer can check it when the code lands (see the [Sprint 2 code check](#sprint-2-code-check)).
+**State on 2026-12-03.** The Spring Boot code of GPW-95 to GPW-98 is merged into `dev` (pull requests #62, #65, #66 and #67), and the API controls were checked against it (see the [Sprint 2 code check](#sprint-2-code-check)). The web app still runs against the in-browser mock until GPW-99 to GPW-101 connect it to the API; the mock is not secure and must not be deployed as the product (see [architecture](../architecture/README.md#what-the-sprint-1-prototype-simulates)).
 
 Status values:
 - **Done**: present in the repository today.
@@ -15,13 +15,13 @@ Status values:
 
 | 2025 | 2021 | Risk | Status |
 |---|---|---|---|
-| A01 | A01 | Broken Access Control | Planned (contract done) |
-| A02 | A05 | Security Misconfiguration | Partial |
+| A01 | A01 | Broken Access Control | Done (code checked on 2026-12-03) |
+| A02 | A05 | Security Misconfiguration | Partial (API CORS done; web CSP in review, HSTS missing) |
 | A03 | A06 | Software Supply Chain Failures | Partial (CI scans done; Dependabot alerts off in settings) |
-| A04 | A02 | Cryptographic Failures | Planned |
-| A05 | A03 | Injection | Planned |
-| A06 | A04 | Insecure Design | Partial |
-| A07 | A07 | Authentication Failures | Planned (contract done) |
+| A04 | A02 | Cryptographic Failures | Partial (BCrypt and JWT done; no TLS yet) |
+| A05 | A03 | Injection | Done (code checked on 2026-12-03) |
+| A06 | A04 | Insecure Design | Partial (row lock and idempotency done; no bid rate limit) |
+| A07 | A07 | Authentication Failures | Partial (login limit per email only, in memory) |
 | A08 | A08 | Software or Data Integrity Failures | Partial |
 | A09 | A09 | Security Logging and Alerting Failures | Planned |
 | A10 | — | Mishandling of Exceptional Conditions | Partial |
@@ -48,10 +48,11 @@ SSRF, category A10 in 2021, is now part of A01. Live Auctions makes no server-si
 
 **Where.**
 - Contract: done, in `docs/api/openapi.yaml` (security schemes and the 401/403 responses).
-- Code, planned: `SecurityConfig` in `apps/api` and the `Auction` aggregate (GPW-95 to GPW-97).
-- The web app already redirects `/vender` to sign-in, but that is only a convenience: the API must enforce the check.
+- Code, done: `shared/security/SecurityConfiguration` (deny by default, `SELLER` to publish, `BUYER` to bid), `AuctionController` and `BidController` (the user ID comes from the JWT subject), and `SellerCannotBidException` in the bidding rules (GPW-95 to GPW-97). `AuctionControllerTest` and `BidControllerTest` cover `401` and `403`.
+- Editing or cancelling an auction has no endpoint yet, so its ownership check is still to write.
+- The web app already redirects `/vender` to sign-in, but that is only a convenience: the API enforces the check.
 
-**Status.** Planned. The contract is done.
+**Status.** Done for publishing and bidding. Every new account gets both `BUYER` and `SELLER`, so today the roles separate endpoints, not people.
 
 ## A02 Security Misconfiguration
 
@@ -85,10 +86,11 @@ SSRF, category A10 in 2021, is now part of A01. Live Auctions makes no server-si
 **Where.**
 - `apps/web/nginx.conf` (headers and CSP) and `apps/web/Dockerfile`: done.
 - `apps/desktop/main.cjs`: done.
-- `SecurityConfig` CORS, `application-qa.yml` and `application-prod.yml`: planned.
+- API CORS: done in `shared/web/CorsConfiguration` (`app.cors.allowed-origins`, set per environment with `APP_CORS_ALLOWED_ORIGINS`; no credentials; `GET`, `POST` and `OPTIONS` only). The STOMP endpoint `/ws` uses the same origins and refuses client `SEND` frames (`shared/realtime/WebSocketConfiguration`).
+- API headers: Spring Security's defaults (`nosniff`, `X-Frame-Options`, `Cache-Control`). Only `health` is exposed, with `show-details=never`. Errors never carry a stack trace (`ApiExceptionHandler`), so no `qa` or `prod` profile is needed for that.
 - Release checklist item 6.1 checks CORS.
 
-**Status.** Partial. HSTS (QA serves plain `http://` on a public IP) and API CORS are missing.
+**Status.** Partial. HSTS waits for HTTPS (QA serves plain `http://` on a public IP).
 
 ## A03 Software Supply Chain Failures
 
@@ -143,7 +145,7 @@ Findings on 2026-12-02:
 
 **Control.**
 - BCrypt for passwords. The cost is 10 or more, and the password needs at least 8 characters (BCrypt uses only the first 72 bytes, as documented in the contract).
-- The JWT is signed with HS256, using a secret of at least 256 bits read from the `JWT_SECRET` environment variable. The secret is different for QA and PROD, and access tokens are short-lived.
+- The JWT is signed with HS256, using a secret of at least 256 bits read from the `APP_JWT_SECRET` environment variable. The secret is different for QA and PROD, and access tokens are short-lived.
 - TLS from the client to the load balancer or API Gateway (GPW-113).
 - Card data never touches our servers. Stripe collects it, and we keep only `providerToken` (`PaymentCard` in the UML model).
 
@@ -154,9 +156,13 @@ Findings on 2026-12-02:
 
 **Where.**
 - Contract: done (`openapi.yaml`, register and login).
-- Code, planned: `PasswordEncoder` and `JwtService` in `apps/api` (GPW-95), and the environment files of the EC2 instances.
+- Code, done (GPW-95):
+  - `user/adapter/out/security/BCryptPasswordHasher`: cost 10, a random salt per password. `Registration` asks for 8 characters at least and 72 bytes at most.
+  - `user/adapter/out/security/JwtTokenIssuer`: HS256, tokens valid for 2 hours.
+  - `shared/security/SecurityConfiguration`: the key comes from `app.jwt.secret=${APP_JWT_SECRET}`, must decode to at least 32 bytes, and the API does not start without it.
+- Environments: `compose.yaml` carries a local-only key; `infra/compose.qa.yml` and `infra/compose.prod.yml` require `APP_JWT_SECRET` from each server's `.env`. To fix: `infra/aws/bootstrap-al2023.sh` generates the database password but not this key, so a new server's stack stops at start-up until someone adds it.
 
-**Status.** Planned.
+**Status.** Partial. Passwords and tokens are done; TLS is missing.
 - The SHA-256 password hash in `apps/web/src/api/mock/seed.ts` is demo-only. It must not reach the real API.
 - QA has no TLS yet.
 
@@ -169,16 +175,16 @@ Findings on 2026-12-02:
 
 **Control.**
 - Spring Data JPA repositories and named parameters only. No SQL is built by joining strings, and the Flyway migrations are static.
-- Bean Validation (`@Valid`, `@Size`, `@Email`, `@Positive`) on every request DTO, with the limits from the contract.
+- Validation of every request with the limits from the contract. The API does it in the constructors of the domain records (`Registration`, `Credentials`, `NewAuction`, `NewBid`) instead of with Bean Validation annotations, so the same rules hold for any adapter, not only HTTP.
 - React escapes text by default. The code does not use `dangerouslySetInnerHTML`, and the CSP (A02, done in GPW-122) is a second barrier: it blocks inline scripts, so injected markup cannot run code.
 
 **Why this control.** Parameterized queries remove SQL injection at the source, while escaping and blocklists only catch the cases someone thought of. Validation at the API edge rejects bad input once, for every client: web, Android and desktop. React's escaping covers XSS without a sanitizing library, as long as we never render HTML from users.
 
 **Where.**
 - Web: done. A search of `apps/web/src` finds no `dangerouslySetInnerHTML`, and `apps/web/nginx.conf` sends the CSP.
-- API, planned: the DTOs and repositories of GPW-95 to GPW-97.
+- API, done: the JPQL queries in `AuctionJpaRepository` and `BidJpaRepository` use named parameters only, and the search escapes `%`, `_` and `!` before its `LIKE` (`AuctionPersistenceAdapter.likePattern`). The only migration, `V1__create_auction_schema.sql`, is static. Path IDs are typed as `UUID`, and query filters as enums.
 
-**Status.** Planned for the API, done for the web app.
+**Status.** Done.
 
 ## A06 Insecure Design
 
@@ -201,9 +207,10 @@ Findings on 2026-12-02:
 
 **Where.**
 - Done: ADR-0002, the UML, the contract and `docs/specs/`.
-- Planned: the code in GPW-97 and the 20-parallel-bid test in GPW-105.
+- Code, done (GPW-97): `BiddingService` locks the auction row (`AuctionJpaRepository.lockById`), checks the rules on the server clock and saves in one transaction. A retry with the same `Idempotency-Key` returns the first bid, and the key is unique per auction and bidder in the database (`uq_bids_idempotency`).
+- Not yet: the limit of 10 bids per minute per user, and the 20-parallel-bid test of GPW-105.
 
-**Status.** Partial. The design is done, but the code and the concurrency test are planned.
+**Status.** Partial. Bid spamming is not limited yet.
 
 ## A07 Authentication Failures
 
@@ -226,9 +233,10 @@ Findings on 2026-12-02:
 
 **Where.**
 - `apps/web/src/lib/session.tsx`, and the login error in the contract and the mock: done.
-- `LoginRateLimitFilter` and the token lifetimes in `apps/api` (GPW-95): planned.
+- API, done (GPW-95): `UserService.login` answers `INVALID_CREDENTIALS` for an unknown email and for a wrong password. `InMemoryLoginAttempts` blocks an email for 15 minutes after 5 failed sign-ins and the API answers `429 TOO_MANY_ATTEMPTS`. Tokens last 2 hours (`JwtTokenIssuer`).
+- Gaps: the count lives in the memory of each API replica, so two replicas allow 10 tries; there is no limit per IP and none on `register`; the map of failures has no size limit. The throttling of API Gateway (GPW-113) covers part of this.
 
-**Status.** Planned. The contract and the generic error are done.
+**Status.** Partial.
 
 ## A08 Software or Data Integrity Failures
 
@@ -292,22 +300,30 @@ Findings on 2026-12-02:
 
 **Where.**
 - Web: done (`apps/web/src/lib/webCrypto.ts` and the error handling in the API adapter).
-- API, planned: `GlobalExceptionHandler`, the transactions and the scheduler of GPW-96 to GPW-98.
+- API, done: `shared/web/ApiExceptionHandler` maps every error to `{ code, message, params }` and logs unknown ones without sending the stack trace. Bids run in one transaction and `StompAuctionEvents` publishes only after the commit (GPW-97, GPW-98).
+- API, to fix: an unknown route answers `500 INTERNAL_ERROR` instead of `404`, because the catch-all handler also takes `NoResourceFoundException`.
+- API, planned: the closing scheduler.
 
 **Status.** Partial.
 
 ## Sprint 2 code check
 
-The table below lists the controls from the Jira task to check against the code of GPW-95, GPW-96 and GPW-97. **Checked on 2026-12-02: no code exists yet in `apps/api`, so no item can pass.** Jhon (owner of those tasks and reviewer of this one) marks each item when the code is merged.
+The table below lists the controls from the Jira task, checked against the code of GPW-95, GPW-96 and GPW-97 (and GPW-98) on `dev` at commit `212c172`, on 2026-12-03. On 2026-12-02 no code existed yet. Paths are under `apps/api/src/main/java/com/liveauctions/api/`.
 
-| # | Control | Where to check | Result |
+| # | Control | Where it is | Result |
 |---|---|---|---|
-| 1 | Access control: anonymous calls to publish or bid return `401`; a missing role returns `403`; the seller cannot bid (`SELLER_CANNOT_BID`); the user ID comes from the JWT | `SecurityConfig`, `Auction.placeBid`, integration tests | Not yet: no code |
-| 2 | BCrypt for passwords; the JWT secret comes from `JWT_SECRET`, not from the repository or `application.yml` | `PasswordEncoder` bean, `JwtService`, `.env.example` | Not yet: no code |
-| 3 | Bean Validation on every request DTO; only JPA or named parameters, no string-built SQL | DTOs, repositories, `git grep "createQuery\|+ \" WHERE"` | Not yet: no code |
-| 4 | CORS allow-list per environment; security headers on API responses | `SecurityConfig` CORS, `application-*.yml` | Not yet: no code. The web Nginx headers are done |
-| 5 | Login rate limit returns `429` | `LoginRateLimitFilter`, test with 6 fast logins | Not yet: no code |
-| 6 | No passwords or tokens in logs | `logback-spring.xml`, a log-capture test on register and login | Not yet: no code |
+| 1 | Access control: anonymous calls to publish or bid return `401`; a missing role returns `403`; the seller cannot bid (`SELLER_CANNOT_BID`); the user ID comes from the JWT | `shared/security/SecurityConfiguration`, `AuctionController`, `BidController`; tests in `AuctionControllerTest` and `BidControllerTest` | **Pass.** Every new account gets both roles, so the roles do not separate people yet |
+| 2 | BCrypt for passwords; the JWT secret comes from the environment, not from the repository | `user/adapter/out/security/BCryptPasswordHasher` (cost 10), `JwtTokenIssuer` (HS256, 2 hours), `app.jwt.secret=${APP_JWT_SECRET}` (32 bytes at least, no default) | **Pass.** `compose.yaml` keeps a local-only key on purpose. The AWS bootstrap script does not create `APP_JWT_SECRET` yet |
+| 3 | Validation of every request; only JPA or named parameters, no string-built SQL | Domain records `Registration`, `Credentials`, `NewAuction`, `NewBid`; `AuctionJpaRepository`, `BidJpaRepository` | **Pass.** Validation lives in the domain records, not in Bean Validation annotations. The `LIKE` search escapes `%`, `_` and `!` |
+| 4 | CORS allow-list per environment; security headers on API responses | `shared/web/CorsConfiguration`, `shared/realtime/WebSocketConfiguration`, Spring Security default headers | **Pass.** `/ws` uses the same origins and refuses client `SEND` frames |
+| 5 | Login rate limit returns `429` | `user/adapter/out/security/InMemoryLoginAttempts`; test in `AuthControllerTest` | **Partial.** 5 failures per email in 15 minutes, counted in each replica's memory; no limit per IP or on `register` |
+| 6 | No passwords or tokens in logs | `toString` of `Credentials`, `Registration` and both request records leaves the password out; the only error log is in `ApiExceptionHandler` and does not log request bodies | **Pass** by reading the code. There is no log-capture test yet |
+
+Other findings of the same check:
+- `GET /api/auctions/{id}/bids` is public and returns each bid's `idempotencyKey` and `bidderId`. They cannot be used to replay a bid, because the key is unique per bidder, but other users do not need them.
+- The API accepts a photo at any `http://` or `https://` address, while the web CSP of pull request #64 allows images only from `self` and `data:`. External photos would not show, and `http://` photos would be mixed content on HTTPS.
+- An unknown route answers `500 INTERNAL_ERROR` instead of `404` (A10).
+- There is no limit of 10 bids per minute per user yet (A06).
 
 ## Open risks for the backlog
 
@@ -323,3 +339,14 @@ Each risk has a Jira task for Sprint 3 (label `security`, created on 2026-12-02)
 | GPW-125 | Sign the release APK with a key stored in GitHub secrets | A08 | Joel | Steven |
 | GPW-126 | Move the token from `localStorage` to an `HttpOnly` cookie, or document the accepted risk in an ADR | A07 | Julian | Jhon |
 | GPW-127 | Alert on spikes of failed logins | A09 | Steven | Joel |
+
+Found in the Sprint 2 code check (2026-12-03). No Jira task yet; the owner is the one proposed for each.
+
+| Risk | Category | Proposed owner |
+|---|---|---|
+| `infra/aws/bootstrap-al2023.sh` must generate `APP_JWT_SECRET` in each server's `.env`, as it does for the database password | A04, A02 | Joel (GPW-113) |
+| Login limit shared by the API replicas, plus a limit per IP and on `register` | A07 | Jhon |
+| Limit of 10 bids per minute per user | A06 | Jhon |
+| Leave `idempotencyKey` and `bidderId` out of the public bid history | A01 | Jhon |
+| Agree where auction photos live: accept only `https://` from allowed hosts and add them to the CSP, or keep photos on our own origin (photo upload, Sprint 3) | A02, A05 | Jhon and Julian |
+| Answer `404` for unknown routes instead of `500` | A10 | Jhon |
