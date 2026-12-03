@@ -35,6 +35,28 @@ Examples:
 
 The `PR checks` workflow blocks a PR whose title or branch name does not follow these rules.
 
+## What happens after each merge
+
+| Merge into | Pipeline (`.github/workflows/ci-cd.yml`) |
+|---|---|
+| `dev` | Checks only: build, unit tests, SonarCloud, E2E and load tests on the Docker image, Android APKs |
+| `test` | The same checks, then the image is pushed to Docker Hub as `:qa` and `:sha-<commit>`, QA is deployed, and a pre-release `qa-<commit>` gets the QA APK and Windows app |
+| `main` | The same for PROD with the `:prod` tag, after a reviewer approves the `production` deployment; the release `prod-<commit>` gets the PROD APK and Windows app |
+
+After each deployment to QA or PROD, run the [release checklist](docs/release/checklist.md) and record the result in `docs/release/`.
+
+## Hotfixes
+
+When the release checklist fails in QA or PROD, fix it on the spot:
+
+1. Branch from `dev`: `hotfix/GPW-<n>-<short-name>`, where `GPW-<n>` is the task that found the problem.
+2. Fix it and add a test that fails without the fix.
+3. Open the PR against `dev` with the title `fix(GPW-<n>): ...`, get the review, and merge.
+4. Promote right away: PR `dev` -> `test` (and `test` -> `main` if the failure was in PROD).
+5. Run the whole release checklist again and record it.
+
+`dev` and `test` hold the same code between releases, so a hotfix that goes through `dev` reaches QA and PROD without branches drifting apart. To bring back the previous version while the fix is on its way, see [Roll back](infra/README.md#roll-back).
+
 ## Language
 
 Everything in this repository is written in English. Interface text for Ecuadorian users may be in Spanish.
