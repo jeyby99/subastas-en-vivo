@@ -1,5 +1,6 @@
 # CI/CD pipeline of Live Auctions (GPW-103).
 #
+#   0. Version:                MAJOR.MINOR.PATCH from the pull request titles (scripts/release-version.sh)
 #   1. Quality (in parallel):  web unit tests + coverage + npm audit | API tests (Maven) | SonarCloud
 #   2. Build:                  Docker images of apps/web and apps/api, built once, scanned with Trivy
 #                              and reused below
@@ -8,7 +9,8 @@
 #   3. Tests on the image:     E2E/functional (Playwright) | load (k6)
 #   4. Publish:                push the tested images to Docker Hub    (push to test or main only)
 #   5. Deploy:                 test -> QA automatically, main -> PROD after manual approval
-#   6. Release:                GitHub release with the APK and the Windows app of that environment
+#   6. Release:                GitHub release vX.Y.Z (PROD) or vX.Y.Z-qa.<run> (QA) with the APK and the
+#                              Windows app of that environment
 #
 # Pull requests run stages 1 to 3 only: nothing is published or deployed from a PR.
 # Setup of secrets, variables and environments: docs/ci-cd/README.md
@@ -36,6 +38,46 @@ env:
   ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
 
 jobs:
+  # ---------------------------------------------------------------- 0. Version
+  # MAJOR.MINOR.PATCH from the pull request titles merged since the last vX.Y.Z tag
+  # (scripts/release-version.sh, docs/ci-cd/README.md#versioning). The APKs, the Windows app,
+  # the Docker images and the GitHub release all use this one number.
+  version:
+    name: Version - compute the release version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      full: ${{ steps.version.outputs.full }}
+      code: ${{ steps.version.outputs.code }}
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # every merge commit and tag since the last release
+          fetch-tags: true
+
+      - name: Compute the version from the pull request titles
+        id: version
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$GITHUB_REF_NAME" = "main" ]; then channel=prod
+          elif [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$GITHUB_REF_NAME" = "test" ]; then channel=qa
+          else channel=dev; fi
+          bash scripts/release-version.sh "$channel" "$GITHUB_RUN_NUMBER" "$RUNNER_TEMP/release-notes.md" | tee "$RUNNER_TEMP/version.txt"
+          {
+            echo "### Version"
+            echo '```'
+            cat "$RUNNER_TEMP/version.txt"
+            echo '```'
+            cat "$RUNNER_TEMP/release-notes.md"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the release notes
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/release-notes.md
+          retention-days: 14
+
   # ---------------------------------------------------------------- 1. Quality
   web-unit-tests:
     name: Web - typecheck and unit tests
@@ -317,8 +359,11 @@ jobs:
 
   android-apk:
     name: Android - build the ${{ matrix.label }} APK
-    needs: web-unit-tests
+    needs: [web-unit-tests, version]
     runs-on: ubuntu-latest
+    env:
+      APP_VERSION: ${{ needs.version.outputs.full }}
+      APP_VERSION_CODE: ${{ needs.version.outputs.code }}
     strategy:
       matrix:
         include:
@@ -364,9 +409,10 @@ jobs:
           KEY_PASSWORD: ${{ matrix.env == 'prod' && github.event_name == 'push' && (github.ref_name == 'test' || github.ref_name == 'main') && secrets.ANDROID_KEY_PASSWORD || '' }}
         run: |
           set -euo pipefail
-          out="$RUNNER_TEMP/LiveAuctions-$LABEL.apk"
+          out="$RUNNER_TEMP/LiveAuctions-$LABEL-$APP_VERSION.apk"
+          version_args=(-PliveAuctionsVersionName="$APP_VERSION" -PliveAuctionsVersionCode="$APP_VERSION_CODE")
           if [ "$LIVE_AUCTIONS_ENV" != "prod" ]; then
-            ./gradlew assembleDebug -PliveAuctionsEnv="$LIVE_AUCTIONS_ENV" --no-daemon
+            ./gradlew assembleDebug -PliveAuctionsEnv="$LIVE_AUCTIONS_ENV" "${version_args[@]}" --no-daemon
             cp app/build/outputs/apk/debug/app-debug.apk "$out"
             exit 0
           fi
@@ -393,14 +439,14 @@ jobs:
 
           ANDROID_KEYSTORE_FILE="$keystore" ANDROID_KEYSTORE_PASSWORD="$store_password" \
             ANDROID_KEY_ALIAS="$key_alias" ANDROID_KEY_PASSWORD="$key_password" \
-            ./gradlew assembleRelease -PliveAuctionsEnv=prod --no-daemon
+            ./gradlew assembleRelease -PliveAuctionsEnv=prod "${version_args[@]}" --no-daemon
           cp app/build/outputs/apk/release/app-release.apk "$out"
 
       - name: Verify the APK signature
         if: matrix.env == 'prod'
         run: |
           set -euo pipefail
-          apk="$RUNNER_TEMP/LiveAuctions-${{ matrix.label }}.apk"
+          apk="$RUNNER_TEMP/LiveAuctions-${{ matrix.label }}-$APP_VERSION.apk"
           build_tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
           "$build_tools/apksigner" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/apksigner.txt"
           if grep -q "CN=Android Debug" "$RUNNER_TEMP/apksigner.txt"; then
@@ -409,7 +455,7 @@ jobs:
           fi
           {
             echo "### PROD APK signature"
-            echo "Key: \`$SIGNING_KEY\`. \`apksigner verify\` passed."
+            echo "Version \`$APP_VERSION\` (versionCode $APP_VERSION_CODE). Key: \`$SIGNING_KEY\`. \`apksigner verify\` passed."
             echo '```'
             grep -E "Verified using|certificate DN|certificate SHA-256" "$RUNNER_TEMP/apksigner.txt"
             echo '```'
@@ -419,12 +465,13 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: android-apk-${{ matrix.env }}
-          path: ${{ runner.temp }}/LiveAuctions-${{ matrix.label }}.apk
+          path: ${{ runner.temp }}/LiveAuctions-${{ matrix.label }}-${{ needs.version.outputs.full }}.apk
+          if-no-files-found: error
           retention-days: 14
 
   desktop-exe:
     name: Desktop - build the Windows app
-    needs: web-unit-tests
+    needs: [web-unit-tests, version]
     # Built on every run, like the APKs, so a change that breaks the Windows app shows up in its PR.
     runs-on: windows-latest
     defaults:
@@ -450,14 +497,22 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # The release version goes into the .exe file properties and its name. The change to
+      # apps/desktop/package.json lives only on this runner and is never committed.
       - name: Build the web app and package it as a portable .exe
-        run: npm run package:${{ steps.env.outputs.name }} -w live-auctions-desktop
+        env:
+          APP_VERSION: ${{ needs.version.outputs.full }}
+          LABEL: ${{ steps.env.outputs.label }}
+        run: |
+          node -e "const f='apps/desktop/package.json', fs=require('fs'), p=JSON.parse(fs.readFileSync(f)); p.version=process.env.APP_VERSION; fs.writeFileSync(f, JSON.stringify(p, null, 2) + '\n')"
+          npm run package:${{ steps.env.outputs.name }} -w live-auctions-desktop
+          cp "apps/desktop/release/LiveAuctions-$LABEL.exe" "$RUNNER_TEMP/LiveAuctions-$LABEL-$APP_VERSION.exe"
 
       - name: Keep the executable
         uses: actions/upload-artifact@v7
         with:
           name: desktop-exe-${{ steps.env.outputs.name }}
-          path: apps/desktop/release/LiveAuctions-${{ steps.env.outputs.label }}.exe
+          path: ${{ runner.temp }}/LiveAuctions-${{ steps.env.outputs.label }}-${{ needs.version.outputs.full }}.exe
           if-no-files-found: error
           retention-days: 14
 
@@ -523,7 +578,7 @@ jobs:
   # ---------------------------------------------------------------- 4. Publish
   publish-image:
     name: Docker Hub - push the tested image
-    needs: [e2e-tests, load-tests, api-image]
+    needs: [e2e-tests, load-tests, api-image, version]
     if: github.event_name != 'pull_request' && (github.ref_name == 'test' || github.ref_name == 'main')
     runs-on: ubuntu-latest
     outputs:
@@ -556,16 +611,17 @@ jobs:
         id: tags
         env:
           REPOSITORY: ${{ vars.DOCKERHUB_USERNAME }}/live-auctions-web
+          VERSION_TAG: ${{ needs.version.outputs.full }}
         run: |
           if [ "$GITHUB_REF_NAME" = "main" ]; then environment_tag=prod; else environment_tag=qa; fi
           commit_tag="sha-${GITHUB_SHA::7}"
           docker load --input "$RUNNER_TEMP/web-image.tar"
-          for tag in "$environment_tag" "$commit_tag"; do
+          for tag in "$environment_tag" "$commit_tag" "$VERSION_TAG"; do
             docker tag live-auctions-web:ci "$REPOSITORY:$tag"
             docker push "$REPOSITORY:$tag"
           done
           echo "image=$REPOSITORY:$commit_tag" >> "$GITHUB_OUTPUT"
-          echo "Pushed \`$REPOSITORY:$environment_tag\` and \`$REPOSITORY:$commit_tag\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "Pushed \`$REPOSITORY:$environment_tag\`, \`$REPOSITORY:$commit_tag\` and \`$REPOSITORY:$VERSION_TAG\`" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Download the API image
         if: needs.api-image.outputs.built == 'true'
@@ -579,16 +635,17 @@ jobs:
         if: needs.api-image.outputs.built == 'true'
         env:
           REPOSITORY: ${{ vars.DOCKERHUB_USERNAME }}/live-auctions-api
+          VERSION_TAG: ${{ needs.version.outputs.full }}
         run: |
           if [ "$GITHUB_REF_NAME" = "main" ]; then environment_tag=prod; else environment_tag=qa; fi
           commit_tag="sha-${GITHUB_SHA::7}"
           docker load --input "$RUNNER_TEMP/api-image.tar"
-          for tag in "$environment_tag" "$commit_tag"; do
+          for tag in "$environment_tag" "$commit_tag" "$VERSION_TAG"; do
             docker tag live-auctions-api:ci "$REPOSITORY:$tag"
             docker push "$REPOSITORY:$tag"
           done
           echo "image=$REPOSITORY:$commit_tag" >> "$GITHUB_OUTPUT"
-          echo "Pushed \`$REPOSITORY:$environment_tag\` and \`$REPOSITORY:$commit_tag\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "Pushed \`$REPOSITORY:$environment_tag\`, \`$REPOSITORY:$commit_tag\` and \`$REPOSITORY:$VERSION_TAG\`" >> "$GITHUB_STEP_SUMMARY"
 
   # ---------------------------------------------------------------- 5. Deploy
   deploy-qa:
@@ -618,7 +675,7 @@ jobs:
   # attached to a GitHub release, so testers download the build that matches QA or PROD.
   release-apps:
     name: GitHub release - attach the APK and the Windows app
-    needs: [android-apk, desktop-exe, deploy-qa, deploy-prod]
+    needs: [version, android-apk, desktop-exe, deploy-qa, deploy-prod]
     if: >-
       always() && github.event_name == 'push' &&
       needs.android-apk.result == 'success' && needs.desktop-exe.result == 'success' &&
@@ -648,23 +705,35 @@ jobs:
           name: desktop-exe-${{ steps.env.outputs.name }}
           path: ${{ runner.temp }}/release
 
+      - name: Download the release notes
+        uses: actions/download-artifact@v8
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/notes
+
+      # Tag vX.Y.Z for PROD, vX.Y.Z-qa.<run> for QA (see docs/ci-cd/README.md#versioning).
+      # The PROD tag is what the next run counts new changes from.
       - name: Create or update the release
         env:
           GH_TOKEN: ${{ github.token }}
-          ENV_NAME: ${{ steps.env.outputs.name }}
           LABEL: ${{ steps.env.outputs.label }}
           PRERELEASE: ${{ steps.env.outputs.prerelease }}
+          TAG: ${{ needs.version.outputs.tag }}
+          APP_VERSION: ${{ needs.version.outputs.full }}
         run: |
-          tag="$ENV_NAME-${GITHUB_SHA::7}"
           files=("$RUNNER_TEMP"/release/*)
-          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$tag" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+          notes="$RUNNER_TEMP/notes/release-notes.md"
+          {
+            echo
+            echo "Apps of the $LABEL environment built from commit $GITHUB_SHA (branch $GITHUB_REF_NAME)."
+            echo "Android: install the APK (QA: debug build; PROD: signed release build). Windows: run the portable .exe, no installation needed."
+          } >> "$notes"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
           else
             flags=()
             if [ "$PRERELEASE" = "true" ]; then flags+=(--prerelease); else flags+=(--latest); fi
-            gh release create "$tag" "${files[@]}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-              --title "$LABEL ${GITHUB_SHA::7}" \
-              --notes "Apps of the $LABEL environment built from commit $GITHUB_SHA (branch $GITHUB_REF_NAME). Android: install the APK (QA: debug build; PROD: signed release build). Windows: run the portable .exe, no installation needed." \
-              "${flags[@]}"
+            gh release create "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --title "$LABEL $APP_VERSION" --notes-file "$notes" "${flags[@]}"
           fi
-          echo "Release $tag: $(ls "$RUNNER_TEMP/release" | xargs)" >> "$GITHUB_STEP_SUMMARY"
+          echo "Release $TAG: $(ls "$RUNNER_TEMP/release" | xargs)" >> "$GITHUB_STEP_SUMMARY"
