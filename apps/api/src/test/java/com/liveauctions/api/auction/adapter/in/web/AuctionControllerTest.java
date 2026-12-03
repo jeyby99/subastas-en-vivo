@@ -27,6 +27,10 @@ import org.springframework.web.context.WebApplicationContext;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.hamcrest.Matchers.startsWith;
+
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.ResultActions;
 
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
@@ -46,11 +50,12 @@ class AuctionControllerTest {
 
     private MockMvc mvc;
     private Auction auction;
+    private UUID seller;
 
     @BeforeEach
     void setUp() {
         mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
-        UUID seller = UUID.randomUUID();
+        seller = UUID.randomUUID();
         jdbc.update("""
                 insert into users (id, email, password_hash, display_name, city)
                 values (?, ?, 'not-a-real-hash', 'Ana Seller', 'Quito')
@@ -131,6 +136,37 @@ class AuctionControllerTest {
         mvc.perform(post("/api/auctions").with(jwt().authorities(new SimpleGrantedAuthority("ROLE_BUYER"))))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+
+        private ResultActions publishAsSeller(String title, Instant closesAt) throws Exception {
+        return mvc.perform(post("/api/auctions")
+                .with(jwt().jwt(token -> token.subject(seller.toString()))
+                        .authorities(new SimpleGrantedAuthority("ROLE_SELLER")))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"title": "%s", "description": "Works fine", "category": "MUSIC",
+                         "startingPrice": 150, "closesAt": "%s"}
+                        """.formatted(title, closesAt)));
+    }
+
+    @Test
+    void publishesAnAuctionForTheSellerInTheToken() throws Exception {
+        publishAsSeller("Acoustic guitar " + seller, Instant.now().plus(2, ChronoUnit.HOURS))
+                .andExpect(status().isCreated())
+                .andExpect(header().string("Location", startsWith("/api/auctions/")))
+                .andExpect(jsonPath("$.sellerName").value("Ana Seller"))
+                .andExpect(jsonPath("$.status").value("OPEN"))
+                .andExpect(jsonPath("$.currentPrice").value(150.0))
+                .andExpect(jsonPath("$.minimumRaise").value(5.0))
+                .andExpect(jsonPath("$.version").value(1));
+    }
+
+    @Test
+    void rejectsAnAuctionThatClosesInLessThanAMinute() throws Exception {
+        publishAsSeller("Acoustic guitar", Instant.now().plusSeconds(30))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.params.field").value("closesAt"));
     }
     
 }
