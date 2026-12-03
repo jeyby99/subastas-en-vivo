@@ -9,6 +9,7 @@ Containers and deployment definitions (Docker, AWS).
 | `compose.local.yml` | PostgreSQL and the API of `../compose.yaml` only, for developers who run the web app with Vite (`npx turbo run dev`). PostgreSQL is published on `127.0.0.1:5432`. See [Run the full stack locally](../README.md#run-the-full-stack-locally) (GPW-115) |
 | `compose.qa.yml`, `compose.prod.yml` | Stack of each server: pulls the Docker Hub images of that environment and runs two API replicas |
 | `qa.env.example`, `prod.env.example` | Values each server needs. Copy to `qa.env` or `prod.env` on the server; those files are ignored by Git |
+| [`aws/`](aws/README.md) | AWS QA and PROD environments (GPW-113): CloudFormation template (EC2, load balancer, API Gateway) and the server bootstrap script |
 
 Images (GPW-110):
 
@@ -43,7 +44,7 @@ If an image pull fails with `401 Unauthorized`, Docker has an old Docker Hub log
 
 ### On the QA and PROD servers
 
-Each EC2 server (GPW-113) needs Docker with the Compose plugin. Copy the compose file and its `.env` example to the server, fill in the values (each environment has its own database password), then start the stack:
+The CloudFormation stack of each environment ([aws/](aws/README.md)) creates the server and runs [`aws/bootstrap-al2023.sh`](aws/bootstrap-al2023.sh) at first boot: it installs Docker with the Compose plugin, writes the files below to `/opt/live-auctions` with a database password generated on the server, and starts the stack. To do the same by hand on another server, copy the compose file and its `.env` example to it, fill in the values (each environment has its own database password), then start the stack:
 
 ```bash
 cp qa.env.example qa.env          # then edit qa.env
@@ -59,7 +60,45 @@ docker compose -f compose.qa.yml --env-file qa.env up -d
 
 To run or roll back to a given release, set `IMAGE_TAG=sha-<commit>` in the `.env` file and run `up -d` again.
 
-Today the pipeline still deploys the web image alone with `deploy/deploy-web.sh` on port 8091 (QA) and 8092 (PROD). Before starting the Compose stack on a server, stop that container (`docker rm -f live-auctions-web-qa`), because both use the same port. The pipeline moves to the Compose files once the API is merged (see [docs/ci-cd](../docs/ci-cd/README.md#next-steps)).
+Today the pipeline still deploys the web image alone with `deploy/deploy-web.sh` on port 8091 (QA) and 8092 (PROD). Before starting the Compose stack on a server, stop that container (`docker rm -f live-auctions-web-qa`), because both use the same port; the bootstrap script does it for you. The pipeline moves to the Compose files once the API is merged (see [docs/ci-cd](../docs/ci-cd/README.md#next-steps)).
+
+## AWS environments
+
+Each environment is one CloudFormation stack, created from the console with [`aws/live-auctions-environment.yaml`](aws/live-auctions-environment.yaml). Step-by-step guide, security groups and costs: [aws/README.md](aws/README.md).
+
+```mermaid
+flowchart LR
+    M[Android and desktop apps] -->|HTTPS| G[API Gateway HTTP API<br/>stage qa / prod, throttling]
+    B[Browser] -->|HTTP| L
+    G -->|/api/*| L[Application Load Balancer]
+    L -->|web rule| W[web]
+    L -->|/api/*, /ws| A[api x2]
+    A --> D[(PostgreSQL)]
+```
+
+| Path through the load balancer | Target group | Health check |
+|---|---|---|
+| `/api/*`, `/ws`, `/ws/*`, `/actuator/health` | `live-auctions-<env>-api`: the two API replicas | `/actuator/health` |
+| everything else | `live-auctions-<env>-web`: the web app | `/health` |
+
+API Gateway sends `ANY /api/{proxy+}` and `GET /actuator/health` of its stage to the load balancer of the same environment, with a stage throttling limit of 50 requests per second (burst 100).
+
+### AWS URLs
+
+Copied from the **Outputs** tab of each stack. They change only if the stack is deleted and created again.
+
+| | QA (`live-auctions-qa`) | PROD (`live-auctions-prod`) |
+|---|---|---|
+| API Gateway (`ApiGatewayUrl`, HTTPS, for the apps) | _pending_ | _pending_ |
+| API health through API Gateway | `<ApiGatewayUrl>/actuator/health` | `<ApiGatewayUrl>/actuator/health` |
+| Load balancer and web app (`LoadBalancerUrl`) | _pending_ | _pending_ |
+| API health through the load balancer | `<LoadBalancerUrl>/actuator/health` | `<LoadBalancerUrl>/actuator/health` |
+
+The server IPs are not listed here: they are in the stack outputs and in the `EC2_HOST` secret of each GitHub environment.
+
+### Teardown
+
+To stop paying for an environment, delete its stack in **CloudFormation > Stacks > Delete**: it removes API Gateway, the load balancer, the server with its database, the Elastic IP and the security groups. Back up the database first if the data matters. Stopping the server only pauses the EC2 cost; the load balancer and the public IP keep costing. Details: [aws/README.md](aws/README.md#cost-and-teardown).
 
 ## Roll back
 
