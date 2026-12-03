@@ -112,6 +112,15 @@ paths:
               example:
                 code: INVALID_CREDENTIALS
                 message: Wrong email or password.
+        '429':
+          description: '`TOO_MANY_ATTEMPTS`: five failed sign-ins for this email in 15 minutes; try again later.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: TOO_MANY_ATTEMPTS
+                message: Too many failed sign-ins. Try again in 15 minutes.
 
   /api/auth/me:
     get:
@@ -399,6 +408,7 @@ components:
         - BID_TOO_LOW
         - EMAIL_TAKEN
         - INVALID_CREDENTIALS
+        - TOO_MANY_ATTEMPTS
     ApiError:
       type: object
       required: [code, message]
