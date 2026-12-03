@@ -20,6 +20,8 @@ Format: `<type>(GPW-<n>): <imperative summary in English>`
 
 Types: `feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `ci`, `build`, `style`, `perf`.
 
+The type in the PR title sets the next release version (`MAJOR.MINOR.PATCH`, see [Versioning](docs/ci-cd/README.md#versioning)): `feat` raises MINOR, `fix` and the other types raise PATCH, and a `!` before the colon marks a breaking change that raises MAJOR, for example `feat(GPW-130)!: replace the bid API`. Choose the type that really describes the change.
+
 Examples:
 
 - `docs(GPW-9): add Jamstack report draft`
@@ -48,8 +50,8 @@ The `PR checks` workflow blocks a PR whose title or branch name does not follow 
 | Merge into | Pipeline (`.github/workflows/ci-cd.yml`) |
 |---|---|
 | `dev` | Checks only: build, unit tests, SonarCloud, E2E and load tests on the Docker image, Android APKs |
-| `test` | The same checks, then the image is pushed to Docker Hub as `:qa` and `:sha-<commit>`, QA is deployed, and a pre-release `qa-<commit>` gets the QA APK and Windows app |
-| `main` | The same for PROD with the `:prod` tag, after a reviewer approves the `production` deployment; the release `prod-<commit>` gets the PROD APK and Windows app |
+| `test` | The same checks, then the image is pushed to Docker Hub as `:qa` and `:sha-<commit>`, QA is deployed, and a pre-release `vX.Y.Z-qa.<run>` gets the QA APK and Windows app |
+| `main` | The same for PROD with the `:prod` tag, after a reviewer approves the `production` deployment; the release `vX.Y.Z` gets the PROD APK and Windows app |
 
 After each deployment to QA or PROD, run the [release checklist](docs/release/checklist.md) and record the result in `docs/release/`.
 

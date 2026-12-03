@@ -8,8 +8,10 @@ The CI/CD pipeline builds both APKs on every push and pull request (job `android
 
 | APK | Build type | Signed with |
 |---|---|---|
-| `LiveAuctions-QA.apk` | debug | the Android debug key of the CI runner |
-| `LiveAuctions-PROD.apk` | release (minified, not debuggable) | the release key on pushes to `test` and `main`; a throwaway key made in the job on pull requests and `dev` (see [Release signing](#release-signing)) |
+| `LiveAuctions-QA-<version>.apk` | debug | the Android debug key of the CI runner |
+| `LiveAuctions-PROD-<version>.apk` | release (minified, not debuggable) | the release key on pushes to `test` and `main`; a throwaway key made in the job on pull requests and `dev` (see [Release signing](#release-signing)) |
+
+The version in the name is the release version (`1.2.0` for PROD, `1.2.0-qa.<run>` for QA, see [Versioning](../../docs/ci-cd/README.md#versioning)). It is also the `versionName` of the app, and `versionCode` is `MAJOR * 1000000 + MINOR * 1000 + PATCH`, so a newer release installs over an older one. Local builds without `-PliveAuctionsVersionName` and `-PliveAuctionsVersionCode` get `0.0.0` and `1`.
 
 Every PROD APK goes through `apksigner verify --print-certs`. The job summary shows which key signed it and the SHA-256 of its certificate.
 
@@ -34,7 +36,7 @@ For development on the Android emulator, `npm.cmd run sync:local -w live-auction
 2. Allow installing apps from that source when Android asks.
 3. Open the APK and install it.
 
-The QA APK is a debug build, for QA and the demo. The PROD APK of a `prod-<commit>` release is a release build signed with the project's release key, so a newer PROD APK installs over an older one. If you installed a PROD APK signed with another key (an older debug build, or one from a pull request), uninstall it first.
+The QA APK is a debug build, for QA and the demo. The PROD APK of a `vX.Y.Z` release is a release build signed with the project's release key, so a newer PROD APK installs over an older one. If you installed a PROD APK signed with another key (an older debug build, or one from a pull request), uninstall it first.
 
 ## Release signing
 
