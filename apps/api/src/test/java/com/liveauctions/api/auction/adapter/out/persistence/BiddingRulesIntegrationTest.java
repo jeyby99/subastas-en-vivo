@@ -228,10 +228,12 @@ class BiddingRulesIntegrationTest {
         assertThat(after.version()).isEqualTo(1 + accepted);
         assertThat(savedBids(auction.id())).isEqualTo(accepted);
 
-        // The saved history only ever goes up, and only the last bid leads.
+        // The saved history only ever goes up, and only the last bid leads. When the 135 bid
+        // runs first it is the only accepted bid, so the list of outbid bids can be empty.
         List<Bid> bids = history.history(auction.id());
         assertThat(bids).extracting(Bid::amount).isSortedAccordingTo((a, b) -> b.compareTo(a));
         assertThat(bids.get(0).status()).isEqualTo(BidStatus.ACCEPTED);
-        assertThat(bids.subList(1, bids.size())).extracting(Bid::status).containsOnly(BidStatus.OUTBID);
+        assertThat(bids.subList(1, bids.size())).extracting(Bid::status)
+                .allMatch(status -> status == BidStatus.OUTBID);
     }
 }
