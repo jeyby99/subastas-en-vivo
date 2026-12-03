@@ -157,7 +157,7 @@ Findings on 2026-12-02:
   - `user/adapter/out/security/BCryptPasswordHasher`: cost 10, a random salt per password. `Registration` asks for 8 characters at least and 72 bytes at most.
   - `user/adapter/out/security/JwtTokenIssuer`: HS256, tokens valid for 2 hours.
   - `shared/security/SecurityConfiguration`: the key comes from `app.jwt.secret=${APP_JWT_SECRET}`, must decode to at least 32 bytes, and the API does not start without it.
-- Environments: `compose.yaml` carries a local-only key; `infra/compose.qa.yml` and `infra/compose.prod.yml` require `APP_JWT_SECRET` from each server's `.env`. To fix: `infra/aws/bootstrap-al2023.sh` generates the database password but not this key, so a new server's stack stops at start-up until someone adds it.
+- Environments: `compose.yaml` carries a local-only key; `infra/compose.qa.yml` and `infra/compose.prod.yml` require `APP_JWT_SECRET` from each server's `.env`. `infra/aws/bootstrap-al2023.sh` generates the key on the server, like the database password, and never replaces it.
 
 **Status.** Partial. Passwords and tokens are done; TLS is missing.
 - The SHA-256 password hash in `apps/web/src/api/mock/seed.ts` is demo-only. It must not reach the real API.
@@ -310,7 +310,7 @@ The table below lists the controls from the Jira task, checked against the code 
 | # | Control | Where it is | Result |
 |---|---|---|---|
 | 1 | Access control: anonymous calls to publish or bid return `401`; a missing role returns `403`; the seller cannot bid (`SELLER_CANNOT_BID`); the user ID comes from the JWT | `shared/security/SecurityConfiguration`, `AuctionController`, `BidController`; tests in `AuctionControllerTest` and `BidControllerTest` | **Pass.** Every new account gets both roles, so the roles do not separate people yet |
-| 2 | BCrypt for passwords; the JWT secret comes from the environment, not from the repository | `user/adapter/out/security/BCryptPasswordHasher` (cost 10), `JwtTokenIssuer` (HS256, 2 hours), `app.jwt.secret=${APP_JWT_SECRET}` (32 bytes at least, no default) | **Pass.** `compose.yaml` keeps a local-only key on purpose. The AWS bootstrap script does not create `APP_JWT_SECRET` yet |
+| 2 | BCrypt for passwords; the JWT secret comes from the environment, not from the repository | `user/adapter/out/security/BCryptPasswordHasher` (cost 10), `JwtTokenIssuer` (HS256, 2 hours), `app.jwt.secret=${APP_JWT_SECRET}` (32 bytes at least, no default) | **Pass.** `compose.yaml` keeps a local-only key on purpose. The AWS bootstrap script creates `APP_JWT_SECRET` on each server (fixed after the check) |
 | 3 | Validation of every request; only JPA or named parameters, no string-built SQL | Domain records `Registration`, `Credentials`, `NewAuction`, `NewBid`; `AuctionJpaRepository`, `BidJpaRepository` | **Pass.** Validation lives in the domain records, not in Bean Validation annotations. The `LIKE` search escapes `%`, `_` and `!` |
 | 4 | CORS allow-list per environment; security headers on API responses | `shared/web/CorsConfiguration`, `shared/realtime/WebSocketConfiguration`, Spring Security default headers | **Pass.** `/ws` uses the same origins and refuses client `SEND` frames |
 | 5 | Login rate limit returns `429` | `user/adapter/out/security/InMemoryLoginAttempts`; test in `AuthControllerTest` | **Partial.** 5 failures per email in 15 minutes, counted in each replica's memory; no limit per IP or on `register` |
@@ -341,7 +341,6 @@ Found in the Sprint 2 code check (2026-12-03). No Jira task yet; the owner is th
 
 | Risk | Category | Proposed owner |
 |---|---|---|
-| `infra/aws/bootstrap-al2023.sh` must generate `APP_JWT_SECRET` in each server's `.env`, as it does for the database password | A04, A02 | Joel (GPW-113) |
 | Login limit shared by the API replicas, plus a limit per IP and on `register` | A07 | Jhon |
 | Limit of 10 bids per minute per user | A06 | Jhon |
 | Leave `idempotencyKey` and `bidderId` out of the public bid history | A01 | Jhon |
