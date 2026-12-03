@@ -6,7 +6,8 @@
   "workspaces": [
     "apps/web",
     "apps/desktop",
-    "apps/mobile"
+    "apps/mobile",
+    "apps/api"
   ],
   "scripts": {
     "dev": "turbo run dev --filter=live-auctions-web",
