@@ -11,6 +11,10 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import com.liveauctions.api.user.domain.EmailTakenException;
+import com.liveauctions.api.user.domain.InvalidCredentialsException;
+import com.liveauctions.api.user.domain.InvalidUserException;
+import com.liveauctions.api.user.domain.UnknownUserException;
 
 /** Turns exceptions into the contract's error responses. Clients decide by "code", never by "message". */
 @RestControllerAdvice
@@ -47,6 +51,31 @@ class ApiExceptionHandler {
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     ApiError unreadableBody() {
         return ApiError.of("VALIDATION_ERROR", "The request body is not valid JSON for this endpoint.");
+    }
+
+        @ExceptionHandler(InvalidUserException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    ApiError invalidUser(InvalidUserException e) {
+        return ApiError.invalidField(e.field(), e.getMessage());
+    }
+
+    @ExceptionHandler(EmailTakenException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    ApiError emailTaken(EmailTakenException e) {
+        return ApiError.of("EMAIL_TAKEN", e.getMessage());
+    }
+
+    @ExceptionHandler(InvalidCredentialsException.class)
+    @ResponseStatus(HttpStatus.UNAUTHORIZED)
+    ApiError invalidCredentials(InvalidCredentialsException e) {
+        return ApiError.of("INVALID_CREDENTIALS", e.getMessage());
+    }
+
+    /** The token is valid, but its user was deleted: the client must sign in again. */
+    @ExceptionHandler(UnknownUserException.class)
+    @ResponseStatus(HttpStatus.UNAUTHORIZED)
+    ApiError unknownUser() {
+        return ApiError.of("UNAUTHORIZED", "Sign in to continue.");
     }
 
     /** Anything unexpected: log it for us, and never send the stack trace to the client. */

@@ -22,6 +22,9 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtGra
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
+import com.nimbusds.jose.jwk.source.ImmutableSecret;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 
 /**
  * Who may call each endpoint. The API is stateless: every request proves who it is with a
@@ -74,6 +77,11 @@ class SecurityConfiguration {
     @Bean
     JwtDecoder jwtDecoder(SecretKey jwtKey) {
         return NimbusJwtDecoder.withSecretKey(jwtKey).macAlgorithm(MacAlgorithm.HS256).build();
+    }
+
+    @Bean
+    JwtEncoder jwtEncoder(SecretKey jwtKey) {
+        return new NimbusJwtEncoder(new ImmutableSecret<>(jwtKey));
     }
 
     /** Turns the claim "roles": ["BUYER", "SELLER"] into ROLE_BUYER and ROLE_SELLER. */
