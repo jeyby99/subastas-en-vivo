@@ -28,10 +28,10 @@ flowchart LR
 | 1 | `web-unit-tests` | `npm ci`, then `npm audit` (fails on a high or critical advisory in the app dependencies; advisories in build tools go to the job summary as a warning), TypeScript check and Vitest unit tests with V8 coverage through Turborepo (`turbo run typecheck`, `turbo run test:coverage`) | every push and PR |
 | 1 | `api-tests` | `mvn verify` in `apps/api` (unit and Testcontainers integration tests). Skipped with a notice while `apps/api/pom.xml` does not exist | every push and PR |
 | 1 | `sonarcloud` | Static analysis, coverage and quality gate. The gate is reported but does not stop the pipeline. Skipped with a warning if SonarCloud is not configured | every push and same-repo PR |
-| 2 | `docker-image` | Builds `apps/web/Dockerfile` once (Vite mode `qa`, or `production` on `main`), scans it with Trivy (report of high and critical findings in the job summary; fails on a critical finding that has a fix) and keeps it as a run artifact | every push and PR |
+| 2 | `docker-image` | Builds `apps/web/Dockerfile` once (Vite mode `qa`, or `production` on `main`; mock data or the API, see [API of each environment](#api-of-each-environment)), scans it with Trivy (report of high and critical findings in the job summary; fails on a critical finding that has a fix) and keeps it as a run artifact | every push and PR |
 | 2 | `api-image` | Builds `apps/api/Dockerfile` (multi-stage, non-root) once, scans it with Trivy like the web image and keeps it as a run artifact. Skipped with a notice while `apps/api/pom.xml` does not exist | every push and PR |
-| 2 | `android-apk` | Builds the web app in Vite mode `qa` or `production`, copies it into `apps/mobile` with Capacitor and builds `LiveAuctions-QA-<version>.apk` (debug) and `LiveAuctions-PROD-<version>.apk` (release, signed, checked with `apksigner verify`), with the release version as `versionName` and `versionCode`. Download them from the run's artifacts. See [release signing](../../apps/mobile/README.md#release-signing) | every push and PR |
-| 2 | `desktop-exe` | On a Windows runner, builds the web app and packages `apps/desktop` as `LiveAuctions-QA-<version>.exe` (or `LiveAuctions-PROD-<version>.exe` for `main`), a portable app with the release version in its file properties | every push and PR |
+| 2 | `android-apk` | Builds the web app in Vite mode `qa` or `production`, with the API of that environment (see [API of each environment](#api-of-each-environment)), copies it into `apps/mobile` with Capacitor and builds `LiveAuctions-QA-<version>.apk` (debug) and `LiveAuctions-PROD-<version>.apk` (release, signed, checked with `apksigner verify`), with the release version as `versionName` and `versionCode`. Download them from the run's artifacts. See [release signing](../../apps/mobile/README.md#release-signing) | every push and PR |
+| 2 | `desktop-exe` | On a Windows runner, builds the web app with the API of that environment and packages `apps/desktop` as `LiveAuctions-QA-<version>.exe` (or `LiveAuctions-PROD-<version>.exe` for `main`), a portable app with the release version in its file properties | every push and PR |
 | 3 | `e2e-tests` | Starts that image and runs Playwright on desktop and mobile viewports: health, browse, search, deep link, sign-in and bid rules | every push and PR |
 | 3 | `load-tests` | Starts that image and runs k6 with 20 virtual users. Fails if more than 1% of requests fail or p95 > 500 ms | every push and PR |
 | 4 | `publish-image` | Pushes **the same tested images** to Docker Hub as `live-auctions-web` and `live-auctions-api`, each tagged `:qa` or `:prod`, `:sha-<commit>` and the release version (`:1.2.0` on `main`, `:1.2.0-qa.<run>` on `test`) | push to `test` or `main` |
@@ -99,6 +99,8 @@ Secrets are entered only in GitHub (**Settings > Secrets and variables > Actions
 | Secret | `ANDROID_KEY_ALIAS` | Alias of the release key |
 | Secret | `ANDROID_KEY_PASSWORD` | Password of the release key |
 
+The API of each environment is set with four more repository variables, described in [API of each environment](#api-of-each-environment).
+
 Create the four Android secrets with the commands in [apps/mobile/README.md](../../apps/mobile/README.md#create-the-key-and-the-secrets-once-repository-admin). Without them, the PROD APK is signed with a throwaway key and the run shows a warning.
 
 In SonarCloud, turn off *Automatic Analysis* for the project (Administration > Analysis Method), because the analysis runs in GitHub Actions.
@@ -118,6 +120,25 @@ Create two environments in **Settings > Environments**:
 - `PUBLIC_URL`: for example `http://<public-ip>:8091`. Optional; when set, the pipeline also checks `/health` from outside.
 
 Required reviewers on a private repository need a paid GitHub plan; on a public repository they are free.
+
+### API of each environment
+
+GPW-100, decision 3 of [the spec](../specs/GPW-100-catalog-api.md#decisions). Every build that ships (the web image, the Android APKs and the Windows app) chooses its data source and API address at build time. The values are public configuration, so they are Actions **variables**, not secrets, and there are no `.env.qa` or `.env.production` files in the repository.
+
+| Variable (repository) | Value | Used by |
+|---|---|---|
+| `VITE_API_MODE_QA` | `http` for the real API. Unset, empty or `mock`: sample data | QA web image, QA APK, QA Windows app |
+| `VITE_API_BASE_URL_QA` | `ApiGatewayUrl` of the QA stack, with its stage and no trailing `/`, for example `https://abc123.execute-api.us-east-1.amazonaws.com/qa` | QA APK and QA Windows app |
+| `VITE_API_MODE_PROD` | Same as QA | PROD web image, PROD APK, PROD Windows app |
+| `VITE_API_BASE_URL_PROD` | `ApiGatewayUrl` of the PROD stack, for example `https://abc123.execute-api.us-east-1.amazonaws.com/prod` | PROD APK and PROD Windows app |
+
+- **Nothing set: every build stays in mock mode**, as in Sprint 1. Each build job writes the mode it used to its summary.
+- The browser build never gets an address: it calls `/api` and `/ws` on its own origin, and Nginx sends them to the API. So its Content-Security-Policy keeps `connect-src 'self'`.
+- The apps need the address. A build fails if `VITE_API_MODE_<env>` is `http` and `VITE_API_BASE_URL_<env>` is missing or is not an `http(s)://` URL, and warns if it is not HTTPS (the Android app blocks mixed content). The CSP `<meta>` tag of ADR-0004 (GPW-126) reads the same variable, so the apps' `connect-src` allows that API origin.
+- Which values a run uses: the PROD ones for the web image on a push to `main`, for the PROD APK on every run, and for the Windows app on `main` and on pull requests into `main`; the QA ones everywhere else, including pull requests into `dev`.
+- They are **repository** variables, not variables of the `qa` and `production` environments, because GitHub gives environment variables only to jobs that deploy to that environment. `production` accepts only `main` and waits for a reviewer, and the PROD APK is built on every pull request, so the build jobs cannot use it.
+- Before turning `VITE_API_MODE_QA` to `http`: the E2E and load tests start the web image alone, with no API behind `/api`, and expect the sample data. They must run against the API first (for example with `infra/compose.qa.yml`), or every pull request fails.
+- The logic is in [`scripts/api-build-config.sh`](../../scripts/api-build-config.sh). To build locally with the real API, see [`apps/web/.env.example`](../../apps/web/.env.example).
 
 ### Server
 

@@ -19,10 +19,10 @@ To build them yourself you need Node.js 24, JDK 21 and the Android SDK (Android 
 
 | Commands | Output | API used |
 |---|---|---|
-| `npm.cmd run sync:qa -w live-auctions-mobile`, then in `apps/mobile/android`: `.\gradlew.bat assembleDebug -PliveAuctionsEnv=qa` | `app/build/outputs/apk/debug/app-debug.apk`, app "Subastas QA" (`com.liveauctions.mobile.qa`) | QA (`apps/web/.env.qa`) |
-| `npm.cmd run sync:prod -w live-auctions-mobile`, then in `apps/mobile/android`: `.\gradlew.bat assembleDebug -PliveAuctionsEnv=prod` | same path, app "Subastas en vivo" (`com.liveauctions.mobile`) | PROD (`apps/web/.env.production`) |
+| `npm.cmd run sync:qa -w live-auctions-mobile`, then in `apps/mobile/android`: `.\gradlew.bat assembleDebug -PliveAuctionsEnv=qa` | `app/build/outputs/apk/debug/app-debug.apk`, app "Subastas QA" (`com.liveauctions.mobile.qa`) | Sample data, unless `VITE_API_MODE` and `VITE_API_BASE_URL` are set (see below) |
+| `npm.cmd run sync:prod -w live-auctions-mobile`, then in `apps/mobile/android`: `.\gradlew.bat assembleDebug -PliveAuctionsEnv=prod` | same path, app "Subastas en vivo" (`com.liveauctions.mobile`) | Same |
 
-`sync:qa` and `sync:prod` build `apps/web` in the matching Vite mode and copy `apps/web/dist` into the Android project. The API address of each environment is set in `apps/web` (GPW-100), so the app always calls the same API as the web build it contains. `npm.cmd run open -w live-auctions-mobile` opens the project in Android Studio.
+`sync:qa` and `sync:prod` build `apps/web` in the matching Vite mode and copy `apps/web/dist` into the Android project. The data source and the API address are set when `apps/web` is built (GPW-100). CI takes them from the QA or PROD Actions variables ([API of each environment](../../docs/ci-cd/README.md#api-of-each-environment)); there are no `.env.qa` or `.env.production` files. To build against an API yourself, set `$env:VITE_API_MODE = 'http'` and `$env:VITE_API_BASE_URL` (the `ApiGatewayUrl` of that environment, HTTPS) first. `npm.cmd run open -w live-auctions-mobile` opens the project in Android Studio.
 
 The QA and PROD apps have different ids, so both can be installed on the same phone.
 

@@ -57,7 +57,7 @@ The first `up` takes a few minutes while Maven downloads the API dependencies. T
 | API | http://localhost:8081/api/auctions, http://localhost:8081/actuator/health | Built from `apps/api`; Flyway creates the schema when it starts |
 | PostgreSQL | `localhost:5432`, database, user and password `live_auctions` | For IDE database tools; only reachable from your machine |
 
-The web app still uses its in-browser mock API until GPW-99 to GPW-101 connect it to the real one (`VITE_API_MODE` in `apps/web/.env.example`), but the proxy is ready for it.
+The web app uses its in-browser mock API by default. To use this API instead, create `apps/web/.env.local` with `VITE_API_MODE=http` (see `apps/web/.env.example`) and restart the dev server. QA and PROD builds take the mode from Actions variables ([API of each environment](docs/ci-cd/README.md#api-of-each-environment)).
 
 Stop the stack with `docker compose -f infra/compose.local.yml down`; add `-v` to delete the database. `infra/compose.local.yml` reuses the `db` and `api` services of the root `compose.yaml`; run `docker compose up --build` instead to get the whole stack in containers, web included, on http://localhost:8080.
 

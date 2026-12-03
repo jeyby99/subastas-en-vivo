@@ -75,8 +75,11 @@ The API side is GPW-96. On `dev`, `GET /api/auctions` and `GET /api/auctions/{id
 - `lib/queries.ts` and `pages/Sell.tsx`: refresh the list after a successful publish.
 - In `http` mode, hide the prototype-only "Controles de demostración" and stop the mock
   closing timer.
-- CI: the Android and desktop build jobs pass `VITE_API_MODE` and `VITE_API_BASE_URL` from
-  GitHub Actions variables of each environment (decision 3). The browser build needs no URL.
+- CI: every build that ships takes `VITE_API_MODE` from the `VITE_API_MODE_QA` / `_PROD` Actions
+  variables, and the Android and desktop builds also take `VITE_API_BASE_URL` from
+  `VITE_API_BASE_URL_QA` / `_PROD` (decision 3, `scripts/api-build-config.sh`). The browser build
+  needs no URL. They are repository variables, because the `production` environment accepts only
+  `main` and the PROD APK is built on every pull request. Unset means mock mode.
 - Risk: the API Gateway URLs are still listed as pending in `infra/README.md`.
 
 ## Tasks
@@ -85,9 +88,11 @@ The API side is GPW-96. On `dev`, `GET /api/auctions` and `GET /api/auctions/{id
 - [x] Catalog methods of the HTTP adapter, and their unit tests with a mocked `fetch`.
 - [x] Adapter selection and base URL rule per environment.
 - [x] Refresh the list after publishing (already in `pages/Sell.tsx`), and hide the demo controls in `http` mode.
-- [ ] CI passes `VITE_API_MODE` and `VITE_API_BASE_URL` to the Android and desktop builds from
-  GitHub Actions variables (waits for the API Gateway URLs, decision 3). QA and PROD switch to
-  `http` only when the team accepts that sign-in and bids fail there until GPW-99 and GPW-101 (decision 2).
+- [x] CI passes `VITE_API_MODE` to the web image, the APKs and the Windows app, and `VITE_API_BASE_URL`
+  to the APKs and the Windows app, from Actions variables per environment (decision 3, see
+  `docs/ci-cd/README.md#api-of-each-environment`). With no variable set, every build stays in mock mode.
+- [ ] Set the four variables once the API Gateway URLs exist (still pending in `infra/README.md`).
+  Before `VITE_API_MODE_QA=http`, the E2E and load tests on the web image need an API behind `/api`.
 - [x] Manual check of the list, search, detail and a missing auction against a local API on 2026-12-03.
   The API ran from its jar on a local PostgreSQL, because Docker was not available.
 - [ ] End-to-end publish check (decision 1). `POST /api/auctions` and the JWT reached `dev`

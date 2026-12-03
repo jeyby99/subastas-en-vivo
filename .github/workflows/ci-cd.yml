@@ -225,10 +225,18 @@ jobs:
         id: mode
         run: |
           if [ "$GITHUB_REF_NAME" = "main" ] && [ "$GITHUB_EVENT_NAME" != "pull_request" ]; then
-            echo "value=production" >> "$GITHUB_OUTPUT"
+            echo "value=production" >> "$GITHUB_OUTPUT"; echo "label=PROD" >> "$GITHUB_OUTPUT"
           else
-            echo "value=qa" >> "$GITHUB_OUTPUT"
+            echo "value=qa" >> "$GITHUB_OUTPUT"; echo "label=QA" >> "$GITHUB_OUTPUT"
           fi
+
+      # GPW-100: mock data until VITE_API_MODE_QA / _PROD is "http". The browser calls its own
+      # origin through Nginx, so the image never gets the API Gateway address.
+      - name: Choose the data source
+        id: api
+        env:
+          API_MODE: ${{ vars[format('VITE_API_MODE_{0}', steps.mode.outputs.label)] }}
+        run: bash scripts/api-build-config.sh "${{ steps.mode.outputs.label }}" web
 
       - uses: docker/setup-buildx-action@v4
 
@@ -237,7 +245,9 @@ jobs:
         with:
           context: .
           file: apps/web/Dockerfile
-          build-args: BUILD_MODE=${{ steps.mode.outputs.value }}
+          build-args: |
+            BUILD_MODE=${{ steps.mode.outputs.value }}
+            VITE_API_MODE=${{ steps.api.outputs.mode }}
           tags: live-auctions-web:ci
           outputs: type=docker,dest=${{ runner.temp }}/web-image.tar
           cache-from: type=gha
@@ -390,6 +400,14 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # GPW-100: mock data until VITE_API_MODE_QA / _PROD is "http"; then the app calls
+      # VITE_API_BASE_URL_QA / _PROD (the API Gateway of that environment).
+      - name: Choose the data source and the API of the ${{ matrix.label }} app
+        env:
+          API_MODE: ${{ vars[format('VITE_API_MODE_{0}', matrix.label)] }}
+          API_BASE_URL: ${{ vars[format('VITE_API_BASE_URL_{0}', matrix.label)] }}
+        run: bash scripts/api-build-config.sh "${{ matrix.label }}" app
+
       - name: Build the web app for ${{ matrix.label }} and copy it into the Android project
         run: npm run sync:${{ matrix.env }} -w live-auctions-mobile
 
@@ -496,6 +514,13 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      # GPW-100: same rule as the Android app.
+      - name: Choose the data source and the API of the ${{ steps.env.outputs.label }} app
+        env:
+          API_MODE: ${{ vars[format('VITE_API_MODE_{0}', steps.env.outputs.label)] }}
+          API_BASE_URL: ${{ vars[format('VITE_API_BASE_URL_{0}', steps.env.outputs.label)] }}
+        run: bash scripts/api-build-config.sh "${{ steps.env.outputs.label }}" app
 
       # The release version goes into the .exe file properties and its name. The change to
       # apps/desktop/package.json lives only on this runner and is never committed.
