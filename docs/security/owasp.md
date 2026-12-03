@@ -112,12 +112,14 @@ SSRF, category A10 in 2021, is now part of A01. Live Auctions makes no server-si
   - A report of every high and critical finding goes to the job summary.
   - The job fails on a critical finding that already has a fixed version, so `publish-image` never pushes that image to Docker Hub.
   - The Trivy action is pinned to a commit SHA, not to a tag, because its tags were hijacked in a supply-chain attack in March 2026.
+- The web image runs `apk upgrade` on top of its base image, so the Alpine security fixes released since the base image was built are installed (GPW-123). The image then runs again as the non-root user 101.
 - To add: turn on Dependabot alerts and Dependabot security updates in **Settings > Code security** (a repository admin must do it; both were off on 2026-12-02).
 
 **Why this control.** Lockfiles and `npm ci` make builds repeatable, so a new malicious version cannot slip in between the tests and the deploy. Dependabot is free on GitHub and covers all four ecosystems we use without extra infrastructure. `npm audit` stops a known vulnerable package before it reaches a build. A Trivy scan catches problems in the OS packages of the base image and in the jars of the API, which `npm audit` does not see. The gates block only what is in the shipped apps and has a fix, so the team can always act on a red build; everything else is reported, not hidden.
 
 **Where.**
 - `package-lock.json` and `.github/workflows/ci-cd.yml` (`web-unit-tests`, `docker-image`, `api-image`): done.
+- `apk upgrade` in `apps/web/Dockerfile`: done.
 - `.github/dependabot.yml`: done.
 - `.github/workflows/pr-checks.yml` accepts Dependabot PRs, whose titles and branches have no Jira key: done.
 - Dependabot alerts and security updates: repository settings, off.
