@@ -5,7 +5,7 @@
 #   create: CloudFormation stack live-auctions-<env> from live-auctions-environment.yaml with
 #           ExistingInstanceId (load balancer, API Gateway, security groups; no new server), adds the
 #           stack's security group to the server, runs bootstrap-al2023.sh on it over SSH (Compose
-#           stack with two API replicas) and checks the web app and the API through the new URLs.
+#           stack with one API replica) and checks the web app and the API through the new URLs.
 #   delete: takes the stack's security group off the server and deletes the stack. The server and
 #           its containers keep running, and the server's other security groups are never changed.
 #

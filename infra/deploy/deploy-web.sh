@@ -6,7 +6,7 @@
 # Two modes, chosen by what the server has:
 # - Compose stack (/opt/live-auctions/compose.<env>.yml and <env>.env, written by
 #   infra/aws/bootstrap-al2023.sh): sets IMAGE_TAG to the tag of <image>, so the web app and the
-#   two API replicas move to the same release, and checks the web app and the API.
+#   API move to the same release, and checks the web app and the API.
 # - Otherwise: runs the web image alone as <container> on <port>.
 set -euo pipefail
 
@@ -40,7 +40,7 @@ wait_until_healthy() {
 }
 
 # Compose mode: the web app answers /health and, through its /api proxy, the API answers with the
-# auction list (API replicas and PostgreSQL up). The API can take a minute to start.
+# auction list (API and PostgreSQL up). The API can take a minute to start.
 compose_healthy() {
   wait_until_healthy || return 1
   for _ in $(seq 1 30); do
