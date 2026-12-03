@@ -24,6 +24,10 @@ To build them yourself you need Node.js 24, JDK 21 and the Android SDK (Android 
 
 The QA and PROD apps have different ids, so both can be installed on the same phone.
 
+## Run against the local stack
+
+For development on the Android emulator, `npm.cmd run sync:local -w live-auctions-mobile` and `.\gradlew.bat assembleDebug -PliveAuctionsEnv=local` build the app "Subastas Local" (`com.liveauctions.mobile.local`). It loads the Vite dev server of your computer (`http://10.0.2.2:5173`, or `LIVE_AUCTIONS_DEV_URL`), which sends `/api` and `/ws` to the local API. Steps in [Run the full stack locally](../../README.md#run-the-full-stack-locally).
+
 ## Install on a phone
 
 1. Download the APK on the phone, or copy it there.
@@ -112,6 +116,7 @@ From the repository root: `npm.cmd run sync:prod -w live-auctions-mobile`, then 
 - The app loads only its own files from `https://localhost` inside the app. That is a secure context, so the Web Crypto APIs of the web app are available.
 - Mixed content is off: the app cannot call an API over plain `http://`. The QA and PROD API must use HTTPS (API Gateway).
 - The PROD APK is a signed, non-debuggable release build, and CI checks its signature (see [Release signing](#release-signing)).
+- Cleartext traffic is off in the QA and PROD apps. Only the local variant (`-PliveAuctionsEnv=local`) allows plain `http`, to reach the Vite dev server on your computer.
 
 ## Branches
 
