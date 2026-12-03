@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Joel Paredes |
 | Reviewer | Jhon |
-| Approved by (Product Owner) and date | |
+| Approved by (Product Owner) and date | Joel Paredes, 2026-12-03 |
 | Jira | GPW-113 |
 | Requirements | Thursday 2026-12-03 delivery: the auction model running in QA and PROD and used from web, Android and desktop. OWASP A02 (`docs/security/owasp.md`) |
 
@@ -37,8 +37,10 @@ Not applicable: this task builds infrastructure and does not change the auction 
    Docker and Docker Compose (`bootstrap-al2023.sh`).
 3. **Given** the security groups of the stack, **then** they let only the load balancer reach the web
    and API ports of the server (QA 8091, 8181-8182; PROD 8092, 8281-8282), and open SSH only to the
-   CIDRs passed in `SshCidr1` to `SshCidr4`. On a reused server, its own groups are not changed, so
-   the owner checks that they do not open those ports to the internet (see *Open questions*).
+   CIDRs passed in `SshCidr1` to `SshCidr4`. On a reused server the stack does not change its own
+   groups. **While the load balancer exists**, the public rule for the web port (8091 in QA, 8092 in
+   PROD) is removed from them, so the web app is reached only through the load balancer. When the
+   environment is deleted after the demo, the rule comes back, so QA stays reachable between demos.
 4. **Given** the load balancer, **then** `/api/*`, `/ws`, `/ws/*` and `/actuator/health` go to the
    target group of the two API replicas (health check `/actuator/health`) and everything else goes to
    the web app (health check `/health`).
@@ -87,6 +89,9 @@ Not applicable: this task builds infrastructure and does not change the auction 
 - [ ] Merge pull request #88 so the workflow can run for `qa` from `test`.
 - [ ] The owner stores the lab secrets in the `qa` environment and runs `create`.
 - [ ] Copy the QA URLs into `infra/README.md`.
+- [ ] Close port 8091 of the QA server to the internet while the load balancer exists, and open it
+      again on `delete` (criterion 3). The deploy job is not affected: `deploy-web.sh` checks health
+      on the server itself, and `PUBLIC_URL` is not set in `qa`.
 - [ ] The same for PROD after pull request #80 reaches `main`.
 - [ ] Jhon reviews.
 
@@ -106,10 +111,13 @@ Not applicable: this task builds infrastructure and does not change the auction 
 - HTTPS for the load balancer and HSTS (GPW-121). API Gateway already serves HTTPS.
 - A custom domain.
 - Deleting the environment on a timer.
+- Keeping the load balancer and API Gateway running between reviews: they are created before a
+  review or demo and deleted after it.
 
 ## Open questions for the Product Owner
 
-- Is it enough for the demo to create the environment before the review and delete it afterwards,
-  instead of keeping it running all week?
-- The own security group of the QA server publishes the web app on port 8091 today. Once the load balancer exists, should that port be closed to the internet
-  so that only the load balancer reaches it?
+None. Answered by the Product Owner on 2026-12-03:
+
+- The environment is created before the demo and deleted after it; it does not stay up all week.
+- While the load balancer exists, port 8091 of the QA server is closed to the internet, so only the
+  load balancer reaches the web app (criterion 3).

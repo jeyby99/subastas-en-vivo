@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Joel Paredes |
 | Reviewer | Jhon |
-| Approved by (Product Owner) and date | |
+| Approved by (Product Owner) and date | Joel Paredes, 2026-12-03 |
 | Jira | GPW-110 |
 | Requirements | Thursday 2026-12-03 delivery. OWASP A02 and A08 (`docs/security/owasp.md`) |
 
