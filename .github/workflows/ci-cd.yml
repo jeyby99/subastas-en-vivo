@@ -1,7 +1,8 @@
 # CI/CD pipeline of Live Auctions (GPW-103).
 #
-#   1. Quality (in parallel):  web unit tests + coverage | API tests (Maven) | SonarCloud
-#   2. Build:                  Docker images of apps/web and apps/api, built once and reused below
+#   1. Quality (in parallel):  web unit tests + coverage + npm audit | API tests (Maven) | SonarCloud
+#   2. Build:                  Docker images of apps/web and apps/api, built once, scanned with Trivy
+#                              and reused below
 #                              | Android debug APKs for QA and PROD (apps/mobile, run artifacts)
 #                              | Windows app (apps/desktop), portable .exe (run artifact)
 #   3. Tests on the image:     E2E/functional (Playwright) | load (k6)
@@ -49,6 +50,27 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      # OWASP A03 (GPW-123). The packages that run in the apps (dependencies) must have no
+      # high or critical advisory. Build tools (devDependencies: Electron Builder, Capacitor CLI,
+      # node-gyp...) are reported in the job summary as a warning, because their fix often waits
+      # for the tool's maintainers; Dependabot opens the PR when one exists.
+      - name: Audit the app dependencies (npm audit, fails on high)
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Report advisories in the build tools (npm audit, warning only)
+        run: |
+          if npm audit --audit-level=high > "$RUNNER_TEMP/npm-audit.txt"; then
+            echo "npm audit: no high or critical advisories in any dependency." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::npm audit found high or critical advisories in build tools (devDependencies). See the job summary."
+            {
+              echo '### npm audit: advisories in build tools (not blocking)'
+              echo '```'
+              cat "$RUNNER_TEMP/npm-audit.txt"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       # Turborepo runs each task in every workspace that defines it (today apps/web).
       - name: Type-check
@@ -179,6 +201,37 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      # OWASP A03 (GPW-123): scan the image file before any job tests or pushes it.
+      # The report lists every high and critical finding; the gate fails on critical
+      # findings that already have a fixed version (a newer base image or package).
+      - name: Scan the image with Trivy (report)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          input: ${{ runner.temp }}/web-image.tar
+          severity: HIGH,CRITICAL
+          format: table
+          output: ${{ runner.temp }}/trivy-web.txt
+          exit-code: '0'
+
+      - name: Add the Trivy report to the job summary
+        run: |
+          {
+            echo '### Trivy: web image, high and critical findings'
+            echo '```'
+            cat "$RUNNER_TEMP/trivy-web.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Fail on critical vulnerabilities (Trivy gate)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          input: ${{ runner.temp }}/web-image.tar
+          severity: CRITICAL
+          ignore-unfixed: true
+          format: table
+          exit-code: '1'
+          skip-setup-trivy: true
+
       # The same file is tested in stage 3 and pushed in stage 4:
       # what reaches Docker Hub is exactly what passed the tests.
       - name: Keep the image for the next jobs
@@ -219,6 +272,40 @@ jobs:
           outputs: type=docker,dest=${{ runner.temp }}/api-image.tar
           cache-from: type=gha,scope=api-image
           cache-to: type=gha,mode=max,scope=api-image
+
+      # OWASP A03 (GPW-123): scan the image file before any job tests or pushes it.
+      # The report lists every high and critical finding; the gate fails on critical
+      # findings that already have a fixed version (a newer base image or package).
+      - name: Scan the image with Trivy (report)
+        if: steps.api.outputs.present == 'true'
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          input: ${{ runner.temp }}/api-image.tar
+          severity: HIGH,CRITICAL
+          format: table
+          output: ${{ runner.temp }}/trivy-api.txt
+          exit-code: '0'
+
+      - name: Add the Trivy report to the job summary
+        if: steps.api.outputs.present == 'true'
+        run: |
+          {
+            echo '### Trivy: api image, high and critical findings'
+            echo '```'
+            cat "$RUNNER_TEMP/trivy-api.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Fail on critical vulnerabilities (Trivy gate)
+        if: steps.api.outputs.present == 'true'
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          input: ${{ runner.temp }}/api-image.tar
+          severity: CRITICAL
+          ignore-unfixed: true
+          format: table
+          exit-code: '1'
+          skip-setup-trivy: true
 
       - name: Keep the image for the push
         if: steps.api.outputs.present == 'true'

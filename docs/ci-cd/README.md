@@ -7,12 +7,12 @@ Jira: GPW-103 (story US-01, GPW-59). Workflows: [`.github/workflows/ci-cd.yml`](
 ```mermaid
 flowchart LR
     subgraph S1[1. Quality]
-        U[Web: typecheck +<br/>unit tests + coverage]
+        U[Web: npm audit + typecheck +<br/>unit tests + coverage]
         A[API: Maven verify]
         S[SonarCloud]
     end
     U --> S
-    U --> B[2. Build<br/>Docker image]
+    U --> B[2. Build<br/>Docker images +<br/>Trivy scan]
     A --> B
     B --> E[3. E2E / functional<br/>Playwright]
     B --> L[3. Load test<br/>k6]
@@ -24,11 +24,11 @@ flowchart LR
 
 | Stage | Job | What it does | Runs on |
 |---|---|---|---|
-| 1 | `web-unit-tests` | `npm ci`, then TypeScript check and Vitest unit tests with V8 coverage through Turborepo (`turbo run typecheck`, `turbo run test:coverage`) | every push and PR |
+| 1 | `web-unit-tests` | `npm ci`, then `npm audit` (fails on a high or critical advisory in the app dependencies; advisories in build tools go to the job summary as a warning), TypeScript check and Vitest unit tests with V8 coverage through Turborepo (`turbo run typecheck`, `turbo run test:coverage`) | every push and PR |
 | 1 | `api-tests` | `mvn verify` in `apps/api` (unit and Testcontainers integration tests). Skipped with a notice while `apps/api/pom.xml` does not exist | every push and PR |
 | 1 | `sonarcloud` | Static analysis, coverage and quality gate. The gate is reported but does not stop the pipeline. Skipped with a warning if SonarCloud is not configured | every push and same-repo PR |
-| 2 | `docker-image` | Builds `apps/web/Dockerfile` once (Vite mode `qa`, or `production` on `main`) and keeps it as a run artifact | every push and PR |
-| 2 | `api-image` | Builds `apps/api/Dockerfile` (multi-stage, non-root) once and keeps it as a run artifact. Skipped with a notice while `apps/api/pom.xml` does not exist | every push and PR |
+| 2 | `docker-image` | Builds `apps/web/Dockerfile` once (Vite mode `qa`, or `production` on `main`), scans it with Trivy (report of high and critical findings in the job summary; fails on a critical finding that has a fix) and keeps it as a run artifact | every push and PR |
+| 2 | `api-image` | Builds `apps/api/Dockerfile` (multi-stage, non-root) once, scans it with Trivy like the web image and keeps it as a run artifact. Skipped with a notice while `apps/api/pom.xml` does not exist | every push and PR |
 | 2 | `android-apk` | Builds the web app in Vite mode `qa` or `production`, copies it into `apps/mobile` with Capacitor and builds `LiveAuctions-QA.apk` and `LiveAuctions-PROD.apk` (debug). Download them from the run's artifacts | every push and PR |
 | 2 | `desktop-exe` | On a Windows runner, builds the web app and packages `apps/desktop` as `LiveAuctions-QA.exe` (or `LiveAuctions-PROD.exe` for `main`), a portable app | every push and PR |
 | 3 | `e2e-tests` | Starts that image and runs Playwright on desktop and mobile viewports: health, browse, search, deep link, sign-in and bid rules | every push and PR |
@@ -38,7 +38,23 @@ flowchart LR
 | 5 | `deploy-prod` | Same as QA, but the `production` environment waits for a reviewer to approve | push to `main` |
 | 6 | `release-apps` | After a successful deployment, creates the GitHub release `qa-<commit>` (pre-release) or `prod-<commit>` and attaches the APK and the Windows app of that environment | push to `test` or `main` |
 
-Pull requests run stages 1 to 3: nothing is published or deployed from a PR. The existing `PR checks` workflow still validates PR titles and branch names.
+Pull requests run stages 1 to 3: nothing is published or deployed from a PR. The existing `PR checks` workflow still validates PR titles and branch names (except on Dependabot PRs).
+
+## Dependency and image scans
+
+OWASP A03, GPW-123. See [the OWASP mapping](../security/owasp.md#a03-software-supply-chain-failures) for the reasons.
+
+| Tool | Where | Blocks the pipeline when |
+|---|---|---|
+| Dependabot version updates | [`.github/dependabot.yml`](../../.github/dependabot.yml): npm (root workspaces, `apps/landing`, `apps/cms`), Maven (`apps/api`), Docker (`apps/web`, `apps/api`), GitHub Actions. Weekly PRs into `dev`, minor and patch updates grouped | Never: it opens PRs, which run this pipeline like any other change |
+| `npm audit` | `web-unit-tests` job | An app dependency has a high or critical advisory. Build tools are only reported |
+| Trivy | `docker-image` and `api-image` jobs, on the image file, before the E2E tests and the push | The image has a critical vulnerability with a fixed version available |
+
+To read the findings, open the run and then the job's **Summary**.
+
+- A failing `npm audit`: run `npm audit` locally, then `npm audit fix` (never `--force` without reading what it changes), or wait for the Dependabot PR.
+- A failing Trivy gate: rebuild on a newer base image (the Dependabot Docker PR), or update the package named in the report.
+- Dependabot alerts and security updates are turned on in **Settings > Code security** by a repository admin.
 
 ## One-time setup (repository admin)
 
