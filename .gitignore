@@ -12,6 +12,8 @@ target/
 .env
 .env.*
 !.env.example
+# Values for the QA and PROD servers (infra/qa.env, infra/prod.env)
+infra/*.env
 
 # Editors and OS
 .idea/
