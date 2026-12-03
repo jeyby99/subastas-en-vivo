@@ -221,13 +221,15 @@ SSRF, category A10 in 2021, is now part of A01. Live Auctions makes no server-si
 - PROD needs an approval in the `production` environment.
 - Releases attach the APK and the `.exe` built by CI.
 - The client never decides a price or the close. The server accepts or rejects every bid, and the client applies an event only if its `version` is newer.
-- To add: branch protection with required checks and reviews on `test` and `main`, and APK signing with a key kept in GitHub secrets.
+- Done: `test` and `main` are protected: pull request with one approval, required CI checks, no direct or force pushes (GPW-124, see CONTRIBUTING.md).
+- To add: APK signing with a key kept in GitHub secrets.
 
-**Why this control.** Deploying the exact tested image by its commit tag, and not by a mutable tag like `latest`, means what we tested is what runs. Branch protection closes the gap where someone can merge to `main` without review, which is open today (US-01 AC2).
+**Why this control.** Deploying the exact tested image by its commit tag, and not by a mutable tag like `latest`, means what we tested is what runs. Branch protection closes the gap where someone can merge to `main` without review (US-01 AC2).
 
 **Where.**
 - `.github/workflows/ci-cd.yml` and `deploy-web.yml`, and `apps/web/src/lib/queries.ts` (`applyEvent`): done.
-- Branch protection and APK signing: planned.
+- Branch protection: done in the GitHub settings (GPW-124).
+- APK signing: planned.
 
 **Status.** Partial.
 
