@@ -32,6 +32,10 @@ Not applicable: this task changes an HTTP header of the web server, not the auct
 4. **Given** the E2E suite of CI, which runs against the web image, **then** it passes with the
    policy on and fails if a page reports a CSP violation.
 5. `docs/security/owasp.md` shows the CSP as done under A02 and A05.
+6. **Given** each environment (local, QA, PROD), **then** the browser reaches `/api` and `/ws` on
+   the page's own origin, as listed in *Origin topology*, and the policy lets a request to `/api`
+   and a WebSocket to `/ws` through. If an environment ever serves them from another origin,
+   that origin is added to `connect-src` before the change is deployed.
 
 ## Contract
 
@@ -57,6 +61,36 @@ Policy:
 The Android and desktop apps load the build from their own files, not through Nginx, so this
 header does not apply to them.
 
+## Origin topology
+
+Jira asks to allow the API and WebSocket origins of each environment. In every environment the
+browser calls `/api` and `/ws` with relative paths on the page's own origin, so those origins are
+the page's origin and `connect-src 'self'` allows them. The table shows where each environment
+sets this up.
+
+| Environment | Page origin | How `/api` and `/ws` reach the API | Source |
+|---|---|---|---|
+| Local (Vite) | `http://127.0.0.1:5173` | The Vite dev server proxies `/api` and `/ws` (`ws: true`) to the local API. Vite sends no CSP | `apps/web/vite.config.ts` |
+| Local, QA or PROD stack (web image) | The web container, for example `http://<EC2>:8091` | Nginx in the web image proxies `/api/` and `/ws` to the `api` service of Docker Compose | `apps/web/nginx.conf`, `infra/compose.qa.yml`, `infra/compose.prod.yml` |
+| QA and PROD through AWS | The load balancer address (or its domain) | Listener rules send `/api/*`, `/ws` and `/ws/*` to the API target group and everything else to the web | `infra/aws/live-auctions-environment.yaml` |
+| Android and desktop apps | `https://localhost`, `app://web` | They call the API Gateway URL (`VITE_API_BASE_URL`), but they do not load the page through Nginx, so this CSP does not apply | `apps/web/src/api/http/httpClient.ts` (GPW-100) |
+
+The web app never calls the API Gateway URL from the browser: `apiBaseUrl` returns an empty base
+for any origin other than the Android and desktop ones.
+
+**Who confirms it.** The topology is set by the infrastructure files of GPW-110 and GPW-113,
+owned by Joel. Joel confirms in the review of this spec that QA and PROD keep `/api` and `/ws` on
+the page's origin. Any change to that (for example a separate API domain for the browser) must
+update `connect-src` in the same pull request.
+
+**How it is verified.** The E2E test "the policy lets the page reach /api and /ws on its own
+origin" runs in CI against the web image. It sends a request to `/api/auctions` and opens a
+WebSocket to `/ws` on the page's origin, and fails on a blocked call or on any CSP violation.
+CI runs the web image without an API, so both get an error from Nginx (`502`), which shows that
+the browser sent them. Locally, the same test failed as expected with `connect-src 'none'`:
+the browser reported `connect-src blocked http://127.0.0.1:4193/api/auctions` and
+`connect-src blocked ws://127.0.0.1:4193/ws`.
+
 ## Plan
 
 - `apps/web/nginx.conf`: one `add_header Content-Security-Policy "…" always;` next to the other headers.
@@ -72,6 +106,8 @@ header does not apply to them.
 - [x] E2E check for CSP violations and for the header.
 - [x] Manual check of the main flows with the header on, with no violations in the console.
 - [x] Update `docs/security/owasp.md`.
+- [x] Document the origin topology of each environment and add the E2E check for `/api` and `/ws`.
+- [ ] Joel confirms the topology of QA and PROD in the review of this spec.
 
 Local check on 2026-12-03, without Docker: `apps/web/dist` served with the `add_header` lines of
 `nginx.conf`. The E2E suite passed (12 tests, desktop and mobile). Sign-up validation, sign-in,
@@ -87,6 +123,7 @@ expected. CI repeats the suite against the real web image.
 | 3 | Manual run of the main flows with the same header; the browser reports no violations | Manual |
 | 4 | E2E suite in CI against the web image | E2E |
 | 5 | Review of `docs/security/owasp.md` | Review |
+| 6 | E2E opens `/api` and `/ws` on the page's origin with the policy on; Joel confirms the QA and PROD topology | E2E, review |
 
 ## Out of scope
 
@@ -96,4 +133,4 @@ expected. CI repeats the suite against the real web image.
 
 ## Open questions for the Product Owner
 
-- None.
+- None. The reviewer's question about the API and WebSocket origins is answered in *Origin topology*.
