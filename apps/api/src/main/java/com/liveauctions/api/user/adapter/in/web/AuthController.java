@@ -1,0 +1,48 @@
+package com.liveauctions.api.user.adapter.in.web;
+
+import com.liveauctions.api.user.application.port.in.CurrentUserUseCase;
+import com.liveauctions.api.user.application.port.in.LoginUseCase;
+import com.liveauctions.api.user.application.port.in.RegisterUseCase;
+import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+/** Sign-up, sign-in and the signed-in user (contract: /api/auth). */
+@RestController
+@RequestMapping("/api/auth")
+class AuthController {
+
+    private final RegisterUseCase registerUseCase;
+    private final LoginUseCase loginUseCase;
+    private final CurrentUserUseCase currentUserUseCase;
+
+    AuthController(RegisterUseCase registerUseCase, LoginUseCase loginUseCase,
+            CurrentUserUseCase currentUserUseCase) {
+        this.registerUseCase = registerUseCase;
+        this.loginUseCase = loginUseCase;
+        this.currentUserUseCase = currentUserUseCase;
+    }
+
+    @PostMapping("/register")
+    @ResponseStatus(HttpStatus.CREATED)
+    SessionResponse register(@RequestBody RegistrationRequest request) {
+        return SessionResponse.from(registerUseCase.register(request.toRegistration()));
+    }
+
+    @PostMapping("/login")
+    SessionResponse login(@RequestBody CredentialsRequest request) {
+        return SessionResponse.from(loginUseCase.login(request.toCredentials()));
+    }
+
+    @GetMapping("/me")
+    UserResponse me(@AuthenticationPrincipal Jwt jwt) {
+        return UserResponse.from(currentUserUseCase.current(UUID.fromString(jwt.getSubject())));
+    }
+}
