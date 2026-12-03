@@ -10,6 +10,13 @@ const WEB_ROOT = app.isPackaged
   : path.join(__dirname, '..', 'web', 'dist');
 const APP_ORIGIN = 'app://web';
 
+// Local development only (GPW-115): "npm run start:local" loads the Vite dev server instead of the build,
+// so /api and /ws reach the local API through the Vite proxy. A packaged app ignores the option.
+const DEV_SERVER_ARG = process.argv.find((arg) => arg.startsWith('--dev-server='));
+const DEV_SERVER_URL =
+  !app.isPackaged && DEV_SERVER_ARG ? new URL(DEV_SERVER_ARG.slice('--dev-server='.length)).origin : null;
+const START_ORIGIN = DEV_SERVER_URL ?? APP_ORIGIN;
+
 protocol.registerSchemesAsPrivileged([
   { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } },
 ]);
@@ -43,10 +50,10 @@ function createWindow() {
     return { action: 'deny' };
   });
   win.webContents.on('will-navigate', (event, url) => {
-    if (!url.startsWith(APP_ORIGIN)) event.preventDefault();
+    if (url !== START_ORIGIN && !url.startsWith(`${START_ORIGIN}/`)) event.preventDefault();
   });
 
-  win.loadURL(`${APP_ORIGIN}/`);
+  win.loadURL(`${START_ORIGIN}/`);
 }
 
 app.whenReady().then(() => {

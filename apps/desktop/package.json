@@ -6,6 +6,7 @@
   "main": "main.cjs",
   "scripts": {
     "start": "electron .",
+    "start:local": "electron . --dev-server=http://127.0.0.1:5173",
     "package:qa": "npm run build -w live-auctions-web -- --mode qa && electron-builder --win portable --publish never -c.artifactName=LiveAuctions-QA.exe",
     "package:prod": "npm run build -w live-auctions-web -- --mode production && electron-builder --win portable --publish never -c.artifactName=LiveAuctions-PROD.exe"
   },

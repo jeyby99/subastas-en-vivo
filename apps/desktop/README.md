@@ -14,6 +14,8 @@ npm.cmd start -w live-auctions-desktop
 
 The window reads `apps/web/dist`. Build the web app again after changing it.
 
+To work against the local stack instead, run `npx turbo run dev` and then `npm.cmd run start:local -w live-auctions-desktop`. The window loads the Vite dev server (http://127.0.0.1:5173), which reloads on changes and sends `/api` and `/ws` to the local API. See [Run the full stack locally](../../README.md#run-the-full-stack-locally). Packaged executables ignore the `--dev-server` option.
+
 ## Build the executables
 
 | Command (from the root) | Output | API used |
@@ -26,7 +28,7 @@ The API address of each environment is set in `apps/web` (GPW-100), so the deskt
 ## Security
 
 - Context isolation and the renderer sandbox are on; Node.js integration is off.
-- The app only navigates inside its own `app://web` origin. Links to other sites open in the system browser.
+- The app only navigates inside its own `app://web` origin (or the dev server origin with `start:local`). Links to other sites open in the system browser.
 - Files are served only from the web build folder.
 
 ## Branches
