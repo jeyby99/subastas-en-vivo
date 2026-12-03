@@ -20,12 +20,12 @@ To work against the local stack instead, run `npx turbo run dev` and then `npm.c
 
 | Command (from the root) | Output | API used |
 |---|---|---|
-| `npm.cmd run package:qa -w live-auctions-desktop` | `apps/desktop/release/LiveAuctions-QA.exe` | QA (`apps/web/.env.qa`) |
-| `npm.cmd run package:prod -w live-auctions-desktop` | `apps/desktop/release/LiveAuctions-PROD.exe` | PROD (`apps/web/.env.production`) |
+| `npm.cmd run package:qa -w live-auctions-desktop` | `apps/desktop/release/LiveAuctions-QA.exe` | Sample data, unless `VITE_API_MODE` and `VITE_API_BASE_URL` are set (see below) |
+| `npm.cmd run package:prod -w live-auctions-desktop` | `apps/desktop/release/LiveAuctions-PROD.exe` | Same |
 
 In CI the file name and the file properties carry the release version, for example `LiveAuctions-PROD-1.2.0.exe` (see [Versioning](../../docs/ci-cd/README.md#versioning)). Local builds keep the version of `apps/desktop/package.json`.
 
-The API address of each environment is set in `apps/web` (GPW-100), so the desktop app always calls the same API as the web build it contains. The executables are portable: no installation is needed.
+The data source and the API address are set when `apps/web` is built (GPW-100). CI takes them from the QA or PROD Actions variables ([API of each environment](../../docs/ci-cd/README.md#api-of-each-environment)); there are no `.env.qa` or `.env.production` files. To build against an API yourself, set `$env:VITE_API_MODE = 'http'` and `$env:VITE_API_BASE_URL` (the `ApiGatewayUrl` of that environment) first. The executables are portable: no installation is needed.
 
 ## Security
 
