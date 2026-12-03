@@ -61,7 +61,7 @@ The API side is GPW-96. On `dev`, `GET /api/auctions` and `GET /api/auctions/{id
 | `GET /api/auctions`, `GET /api/auctions/{id}`, `POST /api/auctions` | Used as defined in `docs/api/openapi.yaml`. No contract change |
 | `apps/web/src/api/http/` | New HTTP adapter for `listAuctions`, `getAuction` and `createAuction` |
 | `VITE_API_MODE` | `http` selects the adapter. `mock` stays the default for the prototype and its tests |
-| `VITE_API_BASE_URL` | New. API Gateway URL used by the Android and desktop apps. Set in `.env.qa` and `.env.production` |
+| `VITE_API_BASE_URL` | New. API Gateway URL used by the Android and desktop apps. Set at build time from GitHub Actions variables per environment, not from `.env` files in the repository (decision 3) |
 
 ## Plan
 
@@ -75,7 +75,8 @@ The API side is GPW-96. On `dev`, `GET /api/auctions` and `GET /api/auctions/{id
 - `lib/queries.ts` and `pages/Sell.tsx`: refresh the list after a successful publish.
 - In `http` mode, hide the prototype-only "Controles de demostración" and stop the mock
   closing timer.
-- `.env.qa` and `.env.production`: `VITE_API_MODE=http` and `VITE_API_BASE_URL`.
+- CI: the Android and desktop build jobs pass `VITE_API_MODE` and `VITE_API_BASE_URL` from
+  GitHub Actions variables of each environment (decision 3). The browser build needs no URL.
 - Risk: the API Gateway URLs are still listed as pending in `infra/README.md`.
 
 ## Tasks
@@ -84,10 +85,14 @@ The API side is GPW-96. On `dev`, `GET /api/auctions` and `GET /api/auctions/{id
 - [x] Catalog methods of the HTTP adapter, and their unit tests with a mocked `fetch`.
 - [x] Adapter selection and base URL rule per environment.
 - [x] Refresh the list after publishing (already in `pages/Sell.tsx`), and hide the demo controls in `http` mode.
-- [ ] Environment files for QA and PROD (waits for open question 3).
+- [ ] CI passes `VITE_API_MODE` and `VITE_API_BASE_URL` to the Android and desktop builds from
+  GitHub Actions variables (waits for the API Gateway URLs, decision 3). QA and PROD switch to
+  `http` only when the team accepts that sign-in and bids fail there until GPW-99 and GPW-101 (decision 2).
 - [x] Manual check of the list, search, detail and a missing auction against a local API on 2026-12-03.
   The API ran from its jar on a local PostgreSQL, because Docker was not available.
-- [ ] End-to-end publish check (waits for open question 1).
+- [ ] End-to-end publish check (decision 1). `POST /api/auctions` and the JWT reached `dev`
+  with GPW-95 (#62) on 2026-12-03; the check waits for sign-in in the web app (GPW-99).
+  Until it passes, criterion 6 is not met and GPW-100 stays open.
 
 ## Test plan
 
@@ -105,17 +110,17 @@ The API side is GPW-96. On `dev`, `GET /api/auctions` and `GET /api/auctions/{id
 - Bids, bid history and realtime updates over STOMP (GPW-101).
 - Photo upload, pagination of the list, and the API endpoints themselves (GPW-96).
 
-## Open questions for the Product Owner
+## Decisions
 
-1. **Publishing depends on other tasks.** It needs `POST /api/auctions` (GPW-96) and a real
-   session token (GPW-95 and GPW-99), which are still in progress. Proposal: build and
-   unit-test the publish call against the contract now, and check it end to end once those
-   tasks are merged. If they are not merged by the delivery, criterion 6 is verified with
-   unit tests only.
-2. **What the other screens do in `http` mode.** Sign-in (GPW-99) and bids (GPW-101) are not
-   connected yet, and mixing them with the mock would mix two sets of data. Proposal: in
-   `http` mode those calls fail with a clear "not available yet" message until their tasks
-   are done.
-3. **API Gateway URLs.** `infra/README.md` still lists the QA and PROD URLs as pending. Who
-   provides them, and can they be committed in `.env.qa` and `.env.production`? They are
-   public endpoints, not secrets.
+The three open questions were answered in the review of 2026-12-03.
+
+1. **Publishing.** The adapter and its contract tests are accepted now. The end-to-end publish
+   check waits until GPW-95, GPW-96 and GPW-99 work together. When the PR was opened,
+   `POST /api/auctions` on `dev` answered `500`, so criterion 6 is not met yet: GPW-100 is not
+   marked Done and the pull request stays a draft until the check passes or the criterion is
+   formally postponed.
+2. **Sign-in and bids in `http` mode.** They fail with a message until GPW-99 and GPW-101 are
+   done. Mock data is never used as a fallback, so real and sample data are not mixed.
+3. **API Gateway URLs.** The owner of the API and infrastructure provides them. They are public
+   configuration, not secrets, and they are set as GitHub Actions variables per environment
+   instead of committing `.env.qa` and `.env.production`.
