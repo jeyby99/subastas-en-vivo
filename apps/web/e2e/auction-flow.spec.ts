@@ -9,6 +9,14 @@ test('the health endpoint reports UP', async ({ request }) => {
   expect(await response.json()).toEqual({ status: 'UP' });
 });
 
+test('a missing built file answers 404, not the app page', async ({ request }) => {
+  // A chunk from a previous release must not come back as index.html (see apps/web/nginx.conf).
+  const response = await request.get('/assets/missing-chunk-0000.js');
+  expect(response.status()).toBe(404);
+  expect(await response.text()).not.toContain('<div id="root">');
+  expect(response.headers()['x-content-type-options']).toBe('nosniff');
+});
+
 test('a visitor browses the open auctions and filters by search', async ({ page }) => {
   await page.goto('/');
   await expect(page).toHaveURL(/\/subastas$/);
