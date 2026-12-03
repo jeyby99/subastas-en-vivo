@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Joel Paredes |
 | Reviewer | Steven |
-| Approved by (Product Owner) and date | |
+| Approved by (Product Owner) and date | Joel Paredes, 2026-12-03 |
 | Jira | GPW-121, source GPW-112. Related: GPW-113, GPW-122 |
 | Requirements | OWASP Top 10 2025 A02 (Security Misconfiguration) and A04 (Cryptographic Failures), `docs/security/owasp.md` |
 
@@ -38,7 +38,13 @@ Not applicable: this task changes how the environments are reached, not the auct
    `crypto.subtle` is available, and Chrome on Android offers to install the app.
 5. **Given** the CSP of GPW-122, **then** the main flows report no violation on the HTTPS address.
 6. **Given** the API, **then** its CORS origins include the HTTPS address of the same environment.
-7. `docs/security/owasp.md` shows HTTPS and HSTS as done under A02 and A04, and `infra/README.md` lists
+7. **Given** the load balancer, **then** it accepts web traffic only from CloudFront, so its plain
+   `http://` address no longer answers from the internet. API Gateway keeps working because its
+   integration calls the CloudFront address instead of the load balancer.
+8. **Given** a lab that blocks CloudFront, **then** criteria 1 to 5 and 7 do not apply yet: the Android
+   and desktop apps keep HTTPS through API Gateway, and the web app stays on HTTP until the project
+   has a domain. The spec is updated to say so.
+9. `docs/security/owasp.md` shows HTTPS and HSTS as done under A02 and A04, and `infra/README.md` lists
    the HTTPS URL of QA and PROD.
 
 ## Contract
@@ -48,29 +54,36 @@ Not applicable: this task changes how the environments are reached, not the auct
 | Stack `live-auctions-<env>` | New CloudFront distribution with the load balancer as origin; new output `WebUrl` (`https://<id>.cloudfront.net`); `CorsOrigins` adds it |
 | Cache behaviour | `redirect-to-https`; no caching for `/api/*`, `/ws` and `/ws/*`, with all headers, cookies and query strings forwarded; WebSocket upgrade allowed |
 | Response headers policy | `Strict-Transport-Security: max-age=31536000` added by CloudFront, so it is never sent over plain HTTP |
-| `PUBLIC_URL` of each GitHub environment | Becomes `WebUrl` |
+| Load balancer security group | Port 80 open only to the managed prefix list `com.amazonaws.global.cloudfront.origin-facing`, instead of `0.0.0.0/0` |
+| API Gateway integrations | Call `https://<id>.cloudfront.net/api/{proxy}` and `/actuator/health` instead of the load balancer |
 
 ## Plan
 
 - `infra/aws/live-auctions-environment.yaml`: `AWS::CloudFront::Distribution`, a cache policy for the
   static files, the managed "caching disabled" policy for the API and WebSocket, and a response
   headers policy with HSTS.
-- `infra/aws/manage-environment.sh`: wait for the distribution and check `WebUrl/health`.
+- Same template: the load balancer security group takes the CloudFront prefix list, and the API
+  Gateway integrations point to the distribution.
+- `infra/aws/manage-environment.sh`: wait for the distribution and check `WebUrl/health` and the API
+  through API Gateway. The deploy job keeps checking health on the server, so it does not depend on
+  the CloudFront address, which changes each time the environment is created.
 - Docs: `infra/README.md`, `infra/aws/README.md` (cost), `docs/security/owasp.md`.
 - Risks:
   - The AWS Academy lab may not allow CloudFront. Check it in the lab first; if it is blocked, see
-    *Open questions*.
+    criterion 8.
   - Creating or deleting a distribution takes several minutes, which makes `create` and `delete`
     slower.
-  - The load balancer address still answers over plain HTTP. Restricting it to CloudFront (the
-    managed prefix list) is optional and listed as an open question.
+  - Once the load balancer accepts only CloudFront, everything depends on the distribution: if it
+    fails, the web app and the API through API Gateway are both down. The server still answers on
+    its own ports from inside the VPC for troubleshooting over SSH.
 
 ## Tasks
 
 - [ ] Check that the lab allows CloudFront.
 - [ ] Add the distribution and the headers policy to the template.
-- [ ] Update `manage-environment.sh`, the CORS origins and `PUBLIC_URL`.
-- [ ] Run `create` in QA and check criteria 1 to 6.
+- [ ] Restrict the load balancer to CloudFront and point the API Gateway integrations to it.
+- [ ] Update `manage-environment.sh` and the CORS origins.
+- [ ] Run `create` in QA and check criteria 1 to 7.
 - [ ] Update the docs.
 - [ ] Steven reviews.
 
@@ -83,7 +96,9 @@ Not applicable: this task changes how the environments are reached, not the auct
 | 4 | `isSecureContext` and `crypto.subtle` in the console; install prompt on an Android phone | Manual |
 | 5 | Browser console on the main flows | Manual |
 | 6 | A request from the HTTPS origin gets the CORS headers | Manual |
-| 7 | Review of the docs | Review |
+| 7 | `curl` to the load balancer address times out; `<ApiGatewayUrl>/actuator/health` answers `UP` | Manual |
+| 8 | Only if the lab blocks CloudFront: the spec says so and the apps still reach the API | Review |
+| 9 | Review of the docs | Review |
 
 ## Out of scope
 
@@ -93,8 +108,9 @@ Not applicable: this task changes how the environments are reached, not the auct
 
 ## Open questions for the Product Owner
 
-- Is a `*.cloudfront.net` address acceptable for the demo, or does the course expect a custom domain?
-- If the lab blocks CloudFront, is HTTPS through API Gateway for the apps enough, with the web app
-  staying on HTTP until a domain exists?
-- Should the load balancer accept traffic only from CloudFront, so the plain HTTP address stops
-  working?
+None. Answered by the Product Owner on 2026-12-03:
+
+- A `*.cloudfront.net` address is acceptable for the demo; no custom domain is needed.
+- If the lab blocks CloudFront, HTTPS through API Gateway for the apps is enough, and the web app
+  stays on HTTP until there is a domain (criterion 8).
+- The load balancer accepts traffic only from CloudFront (criterion 7).

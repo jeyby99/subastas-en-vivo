@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Joel Paredes |
 | Reviewer | Steven |
-| Approved by (Product Owner) and date | |
+| Approved by (Product Owner) and date | Joel Paredes, 2026-12-03 |
 | Jira | GPW-115 |
 | Requirements | Thursday 2026-12-03 delivery: every member can develop and demo against the real API |
 
