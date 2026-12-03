@@ -24,6 +24,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 /** HTTP tests of the public auction endpoints, against PostgreSQL in Docker. */
 @SpringBootTest
@@ -44,7 +49,7 @@ class AuctionControllerTest {
 
     @BeforeEach
     void setUp() {
-        mvc = MockMvcBuilders.webAppContextSetup(context).build();
+        mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
         UUID seller = UUID.randomUUID();
         jdbc.update("""
                 insert into users (id, email, password_hash, display_name, city)
@@ -112,4 +117,20 @@ class AuctionControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("UP"));
     }
+    
+    @Test
+    void publishingWithoutATokenAnswersUnauthorized() throws Exception {
+        mvc.perform(post("/api/auctions"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string("WWW-Authenticate", "Bearer"))
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+    }
+
+    @Test
+    void publishingWithoutTheSellerRoleAnswersForbidden() throws Exception {
+        mvc.perform(post("/api/auctions").with(jwt().authorities(new SimpleGrantedAuthority("ROLE_BUYER"))))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+    
 }
