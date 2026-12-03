@@ -86,9 +86,18 @@ No change to `docs/api/openapi.yaml`. Changes inside the web app:
 - [x] `watchAuction` in `AuctionApi`, the mock and the room, with unit tests.
 - [x] Idempotency key reuse on retry and the `BID_TOO_LOW` minimum in the room, with unit tests.
 - [x] `@stomp/stompjs` is left out of the mock build: the bundle in `mock` mode keeps its size.
-- [ ] Manual check against the local stack (`infra/compose.local.yml`, then `VITE_API_MODE=http npm run dev`
-  in `apps/web`): a seller publishes; two browsers signed in as different buyers open the room; a bid in
-  one shows in the other without a reload; stopping and starting the API reloads the room after reconnect.
+- [x] Manual check against the local stack on 2026-12-03 (API jar of this branch on a local PostgreSQL,
+  Vite in `http` mode, Chromium). A seller published an auction. Buyer A watched the room in the browser
+  and buyer B bid through the REST API as a second client:
+  - B's bid (`201`) showed in A's room without a reload or any REST request: price, bid count, history
+    and the next minimum ($105). The page kept one WebSocket open through the Vite proxy.
+  - A's bid from the room answered `201` and showed "Vas ganando con $105".
+  - A bid below the minimum answered `409 BID_TOO_LOW` with `params.minimum` as a number (110.0).
+  - The API was stopped and started again, and B bid right after it came back. The room reconnected on
+    its own, reloaded the auction and its bids, and showed "Te superaron con $110". B's next bid ($115)
+    arrived live again without a REST request.
+  - Leaving the room closed the WebSocket.
+  Docker Desktop could not start containers on that machine, so the stack ran without `compose.local.yml`.
 - [ ] Reviewed by Jhon.
 
 ## Test plan
