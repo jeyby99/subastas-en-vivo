@@ -1,0 +1,115 @@
+package com.liveauctions.api.auction.adapter.in.web;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.liveauctions.api.TestcontainersConfiguration;
+import com.liveauctions.api.auction.application.port.out.AuctionRepository;
+import com.liveauctions.api.auction.domain.Auction;
+import com.liveauctions.api.auction.domain.Category;
+import com.liveauctions.api.auction.domain.NewAuction;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
+
+/** HTTP tests of the public auction endpoints, against PostgreSQL in Docker. */
+@SpringBootTest
+@Import(TestcontainersConfiguration.class)
+class AuctionControllerTest {
+
+    @Autowired
+    private WebApplicationContext context;
+
+    @Autowired
+    private AuctionRepository auctions;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    private MockMvc mvc;
+    private Auction auction;
+
+    @BeforeEach
+    void setUp() {
+        mvc = MockMvcBuilders.webAppContextSetup(context).build();
+        UUID seller = UUID.randomUUID();
+        jdbc.update("""
+                insert into users (id, email, password_hash, display_name, city)
+                values (?, ?, 'not-a-real-hash', 'Ana Seller', 'Quito')
+                """, seller, seller + "@test.local");
+        auction = auctions.create(seller, new NewAuction("Vintage camera " + seller, "Good condition",
+                Category.CAMERAS, new BigDecimal("120"), Instant.now().plus(2, ChronoUnit.HOURS), null));
+    }
+
+    @Test
+    void returnsTheAuctionDetailsWithTheContractFields() throws Exception {
+        mvc.perform(get("/api/auctions/{id}", auction.id()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(auction.id().toString()))
+                .andExpect(jsonPath("$.sellerName").value("Ana Seller"))
+                .andExpect(jsonPath("$.sellerCity").value("Quito"))
+                .andExpect(jsonPath("$.status").value("OPEN"))
+                .andExpect(jsonPath("$.currentPrice").value(120.0))
+                .andExpect(jsonPath("$.minimumRaise").value(5.0))
+                .andExpect(jsonPath("$.watchers").value(0))
+                .andExpect(jsonPath("$.version").value(1));
+    }
+
+    @Test
+    void listsAuctionsFilteredByText() throws Exception {
+        mvc.perform(get("/api/auctions").param("q", auction.title()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(auction.id().toString()));
+    }
+
+    @Test
+    void answersNotFoundForAnUnknownOrMalformedId() throws Exception {
+        mvc.perform(get("/api/auctions/{id}", UUID.randomUUID()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("NOT_FOUND"));
+        mvc.perform(get("/api/auctions/not-a-uuid"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void rejectsAnUnknownStatusFilterWithTheFieldName() throws Exception {
+        mvc.perform(get("/api/auctions").param("status", "FINISHED"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.params.field").value("status"));
+    }
+
+    @Test
+    void allowsTheDesktopAppOriginAndRejectsOthers() throws Exception {
+        mvc.perform(options("/api/auctions")
+                        .header("Origin", "app://web")
+                        .header("Access-Control-Request-Method", "GET"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", "app://web"));
+        mvc.perform(options("/api/auctions")
+                        .header("Origin", "https://evil.example")
+                        .header("Access-Control-Request-Method", "GET"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void publishesTheHealthCheckForTheLoadBalancer() throws Exception {
+        mvc.perform(get("/actuator/health"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"));
+    }
+}
