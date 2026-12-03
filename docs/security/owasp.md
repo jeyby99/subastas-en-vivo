@@ -73,6 +73,9 @@ SSRF, category A10 in 2021, is now part of A01. Live Auctions makes no server-si
     inline or `eval` code. `/api` and `/ws` are on that same origin. Only the Google Fonts origins
     and `data:` images are added. Plugins are blocked and no other site can frame the app.
     Every E2E test fails if a page reports a violation (`apps/web/e2e/fixtures.ts`).
+  - The build adds the same policy as a `<meta>` tag (`apps/web/src/csp.ts`, ADR-0004), because the
+    Android and desktop apps load the files without Nginx. Its `connect-src` also allows the API Gateway
+    address of the apps. A unit test keeps it equal to the Nginx header.
 - To add:
   - `Strict-Transport-Security` once QA and PROD serve HTTPS.
 - API:
@@ -224,15 +227,16 @@ Findings on 2026-12-02:
 - A login rate limit per IP and per email, for example 5 tries per minute, then `429`.
 - Short-lived access tokens. A refresh token is planned for US-03.
 - Passwords of at least 8 characters.
-- The web app stores the token in `localStorage`. This is accepted for Sprint 2 because the CSP and React escaping reduce the XSS risk. An `HttpOnly` cookie together with CSRF protection is the safer target.
+- The token stays in `localStorage` on the browser, Android and desktop clients, behind the same CSP on all three (ADR-0004, GPW-126). An `HttpOnly` cookie is planned for the refresh token once HTTPS (GPW-121) and refresh tokens are in place.
 
 **Why this control.**
 - A rate limit is the cheapest defence against brute force. It fits in a servlet filter (Bucket4j) and needs no CAPTCHA or extra service.
 - One generic message gives an attacker nothing to learn about which accounts exist.
-- `localStorage` was chosen because the Android and desktop apps reuse the same web build, which makes cross-origin cookies awkward. We record that risk instead of hiding it.
+- ADR-0004 compares an `HttpOnly` cookie with `localStorage`. Today a cookie would not work: QA serves the web app over `http://`, so a `Secure` cookie is not sent, and for the Android and desktop apps the API is another site, so the cookie would be third-party (the Android WebView blocks those by default). A cookie also does not stop an injected script from acting as the user while the page is open, so the CSP is needed either way.
 
 **Where.**
 - `apps/web/src/lib/session.tsx`, and the login error in the contract and the mock: done.
+- Token storage: decided in ADR-0004 (GPW-126). The CSP that protects it now reaches the Android and desktop apps too.
 - API, done (GPW-95): `UserService.login` answers `INVALID_CREDENTIALS` for an unknown email and for a wrong password. `InMemoryLoginAttempts` blocks an email for 15 minutes after 5 failed sign-ins and the API answers `429 TOO_MANY_ATTEMPTS`. Tokens last 2 hours (`JwtTokenIssuer`).
 - Gaps: the count lives in the memory of each API replica, so two replicas allow 10 tries; there is no limit per IP and none on `register`; the map of failures has no size limit. The throttling of API Gateway (GPW-113) covers part of this.
 
@@ -337,7 +341,7 @@ Each risk has a Jira task for Sprint 3 (label `security`, created on 2026-12-02)
 | GPW-123 | Dependabot, `npm audit` and a Trivy scan in CI | A03 | Joel | Steven |
 | GPW-124 | Branch protection with required checks and reviews on `test` and `main` | A08 | Joel | Steven |
 | GPW-125 | Sign the release APK with a key stored in GitHub secrets | A08 | Joel | Steven |
-| GPW-126 | Move the token from `localStorage` to an `HttpOnly` cookie, or document the accepted risk in an ADR | A07 | Julian | Jhon |
+| GPW-126 | Move the token from `localStorage` to an `HttpOnly` cookie, or document the accepted risk in an ADR (ADR-0004, with the CSP as a `<meta>` tag for the apps) | A07 | Julian | Jhon |
 | GPW-127 | Alert on spikes of failed logins | A09 | Steven | Joel |
 
 Found in the Sprint 2 code check (2026-12-03). No Jira task yet; the owner is the one proposed for each.
