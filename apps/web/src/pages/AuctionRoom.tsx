@@ -186,6 +186,7 @@ function BidPanel({ auction, history, user, now, onResult }: BidPanelProps) {
             step="1"
             min={minimum}
             aria-invalid={!!formState.errors.amount}
+            aria-describedby={formState.errors.amount ? 'bid-amount-error' : undefined}
             {...register('amount', {
               valueAsNumber: true,
               required: 'Ingresa un monto.',
@@ -195,7 +196,11 @@ function BidPanel({ auction, history, user, now, onResult }: BidPanelProps) {
           <button className="btn btn-gold" type="submit" disabled={placeBid.isPending}>
             {placeBid.isPending ? 'Enviando…' : `Pujar ${formatPrice(form.watch('amount') || minimum)}`}
           </button>
-          {formState.errors.amount && <p className="field-error">{formState.errors.amount.message}</p>}
+          {formState.errors.amount && (
+            <p id="bid-amount-error" className="field-error" role="alert">
+              {formState.errors.amount.message}
+            </p>
+          )}
           <p className="bid-note">
             <Icon name="lock" size={14} /> Solo se cobra a tu tarjeta si ganas.
           </p>
