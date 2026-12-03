@@ -1,0 +1,59 @@
+package com.liveauctions.api.shared.web;
+
+import com.liveauctions.api.auction.domain.AuctionNotFoundException;
+import com.liveauctions.api.auction.domain.InvalidAuctionException;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+
+/** Turns exceptions into the contract's error responses. Clients decide by "code", never by "message". */
+@RestControllerAdvice
+class ApiExceptionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
+
+    @ExceptionHandler(InvalidAuctionException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    ApiError invalidAuction(InvalidAuctionException e) {
+        return ApiError.invalidField(e.field(), e.getMessage());
+    }
+
+    @ExceptionHandler(AuctionNotFoundException.class)
+    @ResponseStatus(HttpStatus.NOT_FOUND)
+    ApiError auctionNotFound() {
+        return ApiError.of("NOT_FOUND", "The auction does not exist.");
+    }
+
+    /** A query or path value of the wrong type, e.g. ?status=FINISHED or an id that is not a UUID. */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    org.springframework.http.ResponseEntity<ApiError> wrongType(MethodArgumentTypeMismatchException e) {
+        if (UUID.class.equals(e.getRequiredType())) {
+            // No auction can have an id that is not a UUID.
+            return org.springframework.http.ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(ApiError.of("NOT_FOUND", "The auction does not exist."));
+        }
+        return org.springframework.http.ResponseEntity.badRequest()
+                .body(ApiError.invalidField(e.getName(), "The value of " + e.getName() + " is not valid."));
+    }
+
+    /** The body is not valid JSON or has a value of the wrong type, e.g. an unknown category. */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    ApiError unreadableBody() {
+        return ApiError.of("VALIDATION_ERROR", "The request body is not valid JSON for this endpoint.");
+    }
+
+    /** Anything unexpected: log it for us, and never send the stack trace to the client. */
+    @ExceptionHandler(Exception.class)
+    @ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)
+    ApiError unexpected(Exception e) {
+        log.error("Unexpected error", e);
+        return ApiError.of("INTERNAL_ERROR", "Something went wrong. Please try again.");
+    }
+}
