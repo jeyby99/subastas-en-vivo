@@ -16,7 +16,7 @@ x-hardening: &hardening
 services:
   db:
     <<: *hardening
-    image: postgres:16-alpine
+    image: postgres:17-alpine
     environment:
       POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in prod.env}
       POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in prod.env}
@@ -38,6 +38,7 @@ services:
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
       APP_CORS_ALLOWED_ORIGINS: ${APP_CORS_ALLOWED_ORIGINS:?set APP_CORS_ALLOWED_ORIGINS in prod.env}
+      APP_JWT_SECRET: ${APP_JWT_SECRET:?set APP_JWT_SECRET in prod.env}
     deploy:
       replicas: 2
     depends_on:

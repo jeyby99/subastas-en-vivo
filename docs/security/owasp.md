@@ -17,7 +17,7 @@ Status values:
 |---|---|---|---|
 | A01 | A01 | Broken Access Control | Planned (contract done) |
 | A02 | A05 | Security Misconfiguration | Partial |
-| A03 | A06 | Software Supply Chain Failures | Partial |
+| A03 | A06 | Software Supply Chain Failures | Partial (CI scans done; Dependabot alerts off in settings) |
 | A04 | A02 | Cryptographic Failures | Planned |
 | A05 | A03 | Injection | Planned |
 | A06 | A04 | Insecure Design | Partial |
@@ -67,7 +67,7 @@ SSRF, category A10 in 2021, is now part of A01. Live Auctions makes no server-si
 - Nginx in the web image:
   - Sends `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: strict-origin-when-cross-origin`.
   - Has `server_tokens off`.
-  - Runs as a non-root user on port 8080 (`nginxinc/nginx-unprivileged`).
+  - Runs as a non-root user on port 8080 (`ghcr.io/nginx/nginx-unprivileged`).
 - To add:
   - A `Content-Security-Policy` that allows `self`, the API origin and the WebSocket origin.
   - `Strict-Transport-Security` once QA and PROD serve HTTPS.
@@ -97,20 +97,38 @@ SSRF, category A10 in 2021, is now part of A01. Live Auctions makes no server-si
 **Control.**
 - Exact dependency trees from `package-lock.json`, installed with `npm ci`.
 - SonarCloud on every PR.
-- Official base images: `node:22-alpine` and `nginxinc/nginx-unprivileged:stable-alpine`.
+- Official base images: `node:22-alpine`, `ghcr.io/nginx/nginx-unprivileged:stable-alpine` and `eclipse-temurin:17-jre-alpine`. The Nginx image comes from GitHub Container Registry because its Docker Hub copy (`nginxinc/nginx-unprivileged`) stopped getting new builds in October 2026, which left a fixable critical Nginx vulnerability in our image (GPW-123).
 - The same tested image is pushed and deployed, by commit tag `sha-<commit>`.
-- To add:
-  - Dependabot alerts and security updates, for npm, Maven, Docker and GitHub Actions.
-  - `npm audit --audit-level=high` in CI.
-  - A Trivy scan of the image before the push.
+- Dependabot version updates, every Monday, into `dev` (GPW-123):
+  - npm: the root workspaces (`apps/web`, `apps/desktop`, `apps/mobile`), `apps/landing` and `apps/cms`.
+  - Maven: `apps/api`.
+  - Docker: the base images of `apps/web/Dockerfile` and `apps/api/Dockerfile`. Major versions of Node.js and the JDK are left out, because they are a platform decision.
+  - GitHub Actions: the workflows and the composite action `start-web-container`.
+  - Minor and patch updates come grouped in one PR per ecosystem.
+- `npm audit` in the `web-unit-tests` job (GPW-123):
+  - It fails on a high or critical advisory in the packages that run in the apps (`npm audit --omit=dev --audit-level=high`).
+  - Advisories in build tools (devDependencies such as Electron Builder, the Capacitor CLI and node-gyp) are written to the job summary as a warning. Their fix usually depends on the tool's maintainers, and Dependabot opens the PR when there is one.
+- Trivy scans of the web and API images, in the `docker-image` and `api-image` jobs, before any job tests or pushes them (GPW-123):
+  - A report of every high and critical finding goes to the job summary.
+  - The job fails on a critical finding that already has a fixed version, so `publish-image` never pushes that image to Docker Hub.
+  - The Trivy action is pinned to a commit SHA, not to a tag, because its tags were hijacked in a supply-chain attack in March 2026.
+- The web image runs `apk upgrade` on top of its base image, so the Alpine security fixes released since the base image was built are installed (GPW-123). The image then runs again as the non-root user 101.
+- To add: turn on Dependabot alerts and Dependabot security updates in **Settings > Code security** (a repository admin must do it; both were off on 2026-12-02).
 
-**Why this control.** Lockfiles and `npm ci` make builds repeatable, so a new malicious version cannot slip in between the tests and the deploy. Dependabot is free on GitHub and covers all four ecosystems we use without extra infrastructure. A Trivy scan catches problems in the OS packages of the base image, which `npm audit` does not see.
+**Why this control.** Lockfiles and `npm ci` make builds repeatable, so a new malicious version cannot slip in between the tests and the deploy. Dependabot is free on GitHub and covers all four ecosystems we use without extra infrastructure. `npm audit` stops a known vulnerable package before it reaches a build. A Trivy scan catches problems in the OS packages of the base image and in the jars of the API, which `npm audit` does not see. The gates block only what is in the shipped apps and has a fix, so the team can always act on a red build; everything else is reported, not hidden.
 
 **Where.**
-- `package-lock.json` and `.github/workflows/ci-cd.yml`: done.
-- `.github/dependabot.yml`, the audit step and the image scan: planned.
+- `package-lock.json` and `.github/workflows/ci-cd.yml` (`web-unit-tests`, `docker-image`, `api-image`): done.
+- `apk upgrade` in `apps/web/Dockerfile`: done.
+- `.github/dependabot.yml`: done.
+- `.github/workflows/pr-checks.yml` accepts Dependabot PRs, whose titles and branches have no Jira key: done.
+- Dependabot alerts and security updates: repository settings, off.
 
-**Status.** Partial.
+**Status.** Partial. The CI scans and the version updates are done; the alerts and security updates must be turned on in the settings.
+
+Findings on 2026-12-02:
+- `npm audit`: no advisory in the app dependencies. One high advisory in a build tool: `tar` 7.5.24 (fixed only in `tar` 8.0.2), used by `@capacitor/cli`, `app-builder-lib` (Electron Builder) and `node-gyp`, which all ask for `tar` 7. Six moderate advisories in `minimatch` through Electron Builder.
+- `apps/landing` and `apps/cms`: no advisories.
 
 ## A04 Cryptographic Failures
 
@@ -214,20 +232,23 @@ SSRF, category A10 in 2021, is now part of A01. Live Auctions makes no server-si
 **Risk in Live Auctions.**
 - An image deployed that was not tested.
 - A changed artifact in a release.
+- A tampered or look-alike APK that installs over the real PROD app.
 - A client that trusts data it should check, such as the price.
 
 **Control.**
 - The pipeline builds the image once, tests it, and pushes and deploys it by its `sha-<commit>` tag.
 - PROD needs an approval in the `production` environment.
 - Releases attach the APK and the `.exe` built by CI.
+- The PROD APK is a release build signed with the project's release key (GPW-125). The keystore and its passwords exist only in four GitHub secrets and the owner's password manager, never in the repository (`.gitignore` blocks `*.jks`, `*.keystore` and `*.p12`). Only the PROD build step on pushes to `test` and `main` receives them, and the decoded keystore is deleted when the step ends. `apksigner verify --print-certs` runs on every PROD APK and the job fails if it is signed with the Android debug key. Pull requests sign with a throwaway key, so the signing path is tested without the real key.
 - The client never decides a price or the close. The server accepts or rejects every bid, and the client applies an event only if its `version` is newer.
-- To add: branch protection with required checks and reviews on `test` and `main`, and APK signing with a key kept in GitHub secrets.
+- Done: `test` and `main` are protected: pull request with one approval, required CI checks, no direct or force pushes (GPW-124, see CONTRIBUTING.md).
 
-**Why this control.** Deploying the exact tested image by its commit tag, and not by a mutable tag like `latest`, means what we tested is what runs. Branch protection closes the gap where someone can merge to `main` without review, which is open today (US-01 AC2).
+**Why this control.** Deploying the exact tested image by its commit tag, and not by a mutable tag like `latest`, means what we tested is what runs. Android installs an update only if it is signed with the same key as the installed app, so a stable release key kept out of the repository stops a tampered APK from replacing the real PROD app, and the certificate fingerprint in the job summary lets anyone check where an APK came from. Branch protection closes the gap where someone can merge to `main` without review (US-01 AC2). It also matters for the key: repository secrets reach any run from a branch of this repository, including a pull request that edits the workflow, so the step condition only keeps the key out of normal pull request and `dev` runs. Who can push, and review of workflow changes, is what keeps the key from leaking. A later step is to move the four secrets into a GitHub environment that only `test` and `main` can use.
 
 **Where.**
 - `.github/workflows/ci-cd.yml` and `deploy-web.yml`, and `apps/web/src/lib/queries.ts` (`applyEvent`): done.
-- Branch protection and APK signing: planned.
+- APK signing: `apps/mobile/android/app/build.gradle` (`signingConfigs.release`) and the `android-apk` job of `ci-cd.yml`: done. Setup and key rotation: [`apps/mobile/README.md`](../../apps/mobile/README.md#release-signing). The release key itself is created by the repository admin.
+- Branch protection: done in the GitHub settings (GPW-124).
 
 **Status.** Partial.
 

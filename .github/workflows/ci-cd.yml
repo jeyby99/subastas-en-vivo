@@ -1,8 +1,9 @@
 # CI/CD pipeline of Live Auctions (GPW-103).
 #
-#   1. Quality (in parallel):  web unit tests + coverage | API tests (Maven) | SonarCloud
-#   2. Build:                  Docker images of apps/web and apps/api, built once and reused below
-#                              | Android debug APKs for QA and PROD (apps/mobile, run artifacts)
+#   1. Quality (in parallel):  web unit tests + coverage + npm audit | API tests (Maven) | SonarCloud
+#   2. Build:                  Docker images of apps/web and apps/api, built once, scanned with Trivy
+#                              and reused below
+#                              | Android APKs: QA debug, PROD release signed and verified (apps/mobile, run artifacts)
 #                              | Windows app (apps/desktop), portable .exe (run artifact)
 #   3. Tests on the image:     E2E/functional (Playwright) | load (k6)
 #   4. Publish:                push the tested images to Docker Hub    (push to test or main only)
@@ -49,6 +50,27 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      # OWASP A03 (GPW-123). The packages that run in the apps (dependencies) must have no
+      # high or critical advisory. Build tools (devDependencies: Electron Builder, Capacitor CLI,
+      # node-gyp...) are reported in the job summary as a warning, because their fix often waits
+      # for the tool's maintainers; Dependabot opens the PR when one exists.
+      - name: Audit the app dependencies (npm audit, fails on high)
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Report advisories in the build tools (npm audit, warning only)
+        run: |
+          if npm audit --audit-level=high > "$RUNNER_TEMP/npm-audit.txt"; then
+            echo "npm audit: no high or critical advisories in any dependency." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::npm audit found high or critical advisories in build tools (devDependencies). See the job summary."
+            {
+              echo '### npm audit: advisories in build tools (not blocking)'
+              echo '```'
+              cat "$RUNNER_TEMP/npm-audit.txt"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       # Turborepo runs each task in every workspace that defines it (today apps/web).
       - name: Type-check
@@ -179,6 +201,37 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      # OWASP A03 (GPW-123): scan the image file before any job tests or pushes it.
+      # The report lists every high and critical finding; the gate fails on critical
+      # findings that already have a fixed version (a newer base image or package).
+      - name: Scan the image with Trivy (report)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          input: ${{ runner.temp }}/web-image.tar
+          severity: HIGH,CRITICAL
+          format: table
+          output: ${{ runner.temp }}/trivy-web.txt
+          exit-code: '0'
+
+      - name: Add the Trivy report to the job summary
+        run: |
+          {
+            echo '### Trivy: web image, high and critical findings'
+            echo '```'
+            cat "$RUNNER_TEMP/trivy-web.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Fail on critical vulnerabilities (Trivy gate)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          input: ${{ runner.temp }}/web-image.tar
+          severity: CRITICAL
+          ignore-unfixed: true
+          format: table
+          exit-code: '1'
+          skip-setup-trivy: true
+
       # The same file is tested in stage 3 and pushed in stage 4:
       # what reaches Docker Hub is exactly what passed the tests.
       - name: Keep the image for the next jobs
@@ -219,6 +272,40 @@ jobs:
           outputs: type=docker,dest=${{ runner.temp }}/api-image.tar
           cache-from: type=gha,scope=api-image
           cache-to: type=gha,mode=max,scope=api-image
+
+      # OWASP A03 (GPW-123): scan the image file before any job tests or pushes it.
+      # The report lists every high and critical finding; the gate fails on critical
+      # findings that already have a fixed version (a newer base image or package).
+      - name: Scan the image with Trivy (report)
+        if: steps.api.outputs.present == 'true'
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          input: ${{ runner.temp }}/api-image.tar
+          severity: HIGH,CRITICAL
+          format: table
+          output: ${{ runner.temp }}/trivy-api.txt
+          exit-code: '0'
+
+      - name: Add the Trivy report to the job summary
+        if: steps.api.outputs.present == 'true'
+        run: |
+          {
+            echo '### Trivy: api image, high and critical findings'
+            echo '```'
+            cat "$RUNNER_TEMP/trivy-api.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Fail on critical vulnerabilities (Trivy gate)
+        if: steps.api.outputs.present == 'true'
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          input: ${{ runner.temp }}/api-image.tar
+          severity: CRITICAL
+          ignore-unfixed: true
+          format: table
+          exit-code: '1'
+          skip-setup-trivy: true
 
       - name: Keep the image for the push
         if: steps.api.outputs.present == 'true'
@@ -261,12 +348,72 @@ jobs:
       - name: Build the web app for ${{ matrix.label }} and copy it into the Android project
         run: npm run sync:${{ matrix.env }} -w live-auctions-mobile
 
-      - name: Build the debug APK
+      # QA: debug APK, as before. PROD: release APK, signed (GPW-125, OWASP A08).
+      # The release key reaches only pushes to test and main: pull requests and dev never see it.
+      # Without it, the PROD APK is signed with a throwaway key made in this job, so the signing
+      # path and `apksigner verify` still run on every PR, and the job never fails for a missing secret.
+      - name: Build the ${{ matrix.label }} APK
         working-directory: apps/mobile/android
-        run: ./gradlew assembleDebug -PliveAuctionsEnv=${{ matrix.env }} --no-daemon
+        env:
+          LIVE_AUCTIONS_ENV: ${{ matrix.env }}
+          LABEL: ${{ matrix.label }}
+          USE_RELEASE_KEY: ${{ matrix.env == 'prod' && github.event_name == 'push' && (github.ref_name == 'test' || github.ref_name == 'main') }}
+          KEYSTORE_BASE64: ${{ matrix.env == 'prod' && github.event_name == 'push' && (github.ref_name == 'test' || github.ref_name == 'main') && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
+          KEYSTORE_PASSWORD: ${{ matrix.env == 'prod' && github.event_name == 'push' && (github.ref_name == 'test' || github.ref_name == 'main') && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+          KEY_ALIAS: ${{ matrix.env == 'prod' && github.event_name == 'push' && (github.ref_name == 'test' || github.ref_name == 'main') && secrets.ANDROID_KEY_ALIAS || '' }}
+          KEY_PASSWORD: ${{ matrix.env == 'prod' && github.event_name == 'push' && (github.ref_name == 'test' || github.ref_name == 'main') && secrets.ANDROID_KEY_PASSWORD || '' }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/LiveAuctions-$LABEL.apk"
+          if [ "$LIVE_AUCTIONS_ENV" != "prod" ]; then
+            ./gradlew assembleDebug -PliveAuctionsEnv="$LIVE_AUCTIONS_ENV" --no-daemon
+            cp app/build/outputs/apk/debug/app-debug.apk "$out"
+            exit 0
+          fi
 
-      - name: Name the APK after its environment
-        run: cp apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/LiveAuctions-${{ matrix.label }}.apk"
+          keystore="$RUNNER_TEMP/release-signing.p12"
+          trap 'rm -f "$keystore"' EXIT
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore"
+            store_password="$KEYSTORE_PASSWORD"; key_alias="$KEY_ALIAS"; key_password="$KEY_PASSWORD"
+            echo "SIGNING_KEY=release" >> "$GITHUB_ENV"
+          else
+            if [ "$USE_RELEASE_KEY" = "true" ]; then
+              echo "::warning::The Android signing secrets are not set: the PROD APK is signed with a throwaway key and cannot update an installed app. Setup: apps/mobile/README.md#release-signing"
+            else
+              echo "::notice::The PROD APK is signed with a throwaway key. Only pushes to test and main use the release key."
+            fi
+            store_password="$(openssl rand -hex 24)"; echo "::add-mask::$store_password"
+            key_alias="throwaway"; key_password="$store_password"
+            keytool -genkeypair -noprompt -keystore "$keystore" -storetype PKCS12 \
+              -storepass "$store_password" -keypass "$key_password" -alias "$key_alias" \
+              -keyalg RSA -keysize 2048 -validity 1 -dname "CN=Live Auctions CI throwaway key"
+            echo "SIGNING_KEY=throwaway" >> "$GITHUB_ENV"
+          fi
+
+          ANDROID_KEYSTORE_FILE="$keystore" ANDROID_KEYSTORE_PASSWORD="$store_password" \
+            ANDROID_KEY_ALIAS="$key_alias" ANDROID_KEY_PASSWORD="$key_password" \
+            ./gradlew assembleRelease -PliveAuctionsEnv=prod --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk "$out"
+
+      - name: Verify the APK signature
+        if: matrix.env == 'prod'
+        run: |
+          set -euo pipefail
+          apk="$RUNNER_TEMP/LiveAuctions-${{ matrix.label }}.apk"
+          build_tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
+          "$build_tools/apksigner" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/apksigner.txt"
+          if grep -q "CN=Android Debug" "$RUNNER_TEMP/apksigner.txt"; then
+            echo "::error::The PROD APK is signed with the Android debug key."
+            exit 1
+          fi
+          {
+            echo "### PROD APK signature"
+            echo "Key: \`$SIGNING_KEY\`. \`apksigner verify\` passed."
+            echo '```'
+            grep -E "Verified using|certificate DN|certificate SHA-256" "$RUNNER_TEMP/apksigner.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Keep the APK
         uses: actions/upload-artifact@v7
@@ -517,7 +664,7 @@ jobs:
             if [ "$PRERELEASE" = "true" ]; then flags+=(--prerelease); else flags+=(--latest); fi
             gh release create "$tag" "${files[@]}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
               --title "$LABEL ${GITHUB_SHA::7}" \
-              --notes "Apps of the $LABEL environment built from commit $GITHUB_SHA (branch $GITHUB_REF_NAME). Android: install the APK (debug build). Windows: run the portable .exe, no installation needed." \
+              --notes "Apps of the $LABEL environment built from commit $GITHUB_SHA (branch $GITHUB_REF_NAME). Android: install the APK (QA: debug build; PROD: signed release build). Windows: run the portable .exe, no installation needed." \
               "${flags[@]}"
           fi
           echo "Release $tag: $(ls "$RUNNER_TEMP/release" | xargs)" >> "$GITHUB_STEP_SUMMARY"

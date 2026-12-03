@@ -6,6 +6,7 @@
   "scripts": {
     "sync:qa": "npm run build -w live-auctions-web -- --mode qa && cap sync android",
     "sync:prod": "npm run build -w live-auctions-web -- --mode production && cap sync android",
+    "sync:local": "npm run build -w live-auctions-web && cap sync android",
     "open": "cap open android"
   },
   "devDependencies": {

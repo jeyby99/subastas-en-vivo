@@ -20,6 +20,7 @@ info:
     | 409 | `EMAIL_TAKEN` | An account with that email already exists |
     | 409 | `AUCTION_CLOSED` | The auction is not `OPEN` or the server time is past `closesAt` |
     | 409 | `BID_TOO_LOW` | `amount` is below the minimum; `params.minimum` carries it |
+    | 429 | `TOO_MANY_ATTEMPTS` | Five failed sign-ins for the same email within 15 minutes |
 
     **Bidding rules (ADR-0002).** `POST /api/auctions/{id}/bids` locks the auction row and checks, in this order:
     the auction is open by server time, the bidder is not the seller, and
@@ -111,6 +112,15 @@ paths:
               example:
                 code: INVALID_CREDENTIALS
                 message: Wrong email or password.
+        '429':
+          description: '`TOO_MANY_ATTEMPTS`: five failed sign-ins for this email in 15 minutes; try again later.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: TOO_MANY_ATTEMPTS
+                message: Too many failed sign-ins. Try again in 15 minutes.
 
   /api/auth/me:
     get:
@@ -398,6 +408,7 @@ components:
         - BID_TOO_LOW
         - EMAIL_TAKEN
         - INVALID_CREDENTIALS
+        - TOO_MANY_ATTEMPTS
     ApiError:
       type: object
       required: [code, message]
