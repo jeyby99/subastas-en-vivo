@@ -80,12 +80,14 @@ The API side is GPW-96. On `dev`, `GET /api/auctions` and `GET /api/auctions/{id
 
 ## Tasks
 
-- [ ] HTTP client with error mapping, and its unit tests.
-- [ ] Catalog methods of the HTTP adapter, and their unit tests with a mocked `fetch`.
-- [ ] Adapter selection and base URL rule per environment.
-- [ ] Refresh the list after publishing, and hide the demo controls in `http` mode.
-- [ ] Environment files for QA and PROD.
-- [ ] Manual check against the local stack (`infra/compose.local.yml`).
+- [x] HTTP client with error mapping, and its unit tests.
+- [x] Catalog methods of the HTTP adapter, and their unit tests with a mocked `fetch`.
+- [x] Adapter selection and base URL rule per environment.
+- [x] Refresh the list after publishing (already in `pages/Sell.tsx`), and hide the demo controls in `http` mode.
+- [ ] Environment files for QA and PROD (waits for open question 3).
+- [x] Manual check of the list, search, detail and a missing auction against a local API on 2026-12-03.
+  The API ran from its jar on a local PostgreSQL, because Docker was not available.
+- [ ] End-to-end publish check (waits for open question 1).
 
 ## Test plan
 
