@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, type FieldValues, type Path, type UseFormSetError } from 'react-hook-form';
 import { Link, useLocation, useNavigate } from 'react-router';
-import { isApiError } from '../api';
+import { isApiError, isDemo } from '../api';
 import { DEMO_BUYER_EMAIL, DEMO_PASSWORD, DEMO_SELLER_EMAIL } from '../api/mock/seed';
 import { ProductThumb } from '../components/AuctionCard';
 import { Icon } from '../components/Icon';
@@ -12,6 +12,44 @@ function useRedirectBack() {
   const location = useLocation();
   const from = (location.state as { from?: string } | null)?.from ?? '/subastas';
   return () => navigate(from, { replace: true });
+}
+
+/** Spanish text for a `VALIDATION_ERROR` of the API on a sign-up or sign-in field (`params.field`). */
+const FIELD_MESSAGES: Record<string, string> = {
+  displayName: 'El nombre debe tener entre 2 y 60 caracteres.',
+  email: 'Revisa el formato del correo.',
+  password: 'La contraseña debe tener entre 8 caracteres y 72 bytes.',
+  city: 'La ciudad debe tener entre 2 y 60 caracteres.',
+};
+
+/**
+ * Shows an API error where it belongs: on the form field it names (`EMAIL_TAKEN` on the email,
+ * `VALIDATION_ERROR` on `params.field`), or else as a message above the form.
+ * Returns the message for the top of the form, or null when a field shows it.
+ */
+function placeApiError<T extends FieldValues>(
+  caught: unknown,
+  fields: readonly Path<T>[],
+  setFieldError: UseFormSetError<T>,
+  fallback: string,
+): string | null {
+  if (!isApiError(caught)) return fallback;
+  const named = caught.code === 'EMAIL_TAKEN' ? 'email' : caught.code === 'VALIDATION_ERROR' ? caught.params?.field : undefined;
+  const field = fields.find((candidate) => candidate === named);
+  if (!field) return caught.message;
+  const message = caught.code === 'EMAIL_TAKEN' ? caught.message : (FIELD_MESSAGES[field] ?? caught.message);
+  setFieldError(field, { type: 'server', message }, { shouldFocus: true });
+  return null;
+}
+
+/** At most 72 bytes: the part of a password that BCrypt uses (contract of /api/auth/register). */
+function fitsBcrypt(password: string) {
+  return new TextEncoder().encode(password).length <= 72;
+}
+
+function textBetween2And60(value: string) {
+  const length = value.trim().length;
+  return length >= 2 && length <= 60;
 }
 
 function Promo() {
@@ -34,7 +72,7 @@ export function Login() {
   const { login } = useSession();
   const back = useRedirectBack();
   const [error, setError] = useState<string | null>(null);
-  const { register, handleSubmit, setValue, formState } = useForm<{ email: string; password: string }>();
+  const { register, handleSubmit, setValue, setError: setFieldError, formState } = useForm<{ email: string; password: string }>();
 
   const submit = handleSubmit(async ({ email, password }) => {
     setError(null);
@@ -42,7 +80,7 @@ export function Login() {
       await login(email, password);
       back();
     } catch (caught) {
-      setError(isApiError(caught) ? caught.message : 'No pudimos iniciar sesión.');
+      setError(placeApiError(caught, ['email', 'password'], setFieldError, 'No pudimos iniciar sesión.'));
     }
   });
 
@@ -91,17 +129,19 @@ export function Login() {
         <p className="muted" style={{ textAlign: 'center', marginTop: 16 }}>
           <Link to="/crear-cuenta">Crear una cuenta</Link>
         </p>
-        <div className="demo-accounts">
-          <strong>Cuentas de demostración</strong> (contraseña <code>{DEMO_PASSWORD}</code>):
-          <br />
-          <button type="button" onClick={() => fillDemo(DEMO_BUYER_EMAIL)}>
-            Comprador
-          </button>{' '}
-          ·{' '}
-          <button type="button" onClick={() => fillDemo(DEMO_SELLER_EMAIL)}>
-            Vendedora de la cámara
-          </button>
-        </div>
+        {isDemo && (
+          <div className="demo-accounts">
+            <strong>Cuentas de demostración</strong> (contraseña <code>{DEMO_PASSWORD}</code>):
+            <br />
+            <button type="button" onClick={() => fillDemo(DEMO_BUYER_EMAIL)}>
+              Comprador
+            </button>{' '}
+            ·{' '}
+            <button type="button" onClick={() => fillDemo(DEMO_SELLER_EMAIL)}>
+              Vendedora de la cámara
+            </button>
+          </div>
+        )}
       </section>
     </div>
   );
@@ -120,7 +160,7 @@ export function SignUp() {
   const session = useSession();
   const back = useRedirectBack();
   const [error, setError] = useState<string | null>(null);
-  const { register, handleSubmit, getValues, formState } = useForm<SignUpForm>({ defaultValues: { city: 'Quito' } });
+  const { register, handleSubmit, getValues, setError: setFieldError, formState } = useForm<SignUpForm>({ defaultValues: { city: 'Quito' } });
   const errors = formState.errors;
 
   const submit = handleSubmit(async ({ displayName, email, city, password }) => {
@@ -129,7 +169,7 @@ export function SignUp() {
       await session.register({ displayName, email, city, password });
       back();
     } catch (caught) {
-      setError(isApiError(caught) ? caught.message : 'No pudimos crear tu cuenta.');
+      setError(placeApiError(caught, ['displayName', 'email', 'city', 'password'], setFieldError, 'No pudimos crear tu cuenta.'));
     }
   });
 
@@ -147,7 +187,7 @@ export function SignUp() {
           )}
           <label className="field">
             Nombre completo
-            <input autoComplete="name" aria-invalid={!!errors.displayName} {...register('displayName', { required: 'Ingresa tu nombre.' })} />
+            <input autoComplete="name" aria-invalid={!!errors.displayName} {...register('displayName', { required: 'Ingresa tu nombre.', validate: (value) => textBetween2And60(value) || FIELD_MESSAGES.displayName })} />
             {errors.displayName && <span className="field-error">{errors.displayName.message}</span>}
           </label>
           <div className="form-row">
@@ -159,6 +199,7 @@ export function SignUp() {
                 aria-invalid={!!errors.email}
                 {...register('email', {
                   required: 'Ingresa tu correo.',
+                  maxLength: { value: 254, message: 'Revisa el formato del correo.' },
                   pattern: { value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/, message: 'Revisa el formato del correo.' },
                 })}
               />
@@ -166,7 +207,12 @@ export function SignUp() {
             </label>
             <label className="field">
               Ciudad
-              <input autoComplete="address-level2" {...register('city')} />
+              <input
+                autoComplete="address-level2"
+                aria-invalid={!!errors.city}
+                {...register('city', { validate: (value) => textBetween2And60(value) || FIELD_MESSAGES.city })}
+              />
+              {errors.city && <span className="field-error">{errors.city.message}</span>}
             </label>
           </div>
           <div className="form-row">
@@ -176,7 +222,11 @@ export function SignUp() {
                 type="password"
                 autoComplete="new-password"
                 aria-invalid={!!errors.password}
-                {...register('password', { minLength: { value: 8, message: 'Mínimo 8 caracteres.' }, required: 'Mínimo 8 caracteres.' })}
+                {...register('password', {
+                  minLength: { value: 8, message: 'Mínimo 8 caracteres.' },
+                  required: 'Mínimo 8 caracteres.',
+                  validate: (value) => fitsBcrypt(value) || 'La contraseña es demasiado larga.',
+                })}
               />
               {errors.password && <span className="field-error">{errors.password.message}</span>}
             </label>

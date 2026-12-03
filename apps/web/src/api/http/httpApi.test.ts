@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { NewAuction } from '../types';
-import { createHttpApi, createHttpCatalogApi } from './httpApi';
+import { createHttpAccountsApi, createHttpApi, createHttpCatalogApi } from './httpApi';
 import type { HttpClient } from './httpClient';
 
 function fakeHttp(result: unknown = {}) {
@@ -52,7 +52,42 @@ describe('createHttpCatalogApi', () => {
   });
 });
 
+describe('createHttpAccountsApi', () => {
+  const session = { token: 'jwt-1', user: { id: 'u1' } };
+
+  it('creates an account with POST /api/auth/register and no token', async () => {
+    const { http, post } = fakeHttp(session);
+    const registration = { displayName: 'Ana Pérez', email: 'ana@correo.com', password: 'secreto123', city: 'Quito' };
+
+    await expect(createHttpAccountsApi(http).register(registration)).resolves.toEqual(session);
+    expect(post).toHaveBeenCalledWith('/api/auth/register', { body: registration });
+  });
+
+  it('signs in with POST /api/auth/login and the credentials only', async () => {
+    const { http, post } = fakeHttp(session);
+
+    await expect(createHttpAccountsApi(http).login('ana@correo.com', 'secreto123')).resolves.toEqual(session);
+    expect(post).toHaveBeenCalledWith('/api/auth/login', { body: { email: 'ana@correo.com', password: 'secreto123' } });
+  });
+
+  it('reads the signed-in user from GET /api/auth/me with the token', async () => {
+    const { http, get } = fakeHttp({ id: 'u1' });
+
+    await createHttpAccountsApi(http).me('jwt-1');
+
+    expect(get).toHaveBeenCalledWith('/api/auth/me', { token: 'jwt-1' });
+  });
+});
+
 describe('createHttpApi', () => {
+  it('sends the sign-in calls to the API', async () => {
+    const { http, post } = fakeHttp({ token: 't', user: {} });
+
+    await createHttpApi(http).login('a@b.c', 'secreto123');
+
+    expect(post).toHaveBeenCalledWith('/api/auth/login', { body: { email: 'a@b.c', password: 'secreto123' } });
+  });
+
   it('sends the catalog calls to the API', async () => {
     const { http, get } = fakeHttp([]);
 
@@ -64,7 +99,6 @@ describe('createHttpApi', () => {
   it('fails the calls of other tasks instead of mixing in mock data', async () => {
     const api = createHttpApi(fakeHttp().http);
 
-    await expect(api.login('a@b.c', 'secret')).rejects.toThrow('GPW-99');
     await expect(api.placeBid('jwt', 'a1', 105, 'k1')).rejects.toThrow('GPW-101');
     await expect(api.resetDemo()).rejects.toThrow('prototype only');
   });
