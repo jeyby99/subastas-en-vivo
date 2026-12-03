@@ -90,6 +90,7 @@ Changes to an auction and its bids go through the aggregate, inside one transact
 | GPW-100 | [Connect the catalog screens to the API](GPW-100-catalog-api.md) | Julián Guevara | Draft |
 | GPW-101 | [Build the HTTP + STOMP adapter and connect the live auction room](GPW-101-live-room.md) | Julián Guevara | Draft |
 | GPW-102 | [Installable and responsive web app](GPW-102-installable-pwa.md) | Julián Guevara | Draft |
+| GPW-105 | [Bidding rules automated tests](GPW-105-bidding-rules-tests.md) | Steven Morales | Draft |
 | GPW-110 | [Build and push Docker images to Docker Hub per environment](GPW-110-docker-images.md) | Joel Paredes | Approved |
 | GPW-113 | [Provision the AWS QA and PROD environments](GPW-113-aws-environments.md) | Joel Paredes | Approved |
 | GPW-114 | [Automate CI/CD: checks on every PR, deploy test to QA and main to PROD](GPW-114-ci-cd-pipeline.md) | Joel Paredes | Approved |
