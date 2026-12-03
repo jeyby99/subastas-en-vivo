@@ -24,21 +24,46 @@ flowchart LR
 
 | Stage | Job | What it does | Runs on |
 |---|---|---|---|
+| 0 | `version` | Works out the release version `MAJOR.MINOR.PATCH` from the pull request titles merged since the last `vX.Y.Z` tag (see [Versioning](#versioning)) and keeps the release notes | every push and PR |
 | 1 | `web-unit-tests` | `npm ci`, then `npm audit` (fails on a high or critical advisory in the app dependencies; advisories in build tools go to the job summary as a warning), TypeScript check and Vitest unit tests with V8 coverage through Turborepo (`turbo run typecheck`, `turbo run test:coverage`) | every push and PR |
 | 1 | `api-tests` | `mvn verify` in `apps/api` (unit and Testcontainers integration tests). Skipped with a notice while `apps/api/pom.xml` does not exist | every push and PR |
 | 1 | `sonarcloud` | Static analysis, coverage and quality gate. The gate is reported but does not stop the pipeline. Skipped with a warning if SonarCloud is not configured | every push and same-repo PR |
 | 2 | `docker-image` | Builds `apps/web/Dockerfile` once (Vite mode `qa`, or `production` on `main`), scans it with Trivy (report of high and critical findings in the job summary; fails on a critical finding that has a fix) and keeps it as a run artifact | every push and PR |
 | 2 | `api-image` | Builds `apps/api/Dockerfile` (multi-stage, non-root) once, scans it with Trivy like the web image and keeps it as a run artifact. Skipped with a notice while `apps/api/pom.xml` does not exist | every push and PR |
-| 2 | `android-apk` | Builds the web app in Vite mode `qa` or `production`, copies it into `apps/mobile` with Capacitor and builds `LiveAuctions-QA.apk` (debug) and `LiveAuctions-PROD.apk` (release, signed, checked with `apksigner verify`). Download them from the run's artifacts. See [release signing](../../apps/mobile/README.md#release-signing) | every push and PR |
-| 2 | `desktop-exe` | On a Windows runner, builds the web app and packages `apps/desktop` as `LiveAuctions-QA.exe` (or `LiveAuctions-PROD.exe` for `main`), a portable app | every push and PR |
+| 2 | `android-apk` | Builds the web app in Vite mode `qa` or `production`, copies it into `apps/mobile` with Capacitor and builds `LiveAuctions-QA-<version>.apk` (debug) and `LiveAuctions-PROD-<version>.apk` (release, signed, checked with `apksigner verify`), with the release version as `versionName` and `versionCode`. Download them from the run's artifacts. See [release signing](../../apps/mobile/README.md#release-signing) | every push and PR |
+| 2 | `desktop-exe` | On a Windows runner, builds the web app and packages `apps/desktop` as `LiveAuctions-QA-<version>.exe` (or `LiveAuctions-PROD-<version>.exe` for `main`), a portable app with the release version in its file properties | every push and PR |
 | 3 | `e2e-tests` | Starts that image and runs Playwright on desktop and mobile viewports: health, browse, search, deep link, sign-in and bid rules | every push and PR |
 | 3 | `load-tests` | Starts that image and runs k6 with 20 virtual users. Fails if more than 1% of requests fail or p95 > 500 ms | every push and PR |
-| 4 | `publish-image` | Pushes **the same tested images** to Docker Hub as `live-auctions-web` and `live-auctions-api`, each tagged `:qa` or `:prod` plus `:sha-<commit>` | push to `test` or `main` |
+| 4 | `publish-image` | Pushes **the same tested images** to Docker Hub as `live-auctions-web` and `live-auctions-api`, each tagged `:qa` or `:prod`, `:sha-<commit>` and the release version (`:1.2.0` on `main`, `:1.2.0-qa.<run>` on `test`) | push to `test` or `main` |
 | 5 | `deploy-qa` | SSH to the QA server, run the new container, check `/health`, roll back to the previous image if the check fails | push to `test` |
 | 5 | `deploy-prod` | Same as QA, but the `production` environment waits for a reviewer to approve | push to `main` |
-| 6 | `release-apps` | After a successful deployment, creates the GitHub release `qa-<commit>` (pre-release) or `prod-<commit>` and attaches the APK and the Windows app of that environment | push to `test` or `main` |
+| 6 | `release-apps` | After a successful deployment, creates the GitHub release `vX.Y.Z` (PROD) or `vX.Y.Z-qa.<run>` (QA, pre-release) with the list of changes, and attaches the APK and the Windows app of that environment | push to `test` or `main` |
 
 Pull requests run stages 1 to 3: nothing is published or deployed from a PR. The existing `PR checks` workflow still validates PR titles and branch names (except on Dependabot PRs).
+
+## Versioning
+
+Every release has one version number, `MAJOR.MINOR.PATCH`, used by the Android APKs (`versionName`), the Windows app (file properties and file name), the Docker images (tag) and the GitHub release (tag and title). Nobody types it: the `version` job works it out with [`scripts/release-version.sh`](../../scripts/release-version.sh) from the titles of the pull requests merged since the last PROD release tag `vX.Y.Z`. That is why PR titles must follow the format in [CONTRIBUTING.md](../../CONTRIBUTING.md#commits-conventional-commits).
+
+| Number | Meaning | Raised when the pull requests since the last release include | Example |
+|---|---|---|---|
+| MAJOR | Main version | a breaking change: `!` before the colon in the title, e.g. `feat(GPW-130)!: replace the bid API` | 1.4.2 -> 2.0.0 |
+| MINOR | New features | at least one `feat(...)` | 1.4.2 -> 1.5.0 |
+| PATCH | Fixes | only `fix(...)`, `docs`, `chore`, `ci` and the other types | 1.4.2 -> 1.4.3 |
+
+Only the largest change counts: a release with three fixes and one feature raises MINOR once. The first PROD release is `1.0.0`.
+
+| Run | Version | GitHub release | Example |
+|---|---|---|---|
+| Push to `main` (PROD) | `X.Y.Z` | `vX.Y.Z`, marked as latest | `v1.0.0` with `LiveAuctions-PROD-1.0.0.apk` and `LiveAuctions-PROD-1.0.0.exe` |
+| Push to `test` (QA) | `X.Y.Z-qa.<run>`: the version PROD will get, plus the run number | `vX.Y.Z-qa.<run>`, pre-release | `v1.0.0-qa.57` with `LiveAuctions-QA-1.0.0-qa.57.apk` |
+| Pull request, `dev`, manual run | `X.Y.Z-dev.<run>` | none, run artifacts only | `LiveAuctions-PROD-1.0.0-dev.60.apk` |
+
+The Android `versionCode` is `MAJOR * 1000000 + MINOR * 1000 + PATCH` (1.2.3 -> 1002003), so each new release installs over the previous one. MINOR and PATCH must stay below 1000.
+
+The `version` job summary shows the version and the list of changes, and the release notes are that same list. To see the version a branch would get, run `bash scripts/release-version.sh dev 0` in Git Bash (it needs the tags: `git fetch --tags`).
+
+Releases before versioning (`qa-<commit>`, `prod-<commit>`) keep their old names.
 
 ## Dependency and image scans
 
