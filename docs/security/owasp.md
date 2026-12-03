@@ -67,7 +67,7 @@ SSRF, category A10 in 2021, is now part of A01. Live Auctions makes no server-si
 - Nginx in the web image:
   - Sends `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: strict-origin-when-cross-origin`.
   - Has `server_tokens off`.
-  - Runs as a non-root user on port 8080 (`nginxinc/nginx-unprivileged`).
+  - Runs as a non-root user on port 8080 (`ghcr.io/nginx/nginx-unprivileged`).
 - To add:
   - A `Content-Security-Policy` that allows `self`, the API origin and the WebSocket origin.
   - `Strict-Transport-Security` once QA and PROD serve HTTPS.
@@ -97,7 +97,7 @@ SSRF, category A10 in 2021, is now part of A01. Live Auctions makes no server-si
 **Control.**
 - Exact dependency trees from `package-lock.json`, installed with `npm ci`.
 - SonarCloud on every PR.
-- Official base images: `node:22-alpine`, `nginxinc/nginx-unprivileged:stable-alpine` and `eclipse-temurin:17-jre-alpine`.
+- Official base images: `node:22-alpine`, `ghcr.io/nginx/nginx-unprivileged:stable-alpine` and `eclipse-temurin:17-jre-alpine`. The Nginx image comes from GitHub Container Registry because its Docker Hub copy (`nginxinc/nginx-unprivileged`) stopped getting new builds in October 2026, which left a fixable critical Nginx vulnerability in our image (GPW-123).
 - The same tested image is pushed and deployed, by commit tag `sha-<commit>`.
 - Dependabot version updates, every Monday, into `dev` (GPW-123):
   - npm: the root workspaces (`apps/web`, `apps/desktop`, `apps/mobile`), `apps/landing` and `apps/cms`.
