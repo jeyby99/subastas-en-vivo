@@ -27,7 +27,7 @@
 
 | Jira | Task | Owner | Reviewer | Due | Parent |
 |---|---|---|---|---|---|
-| GPW-94 | Write the OpenAPI contract for the Sprint 2 endpoints | Jhon | Julian | 2026-12-02 | GPW-3 |
+| GPW-94 | Write the OpenAPI contract for the Sprint 2 endpoints | Joel | Jhon | 2026-12-01 | GPW-3 |
 | GPW-95 | Implement register, sign-in (BCrypt + JWT) and request validation in apps/api | Jhon | Steven | 2026-12-02 | GPW-60 |
 | GPW-96 | Implement the auctions API and Flyway schema: list, detail and publish | Jhon | Steven | 2026-12-02 | GPW-65 |
 | GPW-97 | Implement bid placement with row lock, eligibility rules and idempotency (ADR-0002) | Jhon | Steven | 2026-12-02 | GPW-72 |
@@ -36,14 +36,27 @@
 | GPW-100 | Connect the auction list, detail and publish screens to the API | Julian | Jhon | 2026-12-02 | GPW-63 |
 | GPW-101 | Build the HTTP + STOMP adapter and connect the live auction room | Julian | Jhon | 2026-12-02 | GPW-71 |
 | GPW-102 | Make apps/web an installable PWA and check mobile, tablet and desktop against Figma | Julian | Joel | 2026-12-02 | GPW-70 |
-| GPW-103 | Set up CI for apps/web and apps/api and a Docker Compose stack | Steven | Jhon | 2026-12-02 | GPW-59 |
+| GPW-103 | Set up CI for apps/web and apps/api and a Docker Compose stack | Joel | Jhon | 2026-12-02 | GPW-59 |
 | GPW-104 | Merge the open Sprint 1 PRs and promote GPW-34 to test | Steven | Jhon | 2026-11-28 | GPW-5 |
 | GPW-105 | Test the bidding rules: Testcontainers integration tests and 20 parallel bids | Steven | Jhon | 2026-12-02 | GPW-74 |
 | GPW-106 | Run the Sprint 2 ceremonies: planning, daily stand-ups, review and retrospective | Steven | Joel | 2026-12-03 | GPW-5 |
 | GPW-107 | Resolve the open point on the next bidder after a voluntary withdrawal (FR-028 vs GPW-29) | Joel | Julian | 2026-11-30 | GPW-2 |
 | GPW-108 | Accept the Sprint 2 stories and prepare the Thursday demo | Joel | Steven | 2026-12-03 | GPW-5 |
+| GPW-109 | Implement Turborepo on the monorepo | Steven | Jhon | 2026-12-02 | GPW-59 |
+| GPW-110 | Build and push Docker images to Docker Hub per environment (qa, prod) | Joel | Jhon | 2026-12-02 | GPW-59 |
+| GPW-111 | Adopt spec-driven development (SDD): spec template and one spec per Sprint 2 task | Joel | Steven | 2026-12-01 | GPW-5 |
+| GPW-112 | Map the OWASP Top 10 to Live Auctions and justify each control | Joel | Jhon | 2026-12-02 | GPW-3 |
+| GPW-113 | Provision the AWS QA and PROD environments: EC2, Application Load Balancer and API Gateway | Joel | Jhon | 2026-12-02 | GPW-59 |
+| GPW-114 | Automate CI/CD: checks on every PR, deploy test to QA and main to PROD | Joel | Jhon | 2026-12-02 | GPW-59 |
+| GPW-115 | Run the full stack locally on every team member's machine | Joel | Steven | 2026-12-02 | GPW-5 |
+| GPW-116 | Package apps/web as an Android app with Capacitor (apps/mobile) | Julian | Joel | 2026-12-02 | GPW-70 |
+| GPW-117 | Package apps/web as a desktop app with Electron (apps/desktop) | Steven | Julian | 2026-12-02 | GPW-70 |
+| GPW-118 | Write and run the release checklist in QA and PROD for web, mobile and desktop | Steven | Joel | 2026-12-03 | GPW-5 |
+| GPW-119 | Create the monorepo structure: npm workspaces, apps and shared packages | Steven | Jhon | 2026-12-01 | GPW-59 |
 
 Each Jira task lists its definition of done as a checklist. All tasks carry the label `sprint-2`.
+
+Owners follow the weekly role rotation and the Jira assignees (updated on 2026-12-03). In Jira, the tasks still open on 2026-12-02 were moved to 2026-12-03, the last day of the sprint; the dates above are the planned ones.
 
 ## Order of work
 
