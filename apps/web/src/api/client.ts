@@ -15,8 +15,13 @@ export interface AuctionApi {
   createAuction(token: string, input: NewAuction): Promise<Auction>;
   placeBid(token: string, auctionId: string, amount: number, idempotencyKey: string): Promise<Bid>;
 
-  /** Equivalent of a STOMP subscription to /topic/auctions/{id}/... Returns an unsubscribe function. */
+  /** Receives the realtime events (STOMP /topic/auctions/{id}/...). Returns an unsubscribe function. */
   subscribe(listener: (event: AuctionEvent) => void): () => void;
+  /**
+   * Receives the events of one auction while the returned function is not called. `onResync` runs when
+   * the subscription starts on a new connection, so the caller reloads what it may have missed.
+   */
+  watchAuction(auctionId: string, onResync: () => void): () => void;
 
   /** Prototype only: lets the presenter show what happens when someone else bids. */
   simulateRivalBid(auctionId: string): Promise<Bid>;

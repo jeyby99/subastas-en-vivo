@@ -48,6 +48,24 @@ describe('createHttpClient', () => {
     });
   });
 
+  it('adds extra headers without letting them replace the ones it sets', async () => {
+    const fetch = vi.fn().mockResolvedValue(jsonResponse(201, { id: 'b1' }));
+    const http = createHttpClient({ baseUrl: '', fetch });
+
+    await http.post('/api/auctions/a1/bids', {
+      token: 'jwt-1',
+      body: { amount: 245 },
+      headers: { 'Idempotency-Key': 'key-1', Accept: 'text/html', Authorization: 'Bearer other' },
+    });
+
+    expect(fetch.mock.calls[0][1].headers).toEqual({
+      'Idempotency-Key': 'key-1',
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer jwt-1',
+    });
+  });
+
   it('turns a contract error into an ApiError with Spanish text and keeps its params', async () => {
     const fetch = vi.fn().mockResolvedValue(
       jsonResponse(400, { code: 'VALIDATION_ERROR', message: 'Title is too short.', params: { field: 'title' } }),

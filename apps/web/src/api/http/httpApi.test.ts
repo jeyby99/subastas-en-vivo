@@ -1,11 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { NewAuction } from '../types';
-import { createHttpAccountsApi, createHttpApi, createHttpCatalogApi } from './httpApi';
+import { createHttpAccountsApi, createHttpApi, createHttpBiddingApi, createHttpCatalogApi } from './httpApi';
 import type { HttpClient } from './httpClient';
+import type { Realtime } from './realtime';
 
 function fakeHttp(result: unknown = {}) {
   const http = { get: vi.fn().mockResolvedValue(result), post: vi.fn().mockResolvedValue(result) };
   return { http: http as unknown as HttpClient, get: http.get, post: http.post };
+}
+
+function fakeRealtime() {
+  const stop = vi.fn();
+  const realtime = { subscribe: vi.fn().mockReturnValue(stop), watchAuction: vi.fn().mockReturnValue(stop) };
+  return { realtime: realtime as Realtime, stop, ...realtime };
 }
 
 const newAuction: NewAuction = {
@@ -83,7 +90,7 @@ describe('createHttpApi', () => {
   it('sends the sign-in calls to the API', async () => {
     const { http, post } = fakeHttp({ token: 't', user: {} });
 
-    await createHttpApi(http).login('a@b.c', 'secreto123');
+    await createHttpApi(http, fakeRealtime().realtime).login('a@b.c', 'secreto123');
 
     expect(post).toHaveBeenCalledWith('/api/auth/login', { body: { email: 'a@b.c', password: 'secreto123' } });
   });
@@ -91,24 +98,53 @@ describe('createHttpApi', () => {
   it('sends the catalog calls to the API', async () => {
     const { http, get } = fakeHttp([]);
 
-    await createHttpApi(http).listAuctions();
+    await createHttpApi(http, fakeRealtime().realtime).listAuctions();
 
     expect(get).toHaveBeenCalledWith('/api/auctions');
   });
 
-  it('fails the calls of other tasks instead of mixing in mock data', async () => {
-    const api = createHttpApi(fakeHttp().http);
+  it('fails the prototype-only controls instead of mixing in mock data', async () => {
+    const api = createHttpApi(fakeHttp().http, fakeRealtime().realtime);
 
-    await expect(api.placeBid('jwt', 'a1', 105, 'k1')).rejects.toThrow('GPW-101');
+    await expect(api.simulateRivalBid('a1')).rejects.toThrow('prototype only');
+    await expect(api.closeNow('a1')).rejects.toThrow('prototype only');
     await expect(api.resetDemo()).rejects.toThrow('prototype only');
   });
 
-  it('leaves closing to the server and pushes no realtime events yet', async () => {
-    const api = createHttpApi(fakeHttp().http);
-    const listener = vi.fn();
+  it('leaves closing to the server', async () => {
+    await expect(createHttpApi(fakeHttp().http, fakeRealtime().realtime).closeDueAuctions()).resolves.toBeUndefined();
+  });
+});
 
-    await expect(api.closeDueAuctions()).resolves.toBeUndefined();
-    api.subscribe(listener)();
-    expect(listener).not.toHaveBeenCalled();
+describe('createHttpBiddingApi', () => {
+  it('reads the bid history from GET /api/auctions/{id}/bids, encoding the id', async () => {
+    const { http, get } = fakeHttp([{ id: 'b1' }]);
+
+    await expect(createHttpBiddingApi(http, fakeRealtime().realtime).bidHistory('a/1')).resolves.toEqual([{ id: 'b1' }]);
+    expect(get).toHaveBeenCalledWith('/api/auctions/a%2F1/bids');
+  });
+
+  it('places a bid with the token, the amount and the Idempotency-Key header', async () => {
+    const { http, post } = fakeHttp({ id: 'b2' });
+
+    await createHttpBiddingApi(http, fakeRealtime().realtime).placeBid('jwt-1', 'a1', 245, 'key-1');
+
+    expect(post).toHaveBeenCalledWith('/api/auctions/a1/bids', {
+      token: 'jwt-1',
+      body: { amount: 245 },
+      headers: { 'Idempotency-Key': 'key-1' },
+    });
+  });
+
+  it('passes subscriptions and watches to the realtime client', () => {
+    const { realtime, subscribe, watchAuction, stop } = fakeRealtime();
+    const api = createHttpBiddingApi(fakeHttp().http, realtime);
+    const listener = vi.fn();
+    const onResync = vi.fn();
+
+    expect(api.subscribe(listener)).toBe(stop);
+    expect(api.watchAuction('a1', onResync)).toBe(stop);
+    expect(subscribe).toHaveBeenCalledWith(listener);
+    expect(watchAuction).toHaveBeenCalledWith('a1', onResync);
   });
 });
