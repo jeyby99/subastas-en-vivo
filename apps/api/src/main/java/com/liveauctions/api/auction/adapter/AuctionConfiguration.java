@@ -8,6 +8,7 @@ import org.springframework.context.annotation.Configuration;
 import com.liveauctions.api.auction.application.BiddingService;
 import com.liveauctions.api.auction.application.port.out.BidRepository;
 import com.liveauctions.api.auction.application.port.out.Transactions;
+import com.liveauctions.api.auction.application.port.out.AuctionEvents;
 
 /** Wires the framework-free application layer into Spring. */
 @Configuration
@@ -25,7 +26,7 @@ class AuctionConfiguration {
 
     @Bean
     BiddingService biddingService(AuctionRepository auctionRepository, BidRepository bidRepository,
-                                  Transactions transactions, Clock clock) {
-        return new BiddingService(auctionRepository, bidRepository, transactions, clock);
+                                  Transactions transactions, AuctionEvents events, Clock clock) {
+        return new BiddingService(auctionRepository, bidRepository, transactions, events, clock);
     }
 }

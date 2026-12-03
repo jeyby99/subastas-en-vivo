@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.liveauctions.api.auction.application.port.in.AuctionFilter;
 import com.liveauctions.api.auction.application.port.in.BidPlacement;
+import com.liveauctions.api.auction.application.port.out.AuctionEvents;
 import com.liveauctions.api.auction.application.port.out.AuctionRepository;
 import com.liveauctions.api.auction.application.port.out.BidRepository;
 import com.liveauctions.api.auction.application.port.out.Transactions;
@@ -40,8 +41,9 @@ class BiddingServiceTest {
 
     private final InMemoryStore store = new InMemoryStore();
     private final CountingTransactions transactions = new CountingTransactions();
-    private final BiddingService service =
-            new BiddingService(store, store, transactions, Clock.fixed(NOW, ZoneOffset.UTC));
+    private final RecordingEvents events = new RecordingEvents();
+    private final BiddingService service = new BiddingService(store, store, transactions, events,
+            Clock.fixed(NOW, ZoneOffset.UTC));
 
     private Auction openAuction() {
         Auction auction = new Auction(UUID.randomUUID(), new Seller(SELLER, "Ana", "Quito"),
@@ -53,7 +55,7 @@ class BiddingServiceTest {
     }
 
     @Test
-    void acceptsTheFirstBidInsideOneTransaction() {
+    void acceptsTheFirstBidInsideOneTransactionAndPublishesItAfterwards() {
         Auction auction = openAuction();
 
         BidPlacement placement = service.place(auction.id(), BUYER,
@@ -66,10 +68,12 @@ class BiddingServiceTest {
         assertThat(placement.auction().leaderId()).isEqualTo(BUYER);
         assertThat(placement.auction().version()).isEqualTo(2);
         assertThat(transactions.count).isEqualTo(1);
+        assertThat(events.published).containsExactly(placement.bid());
+        assertThat(events.publishedInsideTransaction).isFalse();
     }
 
     @Test
-    void aRetryWithTheSameKeyReturnsTheOriginalBid() {
+    void aRetryWithTheSameKeyReturnsTheOriginalBidAndPublishesNothingNew() {
         Auction auction = openAuction();
 
         BidPlacement first = service.place(auction.id(), BUYER,
@@ -80,10 +84,11 @@ class BiddingServiceTest {
         assertThat(retry.replayed()).isTrue();
         assertThat(retry.bid().id()).isEqualTo(first.bid().id());
         assertThat(store.bids).hasSize(1);
+        assertThat(events.published).hasSize(1);
     }
 
     @Test
-    void aRejectedBidSavesNothing() {
+    void aRejectedBidSavesAndPublishesNothing() {
         Auction auction = openAuction();
 
         assertThatThrownBy(() -> service.place(auction.id(), BUYER,
@@ -91,6 +96,7 @@ class BiddingServiceTest {
                 .isInstanceOf(BidTooLowException.class);
 
         assertThat(store.bids).isEmpty();
+        assertThat(events.published).isEmpty();
     }
 
     @Test
@@ -103,15 +109,34 @@ class BiddingServiceTest {
                 .isInstanceOf(AuctionNotFoundException.class);
     }
 
-    /** Runs the work directly and counts how many transactions were opened. */
+    /** Runs the work directly, counts transactions and remembers whether one is open. */
     private static final class CountingTransactions implements Transactions {
 
         private int count;
+        private boolean open;
 
         @Override
         public <T> T inTransaction(Supplier<T> work) {
             count++;
-            return work.get();
+            open = true;
+            try {
+                return work.get();
+            } finally {
+                open = false;
+            }
+        }
+    }
+
+    /** Records the published bids and whether a transaction was still open at that moment. */
+    private final class RecordingEvents implements AuctionEvents {
+
+        private final List<Bid> published = new ArrayList<>();
+        private boolean publishedInsideTransaction;
+
+        @Override
+        public void bidAccepted(Auction auction, Bid bid) {
+            published.add(bid);
+            publishedInsideTransaction |= transactions.open;
         }
     }
 
