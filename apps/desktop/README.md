@@ -23,6 +23,8 @@ To work against the local stack instead, run `npx turbo run dev` and then `npm.c
 | `npm.cmd run package:qa -w live-auctions-desktop` | `apps/desktop/release/LiveAuctions-QA.exe` | QA (`apps/web/.env.qa`) |
 | `npm.cmd run package:prod -w live-auctions-desktop` | `apps/desktop/release/LiveAuctions-PROD.exe` | PROD (`apps/web/.env.production`) |
 
+In CI the file name and the file properties carry the release version, for example `LiveAuctions-PROD-1.2.0.exe` (see [Versioning](../../docs/ci-cd/README.md#versioning)). Local builds keep the version of `apps/desktop/package.json`.
+
 The API address of each environment is set in `apps/web` (GPW-100), so the desktop app always calls the same API as the web build it contains. The executables are portable: no installation is needed.
 
 ## Security
