@@ -14,6 +14,10 @@ target/
 !.env.example
 # Values for the QA and PROD servers (infra/qa.env, infra/prod.env)
 infra/*.env
+# Android signing keys live only in GitHub secrets (apps/mobile/README.md#release-signing)
+*.jks
+*.keystore
+*.p12
 
 # Editors and OS
 .idea/
