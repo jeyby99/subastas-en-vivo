@@ -89,4 +89,5 @@ Changes to an auction and its bids go through the aggregate, inside one transact
 | GPW-99 | [Connect the sign-up and sign-in screens to the API](GPW-99-auth-api.md) | Julián Guevara | Draft |
 | GPW-100 | [Connect the catalog screens to the API](GPW-100-catalog-api.md) | Julián Guevara | Draft |
 | GPW-102 | [Installable and responsive web app](GPW-102-installable-pwa.md) | Julián Guevara | Draft |
+| GPW-122 | [Add a Content-Security-Policy to the web app Nginx](GPW-122-web-csp.md) | Julián Guevara | Draft |
 | Every other Sprint 2 task (GPW-94 to GPW-118) | To be written by each owner from `_template.md` and added to this table | Task owner | Missing |
