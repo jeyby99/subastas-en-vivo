@@ -8,6 +8,8 @@ import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
 
 interface AuctionJpaRepository extends JpaRepository<AuctionEntity, UUID> {
 
@@ -34,4 +36,12 @@ interface AuctionJpaRepository extends JpaRepository<AuctionEntity, UUID> {
             where a.id = :id
             """)
     Optional<AuctionEntity> findWithItemAndSeller(@Param("id") UUID id);
+
+        /**
+     * SELECT ... FOR UPDATE on the auction row only (no join fetch, so items and users stay unlocked).
+     * A second buyer waits here until the first transaction ends (ADR-0002).
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select a from AuctionEntity a where a.id = :id")
+    Optional<AuctionEntity> lockById(@Param("id") UUID id);
 }
