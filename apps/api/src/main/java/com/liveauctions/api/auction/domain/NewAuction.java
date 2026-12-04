@@ -1,0 +1,62 @@
+package com.liveauctions.api.auction.domain;
+
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.Instant;
+
+/**
+ * The data a seller sends to publish an item. The constructor enforces every rule of the
+ * OpenAPI contract, so an invalid NewAuction can never exist anywhere in the application.
+ */
+public record NewAuction(
+        String title,
+        String description,
+        Category category,
+        BigDecimal startingPrice,
+        Instant closesAt,
+        String imageUrl) {
+
+    /** Every bid must beat the current price by at least this amount (same value as the prototype). */
+    public static final BigDecimal MINIMUM_RAISE = new BigDecimal("5.00");
+
+    /** The closing time must be at least this far in the future. */
+    public static final Duration MINIMUM_DURATION = Duration.ofMinutes(1);
+
+    public NewAuction {
+        title = title == null ? "" : title.strip();
+        if (title.length() < 3 || title.length() > 120) {
+            throw new InvalidAuctionException("title", "The title must have between 3 and 120 characters.");
+        }
+
+        description = description == null ? "" : description.strip();
+        if (description.length() > 2000) {
+            throw new InvalidAuctionException("description", "The description can have at most 2000 characters.");
+        }
+
+        if (category == null) {
+            throw new InvalidAuctionException("category", "Choose a category.");
+        }
+
+        if (startingPrice == null || startingPrice.compareTo(BigDecimal.ONE) < 0 || startingPrice.scale() > 2) {
+            throw new InvalidAuctionException("startingPrice", "The starting price must be at least 1.00 with at most two decimals.");
+        }
+        startingPrice = startingPrice.setScale(2);
+
+        if (closesAt == null) {
+            throw new InvalidAuctionException("closesAt", "Choose the closing time.");
+        }
+
+        imageUrl = imageUrl == null || imageUrl.isBlank() ? null : imageUrl.strip();
+        if (imageUrl != null && (imageUrl.length() > 500
+                || !(imageUrl.startsWith("https://") || imageUrl.startsWith("http://")))) {
+            throw new InvalidAuctionException("imageUrl", "The photo must be an http or https address of at most 500 characters.");
+        }
+    }
+
+    /** The closing time depends on the server clock, so it is checked when the auction is published. */
+    public void requireClosingAfter(Instant now) {
+        if (closesAt.isBefore(now.plus(MINIMUM_DURATION))) {
+            throw new InvalidAuctionException("closesAt", "The auction must close at least one minute from now.");
+        }
+    }
+}

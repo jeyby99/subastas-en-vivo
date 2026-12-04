@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Auction STOMP demo</title>
+<h1>Auction STOMP demo</h1>
+<button id="connect">Connect</button>
+<button id="publish" disabled>Publish sample bid</button>
+<p id="status" role="status">Disconnected</p>
+<ol id="events" aria-live="polite"></ol>
+<script>
+const connect = document.querySelector('#connect');
+const publish = document.querySelector('#publish');
+const status = document.querySelector('#status');
+const events = document.querySelector('#events');
+
+connect.onclick = () => {
+  connect.disabled = true;
+  status.textContent = 'Connecting';
+  const socket = new WebSocket('ws://' + location.host + '/ws', 'v12.stomp');
+  socket.onopen = () => socket.send('CONNECT\naccept-version:1.2\nhost:localhost\n\n\0');
+  socket.onmessage = ({ data }) => {
+    if (data.startsWith('CONNECTED')) {
+      socket.send('SUBSCRIBE\nid:auction-price\ndestination:/topic/auctions/demo/price\n\n\0');
+      status.textContent = 'Connected';
+      publish.disabled = false;
+    } else if (data.startsWith('MESSAGE')) {
+      const body = data.slice(data.indexOf('\n\n') + 2).replace(/\0$/, '');
+      const { price, version } = JSON.parse(body);
+      const item = document.createElement('li');
+      item.textContent = 'Price $' + price + ' · version ' + version;
+      events.prepend(item);
+    }
+  };
+  socket.onclose = () => {
+    connect.disabled = false;
+    publish.disabled = true;
+    status.textContent = 'Disconnected';
+  };
+};
+
+publish.onclick = async () => {
+  try {
+    const response = await fetch('/demo/bids', { method: 'POST' });
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+  } catch (error) {
+    status.textContent = 'Publish failed: ' + error.message;
+  }
+};
+</script>

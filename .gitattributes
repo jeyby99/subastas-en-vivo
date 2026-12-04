@@ -1,0 +1,4 @@
+# Shell scripts run on Linux servers and runners: keep LF line endings.
+*.sh text eol=lf
+# The Maven wrapper also runs on Linux (Docker build, CI): keep LF line endings.
+mvnw text eol=lf

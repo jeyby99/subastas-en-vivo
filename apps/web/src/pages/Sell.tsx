@@ -1,0 +1,230 @@
+import { useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { Link, Navigate, useNavigate, useParams } from 'react-router';
+import { api, isApiError, type Auction, type Category } from '../api';
+import { AuctionCard } from '../components/AuctionCard';
+import { Icon } from '../components/Icon';
+import { categories, formatPrice } from '../lib/format';
+import { shrinkPhoto } from '../lib/image';
+import { keys, useAuction, useNow } from '../lib/queries';
+import { useSession } from '../lib/session';
+
+interface SellForm {
+  title: string;
+  category: Category;
+  description: string;
+  startingPrice: number;
+  closesAt: string;
+}
+
+function localInputValue(date: Date): string {
+  const offset = date.getTimezoneOffset() * 60_000;
+  return new Date(date.getTime() - offset).toISOString().slice(0, 16);
+}
+
+/** Organisms / Publish Form, with the buyer preview from the Figma seller flow. */
+export function Sell() {
+  const { user, token, ready } = useSession();
+  const navigate = useNavigate();
+  const client = useQueryClient();
+  const now = useNow(30_000);
+  const [error, setError] = useState<string | null>(null);
+  const [photo, setPhoto] = useState<string | null>(null);
+  const { register, handleSubmit, watch, formState } = useForm<SellForm>({
+    defaultValues: {
+      title: '',
+      category: 'MUSIC',
+      description: '',
+      startingPrice: 80,
+      closesAt: localInputValue(new Date(Date.now() + 2 * 60 * 60_000)),
+    },
+  });
+  const errors = formState.errors;
+
+  if (ready && !user) return <Navigate to="/ingresar" state={{ from: '/vender' }} replace />;
+
+  const values = watch();
+  const preview: Auction = {
+    id: 'preview',
+    sellerId: user?.id ?? '',
+    sellerName: user?.displayName ?? '',
+    sellerCity: user?.city ?? '',
+    title: values.title || 'Título del artículo',
+    description: values.description,
+    category: values.category,
+    imageUrl: photo,
+    startingPrice: Number(values.startingPrice) || 0,
+    currentPrice: Number(values.startingPrice) || 0,
+    minimumRaise: 5,
+    bidCount: 0,
+    watchers: 0,
+    status: 'OPEN',
+    closesAt: values.closesAt ? new Date(values.closesAt).toISOString() : new Date(now + 3_600_000).toISOString(),
+    leaderId: null,
+    winnerBidId: null,
+    version: 0,
+    createdAt: new Date(now).toISOString(),
+  };
+
+  const submit = handleSubmit(async (form) => {
+    setError(null);
+    try {
+      const auction = await api.createAuction(token!, {
+        title: form.title,
+        description: form.description,
+        category: form.category,
+        startingPrice: Number(form.startingPrice),
+        closesAt: new Date(form.closesAt).toISOString(),
+        imageUrl: photo,
+      });
+      await client.invalidateQueries({ queryKey: keys.auctions });
+      navigate(`/vender/publicada/${auction.id}`);
+    } catch (caught) {
+      setError(isApiError(caught) ? caught.message : 'No pudimos publicar el artículo.');
+    }
+  });
+
+  return (
+    <>
+      <Link className="back" to="/subastas">
+        <Icon name="arrowLeft" size={16} /> Cancelar
+      </Link>
+      <div className="sell">
+        <section className="panel">
+          <h1>Publicar un artículo</h1>
+          <p className="muted">Define un precio inicial y la hora de cierre. Los compradores pujan en vivo hasta el cierre.</p>
+          <form className="form" onSubmit={submit} noValidate>
+            {error && (
+              <p className="toast error" role="alert">
+                {error}
+              </p>
+            )}
+            <label className={photo ? 'upload has-photo' : 'upload'}>
+              <input
+                className="sr-only"
+                type="file"
+                accept="image/*"
+                onChange={async (event) => {
+                  const file = event.target.files?.[0];
+                  if (!file) return;
+                  try {
+                    setPhoto(await shrinkPhoto(file));
+                  } catch {
+                    setError('No pudimos leer esa imagen. Prueba con otra foto.');
+                  }
+                }}
+              />
+              {photo ? (
+                <>
+                  <img src={photo} alt="Foto elegida" />
+                  <span>Cambiar foto</span>
+                </>
+              ) : (
+                <>
+                  <Icon name="plus" />
+                  Agregar foto
+                  <span className="hint">JPG o PNG. En el prototipo se guarda solo en este navegador.</span>
+                </>
+              )}
+            </label>
+            <label className="field">
+              Título
+              <input
+                placeholder="Ej.: Guitarra acústica"
+                aria-invalid={!!errors.title}
+                {...register('title', { required: 'Escribe un título.', minLength: { value: 3, message: 'Mínimo 3 caracteres.' } })}
+              />
+              {errors.title && <span className="field-error">{errors.title.message}</span>}
+            </label>
+            <label className="field">
+              Categoría
+              <select {...register('category')}>
+                {categories.map((category) => (
+                  <option key={category.value} value={category.value}>
+                    {category.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              Descripción
+              <textarea rows={3} placeholder="Estado, accesorios y detalles importantes" {...register('description')} />
+            </label>
+            <div className="form-row">
+              <label className="field">
+                Precio inicial (USD)
+                <input
+                  type="number"
+                  min={1}
+                  step={1}
+                  aria-invalid={!!errors.startingPrice}
+                  {...register('startingPrice', {
+                    valueAsNumber: true,
+                    min: { value: 1, message: 'Mínimo $1.' },
+                    required: 'Ingresa un precio.',
+                  })}
+                />
+                {errors.startingPrice && <span className="field-error">{errors.startingPrice.message}</span>}
+              </label>
+              <label className="field">
+                Hora de cierre
+                <input
+                  type="datetime-local"
+                  aria-invalid={!!errors.closesAt}
+                  {...register('closesAt', {
+                    required: 'Elige la hora de cierre.',
+                    validate: (value) =>
+                      new Date(value).getTime() > Date.now() + 60_000 || 'El cierre debe ser en el futuro.',
+                  })}
+                />
+                {errors.closesAt && <span className="field-error">{errors.closesAt.message}</span>}
+              </label>
+            </div>
+            <p className="hint">Cada puja suma al menos $5. El servidor cierra la subasta a la hora indicada.</p>
+            <button className="btn btn-primary btn-block" type="submit" disabled={formState.isSubmitting}>
+              {formState.isSubmitting ? 'Publicando…' : 'Publicar artículo'}
+            </button>
+          </form>
+        </section>
+
+        <aside className="preview" aria-label="Vista previa para compradores">
+          <h2 className="label">Vista del comprador</h2>
+          <div aria-hidden="true" style={{ pointerEvents: 'none' }}>
+            <AuctionCard auction={preview} now={now} />
+          </div>
+          <p className="info-note">
+            <Icon name="info" />
+            La subasta se cierra sola a la hora que elijas. El precio no puede cambiar después de la primera puja.
+          </p>
+        </aside>
+      </div>
+    </>
+  );
+}
+
+export function SellSuccess() {
+  const { id = '' } = useParams();
+  const { data: auction } = useAuction(id);
+  const now = useNow();
+  if (!auction) return <p className="muted">Cargando…</p>;
+  return (
+    <section className="success">
+      <div className="success-icon">
+        <Icon name="check" size={28} />
+      </div>
+      <h1>¡Tu subasta está en vivo!</h1>
+      <p className="muted">
+        {auction.title} recibe pujas hasta el {new Date(auction.closesAt).toLocaleString('es-EC', { dateStyle: 'medium', timeStyle: 'short' })}.
+        Precio inicial {formatPrice(auction.startingPrice)}.
+      </p>
+      <AuctionCard auction={auction} now={now} />
+      <Link className="btn btn-primary btn-block" to={`/subastas/${auction.id}`}>
+        Ver subasta
+      </Link>
+      <Link className="btn btn-secondary btn-block" to="/vender">
+        Publicar otro artículo
+      </Link>
+    </section>
+  );
+}

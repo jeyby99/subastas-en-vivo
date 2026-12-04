@@ -1,0 +1,67 @@
+# PROD stack on the PROD EC2 server (GPW-110, GPW-113). It pulls the images that the pipeline pushed
+# to Docker Hub from the main branch, and runs one API replica behind the load balancer.
+#
+#   cp prod.env.example prod.env        then fill in prod.env (never commit it)
+#   docker compose -f compose.prod.yml --env-file prod.env pull
+#   docker compose -f compose.prod.yml --env-file prod.env up -d
+#
+# Roll back by setting IMAGE_TAG to an earlier sha-<commit> tag and running "up -d" again.
+name: live-auctions-prod
+
+x-hardening: &hardening
+  restart: unless-stopped
+  security_opt:
+    - no-new-privileges:true
+
+services:
+  db:
+    <<: *hardening
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in prod.env}
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in prod.env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in prod.env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    mem_limit: 256m
+
+  api:
+    <<: *hardening
+    image: ${DOCKERHUB_USERNAME:?set DOCKERHUB_USERNAME in prod.env}/live-auctions-api:${IMAGE_TAG:-prod}
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
+      APP_CORS_ALLOWED_ORIGINS: ${APP_CORS_ALLOWED_ORIGINS:?set APP_CORS_ALLOWED_ORIGINS in prod.env}
+      APP_JWT_SECRET: ${APP_JWT_SECRET:?set APP_JWT_SECRET in prod.env}
+    deploy:
+      # One replica until the STOMP broker is shared (Sprint 3): each replica keeps its own in-memory
+      # broker, so with two a bid accepted by one replica never reaches the screens connected to the
+      # other (GPW-98). The row lock of ADR-0002 keeps the bidding rules with one replica.
+      replicas: 1
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      # Host port of the API target group of the load balancer (health check /actuator/health).
+      - "8281:8080"
+    mem_limit: 384m
+
+  web:
+    <<: *hardening
+    image: ${DOCKERHUB_USERNAME}/live-auctions-web:${IMAGE_TAG:-prod}
+    cap_drop:
+      - ALL
+    depends_on:
+      - api
+    ports:
+      - "8092:8080"
+    mem_limit: 128m
+
+volumes:
+  db-data:

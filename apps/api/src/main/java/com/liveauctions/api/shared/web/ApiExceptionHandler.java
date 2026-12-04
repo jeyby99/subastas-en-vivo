@@ -1,0 +1,118 @@
+package com.liveauctions.api.shared.web;
+
+import com.liveauctions.api.auction.domain.AuctionNotFoundException;
+import com.liveauctions.api.auction.domain.InvalidAuctionException;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import com.liveauctions.api.user.domain.EmailTakenException;
+import com.liveauctions.api.user.domain.InvalidCredentialsException;
+import com.liveauctions.api.user.domain.InvalidUserException;
+import com.liveauctions.api.user.domain.UnknownUserException;
+import com.liveauctions.api.user.domain.TooManyLoginAttemptsException;
+import com.liveauctions.api.auction.domain.AuctionClosedException;
+import com.liveauctions.api.auction.domain.BidTooLowException;
+import com.liveauctions.api.auction.domain.SellerCannotBidException;
+import java.util.Map;
+
+/** Turns exceptions into the contract's error responses. Clients decide by "code", never by "message". */
+@RestControllerAdvice
+class ApiExceptionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
+
+    @ExceptionHandler(InvalidAuctionException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    ApiError invalidAuction(InvalidAuctionException e) {
+        return ApiError.invalidField(e.field(), e.getMessage());
+    }
+
+    @ExceptionHandler(AuctionNotFoundException.class)
+    @ResponseStatus(HttpStatus.NOT_FOUND)
+    ApiError auctionNotFound() {
+        return ApiError.of("NOT_FOUND", "The auction does not exist.");
+    }
+
+    @ExceptionHandler(AuctionClosedException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    ApiError auctionClosed(AuctionClosedException e) {
+        return ApiError.of("AUCTION_CLOSED", e.getMessage());
+    }
+
+    @ExceptionHandler(SellerCannotBidException.class)
+    @ResponseStatus(HttpStatus.FORBIDDEN)
+    ApiError sellerCannotBid(SellerCannotBidException e) {
+        return ApiError.of("SELLER_CANNOT_BID", e.getMessage());
+    }
+
+    /** params.minimum lets the client show the lowest valid amount right away. */
+    @ExceptionHandler(BidTooLowException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    ApiError bidTooLow(BidTooLowException e) {
+        return new ApiError("BID_TOO_LOW", e.getMessage(), Map.of("minimum", e.minimum()));
+    }
+
+    /** A query or path value of the wrong type, e.g. ?status=FINISHED or an id that is not a UUID. */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    org.springframework.http.ResponseEntity<ApiError> wrongType(MethodArgumentTypeMismatchException e) {
+        if (UUID.class.equals(e.getRequiredType())) {
+            // No auction can have an id that is not a UUID.
+            return org.springframework.http.ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(ApiError.of("NOT_FOUND", "The auction does not exist."));
+        }
+        return org.springframework.http.ResponseEntity.badRequest()
+                .body(ApiError.invalidField(e.getName(), "The value of " + e.getName() + " is not valid."));
+    }
+
+    /** The body is not valid JSON or has a value of the wrong type, e.g. an unknown category. */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    ApiError unreadableBody() {
+        return ApiError.of("VALIDATION_ERROR", "The request body is not valid JSON for this endpoint.");
+    }
+
+        @ExceptionHandler(InvalidUserException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    ApiError invalidUser(InvalidUserException e) {
+        return ApiError.invalidField(e.field(), e.getMessage());
+    }
+
+    @ExceptionHandler(EmailTakenException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    ApiError emailTaken(EmailTakenException e) {
+        return ApiError.of("EMAIL_TAKEN", e.getMessage());
+    }
+
+    @ExceptionHandler(InvalidCredentialsException.class)
+    @ResponseStatus(HttpStatus.UNAUTHORIZED)
+    ApiError invalidCredentials(InvalidCredentialsException e) {
+        return ApiError.of("INVALID_CREDENTIALS", e.getMessage());
+    }
+
+    /** The token is valid, but its user was deleted: the client must sign in again. */
+    @ExceptionHandler(UnknownUserException.class)
+    @ResponseStatus(HttpStatus.UNAUTHORIZED)
+    ApiError unknownUser() {
+        return ApiError.of("UNAUTHORIZED", "Sign in to continue.");
+    }
+
+    @ExceptionHandler(TooManyLoginAttemptsException.class)
+    @ResponseStatus(HttpStatus.TOO_MANY_REQUESTS)
+    ApiError tooManyLoginAttempts(TooManyLoginAttemptsException e) {
+        return ApiError.of("TOO_MANY_ATTEMPTS", e.getMessage());
+    }
+
+    /** Anything unexpected: log it for us, and never send the stack trace to the client. */
+    @ExceptionHandler(Exception.class)
+    @ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)
+    ApiError unexpected(Exception e) {
+        log.error("Unexpected error", e);
+        return ApiError.of("INTERNAL_ERROR", "Something went wrong. Please try again.");
+    }
+}

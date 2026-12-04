@@ -1,0 +1,47 @@
+package com.liveauctions.api.auction.adapter.out.persistence;
+
+import com.liveauctions.api.auction.domain.AuctionStatus;
+import com.liveauctions.api.auction.domain.Category;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
+
+interface AuctionJpaRepository extends JpaRepository<AuctionEntity, UUID> {
+
+    /** One query loads auctions, items and sellers together (no N+1). A null filter means "any". */
+    @Query("""
+            select a from AuctionEntity a
+            join fetch a.item i
+            join fetch i.seller
+            where (:status is null or a.status = :status)
+              and (:category is null or i.category = :category)
+              and (:pattern is null
+                   or lower(i.title) like :pattern escape '!'
+                   or lower(i.description) like :pattern escape '!')
+            order by a.closesAt asc
+            """)
+    List<AuctionEntity> search(@Param("status") AuctionStatus status,
+                               @Param("category") Category category,
+                               @Param("pattern") String pattern);
+
+    @Query("""
+            select a from AuctionEntity a
+            join fetch a.item i
+            join fetch i.seller
+            where a.id = :id
+            """)
+    Optional<AuctionEntity> findWithItemAndSeller(@Param("id") UUID id);
+
+        /**
+     * SELECT ... FOR UPDATE on the auction row only (no join fetch, so items and users stay unlocked).
+     * A second buyer waits here until the first transaction ends (ADR-0002).
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select a from AuctionEntity a where a.id = :id")
+    Optional<AuctionEntity> lockById(@Param("id") UUID id);
+}

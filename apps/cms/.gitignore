@@ -1,0 +1,10 @@
+.env
+.tmp/
+node_modules/
+.strapi/
+.cache/
+dist/
+build/
+.strapi-updater.json
+public/uploads/*
+!public/uploads/.gitkeep

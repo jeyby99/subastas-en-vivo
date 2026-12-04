@@ -1,0 +1,101 @@
+import { Link, useSearchParams } from 'react-router';
+import type { Category } from '../api';
+import { AuctionCard } from '../components/AuctionCard';
+import { categories, displayStatus } from '../lib/format';
+import { useAuctions, useNow } from '../lib/queries';
+
+export function AuctionList() {
+  const { data: auctions, isPending, isError, refetch } = useAuctions();
+  const [params, setParams] = useSearchParams();
+  const now = useNow();
+  const category = (params.get('categoria') as Category | null) ?? null;
+  const query = (params.get('q') ?? '').trim().toLocaleLowerCase('es');
+
+  const setCategory = (value: Category | null) => {
+    const next = new URLSearchParams(params);
+    if (value) next.set('categoria', value);
+    else next.delete('categoria');
+    setParams(next, { replace: true });
+  };
+
+  const live = (auctions ?? []).filter((auction) => displayStatus(auction, now) !== 'closed');
+  const visible = live
+    .filter((auction) => !category || auction.category === category)
+    .filter((auction) => !query || auction.title.toLocaleLowerCase('es').includes(query))
+    .sort((a, b) => Date.parse(a.closesAt) - Date.parse(b.closesAt));
+  const closed = (auctions ?? []).filter((auction) => displayStatus(auction, now) === 'closed');
+
+  return (
+    <>
+      <section className="hero">
+        <div>
+          <h1>Puja en vivo, gana limpio.</h1>
+          <p>Todos ven cada puja al instante y el servidor cierra cada subasta justo a tiempo.</p>
+        </div>
+        <Link className="btn btn-gold" to="/como-funciona">
+          Cómo funciona
+        </Link>
+      </section>
+
+      <div className="list-head">
+        <h1>En vivo ahora</h1>
+        <p className="muted">
+          {live.length} {live.length === 1 ? 'subasta recibe' : 'subastas reciben'} pujas en este momento.
+        </p>
+      </div>
+
+      <div className="chips" role="group" aria-label="Categorías">
+        <button className="chip" type="button" aria-pressed={!category} onClick={() => setCategory(null)}>
+          Todas
+        </button>
+        {categories.map((item) => (
+          <button
+            key={item.value}
+            className="chip"
+            type="button"
+            aria-pressed={category === item.value}
+            onClick={() => setCategory(item.value)}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      {isPending && <p className="muted">Cargando subastas…</p>}
+      {isError && (
+        <div className="empty">
+          <p>No pudimos cargar las subastas.</p>
+          <button className="btn btn-secondary" type="button" onClick={() => void refetch()}>
+            Reintentar
+          </button>
+        </div>
+      )}
+      {auctions && visible.length === 0 && (
+        <div className="empty">
+          <p>No hay subastas que coincidan con tu búsqueda.</p>
+        </div>
+      )}
+
+      <ul className="auction-list">
+        {visible.map((auction) => (
+          <li key={auction.id}>
+            <AuctionCard auction={auction} now={now} />
+          </li>
+        ))}
+      </ul>
+
+      {closed.length > 0 && (
+        <section style={{ marginTop: 40 }}>
+          <h2>Cerradas recientemente</h2>
+          <ul className="auction-list">
+            {closed.map((auction) => (
+              <li key={auction.id}>
+                <AuctionCard auction={auction} now={now} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </>
+  );
+}
