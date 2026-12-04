@@ -3,7 +3,7 @@
 #
 # 1. Installs Docker, enables it at boot and lets ec2-user run it.
 # 2. Installs the Docker Compose plugin (pinned version, checked with its SHA-256).
-# 3. Adds a swap file, so PostgreSQL, two API replicas and the web app fit on a small server.
+# 3. Adds a swap file, so PostgreSQL, the API and the web app fit on a small server.
 # 4. With --env: downloads infra/compose.<env>.yml to /opt/live-auctions, creates <env>.env with a
 #    database password and a token signing key (APP_JWT_SECRET) generated on the server (they never
 #    leave it) and starts the stack.

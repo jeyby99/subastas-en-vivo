@@ -35,7 +35,7 @@ flowchart LR
 | 3 | `e2e-tests` | Starts that image and runs Playwright on desktop and mobile viewports: health, browse, search, deep link, sign-in and bid rules | every push and PR |
 | 3 | `load-tests` | Starts that image and runs k6 with 20 virtual users. Fails if more than 1% of requests fail or p95 > 500 ms | every push and PR |
 | 4 | `publish-image` | Pushes **the same tested images** to Docker Hub as `live-auctions-web` and `live-auctions-api`, each tagged `:qa` or `:prod`, `:sha-<commit>` and the release version (`:1.2.0` on `main`, `:1.2.0-qa.<run>` on `test`) | push to `test` or `main` |
-| 5 | `deploy-qa` | SSH to the QA server and deploy the release: through the Compose stack when the server has it (web app and two API replicas, checks `/health` and `/api/auctions`), otherwise the web container alone (checks `/health`). Rolls back to the previous release if the check fails | push to `test` |
+| 5 | `deploy-qa` | SSH to the QA server and deploy the release: through the Compose stack when the server has it (web app and API, checks `/health` and `/api/auctions`), otherwise the web container alone (checks `/health`). Rolls back to the previous release if the check fails | push to `test` |
 | 5 | `deploy-prod` | Same as QA, but the `production` environment waits for a reviewer to approve | push to `main` |
 | 6 | `release-apps` | After a successful deployment, creates the GitHub release `vX.Y.Z` (PROD) or `vX.Y.Z-qa.<run>` (QA, pre-release) with the list of changes, and attaches the APK and the Windows app of that environment | push to `test` or `main` |
 

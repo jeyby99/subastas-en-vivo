@@ -14,7 +14,7 @@
 The web, Android and desktop apps need a public API for each environment. The branch model is
 dev → test (QA) → main (PROD), and every environment runs the images of GPW-110 with Docker
 Compose. This task puts an Application Load Balancer and an Amazon API Gateway HTTP API in front of
-the server of each environment, so the API runs as two replicas and the apps get an HTTPS address.
+the server of each environment, so the apps get an HTTPS address and only the load balancer reaches the containers.
 
 The environments run in the AWS Academy Learner Lab. Its credentials expire with each lab session
 (about four hours), and the load balancer costs money even while the lab is stopped (about USD 0.80
@@ -36,13 +36,13 @@ Not applicable: this task builds infrastructure and does not change the auction 
    other security groups do not change. Without `ExistingInstanceId` it creates one EC2 instance with
    Docker and Docker Compose (`bootstrap-al2023.sh`).
 3. **Given** the security groups of the stack, **then** they let only the load balancer reach the web
-   and API ports of the server (QA 8091, 8181-8182; PROD 8092, 8281-8282), and open SSH only to the
+   and API ports of the server (QA 8091 and 8181; PROD 8092 and 8281), and open SSH only to the
    CIDRs passed in `SshCidr1` to `SshCidr4`. On a reused server the stack does not change its own
    groups. **While the load balancer exists**, the public rule for the web port (8091 in QA, 8092 in
    PROD) is removed from them, so the web app is reached only through the load balancer. When the
    environment is deleted after the demo, the rule comes back, so QA stays reachable between demos.
 4. **Given** the load balancer, **then** `/api/*`, `/ws`, `/ws/*` and `/actuator/health` go to the
-   target group of the two API replicas (health check `/actuator/health`) and everything else goes to
+   target group of the API (one replica, see GPW-110; health check `/actuator/health`) and everything else goes to
    the web app (health check `/health`).
 5. **Given** the API Gateway stage, **then** `ANY /api/{proxy+}` and `GET /actuator/health` are
    proxied to the load balancer of the same environment, with throttling (50 requests per second,
@@ -121,3 +121,5 @@ None. Answered by the Product Owner on 2026-12-03:
 - The environment is created before the demo and deleted after it; it does not stay up all week.
 - While the load balancer exists, port 8091 of the QA server is closed to the internet, so only the
   load balancer reaches the web app (criterion 3).
+- Later the same day (review of the GPW-98 spec): the API target group has one target, because QA and
+  PROD run one API replica until the STOMP broker is shared in Sprint 3 (criterion 4).
