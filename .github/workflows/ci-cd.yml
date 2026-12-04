@@ -34,6 +34,9 @@ permissions:
 
 env:
   NODE_VERSION: 22
+  # GPW-100: only the builds that deploy (a push to test or main) use VITE_API_MODE_<env> = http.
+  # Pull requests and dev keep the sample data, because the E2E tests run the web image without an API.
+  DEPLOY_BUILD: ${{ github.event_name == 'push' && (github.ref_name == 'test' || github.ref_name == 'main') }}
   # The desktop workspace pulls in Electron; CI does not need its binary.
   ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
 
@@ -218,6 +221,8 @@ jobs:
     name: Docker - build the web image
     needs: [web-unit-tests, api-tests]
     runs-on: ubuntu-latest
+    outputs:
+      api-mode: ${{ steps.api.outputs.mode }}
     steps:
       - uses: actions/checkout@v7
 
@@ -561,10 +566,19 @@ jobs:
           npm ci
           npx --workspace live-auctions-web playwright install --with-deps chromium
 
+      # An image built for the real API (a deployment to QA or PROD) has no sample data and no API
+      # behind it here, so the tests tagged @mock-data are skipped; health, headers, the CSP and the
+      # /api and /ws reachability still run against the image that is pushed.
       - name: Run Playwright on desktop and mobile viewports
-        run: npm run test:e2e -w live-auctions-web
+        run: |
+          if [ "$API_MODE" = "http" ]; then
+            npm run test:e2e -w live-auctions-web -- --grep-invert @mock-data
+          else
+            npm run test:e2e -w live-auctions-web
+          fi
         env:
           E2E_BASE_URL: http://127.0.0.1:8080
+          API_MODE: ${{ needs.docker-image.outputs.api-mode }}
 
       - name: Keep the Playwright report
         if: always()
