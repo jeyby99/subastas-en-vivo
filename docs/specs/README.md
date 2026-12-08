@@ -101,3 +101,9 @@ Changes to an auction and its bids go through the aggregate, inside one transact
 | GPW-103 | Covered by the specs of GPW-110 and GPW-114, which extend its CI and Docker Compose stack | Joel Paredes | n/a |
 | GPW-108, GPW-111 | No spec: process tasks (accepting the sprint and the demo, this SDD guide) | Joel Paredes | n/a |
 | Every other Sprint 2 task (GPW-94 to GPW-118) | To be written by each owner from `_template.md` and added to this table | Task owner | Missing |
+
+## Sprint 3 specs
+
+| Task | Spec | Owner | Status |
+|---|---|---|---|
+| GPW-130, GPW-131 | [Close auctions automatically and determine the winner](GPW-130-auto-close.md) | Julián Guevara | Draft |
