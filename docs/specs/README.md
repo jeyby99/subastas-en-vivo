@@ -60,6 +60,8 @@ Every spec has a *Domain model* section. It names the bounded context and the ag
 | Due auction | An `OPEN` auction whose `closesAt` has passed on the server clock; the closing scheduler closes it within 2 seconds (GPW-130) | `Auction.isDueAt(now)` |
 | Final price | The amount of the winning bid, shown once the auction is `CLOSED` with a winner (GPW-131) | `Auction.finalPrice()` |
 | Outcome | The result of an auction: `PENDING` until it is paid, `SOLD`, or `CLOSED_WITHOUT_SALE` when nobody bid | `Auction.outcome` (`AuctionOutcome`) |
+| Payment attempt | One charge of the winning bid at the payment provider, for the final price, `PENDING` until the provider reports `SUCCEEDED` or `FAILED` (GPW-133) | `PaymentAttempt` (`status`, `amount`, `providerReference`) |
+| Provider event | A signed notification from the payment provider; each one is applied at most once | `ProviderEvent`, table `provider_events` |
 | Recovery window | The time a winner has to fix a declined payment before the next bidder is offered the item | `PaymentAttempt.recoveryDeadline` |
 | Withdrawal | A winner who gives up the purchase voluntarily; carries a penalty, unlike a declined payment | `Withdrawal` (`penaltyAmount`) |
 | Next eligible bidder | The highest other bidder, who is offered the purchase after a withdrawal or an expired window (PO-15) | Chosen by amount among `Bid`s that are not the winner's |
