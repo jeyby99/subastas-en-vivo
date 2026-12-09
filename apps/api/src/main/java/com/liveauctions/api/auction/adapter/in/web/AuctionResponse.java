@@ -1,13 +1,15 @@
 package com.liveauctions.api.auction.adapter.in.web;
 
 import com.liveauctions.api.auction.domain.Auction;
+import com.liveauctions.api.auction.domain.AuctionOutcome;
 import com.liveauctions.api.auction.domain.AuctionStatus;
 import com.liveauctions.api.auction.domain.Category;
+import com.liveauctions.api.auction.domain.Winner;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
-/** JSON shape of the OpenAPI "Auction" schema. */
+/** JSON shape of the OpenAPI "Auction" schema. The winner is public data only: id and display name. */
 record AuctionResponse(
         UUID id,
         UUID sellerId,
@@ -26,6 +28,9 @@ record AuctionResponse(
         Instant closesAt,
         UUID leaderId,
         UUID winnerBidId,
+        AuctionOutcome outcome,
+        Winner winner,
+        BigDecimal finalPrice,
         long version,
         Instant createdAt) {
 
@@ -51,6 +56,9 @@ record AuctionResponse(
                 a.closesAt(),
                 a.leaderId(),
                 a.winnerBidId(),
+                a.outcome(),
+                a.winner(),
+                a.finalPrice(),
                 a.version(),
                 a.createdAt());
     }

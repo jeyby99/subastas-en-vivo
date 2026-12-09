@@ -92,6 +92,11 @@ Install `app/build/outputs/apk/debug/app-debug.apk` on the emulator. The app is 
 
 After `npm run dev`, open http://127.0.0.1:5173 and follow the demo script in [`apps/web/README.md`](apps/web/README.md).
 
+## Architecture
+
+- [Architecture overview](docs/architecture/README.md): containers, contracts and decision records (ADRs).
+- [Design principles and architectures](docs/architecture/design-principles.md): SOLID, DRY, KISS, YAGNI and the architectures in use, each with an example from the code.
+
 ## Planning
 
 - [Sprint 1 review](docs/sprints/sprint-1-review.md): delivered, open PRs and pending items.
