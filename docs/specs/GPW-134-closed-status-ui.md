@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Joel Paredes |
 | Reviewer | Julián Guevara |
-| Approved by (Product Owner) and date | |
+| Approved by (Product Owner) and date | Steven (PR #116), 2026-12-09 |
 | Jira | GPW-134, story GPW-83 (US-25) |
 | Requirements | US-25 (FR-027, PO-06, PO-07); US-23 rule "the server clock decides"; contract of GPW-130/131 and GPW-133 |
 
@@ -65,7 +65,7 @@ No change to the API: this task reads the fields that GPW-130/131 and GPW-133 ad
 | `apps/web/src/api/types.ts` | `Auction` and the `status` event gain `outcome` (`PENDING`, `SOLD`, `CLOSED_WITHOUT_SALE`), `winner` (`{ id, displayName }` or `null`), `finalPrice` (`number` or `null`) and `paymentStatus` (`PENDING`, `SUCCEEDED`, `FAILED`, `null`, optional until PR #115 is merged) |
 | `AuctionApi` (`client.ts`) | New prototype-only `simulatePayment(auctionId)`; in `http` mode it fails like the other prototype controls |
 | Screens | Room (bid panel and badge), auction list (cards and the closed section), *Mi cuenta* |
-| Figma | New page *GPW-134 · Closed states* in *Live Auctions · Design System & Prototypes*, built from the existing components |
+| Figma | Page *GPW-134 · Closed states* in [Live Auctions · GPW-134 Closed states](https://www.figma.com/design/oUabiCFjcQcmsrHU6mh9Wc). The team file *Live Auctions · Design System & Prototypes* is view-only for the owner of this task, so the components it needs were copied there with the same variables and styles, and extended: *Badge* (Closing, No sale, Sold), *Bid Status* (Won pending, Closed, Payment failed, Sold), *Auction Card* (optional result line) and a closed *Bid Panel*. The page can be copied into the team file later |
 
 ## Plan
 
@@ -83,7 +83,7 @@ All in `apps/web`:
 
 ## Tasks
 
-- [ ] Figma page *GPW-134 · Closed states* (room panel and card, four states, three widths)
+- [x] Figma page *GPW-134 · Closed states* (room panel for each viewer, card in four states at the three list widths)
 - [x] Types and `auctionResult`, with unit tests
 - [x] Cache patch of the `status` event and `useClosingFallback`, with unit tests
 - [x] Badge, card, list, bid panel and *Mi cuenta*, with Testing Library tests per state

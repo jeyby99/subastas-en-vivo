@@ -56,7 +56,10 @@ Every spec has a *Domain model* section. It names the bounded context and the ag
 | Minimum raise | The smallest amount over the current price that a new bid must add ($5) | `Auction.minimumRaise` |
 | Current price | The latest accepted bid, or the starting price if there is none | `Auction.currentPrice` |
 | Seller / Buyer | Roles of the same `User`. A seller cannot bid on their own auction | `User`, rule `SELLER_CANNOT_BID` |
-| Provisional winner | The highest accepted bid when the auction closes, before payment | `Auction` → `Bid` with status `WINNER` |
+| Provisional winner | The highest accepted bid when the auction closes, before payment | `Auction.winner` (`Winner`) → `Bid` with status `WON` (the other bids become `LOST`) |
+| Due auction | An `OPEN` auction whose `closesAt` has passed on the server clock; the closing scheduler closes it within 2 seconds (GPW-130) | `Auction.isDueAt(now)` |
+| Final price | The amount of the winning bid, shown once the auction is `CLOSED` with a winner (GPW-131) | `Auction.finalPrice()` |
+| Outcome | The result of an auction: `PENDING` until it is paid, `SOLD`, or `CLOSED_WITHOUT_SALE` when nobody bid | `Auction.outcome` (`AuctionOutcome`) |
 | Recovery window | The time a winner has to fix a declined payment before the next bidder is offered the item | `PaymentAttempt.recoveryDeadline` |
 | Withdrawal | A winner who gives up the purchase voluntarily; carries a penalty, unlike a declined payment | `Withdrawal` (`penaltyAmount`) |
 | Next eligible bidder | The highest other bidder, who is offered the purchase after a withdrawal or an expired window (PO-15) | Chosen by amount among `Bid`s that are not the winner's |
@@ -110,4 +113,7 @@ Changes to an auction and its bids go through the aggregate, inside one transact
 | GPW-130, GPW-131 | [Close auctions automatically and determine the winner](GPW-130-auto-close.md) | Julián Guevara | Approved |
 | GPW-132 | [Expose Swagger UI with JWT authorization, protected in QA and disabled in PROD](GPW-132-swagger-auth.md) | Julián Guevara | Approved |
 | GPW-133 | [Charge the winner in Stripe test mode and confirm the payment with a signed webhook](GPW-133-stripe-webhook.md) | Julián Guevara | Approved |
-| GPW-134 | [Show the closed status, final price and winner on every screen](GPW-134-closed-status-ui.md) | Joel Paredes | Draft |
+| GPW-134 | [Show the closed status, final price and winner on every screen](GPW-134-closed-status-ui.md) | Joel Paredes | Approved |
+| GPW-135 | [Manage client state with Zustand and server state with TanStack Query refreshed by STOMP events](GPW-135-zustand-state.md) | Joel Paredes | Approved |
+| GPW-142 | [Add Sentry error monitoring to the web app and the API with an e-mail alert](GPW-142-sentry.md) | Joel Paredes | Approved |
+| GPW-143 | [Add a persistent dark mode and check WCAG 2.2 AA accessibility on the main screens](GPW-143-dark-mode-a11y.md) | Joel Paredes | Approved |
