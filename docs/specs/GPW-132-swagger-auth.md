@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Julián Guevara |
 | Reviewer | Steven Morales |
-| Approved by (Product Owner) and date | |
+| Approved by (Product Owner) and date | Steven Morales (PO), 2026-12-08 |
 | Jira | GPW-132 (epic GPW-58) |
 | Requirements | Requirement 18 of the course (documentation such as Swagger); OWASP Top 10 2025 A02 Security Misconfiguration, A05 in 2021 (`docs/security/owasp.md`) |
 
@@ -84,5 +84,9 @@ Not a domain change. Swagger is a developer tool around the Accounts, Catalog an
 
 ## Open questions for the Product Owner
 
-- The Jira task asks for the docs credentials in GitHub secrets, but QA and PROD read their secrets from the server's environment file, which the bootstrap script fills. Is it fine to generate the docs password on the server, like `APP_JWT_SECRET` (proposed)?
-- Is `/api/docs` acceptable as the Swagger URL instead of `/swagger-ui`? The Jira check *PROD answers 404 for `/swagger-ui`* would become *PROD answers 404 for `/api/docs`*, because `/swagger-ui` belongs to the web app in every environment.
+None. Answered by the Product Owner on 2026-12-08 (review of the spec):
+
+- The docs password is generated on the server, like `APP_JWT_SECRET`, so it is never in Git. The
+  Product Owner updates the Jira step of GPW-132 to match.
+- `/api/docs` is the Swagger URL, because the load balancer and Nginx route only `/api/*` to the API.
+  The Jira check becomes "PROD answers 404 for `/api/docs`".
