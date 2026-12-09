@@ -8,6 +8,8 @@ export const keys = {
   auctions: ['auctions'] as const,
   auction: (id: string) => ['auctions', id] as const,
   bids: (id: string) => ['auctions', id, 'bids'] as const,
+  /** The signed-in user of a token (GET /api/auth/me), GPW-135. */
+  me: (token: string) => ['me', token] as const,
 };
 
 export const useAuctions = () => useQuery({ queryKey: keys.auctions, queryFn: () => api.listAuctions() });
