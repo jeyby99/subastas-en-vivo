@@ -119,7 +119,7 @@ textarea {
   font-weight: 600;
 }
 
-.navbar-links a {
+.navbar-links a:not(.btn) {
   color: var(--color-text-on-inverse-secondary);
 }
 

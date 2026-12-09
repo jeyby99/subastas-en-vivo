@@ -37,7 +37,7 @@ export function Layout() {
   return (
     <div className="app">
       {isDemo && (
-        <div className="demo-bar" role="note">
+        <div className="demo-bar" role="region" aria-label="Aviso del prototipo">
           Prototipo Sprint 1: datos de ejemplo guardados en este navegador. Abre dos pestañas para ver las pujas en vivo.
         </div>
       )}
@@ -56,8 +56,17 @@ export function Layout() {
             <Link className="btn btn-gold btn-sm" to="/vender">
               Vender un artículo
             </Link>
-            <Link to={user ? '/cuenta' : '/ingresar'} aria-label={user ? 'Mi cuenta' : 'Ingresar'}>
-              {user ? <span className="avatar">{initials(user.displayName)}</span> : 'Ingresar'}
+            <Link to={user ? '/cuenta' : '/ingresar'}>
+              {user ? (
+                <>
+                  <span className="avatar" aria-hidden="true">
+                    {initials(user.displayName)}
+                  </span>
+                  <span className="sr-only">Mi cuenta</span>
+                </>
+              ) : (
+                'Ingresar'
+              )}
             </Link>
           </nav>
           <ThemeToggle />
