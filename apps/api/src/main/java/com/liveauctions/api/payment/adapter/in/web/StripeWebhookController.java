@@ -3,7 +3,6 @@ package com.liveauctions.api.payment.adapter.in.web;
 import com.liveauctions.api.payment.application.port.in.ConfirmPaymentUseCase;
 import com.liveauctions.api.payment.domain.ProviderEvent;
 import com.liveauctions.api.shared.web.ApiError;
-import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
@@ -32,12 +31,12 @@ class StripeWebhookController {
     }
 
     @PostMapping("/api/webhooks/stripe")
-    ResponseEntity<Map<String, Object>> receive(@RequestBody(required = false) String payload,
+    ResponseEntity<WebhookReceipt> receive(@RequestBody(required = false) String payload,
                                                 @RequestHeader(name = "Stripe-Signature", required = false)
                                                 String signature) {
         ProviderEvent event = verifier.verify(payload, signature);
         ConfirmPaymentUseCase.Confirmation result = confirmPayment.confirm(event);
-        return ResponseEntity.ok(Map.of("received", true, "result", result.name()));
+        return ResponseEntity.ok(WebhookReceipt.of(result));
     }
 
     /** 400 and nothing changes (criterion 4); the reason stays in the log, not in the answer. */
