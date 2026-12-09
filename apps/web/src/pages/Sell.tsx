@@ -193,7 +193,7 @@ export function Sell() {
 
         <aside className="preview" aria-label="Vista previa para compradores">
           <h2 className="label">Vista del comprador</h2>
-          <div aria-hidden="true" style={{ pointerEvents: 'none' }}>
+          <div inert>
             <AuctionCard auction={preview} now={now} />
           </div>
           <p className="info-note">
