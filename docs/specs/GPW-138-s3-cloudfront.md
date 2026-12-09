@@ -24,10 +24,13 @@ Not applicable: this task changes where the front end is hosted, not the domain.
 1. **Given** the QA web build is uploaded, **when** a user opens `https://<distribution>.cloudfront.net`, **then** the web app loads over HTTPS.
 2. **Given** a user on the CloudFront URL, **when** they register, sign in and place a bid, **then** every `/api/*` call returns the same result as on the EC2 URL.
 3. **Given** two windows on the CloudFront URL, **when** one places a bid, **then** the other shows it without reloading (`/ws` upgrades with `101 Switching Protocols` through CloudFront).
-4. **Given** a deep link such as `/auctions/<id>`, **when** it is opened directly or reloaded, **then** the app shows that page instead of an S3 error (SPA fallback).
+4. **Given** a deep link such as `/auctions/<id>`, **when** it is opened directly or reloaded, **then** the app shows that page instead of an S3 error: a CloudFront Function rewrites paths without a file extension to `/index.html`.
 5. **Given** the bucket, **when** someone requests an object from its S3 URL directly, **then** S3 answers `403 Access Denied`: only CloudFront can read it (Origin Access Control).
 6. **Given** a push to `test`, **when** the pipeline finishes, **then** the new build is in the bucket and CloudFront serves it within minutes (cache invalidation).
 7. **Given** the Astro landing build, **when** it is opened from its own CloudFront URL, **then** the landing loads over HTTPS.
+8. **Given** an unknown auction id, **when** `GET /api/auctions/<unknown id>` is called through CloudFront, **then** it still answers `404` with `code: NOT_FOUND`: the SPA rewrite never touches `/api/*` or `/ws*`.
+9. **Given** a file that does not exist under `/assets/`, **when** it is requested, **then** CloudFront answers `404`, not `index.html`, as `apps/web/nginx.conf` does with `try_files $uri =404`.
+10. **Given** any page of the web app served by CloudFront, **when** its headers are read, **then** they carry the same `Content-Security-Policy`, `X-Content-Type-Options`, `X-Frame-Options` and `Referrer-Policy` as `apps/web/nginx.conf`, plus `Strict-Transport-Security`.
 
 ## Contract
 
@@ -50,7 +53,8 @@ Not applicable: this task changes where the front end is hosted, not the domain.
 | Behavior `/api/*` | Origin 2, all HTTP methods, cache policy `CachingDisabled`, origin request policy `AllViewerExceptHostHeader` (forwards the JWT `Authorization` header, query strings and `Origin`) |
 | Behavior `/ws*` | Origin 2, cache policy `CachingDisabled`, origin request policy `AllViewerExceptHostHeader` (CloudFront supports WebSocket upgrades) |
 | Default behavior `*` | Origin 1 (S3), cache policy `CachingOptimized` |
-| SPA fallback | Custom error responses: 403 and 404 → `/index.html` with status 200 |
+| SPA fallback | CloudFront Function `live-auctions-spa-rewrite` (JavaScript 2.0 runtime) on the **viewer request** of the default `*` behavior only: if the last segment of the path has no `.`, the URI becomes `/index.html`. No custom error responses: they apply to the whole distribution and would turn the API errors into `index.html` with `200` |
+| Security headers | Response headers policy `live-auctions-web-security-headers` on the default `*` behavior, with origin override on: the CSP string of `apps/web/nginx.conf` copied exactly, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin` and `Strict-Transport-Security: max-age=31536000`. `/api/*` and `/ws*` keep the headers that Nginx on the QA server already adds. If GPW-142 (Sentry) is merged first, its `https://*.sentry.io` in `connect-src` is copied too |
 | CloudFront distribution (landing) | Its own bucket with OAC, default root object `index.html` |
 
 **Steps**
@@ -69,6 +73,7 @@ Not applicable: this task changes where the front end is hosted, not the domain.
 | CloudFront caches an old `index.html` | Invalidate `/*` after each upload; hashed assets can stay cached |
 | `/api` or `/ws` blocked by CORS | Add the CloudFront URL to `APP_CORS_ALLOWED_ORIGINS` before testing |
 | Lab budget | S3 and CloudFront stay inside the free tier for this traffic; both distributions are disabled and deleted after the review |
+| The CSP of CloudFront drifts from the one in `nginx.conf` | Criterion 10 compares both with `curl -I`; any change to the CSP in `nginx.conf` must be copied to the response headers policy in the same pull request |
 
 ## Tasks
 
@@ -90,6 +95,9 @@ Not applicable: this task changes where the front end is hosted, not the domain.
 | 5 | `curl -I https://<bucket>.s3.amazonaws.com/index.html` returns 403 | Manual |
 | 6 | Push to `test`; the job is green and the new version is visible | CI + manual |
 | 7 | Open the landing CloudFront URL | Manual |
+| 8 | `curl -i https://<distribution>.cloudfront.net/api/auctions/00000000-0000-0000-0000-000000000000` returns `404` with `NOT_FOUND` | Manual |
+| 9 | `curl -I https://<distribution>.cloudfront.net/assets/missing.js` returns `404` | Manual |
+| 10 | `curl.exe -I https://<distribution>.cloudfront.net/` and `curl.exe -I http://<QA server>:8091/` show the same CSP and security headers; CloudFront adds `Strict-Transport-Security` | Manual |
 
 ## Out of scope
 
