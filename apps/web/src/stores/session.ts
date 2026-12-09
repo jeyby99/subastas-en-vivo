@@ -1,6 +1,6 @@
 /**
  * Session token of the signed-in user (GPW-135). The browser owns it, so it lives in Zustand.
- * The user it belongs to is server data and lives in TanStack Query (lib/session.tsx).
+ * The user it belongs to is server data and lives in TanStack Query (lib/session.ts).
  *
  * The token stays in localStorage behind the Content-Security-Policy (ADR-0004), under the same key
  * and in the same raw format as before this store, so nobody is signed out by the change.
@@ -27,14 +27,29 @@ function local(): Storage | null {
   }
 }
 
+/**
+ * Runs a write to localStorage. When the browser refuses it (storage full, private mode, blocked in a
+ * WebView), the session still works in memory until the tab closes, instead of failing half-way.
+ */
+function write(change: (storage: Storage) => void) {
+  const storage = local();
+  if (!storage) return;
+  try {
+    change(storage);
+  } catch {
+    // Not stored: the token lives only in this tab.
+  }
+}
+
 /** Keeps the token as a plain string instead of the JSON envelope persist writes by default. */
 const rawTokenStorage: PersistStorage<StoredSession> = {
   getItem: (name) => ({ state: { token: local()?.getItem(name) ?? null }, version: 0 }),
-  setItem: (name, value) => {
-    if (value.state.token) local()?.setItem(name, value.state.token);
-    else local()?.removeItem(name);
-  },
-  removeItem: (name) => local()?.removeItem(name),
+  setItem: (name, value) =>
+    write((storage) => {
+      if (value.state.token) storage.setItem(name, value.state.token);
+      else storage.removeItem(name);
+    }),
+  removeItem: (name) => write((storage) => storage.removeItem(name)),
 };
 
 export const useSessionStore = create<SessionState>()(

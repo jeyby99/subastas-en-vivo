@@ -1,7 +1,8 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TOKEN_KEY, useSessionStore } from './session';
 
 afterEach(() => {
+  vi.restoreAllMocks();
   window.localStorage.clear();
   useSessionStore.setState({ token: null });
 });
@@ -47,5 +48,19 @@ describe('session store (GPW-135)', () => {
     await Promise.resolve();
 
     expect(useSessionStore.getState().token).toBe('jwt-4');
+  });
+
+  it('keeps the session for this tab when the browser refuses to store it', () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Storage is full', 'QuotaExceededError');
+    });
+    vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+      throw new DOMException('Storage is blocked', 'SecurityError');
+    });
+
+    expect(() => useSessionStore.getState().setToken('jwt-5')).not.toThrow();
+    expect(useSessionStore.getState().token).toBe('jwt-5');
+    expect(() => useSessionStore.getState().clear()).not.toThrow();
+    expect(useSessionStore.getState().token).toBeNull();
   });
 });
