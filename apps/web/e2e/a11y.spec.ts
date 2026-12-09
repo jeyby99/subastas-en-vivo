@@ -24,7 +24,7 @@ const screens: Record<string, (page: Page) => Promise<void>> = {
   },
   'auction list': async (page) => {
     await page.goto('/subastas');
-    await expect(page.getByRole('heading', { name: 'En vivo ahora' })).toBeVisible();
+    await expect(page.getByText('Cámara de rollo vintage')).toBeVisible(); // the cards, not the loading text
   },
   'auction room': async (page) => {
     await signIn(page, 'Comprador');
