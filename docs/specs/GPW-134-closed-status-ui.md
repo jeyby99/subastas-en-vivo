@@ -46,7 +46,7 @@ The *Mi cuenta* page uses the same function: "Ganada", "Perdida", "Cerrando…",
 
 1. **Given** the same auction open in two windows, **when** the server closes it and publishes the `status` event, **then** both windows show the closed state, final price and winner without reloading, and neither shows a bid form.
 2. **Given** an `OPEN` auction whose `closesAt` has passed on the browser clock, **when** no `status` event has arrived yet, **then** the room and the card show *Cerrando…*, the bid form is gone, and no winner or final price is shown.
-3. **Given** the *Closing* state, **when** 5 seconds pass without a `status` event (for example, the connection dropped), **then** the app reloads that auction (room) or the list once, and shows what the server answers.
+3. **Given** the *Closing* state, **when** 5 seconds pass without a `status` event (the connection dropped, or the screen watches no auction over STOMP, like the list and *Mi cuenta*), **then** the app reloads that auction (room) or the list, and shows what the server answers. While the server still answers `OPEN`, it tries again 15 and 45 seconds after `closesAt`, then stops.
 4. **Given** a closed auction with a winner, **when** anyone opens the room or the list, **then** they see *Cerrada*, the final price and the winner's display name; the winner sees "¡Ganaste! Pago pendiente…" and the seller sees "Tu subasta cerró…".
 5. **Given** a closed auction with `outcome = CLOSED_WITHOUT_SALE`, **when** it is shown, **then** the badge is *Sin venta* and no winner or final price appears.
 6. **Given** a closed auction whose payment succeeded (`outcome = SOLD` or `paymentStatus = SUCCEEDED`), **when** the `status` event arrives, **then** the badge changes to *Vendida* and the winner sees "Pago confirmado".
@@ -73,7 +73,7 @@ All in `apps/web`:
 
 - **Types:** the new fields in `types.ts`.
 - **Result:** `auctionResult(auction, now, userId)` and its texts in `src/lib/result.ts`, with unit tests. `displayStatus` in `format.ts` gains the `closing` state for the badges and the list filter.
-- **Cache:** `patchAuction` in `queries.ts` copies `outcome`, `winner`, `finalPrice` and `paymentStatus` from the `status` event. New hook `useClosingFallback` reloads an auction (or the list) once when it stays in *Closing* for 5 seconds.
+- **Cache:** `patchAuction` in `queries.ts` copies `outcome`, `winner`, `finalPrice` and `paymentStatus` from the `status` event. New hook `useClosingFallback` reloads an auction (or the list) when it stays in *Closing* for 5 seconds, and again at 15 and 45 seconds while the server still says `OPEN`. The room, the list and *Mi cuenta* use it; only the room receives STOMP events.
 - **Screens:** `StatusBadge` and `AuctionCard` (`components/AuctionCard.tsx`), `BidPanel` (`pages/AuctionRoom.tsx`; the winner comes from `auction.winner`, not from the history), the closed section of `AuctionList.tsx`, and `Account.tsx`. Styles for the new badges and panel states in `styles/app.css`, with the existing tokens.
 - **Mock:** `engine.ts` sets `outcome`, `winner` and `finalPrice` on close and publishes them in the `status` event; `simulatePayment` sets `SOLD` and `SUCCEEDED` and publishes a new `status` event. `seed.ts` gets the new fields.
 - **Risks:**
@@ -99,7 +99,7 @@ All in `apps/web`:
 | 1 | Two pages in mock mode, *Cerrar ahora* in one, both show the result | E2E (Playwright) |
 | 1, 9 | Local stack (`infra/compose.local.yml`) with PR #113, auction ending in 1 minute, two windows; stop and start the API to force a reconnect | Manual |
 | 2 | Room and card rendered with `OPEN` and `closesAt` in the past | Unit (Testing Library) |
-| 3 | Fake timers: no event for 5 s, the auction query is invalidated once | Unit |
+| 3 | No event for 5 s: the query is invalidated; again at 15 s and 45 s while still `OPEN`; never after | Unit |
 | 4, 5, 6, 7 | `auctionResult` for each state and user (winner, seller, other, signed out); room and card rendered per state | Unit (Vitest, Testing Library) |
 | 8 | `applyEvent` with an old `version` leaves the cache unchanged | Unit |
 | 10 | Mock engine: close with and without bids, then `simulatePayment` | Unit (`engine.test.ts`) and manual |
