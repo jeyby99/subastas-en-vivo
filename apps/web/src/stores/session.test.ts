@@ -1,0 +1,51 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { TOKEN_KEY, useSessionStore } from './session';
+
+afterEach(() => {
+  window.localStorage.clear();
+  useSessionStore.setState({ token: null });
+});
+
+describe('session store (GPW-135)', () => {
+  it('reads the raw token stored before this change, so nobody is signed out', async () => {
+    window.localStorage.setItem(TOKEN_KEY, 'jwt-1');
+
+    await useSessionStore.persist.rehydrate();
+
+    expect(useSessionStore.getState().token).toBe('jwt-1');
+  });
+
+  it('stores the token raw under the same key', () => {
+    useSessionStore.getState().setToken('jwt-2');
+
+    expect(window.localStorage.getItem(TOKEN_KEY)).toBe('jwt-2');
+  });
+
+  it('removes the key when the session is cleared', () => {
+    useSessionStore.getState().setToken('jwt-3');
+    useSessionStore.getState().clear();
+
+    expect(useSessionStore.getState().token).toBeNull();
+    expect(window.localStorage.getItem(TOKEN_KEY)).toBeNull();
+  });
+
+  it('follows a sign-in and a sign-out made in another tab', async () => {
+    window.localStorage.setItem(TOKEN_KEY, 'jwt-other-tab');
+    window.dispatchEvent(new StorageEvent('storage', { key: TOKEN_KEY, newValue: 'jwt-other-tab' }));
+    await Promise.resolve();
+    expect(useSessionStore.getState().token).toBe('jwt-other-tab');
+
+    window.localStorage.removeItem(TOKEN_KEY);
+    window.dispatchEvent(new StorageEvent('storage', { key: TOKEN_KEY, newValue: null }));
+    await Promise.resolve();
+    expect(useSessionStore.getState().token).toBeNull();
+  });
+
+  it('ignores changes to other keys', async () => {
+    useSessionStore.getState().setToken('jwt-4');
+    window.dispatchEvent(new StorageEvent('storage', { key: 'live-auctions.ui', newValue: '{}' }));
+    await Promise.resolve();
+
+    expect(useSessionStore.getState().token).toBe('jwt-4');
+  });
+});
