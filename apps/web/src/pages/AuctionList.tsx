@@ -1,13 +1,14 @@
 import { Link, useSearchParams } from 'react-router';
 import type { Category } from '../api';
 import { AuctionCard } from '../components/AuctionCard';
-import { categories, displayStatus } from '../lib/format';
-import { useAuctions, useNow } from '../lib/queries';
+import { acceptsBids, categories, displayStatus } from '../lib/format';
+import { keys, useAuctions, useClosingFallback, useNow } from '../lib/queries';
 
 export function AuctionList() {
   const { data: auctions, isPending, isError, refetch } = useAuctions();
   const [params, setParams] = useSearchParams();
   const now = useNow();
+  useClosingFallback(auctions, now, keys.auctions);
   const category = (params.get('categoria') as Category | null) ?? null;
   const query = (params.get('q') ?? '').trim().toLocaleLowerCase('es');
 
@@ -18,12 +19,13 @@ export function AuctionList() {
     setParams(next, { replace: true });
   };
 
-  const live = (auctions ?? []).filter((auction) => displayStatus(auction, now) !== 'closed');
+  const live = (auctions ?? []).filter((auction) => acceptsBids(displayStatus(auction, now)));
   const visible = live
     .filter((auction) => !category || auction.category === category)
     .filter((auction) => !query || auction.title.toLocaleLowerCase('es').includes(query))
     .sort((a, b) => Date.parse(a.closesAt) - Date.parse(b.closesAt));
-  const closed = (auctions ?? []).filter((auction) => displayStatus(auction, now) === 'closed');
+  // Closing auctions join the closed ones: they no longer take bids and wait for the server's result.
+  const closed = (auctions ?? []).filter((auction) => !acceptsBids(displayStatus(auction, now)));
 
   return (
     <>

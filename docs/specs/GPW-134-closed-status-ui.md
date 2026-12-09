@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Joel Paredes |
 | Reviewer | Julián Guevara |
-| Approved by (Product Owner) and date | |
+| Approved by (Product Owner) and date | Steven (PR #116), 2026-12-09 |
 | Jira | GPW-134, story GPW-83 (US-25) |
 | Requirements | US-25 (FR-027, PO-06, PO-07); US-23 rule "the server clock decides"; contract of GPW-130/131 and GPW-133 |
 
@@ -84,12 +84,13 @@ All in `apps/web`:
 ## Tasks
 
 - [x] Figma page *GPW-134 · Closed states* (room panel for each viewer, card in four states at the three list widths)
-- [ ] Types and `auctionResult`, with unit tests
-- [ ] Cache patch of the `status` event and `useClosingFallback`, with unit tests
-- [ ] Badge, card, list, bid panel and *Mi cuenta*, with Testing Library tests per state
-- [ ] Mock engine, seed and *Simular pago aprobado*
-- [ ] Playwright: *Cerrar ahora* in mock mode shows the result in two pages
-- [ ] Screenshots at 390, 834 and 1440 px in this spec; status *Done*
+- [x] Types and `auctionResult`, with unit tests
+- [x] Cache patch of the `status` event and `useClosingFallback`, with unit tests
+- [x] Badge, card, list, bid panel and *Mi cuenta*, with Testing Library tests per state
+- [x] Mock engine, seed and *Simular pago aprobado*
+- [x] Playwright: *Cerrar ahora* in mock mode shows the result in two pages (`apps/web/e2e/closed-status.spec.ts`)
+- [x] Screenshots at 390, 834 and 1440 px in this spec
+- [ ] Manual check with the local stack once #113 is merged; status *Done*
 
 ## Test plan
 
@@ -103,6 +104,22 @@ All in `apps/web`:
 | 8 | `applyEvent` with an old `version` leaves the cache unchanged | Unit |
 | 10 | Mock engine: close with and without bids, then `simulatePayment` | Unit (`engine.test.ts`) and manual |
 | 11 | Screenshots at three widths compared with Figma | Manual |
+
+## Screenshots
+
+Mock mode, signed in as the sample buyer. Room: the auction the buyer won (payment pending) and one won by another bidder. List: the *Cerradas recientemente* section with a closed, an unsold and a sold auction.
+
+| Width | Room, winner | Room, other bidder won | List, closed section |
+|---|---|---|---|
+| 390 px | ![](GPW-134/room-won-390.png) | ![](GPW-134/room-closed-390.png) | ![](GPW-134/list-closed-390.png) |
+| 834 px | ![](GPW-134/room-won-834.png) | ![](GPW-134/room-closed-834.png) | ![](GPW-134/list-closed-834.png) |
+| 1440 px | ![](GPW-134/room-won-1440.png) | ![](GPW-134/room-closed-1440.png) | ![](GPW-134/list-closed-1440.png) |
+
+Sold (after *Simular pago aprobado*) and without sale, at 1440 px:
+
+![](GPW-134/room-sold-1440.png)
+
+![](GPW-134/room-unsold-1440.png)
 
 ## Out of scope
 
