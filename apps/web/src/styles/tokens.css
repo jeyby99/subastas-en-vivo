@@ -1,5 +1,7 @@
 /* Design tokens from the Figma design system (GPW-50, docs/design/figma).
-   Components use these variables only; change a value here to restyle the app. */
+   The palette (navy, slate…) says what a color is; the semantic tokens (--color-*) say what it is for,
+   with the names of the Figma variables. app.css uses the semantic tokens only, so a theme is just
+   another set of their values (GPW-143). tokens.test.ts checks the contrast of every text color. */
 :root {
   --navy-900: #0b1530;
   --navy-800: #16224a;
@@ -36,8 +38,6 @@
   --radius-xl: 24px;
   --radius-full: 999px;
 
-  --shadow-card: 0 1px 2px rgba(16, 24, 40, 0.06), 0 1px 3px rgba(16, 24, 40, 0.08);
-  --shadow-raised: 0 12px 32px rgba(11, 21, 48, 0.18);
 
   --font: 'Plus Jakarta Sans', 'Segoe UI', system-ui, sans-serif;
 
@@ -46,4 +46,138 @@
   --thumb-music: linear-gradient(135deg, #ffb020 0%, #ff6a1a 100%);
   --thumb-bikes: linear-gradient(135deg, #12b76a 0%, #0e8f7e 100%);
   --thumb-home: linear-gradient(135deg, #f04438 0%, #b4231a 100%);
+
+  /* ---------- Semantic tokens: light theme ---------- */
+  color-scheme: light;
+  --color-bg-page: var(--slate-50);
+  --color-bg-surface: var(--white);
+  --color-bg-subtle: var(--slate-100);
+  --color-bg-input: var(--white);
+  --color-bg-inverse: var(--navy-900);
+  --color-bg-inverse-raised: var(--navy-700);
+  --color-text-primary: var(--ink);
+  --color-text-secondary: var(--slate-600);
+  --color-text-inverse: var(--white);
+  --color-text-on-inverse-secondary: var(--slate-200);
+  --color-text-on-inverse-muted: var(--slate-400);
+  --color-text-on-gold: var(--navy-900);
+  --color-text-link: var(--blue-600);
+  --color-border-default: var(--slate-200);
+  --color-border-strong: var(--slate-400);
+  --color-border-on-inverse: var(--navy-700);
+  --color-action-primary: var(--blue-600);
+  --color-action-primary-hover: var(--blue-700);
+  --color-action-primary-subtle: var(--blue-50);
+  --color-accent-gold: var(--gold-500);
+  --color-accent-gold-hover: var(--gold-600);
+  --color-accent-gold-subtle: var(--gold-50);
+  --color-accent-gold-text: #8a5a00;
+  --color-status-success: var(--green-600);
+  --color-status-success-subtle: var(--green-50);
+  --color-status-success-text: #067647;
+  --color-status-success-border: #a6e9c5;
+  --color-status-danger: var(--coral-600);
+  --color-status-danger-subtle: var(--coral-50);
+  --color-status-danger-text: #b42318;
+  --color-status-danger-border: #fbc5c0;
+  --color-status-danger-on-inverse: #ff7a70;
+  --color-chip-selected-bg: var(--navy-900);
+  --color-chip-selected-text: var(--white);
+  --color-thumb-icon: rgba(255, 255, 255, 0.92);
+  --color-focus: var(--blue-600);
+  --color-focus-ring: rgba(46, 91, 255, 0.18);
+  --gradient-avatar: linear-gradient(135deg, var(--gold-500), #8a5cff);
+  --shadow-card: 0 1px 2px rgba(16, 24, 40, 0.06), 0 1px 3px rgba(16, 24, 40, 0.08);
+  --shadow-raised: 0 12px 32px rgba(11, 21, 48, 0.18);
+}
+
+/* ---------- Dark theme: chosen in the header (data-theme) or, with no choice, by the system ---------- */
+[data-theme='dark'] {
+  color-scheme: dark;
+  --color-bg-page: #0b1530;
+  --color-bg-surface: #16224a;
+  --color-bg-subtle: #1f2d57;
+  --color-bg-input: #101b3d;
+  --color-bg-inverse: #050a1a;
+  --color-bg-inverse-raised: #1d2b53;
+  --color-text-primary: #f5f7fb;
+  --color-text-secondary: #c3cad8;
+  --color-text-inverse: #ffffff;
+  --color-text-on-inverse-secondary: #dde2ec;
+  --color-text-on-inverse-muted: #98a2b3;
+  --color-text-on-gold: #0b1530;
+  --color-text-link: #8aa4ff;
+  --color-border-default: #2b3a68;
+  --color-border-strong: #4a5a8a;
+  --color-border-on-inverse: #1d2b53;
+  --color-action-primary: #2e5bff;
+  --color-action-primary-hover: #4a72ff;
+  --color-action-primary-subtle: #1b2a66;
+  --color-accent-gold: #ffb020;
+  --color-accent-gold-hover: #ffc04d;
+  --color-accent-gold-subtle: #3a2f12;
+  --color-accent-gold-text: #ffcf70;
+  --color-status-success: #32d583;
+  --color-status-success-subtle: #0f3b2a;
+  --color-status-success-text: #6ce9a6;
+  --color-status-success-border: #1f6b4a;
+  --color-status-danger: #f97066;
+  --color-status-danger-subtle: #3b1714;
+  --color-status-danger-text: #ff9c94;
+  --color-status-danger-border: #7a2a24;
+  --color-status-danger-on-inverse: #ff8a80;
+  --color-chip-selected-bg: #f5f7fb;
+  --color-chip-selected-text: #0b1530;
+  --color-thumb-icon: rgba(255, 255, 255, 0.92);
+  --color-focus: #8aa4ff;
+  --color-focus-ring: rgba(138, 164, 255, 0.3);
+  --gradient-avatar: linear-gradient(135deg, #ffb020, #8a5cff);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3), 0 1px 3px rgba(0, 0, 0, 0.35);
+  --shadow-raised: 0 12px 32px rgba(0, 0, 0, 0.5);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+    --color-bg-page: #0b1530;
+    --color-bg-surface: #16224a;
+    --color-bg-subtle: #1f2d57;
+    --color-bg-input: #101b3d;
+    --color-bg-inverse: #050a1a;
+    --color-bg-inverse-raised: #1d2b53;
+    --color-text-primary: #f5f7fb;
+    --color-text-secondary: #c3cad8;
+    --color-text-inverse: #ffffff;
+    --color-text-on-inverse-secondary: #dde2ec;
+    --color-text-on-inverse-muted: #98a2b3;
+    --color-text-on-gold: #0b1530;
+    --color-text-link: #8aa4ff;
+    --color-border-default: #2b3a68;
+    --color-border-strong: #4a5a8a;
+    --color-border-on-inverse: #1d2b53;
+    --color-action-primary: #2e5bff;
+    --color-action-primary-hover: #4a72ff;
+    --color-action-primary-subtle: #1b2a66;
+    --color-accent-gold: #ffb020;
+    --color-accent-gold-hover: #ffc04d;
+    --color-accent-gold-subtle: #3a2f12;
+    --color-accent-gold-text: #ffcf70;
+    --color-status-success: #32d583;
+    --color-status-success-subtle: #0f3b2a;
+    --color-status-success-text: #6ce9a6;
+    --color-status-success-border: #1f6b4a;
+    --color-status-danger: #f97066;
+    --color-status-danger-subtle: #3b1714;
+    --color-status-danger-text: #ff9c94;
+    --color-status-danger-border: #7a2a24;
+    --color-status-danger-on-inverse: #ff8a80;
+    --color-chip-selected-bg: #f5f7fb;
+    --color-chip-selected-text: #0b1530;
+    --color-thumb-icon: rgba(255, 255, 255, 0.92);
+    --color-focus: #8aa4ff;
+    --color-focus-ring: rgba(138, 164, 255, 0.3);
+    --gradient-avatar: linear-gradient(135deg, #ffb020, #8a5cff);
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3), 0 1px 3px rgba(0, 0, 0, 0.35);
+    --shadow-raised: 0 12px 32px rgba(0, 0, 0, 0.5);
+  }
 }
