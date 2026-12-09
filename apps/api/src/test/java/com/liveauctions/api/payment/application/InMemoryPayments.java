@@ -36,6 +36,8 @@ final class InMemoryPayments implements PaymentAttempts, ProviderEvents, Auction
     final Map<UUID, Long> auctionVersions = new HashMap<>();
     final Set<UUID> soldAuctions = new HashSet<>();
     final List<UUID> lockedAuctions = new ArrayList<>();
+    /** Attempt id → reason, for attempts the provider refused for good. */
+    final Map<UUID, String> sendErrors = new HashMap<>();
 
     final Tx transactions = new Tx();
 
@@ -68,9 +70,18 @@ final class InMemoryPayments implements PaymentAttempts, ProviderEvents, Auction
     }
 
     @Override
+    public void recordSendError(UUID attemptId, String reason, Instant now) {
+        requireTransaction();
+        if (!attempts.get(attemptId).isSent()) {
+            sendErrors.put(attemptId, reason);
+        }
+    }
+
+    @Override
     public List<PaymentAttempt> findUnsent(Instant createdBefore, int limit) {
         return attempts.values().stream()
-                .filter(a -> a.status() == PaymentStatus.PENDING && !a.isSent() && a.createdAt().isBefore(createdBefore))
+                .filter(a -> a.status() == PaymentStatus.PENDING && !a.isSent() && !sendErrors.containsKey(a.id())
+                        && a.createdAt().isBefore(createdBefore))
                 .limit(limit)
                 .toList();
     }
@@ -168,6 +179,8 @@ final class InMemoryPayments implements PaymentAttempts, ProviderEvents, Auction
 
         final List<PaymentRequest> requests = new ArrayList<>();
         int failuresLeft;
+        /** Answers every request with a failure that no retry can fix, e.g. an invalid request. */
+        boolean refuseForGood;
         boolean enabled = true;
         private final InMemoryPayments store;
 
@@ -189,6 +202,10 @@ final class InMemoryPayments implements PaymentAttempts, ProviderEvents, Auction
                 throw new AssertionError("The provider was called before the attempt was saved");
             }
             requests.add(request);
+            if (refuseForGood) {
+                throw PaymentProviderException.permanent("simulated invalid request", "HTTP 400 parameter_unknown",
+                        null);
+            }
             if (failuresLeft > 0) {
                 failuresLeft--;
                 throw new PaymentProviderException("simulated timeout", null);

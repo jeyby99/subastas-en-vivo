@@ -16,7 +16,9 @@ import com.liveauctions.api.auction.domain.Auction;
 import com.liveauctions.api.auction.domain.Category;
 import com.liveauctions.api.auction.domain.NewAuction;
 import com.liveauctions.api.auction.domain.NewBid;
+import com.liveauctions.api.payment.application.port.in.ChargeWinnerUseCase;
 import com.liveauctions.api.payment.application.port.out.PaymentProvider;
+import com.liveauctions.api.payment.application.port.out.PaymentProviderException;
 import com.liveauctions.api.payment.domain.PaymentRequest;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -72,6 +74,7 @@ class StripeWebhookIntegrationTest {
     static class RecordingProvider implements PaymentProvider {
 
         final List<PaymentRequest> requests = new CopyOnWriteArrayList<>();
+        volatile boolean refuseForGood;
 
         @Override
         public boolean isEnabled() {
@@ -81,6 +84,10 @@ class StripeWebhookIntegrationTest {
         @Override
         public String createPayment(PaymentRequest request) {
             requests.add(request);
+            if (refuseForGood) {
+                throw PaymentProviderException.permanent("simulated invalid request", "HTTP 400 parameter_unknown",
+                        null);
+            }
             return "pi_sim_" + request.idempotencyKey().replace("-", "");
         }
     }
@@ -103,12 +110,16 @@ class StripeWebhookIntegrationTest {
     @Autowired
     private RecordingProvider stripe;
 
+    @Autowired
+    private ChargeWinnerUseCase chargeWinner;
+
     private MockMvc mvc;
 
     @BeforeEach
     void setUp() {
         mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
         stripe.requests.clear();
+        stripe.refuseForGood = false;
     }
 
     private UUID createUser(String name) {
@@ -193,6 +204,24 @@ class StripeWebhookIntegrationTest {
             assertThat(request.idempotencyKey()).isEqualTo(attempt.get("id").toString());
         });
         assertThat(attempt.get("provider_reference")).isEqualTo("pi_sim_" + attempt.get("id").toString().replace("-", ""));
+    }
+
+    @Test
+    void anAttemptRefusedForGoodIsStoredWithItsReasonAndNotRetried() throws Exception {
+        stripe.refuseForGood = true;
+        Auction auction = publish();
+        BidPlacement winning = closeWithWinner(auction);
+        jdbc.update("update payment_attempts set created_at = now() - interval '1 minute' where bid_id = ?",
+                winning.bid().id());
+
+        chargeWinner.retryUnsentAttempts();
+
+        assertThat(attemptOf(winning.bid().id())).containsEntry("status", "PENDING")
+                .containsEntry("send_error", "HTTP 400 parameter_unknown")
+                .containsEntry("provider_reference", null);
+        assertThat(stripe.requests).hasSize(1);
+        mvc.perform(get("/api/auctions/{id}", auction.id()))
+                .andExpect(jsonPath("$.paymentStatus").value("PENDING"));
     }
 
     @Test

@@ -103,6 +103,33 @@ class ChargeWinnerServiceTest {
     }
 
     @Test
+    void anAttemptRefusedForGoodKeepsTheReasonAndIsNotRetried() {
+        WinningBid winningBid = closedWithWinner("120.00");
+        provider.refuseForGood = true;
+
+        service.chargeWinner(winningBid.auctionId());
+
+        PaymentAttempt refused = store.only();
+        assertThat(refused.status()).isEqualTo(PaymentStatus.PENDING);
+        assertThat(refused.isSent()).isFalse();
+        assertThat(store.sendErrors).containsEntry(refused.id(), "HTTP 400 parameter_unknown");
+
+        store.makeOlder(refused.id(), NOW.minus(ChargeWinnerService.RETRY_AFTER).minusSeconds(1));
+        assertThat(service.retryUnsentAttempts()).isZero();
+        assertThat(provider.requests).hasSize(1);
+    }
+
+    @Test
+    void aRetryableFailureRecordsNoReason() {
+        WinningBid winningBid = closedWithWinner("120.00");
+        provider.failuresLeft = 1;
+
+        service.chargeWinner(winningBid.auctionId());
+
+        assertThat(store.sendErrors).isEmpty();
+    }
+
+    @Test
     void theRetryLeavesAnAttemptThatMayStillBeOnItsWay() {
         WinningBid winningBid = closedWithWinner("120.00");
         provider.failuresLeft = 1;

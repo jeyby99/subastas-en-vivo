@@ -20,7 +20,13 @@ public interface PaymentAttempts {
     /** Records the provider's id of an attempt that has none yet. */
     void recordProviderReference(UUID attemptId, String providerReference, Instant now);
 
-    /** PENDING attempts with no provider id, created before the given time, oldest first. */
+    /** Stops retrying an attempt the provider refused for good, and keeps why. */
+    void recordSendError(UUID attemptId, String reason, Instant now);
+
+    /**
+     * PENDING attempts with no provider id and no permanent send error, created before the given time,
+     * oldest first.
+     */
     List<PaymentAttempt> findUnsent(Instant createdBefore, int limit);
 
     Optional<PaymentAttempt> findById(UUID attemptId);

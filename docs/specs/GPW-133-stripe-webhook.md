@@ -99,6 +99,12 @@ US-26 asks that the winner be charged automatically when the auction closes. Thi
   `allow_redirects=never` and the card `pm_card_visa`, so the charge is a card with no redirect.
 - **Event matching.** Besides `metadata.attemptId`, an event whose PaymentIntent id differs from the one
   already saved for the attempt is ignored, as is one for another amount or currency.
+- **Retry only what can change.** Found in the end-to-end test: a request Stripe refuses (here
+  `payment_method_types`) gets the same answer forever, and Stripe then ties the idempotency key to it.
+  Only no answer, `409`, `429` and `5xx` are retried; any other refusal is saved in the new column
+  `payment_attempts.send_error` (`V3__payment_send_errors.sql`), logged once, and the attempt is not
+  sent again until the column is cleared. The attempt stays `PENDING`, so the winner is not told that a
+  payment was declined because of a platform error.
 - **Webhook answer.** `200` carries `{ "received": true, "result": "APPLIED" | "DUPLICATE" | "IGNORED" }`
   (schema `WebhookReceipt`), which Stripe ignores and the tests and the Stripe CLI log use.
 

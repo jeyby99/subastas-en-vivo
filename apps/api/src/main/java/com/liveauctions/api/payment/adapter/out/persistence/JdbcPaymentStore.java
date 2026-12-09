@@ -76,9 +76,19 @@ class JdbcPaymentStore implements PaymentAttempts, ProviderEvents, AuctionSettle
     }
 
     @Override
+    public void recordSendError(UUID attemptId, String reason, Instant now) {
+        jdbc.update("""
+                        update payment_attempts set send_error = left(?, 255), updated_at = ?
+                        where id = ? and provider_reference is null
+                        """,
+                reason, Timestamp.from(now), attemptId);
+    }
+
+    @Override
     public List<PaymentAttempt> findUnsent(Instant createdBefore, int limit) {
         return jdbc.query(SELECT_ATTEMPT + """
-                        where p.status = 'PENDING' and p.provider_reference is null and p.created_at < ?
+                        where p.status = 'PENDING' and p.provider_reference is null and p.send_error is null
+                          and p.created_at < ?
                         order by p.created_at
                         limit ?
                         """,

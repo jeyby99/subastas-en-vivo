@@ -43,6 +43,22 @@ never in the repository.
 Without a Stripe account, the automated tests cover the same flow with a simulated provider and
 webhooks signed in the test (`StripeWebhookIntegrationTest`).
 
+### When Stripe refuses a charge
+
+An attempt that does not reach Stripe stays `PENDING`. The API sends it again every 15 seconds with the
+same idempotency key only when the failure can change on its own (no answer, `409`, `429` or `5xx`). Any
+other answer (an invalid request, a wrong key, a key already used with other parameters) is logged once
+as an error and saved in `payment_attempts.send_error`, and the attempt is no longer sent. After fixing
+the cause, send it again by clearing the column:
+
+```sql
+select id, send_error from payment_attempts where send_error is not null;
+update payment_attempts set send_error = null where id = '<attempt id>';
+```
+
+Stripe keeps an idempotency key for 24 hours: an attempt refused with `IdempotencyException` can only be
+sent again after that.
+
 ### QA
 
 Fill `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` in `qa.env` on the server (see

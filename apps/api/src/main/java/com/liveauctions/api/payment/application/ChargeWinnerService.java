@@ -72,8 +72,20 @@ public class ChargeWinnerService implements ChargeWinnerUseCase {
         try {
             providerReference = provider.createPayment(attempt.toRequest());
         } catch (PaymentProviderException e) {
-            // The attempt stays PENDING without a provider id; retryUnsentAttempts sends it again.
-            LOG.log(System.Logger.Level.WARNING, "Could not send payment attempt " + attempt.id(), e);
+            if (e.isRetryable()) {
+                // Stays PENDING without a provider id; retryUnsentAttempts sends it again. One line per
+                // try: a provider that is down for an hour must not fill the log with stack traces.
+                LOG.log(System.Logger.Level.WARNING, "Could not send payment attempt " + attempt.id()
+                        + ", will retry: " + e.getMessage());
+                return false;
+            }
+            // Stays PENDING, but a retry would get the same answer: keep the reason and stop.
+            transactions.inTransaction(() -> {
+                attempts.recordSendError(attempt.id(), e.reason(), clock.instant());
+                return null;
+            });
+            LOG.log(System.Logger.Level.ERROR, "Payment attempt " + attempt.id() + " was refused for good ("
+                    + e.reason() + "); it will not be retried until send_error is cleared", e);
             return false;
         }
         transactions.inTransaction(() -> {
