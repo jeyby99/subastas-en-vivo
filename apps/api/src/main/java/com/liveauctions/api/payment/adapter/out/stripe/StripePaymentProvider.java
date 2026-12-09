@@ -8,7 +8,6 @@ import com.stripe.exception.StripeException;
 import com.stripe.model.PaymentIntent;
 import com.stripe.net.RequestOptions;
 import com.stripe.param.PaymentIntentCreateParams;
-import java.util.List;
 
 /**
  * Charges the winner with a Stripe PaymentIntent in test mode (GPW-133). Every winner pays with the
@@ -38,8 +37,12 @@ class StripePaymentProvider implements PaymentProvider {
                 .setCurrency(request.currency())
                 .setPaymentMethod(TEST_PAYMENT_METHOD)
                 .setConfirm(true)
-                // Card only: confirmed on the server, so nothing may need a redirect to a bank page.
-                .putExtraParam("payment_method_types", List.of("card"))
+                // Stripe chooses the methods from the Dashboard settings (payment_method_types is no longer
+                // accepted). Confirmed on the server, so no method that needs a redirect to a bank page.
+                .setAutomaticPaymentMethods(PaymentIntentCreateParams.AutomaticPaymentMethods.builder()
+                        .setEnabled(true)
+                        .setAllowRedirects(PaymentIntentCreateParams.AutomaticPaymentMethods.AllowRedirects.NEVER)
+                        .build())
                 .setDescription("Live Auctions: winning bid of auction " + request.auctionId())
                 // The webhook finds the attempt by this id, even before the PaymentIntent id is saved.
                 .putMetadata("attemptId", request.attemptId().toString())

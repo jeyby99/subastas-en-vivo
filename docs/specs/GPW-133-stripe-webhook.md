@@ -94,7 +94,9 @@ US-26 asks that the winner be charged automatically when the auction closes. Thi
 - **Retry scheduler.** The retry of unsent attempts runs in its own scheduler (`PaymentRetryScheduler`,
   every 15 s), switched on and off with the closing scheduler (`app.closing.enabled`), instead of inside
   the closing run, so a slow Stripe call never delays a close.
-- **Card only.** The PaymentIntent sets `payment_method_types=[card]`, which also rules out redirects.
+- **Card only, without `payment_method_types`.** Stripe no longer accepts that parameter (methods are
+  managed in the Dashboard). The PaymentIntent uses `automatic_payment_methods` with
+  `allow_redirects=never` and the card `pm_card_visa`, so the charge is a card with no redirect.
 - **Event matching.** Besides `metadata.attemptId`, an event whose PaymentIntent id differs from the one
   already saved for the attempt is ignored, as is one for another amount or currency.
 - **Webhook answer.** `200` carries `{ "received": true, "result": "APPLIED" | "DUPLICATE" | "IGNORED" }`
