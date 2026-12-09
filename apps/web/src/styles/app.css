@@ -17,8 +17,8 @@ body {
   font-family: var(--font);
   font-size: 15px;
   line-height: 1.5;
-  color: var(--ink);
-  background: var(--slate-50);
+  color: var(--color-text-primary);
+  background: var(--color-bg-page);
 }
 
 h1,
@@ -29,7 +29,7 @@ p {
 }
 
 a {
-  color: var(--blue-600);
+  color: var(--color-text-link);
   text-decoration: none;
 }
 
@@ -42,7 +42,7 @@ textarea {
 }
 
 :focus-visible {
-  outline: 3px solid var(--blue-600);
+  outline: 3px solid var(--color-focus);
   outline-offset: 2px;
 }
 
@@ -67,8 +67,8 @@ textarea {
   position: sticky;
   top: 0;
   z-index: 20;
-  background: var(--navy-900);
-  color: var(--white);
+  background: var(--color-bg-inverse);
+  color: var(--color-text-inverse);
 }
 
 .navbar-inner {
@@ -86,12 +86,12 @@ textarea {
   align-items: center;
   gap: var(--space-2);
   font-weight: 700;
-  color: var(--white);
+  color: var(--color-text-inverse);
   white-space: nowrap;
 }
 
 .brand svg {
-  color: var(--gold-500);
+  color: var(--color-accent-gold);
 }
 
 .navbar-search {
@@ -106,8 +106,8 @@ textarea {
   border: 0;
   border-radius: var(--radius-sm);
   padding: 0 var(--space-3);
-  background: var(--white);
-  color: var(--ink);
+  background: var(--color-bg-input);
+  color: var(--color-text-primary);
 }
 
 .navbar-links {
@@ -119,12 +119,30 @@ textarea {
   font-weight: 600;
 }
 
-.navbar-links a {
-  color: var(--slate-200);
+.navbar-links a:not(.btn) {
+  color: var(--color-text-on-inverse-secondary);
 }
 
 .navbar-links a[aria-current='page'] {
-  color: var(--white);
+  color: var(--color-text-inverse);
+}
+
+.theme-toggle {
+  margin-left: auto;
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--color-text-inverse);
+  cursor: pointer;
+}
+
+.theme-toggle + .navbar-icon {
+  margin-left: 0;
 }
 
 .navbar-icon {
@@ -136,7 +154,7 @@ textarea {
   border: 0;
   border-radius: var(--radius-full);
   background: transparent;
-  color: var(--white);
+  color: var(--color-text-inverse);
   cursor: pointer;
 }
 
@@ -146,8 +164,8 @@ textarea {
   width: 32px;
   height: 32px;
   border-radius: var(--radius-full);
-  background: linear-gradient(135deg, var(--gold-500), #8a5cff);
-  color: var(--navy-900);
+  background: var(--gradient-avatar);
+  color: var(--color-text-on-gold);
   font-size: 12px;
   font-weight: 800;
   flex: none;
@@ -179,8 +197,8 @@ main {
   z-index: 20;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  background: var(--white);
-  border-top: 1px solid var(--slate-200);
+  background: var(--color-bg-surface);
+  border-top: 1px solid var(--color-border-default);
   padding: var(--space-2) 0 calc(var(--space-2) + env(safe-area-inset-bottom));
 }
 
@@ -190,16 +208,16 @@ main {
   gap: 2px;
   font-size: 12px;
   font-weight: 600;
-  color: var(--slate-600);
+  color: var(--color-text-secondary);
 }
 
 .tabbar a[aria-current='page'] {
-  color: var(--blue-600);
+  color: var(--color-text-link);
 }
 
 .demo-bar {
-  background: var(--gold-50);
-  color: var(--navy-900);
+  background: var(--color-accent-gold-subtle);
+  color: var(--color-text-primary);
   font-size: 12px;
   text-align: center;
   padding: 6px var(--space-4);
@@ -228,32 +246,32 @@ main {
 }
 
 .btn-primary {
-  background: var(--blue-600);
-  color: var(--white);
+  background: var(--color-action-primary);
+  color: var(--color-text-inverse);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: var(--blue-700);
+  background: var(--color-action-primary-hover);
 }
 
 .btn-gold {
-  background: var(--gold-500);
-  color: var(--navy-900);
+  background: var(--color-accent-gold);
+  color: var(--color-text-on-gold);
 }
 
 .btn-gold:hover:not(:disabled) {
-  background: var(--gold-600);
+  background: var(--color-accent-gold-hover);
 }
 
 .btn-secondary {
-  background: var(--white);
-  border-color: var(--slate-200);
-  color: var(--ink);
+  background: var(--color-bg-surface);
+  border-color: var(--color-border-default);
+  color: var(--color-text-primary);
 }
 
 .btn-ghost {
   background: transparent;
-  color: var(--blue-600);
+  color: var(--color-text-link);
 }
 
 .btn-sm {
@@ -286,27 +304,55 @@ main {
 }
 
 .badge-live {
-  background: var(--coral-50);
-  color: var(--coral-600);
+  background: var(--color-status-danger-subtle);
+  color: var(--color-status-danger-text);
 }
 
 .badge-ending {
-  background: var(--gold-50);
-  color: #8a5a00;
+  background: var(--color-accent-gold-subtle);
+  color: var(--color-accent-gold-text);
 }
 
 .badge-ending::before {
-  background: var(--gold-500);
+  background: var(--color-accent-gold);
 }
 
-.badge-closed {
-  background: var(--slate-100);
-  color: var(--slate-600);
+.badge-closed,
+.badge-closing,
+.badge-unsold {
+  background: var(--color-bg-subtle);
+  color: var(--color-text-secondary);
+}
+
+.badge-closing::before {
+  animation: pulse 1s ease-in-out infinite alternate;
+}
+
+.badge-unsold::before {
+  background: transparent;
+  border: 1.5px solid currentColor;
+}
+
+.badge-sold {
+  background: var(--color-status-success-subtle);
+  color: var(--color-status-success-text);
+}
+
+@keyframes pulse {
+  to {
+    opacity: 0.25;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .badge-closing::before {
+    animation: none;
+  }
 }
 
 .badge-leading {
-  background: var(--green-50);
-  color: #067647;
+  background: var(--color-status-success-subtle);
+  color: var(--color-status-success-text);
 }
 
 .chips {
@@ -319,9 +365,9 @@ main {
 .chip {
   height: 34px;
   padding: 0 var(--space-4);
-  border: 1px solid var(--slate-200);
+  border: 1px solid var(--color-border-default);
   border-radius: var(--radius-full);
-  background: var(--white);
+  background: var(--color-bg-surface);
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
@@ -329,9 +375,9 @@ main {
 }
 
 .chip[aria-pressed='true'] {
-  background: var(--navy-900);
-  border-color: var(--navy-900);
-  color: var(--white);
+  background: var(--color-chip-selected-bg);
+  border-color: var(--color-chip-selected-bg);
+  color: var(--color-chip-selected-text);
 }
 
 .field {
@@ -347,9 +393,9 @@ main {
   width: 100%;
   min-height: 44px;
   padding: 10px var(--space-3);
-  border: 1px solid var(--slate-200);
+  border: 1px solid var(--color-border-default);
   border-radius: var(--radius-sm);
-  background: var(--white);
+  background: var(--color-bg-input);
   font-weight: 400;
 }
 
@@ -361,22 +407,22 @@ main {
 .field select:focus,
 .field textarea:focus {
   outline: none;
-  border-color: var(--blue-600);
-  box-shadow: 0 0 0 3px rgba(46, 91, 255, 0.18);
+  border-color: var(--color-focus);
+  box-shadow: 0 0 0 3px var(--color-focus-ring);
 }
 
 .field [aria-invalid='true'] {
-  border-color: var(--coral-600);
+  border-color: var(--color-status-danger);
 }
 
 .field-error {
-  color: var(--coral-600);
+  color: var(--color-status-danger-text);
   font-size: 12px;
   font-weight: 600;
 }
 
 .hint {
-  color: var(--slate-600);
+  color: var(--color-text-secondary);
   font-size: 12px;
 }
 
@@ -386,12 +432,12 @@ main {
   gap: 4px;
   font-size: 12px;
   font-weight: 600;
-  color: var(--slate-600);
+  color: var(--color-text-secondary);
   white-space: nowrap;
 }
 
 .countdown.urgent {
-  color: var(--coral-600);
+  color: var(--color-status-danger-text);
 }
 
 .label {
@@ -399,7 +445,7 @@ main {
   font-weight: 800;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--slate-600);
+  color: var(--color-text-secondary);
 }
 
 .price-md {
@@ -414,7 +460,7 @@ main {
 }
 
 .muted {
-  color: var(--slate-600);
+  color: var(--color-text-secondary);
 }
 
 /* ---------- Product thumb ---------- */
@@ -422,7 +468,7 @@ main {
 .thumb {
   display: grid;
   place-items: center;
-  color: rgba(255, 255, 255, 0.92);
+  color: var(--color-thumb-icon);
   border-radius: var(--radius-md);
 }
 
@@ -432,7 +478,7 @@ main {
 
 .thumb.has-photo {
   place-items: stretch;
-  background: var(--slate-100);
+  background: var(--color-bg-subtle);
 }
 
 .thumb img {
@@ -474,8 +520,8 @@ main {
   padding: var(--space-8);
   margin-bottom: var(--space-8);
   border-radius: var(--radius-lg);
-  background: var(--navy-900);
-  color: var(--white);
+  background: var(--color-bg-inverse);
+  color: var(--color-text-inverse);
 }
 
 .hero h1 {
@@ -484,7 +530,7 @@ main {
 }
 
 .hero p {
-  color: var(--slate-200);
+  color: var(--color-text-on-inverse-secondary);
   margin-top: var(--space-2);
 }
 
@@ -511,10 +557,10 @@ main {
   grid-template-columns: 72px 1fr;
   gap: var(--space-3);
   padding: var(--space-3);
-  border: 1px solid var(--slate-200);
+  border: 1px solid var(--color-border-default);
   border-radius: var(--radius-md);
-  background: var(--white);
-  color: var(--ink);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
   box-shadow: var(--shadow-card);
   transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
@@ -543,6 +589,13 @@ main {
   white-space: nowrap;
 }
 
+.card-result {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+
 .card-foot {
   display: flex;
   align-items: flex-end;
@@ -556,7 +609,7 @@ main {
 
 @keyframes flash {
   0% {
-    background: var(--gold-50);
+    background: var(--color-accent-gold-subtle);
   }
   100% {
     background: transparent;
@@ -566,9 +619,9 @@ main {
 .empty {
   padding: var(--space-8);
   text-align: center;
-  border: 1px dashed var(--slate-200);
+  border: 1px dashed var(--color-border-default);
   border-radius: var(--radius-md);
-  background: var(--white);
+  background: var(--color-bg-surface);
 }
 
 /* ---------- Auction room ---------- */
@@ -608,7 +661,7 @@ main {
   align-items: center;
   gap: 6px;
   font-size: 13px;
-  color: var(--slate-600);
+  color: var(--color-text-secondary);
 }
 
 .stats {
@@ -619,15 +672,15 @@ main {
 
 .stat {
   padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--slate-200);
+  border: 1px solid var(--color-border-default);
   border-radius: var(--radius-sm);
-  background: var(--white);
+  background: var(--color-bg-surface);
 }
 
 .stat span {
   display: block;
   font-size: 12px;
-  color: var(--slate-600);
+  color: var(--color-text-secondary);
 }
 
 .stat strong {
@@ -639,14 +692,14 @@ main {
   gap: var(--space-4);
   padding: var(--space-4);
   border-radius: var(--radius-lg);
-  background: var(--navy-900);
-  color: var(--white);
+  background: var(--color-bg-inverse);
+  color: var(--color-text-inverse);
   box-shadow: var(--shadow-raised);
   align-self: start;
 }
 
 .bid-panel .label {
-  color: var(--slate-400);
+  color: var(--color-text-on-inverse-muted);
 }
 
 .bid-panel-head {
@@ -657,11 +710,11 @@ main {
 }
 
 .bid-panel .countdown {
-  color: var(--slate-200);
+  color: var(--color-text-on-inverse-secondary);
 }
 
 .bid-panel .countdown.urgent {
-  color: #ff7a70;
+  color: var(--color-status-danger-on-inverse);
 }
 
 .bid-form {
@@ -674,18 +727,22 @@ main {
   width: 100%;
   height: 44px;
   padding: 0 var(--space-3);
-  border: 2px solid var(--blue-600);
+  border: 2px solid var(--color-action-primary);
   border-radius: var(--radius-sm);
-  background: var(--white);
-  color: var(--ink);
+  background: var(--color-bg-input);
+  color: var(--color-text-primary);
   font-weight: 600;
 }
 
 .bid-form input[aria-invalid='true'] {
-  border-color: var(--coral-600);
+  border-color: var(--color-status-danger);
 }
 
 .bid-form .field-error,
+.bid-panel .field-error {
+  color: var(--color-status-danger-on-inverse);
+}
+
 .bid-form .bid-note {
   grid-column: 1 / -1;
 }
@@ -695,7 +752,7 @@ main {
   align-items: center;
   gap: 6px;
   font-size: 12px;
-  color: var(--slate-400);
+  color: var(--color-text-on-inverse-muted);
 }
 
 .bid-status {
@@ -709,32 +766,44 @@ main {
 }
 
 .bid-status.leading {
-  background: var(--green-50);
-  color: #067647;
+  background: var(--color-status-success-subtle);
+  color: var(--color-status-success-text);
 }
 
 .bid-status.outbid {
-  background: var(--coral-50);
-  color: var(--coral-600);
+  background: var(--color-status-danger-subtle);
+  color: var(--color-status-danger-text);
 }
 
 .bid-status.pending {
-  background: var(--navy-700);
-  color: var(--white);
+  background: var(--color-bg-inverse-raised);
+  color: var(--color-text-inverse);
 }
 
 .bid-status.won {
-  background: var(--gold-500);
-  color: var(--navy-900);
+  background: var(--color-accent-gold);
+  color: var(--color-text-on-gold);
 }
 
-.bid-status.closed {
-  background: var(--navy-700);
-  color: var(--slate-200);
+.bid-status.closed,
+.bid-status.closing,
+.bid-status.unsold {
+  background: var(--color-bg-inverse-raised);
+  color: var(--color-text-on-inverse-secondary);
+}
+
+.bid-status.sold {
+  background: var(--color-status-success-subtle);
+  color: var(--color-status-success-text);
+}
+
+.bid-status.failed {
+  background: var(--color-status-danger-subtle);
+  color: var(--color-status-danger-text);
 }
 
 .history {
-  border-top: 1px solid var(--navy-700);
+  border-top: 1px solid var(--color-border-on-inverse);
   padding-top: var(--space-3);
 }
 
@@ -760,25 +829,25 @@ main {
 }
 
 .history li.mine span:first-child {
-  color: var(--gold-500);
+  color: var(--color-accent-gold);
   font-weight: 700;
 }
 
 .history time {
   font-size: 12px;
-  color: var(--slate-400);
+  color: var(--color-text-on-inverse-muted);
   text-align: right;
 }
 
 .presenter {
-  border-top: 1px dashed var(--navy-700);
+  border-top: 1px dashed var(--color-border-on-inverse);
   padding-top: var(--space-3);
   font-size: 13px;
 }
 
 .presenter summary {
   cursor: pointer;
-  color: var(--slate-400);
+  color: var(--color-text-on-inverse-muted);
 }
 
 .presenter .row {
@@ -789,8 +858,8 @@ main {
 }
 
 .presenter .btn {
-  background: var(--navy-700);
-  color: var(--white);
+  background: var(--color-bg-inverse-raised);
+  color: var(--color-text-inverse);
 }
 
 .toast {
@@ -799,26 +868,26 @@ main {
   gap: var(--space-2);
   padding: var(--space-3) var(--space-4);
   margin-bottom: var(--space-4);
-  border: 1px solid #a6e9c5;
+  border: 1px solid var(--color-status-success-border);
   border-radius: var(--radius-md);
-  background: var(--green-50);
-  color: #05603a;
+  background: var(--color-status-success-subtle);
+  color: var(--color-status-success-text);
   font-weight: 600;
 }
 
 .toast.error {
-  border-color: #fbc5c0;
-  background: var(--coral-50);
-  color: #b42318;
+  border-color: var(--color-status-danger-border);
+  background: var(--color-status-danger-subtle);
+  color: var(--color-status-danger-text);
 }
 
 /* ---------- Forms and auth ---------- */
 
 .panel {
   padding: var(--space-6);
-  border: 1px solid var(--slate-200);
+  border: 1px solid var(--color-border-default);
   border-radius: var(--radius-lg);
-  background: var(--white);
+  background: var(--color-bg-surface);
   box-shadow: var(--shadow-card);
 }
 
@@ -854,8 +923,8 @@ main {
   display: none;
   padding: var(--space-12) var(--space-8);
   border-radius: var(--radius-lg);
-  background: var(--navy-900);
-  color: var(--white);
+  background: var(--color-bg-inverse);
+  color: var(--color-text-inverse);
   align-content: center;
   gap: var(--space-4);
 }
@@ -866,7 +935,7 @@ main {
 }
 
 .auth-promo p {
-  color: var(--slate-200);
+  color: var(--color-text-on-inverse-secondary);
 }
 
 .thumb-row {
@@ -883,7 +952,7 @@ main {
   margin-top: var(--space-4);
   padding: var(--space-3);
   border-radius: var(--radius-sm);
-  background: var(--blue-50);
+  background: var(--color-action-primary-subtle);
   font-size: 13px;
 }
 
@@ -891,7 +960,7 @@ main {
   border: 0;
   background: none;
   padding: 0;
-  color: var(--blue-600);
+  color: var(--color-text-link);
   font-weight: 700;
   cursor: pointer;
 }
@@ -901,7 +970,7 @@ main {
   gap: var(--space-2);
   margin: 0;
   padding: var(--space-4);
-  border: 1px solid var(--slate-200);
+  border: 1px solid var(--color-border-default);
   border-radius: var(--radius-md);
 }
 
@@ -912,10 +981,10 @@ main {
 
 .secure-field {
   padding: var(--space-3);
-  border: 1px dashed var(--slate-400);
+  border: 1px dashed var(--color-border-strong);
   border-radius: var(--radius-sm);
-  background: var(--slate-50);
-  color: var(--slate-600);
+  background: var(--color-bg-page);
+  color: var(--color-text-secondary);
   font-size: 14px;
 }
 
@@ -943,10 +1012,10 @@ main {
   place-items: center;
   gap: var(--space-1);
   min-height: 96px;
-  border: 2px dashed var(--blue-600);
+  border: 2px dashed var(--color-action-primary);
   border-radius: var(--radius-md);
-  background: var(--blue-50);
-  color: var(--blue-600);
+  background: var(--color-action-primary-subtle);
+  color: var(--color-text-link);
   font-weight: 600;
   font-size: 14px;
 }
@@ -971,7 +1040,7 @@ main {
 }
 
 .upload:focus-within {
-  outline: 3px solid var(--blue-600);
+  outline: 3px solid var(--color-focus);
   outline-offset: 2px;
 }
 
@@ -990,8 +1059,8 @@ main {
   gap: var(--space-2);
   padding: var(--space-3);
   border-radius: var(--radius-sm);
-  background: var(--blue-50);
-  color: var(--navy-800);
+  background: var(--color-action-primary-subtle);
+  color: var(--color-text-primary);
   font-size: 13px;
 }
 
@@ -1010,8 +1079,8 @@ main {
   width: 56px;
   height: 56px;
   border-radius: var(--radius-full);
-  background: var(--green-50);
-  color: var(--green-600);
+  background: var(--color-status-success-subtle);
+  color: var(--color-status-success);
 }
 
 .success .tile {
@@ -1023,10 +1092,10 @@ main {
 .tile {
   display: grid;
   overflow: hidden;
-  border: 1px solid var(--slate-200);
+  border: 1px solid var(--color-border-default);
   border-radius: var(--radius-md);
-  background: var(--white);
-  color: var(--ink);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
   box-shadow: var(--shadow-card);
 }
 
@@ -1072,10 +1141,10 @@ main {
   justify-content: space-between;
   gap: var(--space-3);
   padding: var(--space-3);
-  border: 1px solid var(--slate-200);
+  border: 1px solid var(--color-border-default);
   border-radius: var(--radius-sm);
-  background: var(--white);
-  color: var(--ink);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
 }
 
 .how {
@@ -1100,8 +1169,8 @@ main {
   gap: var(--space-3);
   padding: var(--space-4);
   border-radius: var(--radius-md);
-  background: var(--white);
-  border: 1px solid var(--slate-200);
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border-default);
 }
 
 .steps li::before {
@@ -1111,8 +1180,8 @@ main {
   width: 36px;
   height: 36px;
   border-radius: var(--radius-full);
-  background: var(--gold-500);
-  color: var(--navy-900);
+  background: var(--color-accent-gold);
+  color: var(--color-text-on-gold);
   font-weight: 800;
 }
 
@@ -1137,6 +1206,10 @@ main {
   .mobile-search,
   .tabbar {
     display: none;
+  }
+
+  .theme-toggle {
+    margin-left: calc(var(--space-2) * -1);
   }
 
   .hero {
