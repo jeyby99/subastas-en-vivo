@@ -39,6 +39,10 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
       APP_CORS_ALLOWED_ORIGINS: ${APP_CORS_ALLOWED_ORIGINS:?set APP_CORS_ALLOWED_ORIGINS in qa.env}
       APP_JWT_SECRET: ${APP_JWT_SECRET:?set APP_JWT_SECRET in qa.env}
+      # Error monitoring (GPW-142). Empty SENTRY_DSN = off.
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: qa
+      APP_MONITORING_STARTUP_CHECK: ${APP_MONITORING_STARTUP_CHECK:-false}
     deploy:
       # One replica until the STOMP broker is shared (Sprint 3): each replica keeps its own in-memory
       # broker, so with two a bid accepted by one replica never reaches the screens connected to the

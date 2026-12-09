@@ -15,14 +15,20 @@
 # - "app": the build inside the Android and desktop apps. In http mode it needs the API address;
 #   without one it keeps the sample data and the job shows a warning.
 #
-# Writes VITE_API_MODE (and VITE_API_BASE_URL for an app) to $GITHUB_ENV for the next steps,
-# `mode=<mock|http>` to $GITHUB_OUTPUT, and one line to the job summary.
+# Error monitoring (GPW-142): SENTRY_DSN comes from VITE_SENTRY_DSN_<QA|PROD>. Only deployment builds
+# get it, so pull requests, dev and their E2E runs never send events to Sentry. It must be a sentry.io
+# DSN: the Content-Security-Policy allows only https://*.sentry.io.
+#
+# Writes VITE_API_MODE (and VITE_API_BASE_URL for an app) to $GITHUB_ENV for the next steps, plus
+# VITE_SENTRY_DSN and VITE_RELEASE (the commit) when monitoring is on; `mode=<mock|http>` and
+# `sentry_dsn=<DSN or empty>` to $GITHUB_OUTPUT, and one line to the job summary.
 set -euo pipefail
 
 label="${1:?usage: api-build-config.sh <QA|PROD> <web|app>}"
 target="${2:?usage: api-build-config.sh <QA|PROD> <web|app>}"
 mode="${API_MODE:-mock}"
 base_url="${API_BASE_URL:-}"
+sentry_dsn="${SENTRY_DSN:-}"
 deploy_build="${DEPLOY_BUILD:-true}"
 reason="VITE_API_MODE_$label is not 'http'"
 
@@ -52,11 +58,25 @@ elif [[ "$base_url" != https://* ]]; then
   echo "::warning::VITE_API_BASE_URL_$label is not HTTPS. The Android app (origin https://localhost) blocks mixed content, so it cannot call it."
 fi
 
+if [ "$deploy_build" != "true" ]; then
+  sentry_dsn=""
+elif [ -n "$sentry_dsn" ] && ! [[ "$sentry_dsn" =~ ^https://[^@/[:space:]]+@[^/[:space:]]+\.sentry\.io/[0-9]+$ ]]; then
+  echo "::error::VITE_SENTRY_DSN_$label must be the DSN of a sentry.io project, like https://<key>@o123.ingest.us.sentry.io/456. The Content-Security-Policy allows no other host."
+  exit 1
+fi
+
 {
   echo "VITE_API_MODE=$mode"
   if [ -n "$base_url" ]; then echo "VITE_API_BASE_URL=$base_url"; fi
+  if [ -n "$sentry_dsn" ]; then
+    echo "VITE_SENTRY_DSN=$sentry_dsn"
+    echo "VITE_RELEASE=${GITHUB_SHA:-}"
+  fi
 } >> "${GITHUB_ENV:-/dev/null}"
-echo "mode=$mode" >> "${GITHUB_OUTPUT:-/dev/null}"
+{
+  echo "mode=$mode"
+  echo "sentry_dsn=$sentry_dsn"
+} >> "${GITHUB_OUTPUT:-/dev/null}"
 
 if [ "$mode" = "mock" ]; then
   line="$label $target build: mock data ($reason)."
@@ -64,6 +84,11 @@ elif [ "$target" = "web" ]; then
   line="$label $target build: http mode, calls its own origin (/api, /ws) through Nginx."
 else
   line="$label $target build: http mode, API at \`$base_url\`."
+fi
+if [ -n "$sentry_dsn" ]; then
+  line="$line Errors go to Sentry."
+else
+  line="$line Sentry off."
 fi
 echo "$line"
 echo "$line" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
