@@ -86,3 +86,29 @@ test('the page follows a system change while nothing was chosen', { tag: '@mock-
   await expect.poll(() => pageBackground(page)).toBe(DARK_PAGE);
   await expect(page.getByRole('button', { name: 'Activar modo claro' })).toBeVisible();
 });
+
+test('the auction room works with the keyboard only', { tag: '@mock-data' }, async ({ page }) => {
+  await signIn(page, 'Comprador');
+  await page.getByText('Cámara de rollo vintage').click();
+  await expect(page.getByRole('complementary', { name: 'Panel de pujas' })).toBeVisible();
+  await page.reload(); // start from the top of the page, as a keyboard user arriving on it
+  await expect(page.locator('#bid-amount')).toBeVisible();
+
+  const unfocusedOutlines: string[] = [];
+  for (let presses = 0; presses < 40; presses++) {
+    await page.keyboard.press('Tab');
+    const focused = await page.evaluate(() => {
+      const element = document.activeElement as HTMLElement;
+      return { id: element.id, name: element.outerHTML.slice(0, 60), outline: getComputedStyle(element).outlineStyle, body: element === document.body };
+    });
+    if (!focused.body && focused.outline === 'none') unfocusedOutlines.push(focused.name);
+    if (focused.id === 'bid-amount') break;
+  }
+  expect(unfocusedOutlines, 'every focused control shows an outline').toEqual([]);
+  await expect(page.locator('#bid-amount')).toBeFocused();
+
+  await page.keyboard.type('150');
+  await page.keyboard.press('Enter');
+
+  await expect(page.getByRole('complementary', { name: 'Panel de pujas' }).getByRole('status')).toContainText('Vas ganando');
+});
