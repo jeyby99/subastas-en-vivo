@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Joel Paredes |
 | Reviewer | Julián Guevara |
-| Approved by (Product Owner) and date | |
+| Approved by (Product Owner) and date | Steven (PR #122), 2026-12-09 |
 | Jira | GPW-143, epic GPW-58 |
 | Requirements | Research Task (Unit 5, UI/UX trends) and Implementation Task: persistent dark mode, accessibility, design system; GPW-135 (Zustand `ui` store) |
 
@@ -52,11 +52,30 @@ Not applicable: presentation only. No aggregate, API or domain event changes.
 
 ## Tasks
 
-- [ ] Semantic tokens with light and dark values; `app.css` on them; test for criterion 4
-- [ ] Theme applied to `<html>`, `useTheme()`, toggle in the header, with tests
-- [ ] axe check of the four screens in both themes, and the fixes it asks for
-- [ ] Keyboard pass of the auction room
-- [ ] Lighthouse screenshots attached; spec status *Done*
+- [x] Semantic tokens with light and dark values; `app.css` on them; test for criterion 4
+- [x] Theme applied to `<html>`, `useTheme()`, toggle in the header, with tests
+- [x] axe check of the four screens in both themes, and the fixes it asks for
+- [x] Keyboard pass of the auction room
+- [x] Lighthouse screenshots attached; spec status *Done* (status changes when the code is merged)
+
+## Results
+
+Lighthouse 12.8 (Accessibility, desktop preset) against `vite preview`, demo data, theme chosen in the `ui` store. Screenshots in [GPW-143/](GPW-143/).
+
+| Screen | Light | Dark |
+|---|---|---|
+| Sign-in (`/ingresar`) | 100 ([report](GPW-143/lighthouse-sign-in-light.png)) | 100 ([report](GPW-143/lighthouse-sign-in-dark.png), [screen](GPW-143/screen-sign-in-dark.png)) |
+| Auction list (`/subastas`) | 100 ([report](GPW-143/lighthouse-list-light.png)) | 100 ([report](GPW-143/lighthouse-list-dark.png), [screen](GPW-143/screen-list-dark.png)) |
+| Auction room (`/subastas/auc-1`) | 100 ([report](GPW-143/lighthouse-room-light.png)) | 100 ([report](GPW-143/lighthouse-room-dark.png), [screen](GPW-143/screen-room-dark.png)) |
+| Publish (`/vender`) | 100 ([report](GPW-143/lighthouse-publish-light.png)) | 100 ([report](GPW-143/lighthouse-publish-dark.png), [screen](GPW-143/screen-publish-dark.png)) |
+
+What axe found and this task fixed. The check is `e2e/a11y.spec.ts` (`npm run test:e2e -w live-auctions-web`); it needs the demo data, so the pipeline, which tests the Docker image against the real API, skips it like the other `@mock-data` tests:
+
+- The gold "Vender un artículo" link in the header took the grey color of the other header links (1.4:1 on gold).
+- The red of the error messages, the urgent countdown and the "En vivo" badge was 3.3:1 to 3.8:1 on light backgrounds; they use the darker red of the error toast now.
+- The account link was named "Mi cuenta" but showed only the initials (WCAG 2.5.3, label in name).
+- The preview card on the publish screen was hidden from screen readers but still took the keyboard focus; it is `inert` now.
+- The prototype notice above the header was outside every landmark; it is a named region now.
 
 ## Test plan
 

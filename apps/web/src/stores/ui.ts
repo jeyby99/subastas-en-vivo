@@ -3,13 +3,41 @@
  * Zustand and persist in localStorage. GPW-143 adds the toggle and applies the theme.
  */
 import { create } from 'zustand';
-import { createJSONStorage, persist } from 'zustand/middleware';
+import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
 
 export const UI_KEY = 'live-auctions.ui';
 
 export type Theme = 'system' | 'light' | 'dark';
 
 const THEMES: readonly Theme[] = ['system', 'light', 'dark'];
+
+/**
+ * localStorage that never throws: in private mode or a locked-down WebView the browser may refuse
+ * it, and the choice must still apply for this visit (GPW-143).
+ */
+const browserStorage: StateStorage = {
+  getItem: (name) => {
+    try {
+      return window.localStorage.getItem(name);
+    } catch {
+      return null;
+    }
+  },
+  setItem: (name, value) => {
+    try {
+      window.localStorage.setItem(name, value);
+    } catch {
+      // Kept in memory only.
+    }
+  },
+  removeItem: (name) => {
+    try {
+      window.localStorage.removeItem(name);
+    } catch {
+      // Nothing stored to remove.
+    }
+  },
+};
 
 interface UiState {
   theme: Theme;
@@ -24,7 +52,7 @@ export const useUiStore = create<UiState>()(
     }),
     {
       name: UI_KEY,
-      storage: createJSONStorage(() => window.localStorage),
+      storage: createJSONStorage(() => browserStorage),
       partialize: ({ theme }) => ({ theme }),
       // A value written by another version of the app, or by hand, must not break the screens.
       merge: (stored, current) => {
