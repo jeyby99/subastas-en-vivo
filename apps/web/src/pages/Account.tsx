@@ -4,7 +4,7 @@ import { api, isDemo } from '../api';
 import { Icon } from '../components/Icon';
 import { formatPrice, initials } from '../lib/format';
 import { auctionResult } from '../lib/result';
-import { keys, useAuctions, useNow } from '../lib/queries';
+import { keys, useAuctions, useClosingFallback, useNow } from '../lib/queries';
 import { useSession } from '../lib/session';
 
 export function Account() {
@@ -13,6 +13,8 @@ export function Account() {
   const client = useQueryClient();
   const navigate = useNavigate();
   const now = useNow();
+  // This page watches no auction over STOMP, so it asks the server again for those stuck in "closing".
+  useClosingFallback(auctions, now, keys.auctions);
   const histories = useQueries({
     queries: auctions.map((auction) => ({ queryKey: keys.bids(auction.id), queryFn: () => api.bidHistory(auction.id) })),
   });

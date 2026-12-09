@@ -120,6 +120,23 @@ describe('useClosingFallback', () => {
     await act(async () => root.unmount());
   });
 
+  it('tries again at 15 and 45 seconds while the server still says OPEN, then stops', async () => {
+    const client = new QueryClient();
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+    const closesAt = NOW - CLOSING_FALLBACK_MS;
+    const late = [auction({ closesAt: new Date(closesAt).toISOString() })];
+    const root = await render(client, late, NOW);
+    await render(client, late, closesAt + 14_999, root);
+    expect(invalidate).toHaveBeenCalledTimes(1);
+    await render(client, late, closesAt + 15_000, root);
+    expect(invalidate).toHaveBeenCalledTimes(2);
+    await render(client, late, closesAt + 45_000, root);
+    expect(invalidate).toHaveBeenCalledTimes(3);
+    await render(client, late, closesAt + 600_000, root);
+    expect(invalidate).toHaveBeenCalledTimes(3);
+    await act(async () => root.unmount());
+  });
+
   it('never reloads for an auction the server already closed', async () => {
     const client = new QueryClient();
     const invalidate = vi.spyOn(client, 'invalidateQueries');
