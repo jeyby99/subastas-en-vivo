@@ -68,6 +68,24 @@ class BidEntity {
         status = BidStatus.OUTBID;
     }
 
+    boolean isAccepted() {
+        return status == BidStatus.ACCEPTED;
+    }
+
+    /** The leading bid when the auction closes: the single winner (GPW-131). */
+    void win() {
+        status = BidStatus.WON;
+    }
+
+    /** Any other bid when the auction closes. */
+    void lose() {
+        status = BidStatus.LOST;
+    }
+
+    UUID getId() {
+        return id;
+    }
+
     /** Translates the row into the domain record. Call it inside the transaction. */
     Bid toDomain() {
         return new Bid(id, auctionId, bidder.getId(), bidder.getDisplayName(), amount, status,
