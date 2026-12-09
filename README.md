@@ -10,8 +10,10 @@ University Web Programming project: a real-time auction platform accessible from
 |---|---|---|
 | `apps/landing` | Informational landing page (Astro, Jamstack) | Jamstack demo (GPW-7) |
 | `apps/cms` | Headless CMS for the landing page (Strapi 5) | Local demo (GPW-8) |
-| `apps/web` | Auction web app (React + Vite, [ADR-0001](docs/architecture/adr/0001-web-app-react-vite.md)) | [Functional prototype](apps/web/README.md) (GPW-34) |
-| `apps/api` | Backend API (Java 17, Spring Boot) | Placeholder |
+| `apps/web` | Auction web app (React + Vite, [ADR-0001](docs/architecture/adr/0001-web-app-react-vite.md)) | Mock or HTTP + STOMP adapter to the API (GPW-34, GPW-99 to GPW-101) |
+| `apps/mobile` | Android app (Capacitor) that packages the `apps/web` build | QA and signed PROD APKs built in CI (GPW-116) |
+| `apps/desktop` | Windows app (Electron) that packages the `apps/web` build | Portable `.exe` for QA and PROD built in CI (GPW-117) |
+| `apps/api` | Backend API (Java 17, Spring Boot, hexagonal, [ADR-0003](docs/architecture/adr/0003-hexagonal-api.md)) | Accounts, auctions, bids and STOMP events (GPW-95 to GPW-98) |
 | `docs` | Requirements, architecture, diagrams, reports (English) | In progress |
 | `infra` | Containers and deployment (`deploy/deploy-web.sh` is used by the CD pipeline) | In progress |
 | `.github` | PR template and workflows: PR checks and CI/CD ([docs/ci-cd](docs/ci-cd/README.md)) | Ready |
