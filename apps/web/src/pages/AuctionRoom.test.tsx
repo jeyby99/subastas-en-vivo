@@ -214,6 +214,13 @@ describe('AuctionRoom', () => {
       expect(container.querySelector('#bid-amount')).toBeNull();
     });
 
+    it('labels the price of a closed auction as the final price', async () => {
+      closedWith({});
+      await renderRoom();
+
+      expect(container.querySelector('.bid-panel-head .label')?.textContent).toBe('Precio final');
+    });
+
     it('tells everyone else who won', async () => {
       closedWith({ winner: { id: 'ana', displayName: 'Ana' } });
       await renderRoom();

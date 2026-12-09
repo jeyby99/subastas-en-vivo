@@ -179,7 +179,13 @@ function BidPanel({ auction, history, user, now, onResult }: BidPanelProps) {
     <aside className="bid-panel" aria-label="Panel de pujas">
       <div className="bid-panel-head">
         <div>
-          <p className="label">{auction.bidCount > 0 ? 'Puja actual' : 'Precio inicial'}</p>
+          <p className="label">
+            {result.kind === 'closed' || result.kind === 'sold'
+              ? 'Precio final'
+              : auction.bidCount > 0
+                ? 'Puja actual'
+                : 'Precio inicial'}
+          </p>
           <p className="price-xl" aria-live="polite">
             {formatPrice(auction.currentPrice)}
           </p>
