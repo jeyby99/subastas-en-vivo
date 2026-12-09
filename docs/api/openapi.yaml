@@ -33,8 +33,12 @@ info:
     the client ignores events older than the version it shows. Their payloads are documented
     under `components/schemas` (`PriceEvent`, `BidEvent`, `StatusEvent`) for reference.
 
-    **Out of Sprint 2 scope:** card verification with Stripe (payments, Sprint 3), photo upload,
-    pagination of the auction list, closing and awarding (M4).
+    **Closing (GPW-130, GPW-131).** The server closes each auction within 2 seconds of `closesAt`, under the
+    same row lock as bids. The leading bid becomes `WON` and the others `LOST`; `winner` and `finalPrice`
+    appear once the auction is `CLOSED` with a winner. `outcome` stays `PENDING` until the payment.
+
+    **Out of scope for now:** card verification and charging the winner with Stripe (payments), photo
+    upload, pagination of the auction list.
 servers:
   - url: http://localhost:8080
     description: Local stack (Spring Boot default port)
@@ -381,6 +385,19 @@ components:
     AuctionStatus:
       type: string
       enum: [SCHEDULED, OPEN, CLOSED]
+    AuctionOutcome:
+      type: string
+      enum: [PENDING, SOLD, CLOSED_WITHOUT_SALE]
+      description: '`PENDING` while open and, with a winner, until the payment succeeds; `SOLD` once paid; `CLOSED_WITHOUT_SALE` when the auction closes with no bids.'
+    Winner:
+      type: object
+      description: Public data of the winning bidder. Never includes the e-mail.
+      required: [id, displayName]
+      properties:
+        id:
+          type: string
+        displayName:
+          type: string
     BidStatus:
       type: string
       enum: [ACCEPTED, OUTBID, WON, LOST]
@@ -535,6 +552,9 @@ components:
         - closesAt
         - leaderId
         - winnerBidId
+        - outcome
+        - winner
+        - finalPrice
         - version
         - createdAt
       properties:
@@ -581,6 +601,18 @@ components:
           type: string
           nullable: true
           description: Set when the auction closes with a winner.
+        outcome:
+          $ref: '#/components/schemas/AuctionOutcome'
+        winner:
+          allOf:
+            - $ref: '#/components/schemas/Winner'
+          nullable: true
+          description: Set only when `status` is `CLOSED` and the auction has a winner.
+        finalPrice:
+          allOf:
+            - $ref: '#/components/schemas/Money'
+          nullable: true
+          description: Amount of the winning bid. Set only when `status` is `CLOSED` and the auction has a winner.
         version:
           type: integer
           format: int64
@@ -655,8 +687,8 @@ components:
           format: int64
     StatusEvent:
       type: object
-      description: 'STOMP `/topic/auctions/{id}/status`, after commit.'
-      required: [type, auctionId, status, winnerBidId, version]
+      description: 'STOMP `/topic/auctions/{id}/status`, after the closing commit (GPW-130).'
+      required: [type, auctionId, status, outcome, winnerBidId, winner, finalPrice, version]
       properties:
         type:
           type: string
@@ -665,8 +697,18 @@ components:
           type: string
         status:
           $ref: '#/components/schemas/AuctionStatus'
+        outcome:
+          $ref: '#/components/schemas/AuctionOutcome'
         winnerBidId:
           type: string
+          nullable: true
+        winner:
+          allOf:
+            - $ref: '#/components/schemas/Winner'
+          nullable: true
+        finalPrice:
+          allOf:
+            - $ref: '#/components/schemas/Money'
           nullable: true
         version:
           type: integer
