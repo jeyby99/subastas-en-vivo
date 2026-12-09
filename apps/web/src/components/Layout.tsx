@@ -5,6 +5,7 @@ import { initials } from '../lib/format';
 import { useRealtime } from '../lib/queries';
 import { useSession } from '../lib/session';
 import { Icon } from './Icon';
+import { ThemeToggle } from './ThemeToggle';
 
 /** Organisms / Nav Bar (Mobile Top + Mobile Tabs, Tablet, Desktop). */
 export function Layout() {
@@ -59,6 +60,7 @@ export function Layout() {
               {user ? <span className="avatar">{initials(user.displayName)}</span> : 'Ingresar'}
             </Link>
           </nav>
+          <ThemeToggle />
           <button
             className="navbar-icon"
             type="button"
