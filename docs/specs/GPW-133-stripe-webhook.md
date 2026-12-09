@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Julián Guevara |
 | Reviewer | Jhon Avila |
-| Approved by (Product Owner) and date | |
+| Approved by (Product Owner) and date | Steven Morales (PO), 2026-12-08 |
 | Jira | GPW-133 (story GPW-84, US-26) |
 | Requirements | US-26 (reduced scope); Flow 02 of `docs/diagrams/gpw-32-bid-uml.md`; `payment_attempts` of `docs/diagrams/gpw-33-relational-model.md`; study GPW-17 (`docs/training/payment-webhooks`); requirement 7 (payment gateway) and 14 (webhooks) of the course |
 
@@ -105,6 +105,10 @@ US-26 asks that the winner be charged automatically when the auction closes. Thi
 
 ## Open questions for the Product Owner
 
-- Jira says to mark the auction `PAID` or `PAYMENT_FAILED`. The model of GPW-29 and GPW-33 uses `outcome = SOLD` and a payment status instead, so a failed payment can still be recovered later (Flow 03). Is the model's version acceptable (proposed)?
-- Jira names the table `payments`. The relational model names it `payment_attempts`, which is ready for the second attempt and the second bidder of Flow 03. Is the model's name acceptable (proposed)?
-- Should `paymentStatus` be visible to every visitor, or only to the seller and the winner?
+None. Answered by the Product Owner on 2026-12-08 (review of the spec):
+
+- The model's version is kept: `outcome = SOLD` plus a payment status, so Flow 03 can still recover
+  a failed payment. The Product Owner updates GPW-133 in Jira to match.
+- The table is `payment_attempts`, as in the relational model (GPW-33).
+- `paymentStatus` is public: it is only a status, and `outcome = SOLD` already tells the same to
+  every visitor. Provider ids and card data stay out of every response.
