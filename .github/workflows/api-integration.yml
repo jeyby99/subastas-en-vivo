@@ -1,0 +1,69 @@
+# Integration tests of the API contract with Postman (GPW-136).
+# Starts PostgreSQL and the API with Docker Compose, then runs the Postman collection with Newman.
+# The folder "5. SOAP example" is left out: it calls an external public service.
+# How to run the same collection on your machine: docs/api/postman/README.md.
+name: API integration (Postman)
+
+on:
+  pull_request:
+    branches: [dev, test, main]
+    paths:
+      - 'apps/api/**'
+      - 'docs/api/postman/**'
+      - 'compose.yaml'
+      - 'infra/compose.local.yml'
+      - '.github/workflows/api-integration.yml'
+  push:
+    branches: [dev]
+    paths:
+      - 'apps/api/**'
+      - 'docs/api/postman/**'
+  workflow_dispatch:
+
+concurrency:
+  group: api-integration-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  newman:
+    name: API - integration tests (Postman and Newman)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Start PostgreSQL and the API (Docker Compose)
+        # --wait returns when the database and the API report healthy (/actuator/health).
+        run: docker compose -f infra/compose.local.yml up --build --detach --wait --wait-timeout 300
+
+      - name: Run the collection with Newman
+        run: |
+          mkdir -p newman
+          npx --yes newman@6 run docs/api/postman/live-auctions.postman_collection.json \
+            --environment docs/api/postman/local.postman_environment.json \
+            --env-var baseUrl=http://localhost:8081 \
+            --folder "1. Accounts" --folder "2. Catalog" --folder "3. Bidding" --folder "4. Closed auction" \
+            --reporters cli,junit --reporter-junit-export newman/results.xml
+
+      - name: Show the API logs
+        if: failure()
+        run: docker compose -f infra/compose.local.yml logs api
+
+      - name: Keep the Newman report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: newman-report
+          path: newman/
+          if-no-files-found: ignore
+
+      - name: Stop the stack
+        if: always()
+        run: docker compose -f infra/compose.local.yml down --volumes
