@@ -63,6 +63,9 @@ export function Sell() {
     closesAt: values.closesAt ? new Date(values.closesAt).toISOString() : new Date(now + 3_600_000).toISOString(),
     leaderId: null,
     winnerBidId: null,
+    outcome: 'PENDING',
+    winner: null,
+    finalPrice: null,
     version: 0,
     createdAt: new Date(now).toISOString(),
   };

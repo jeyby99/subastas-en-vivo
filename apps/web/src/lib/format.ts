@@ -43,13 +43,18 @@ export function formatAgo(iso: string, now: number): string {
   return `hace ${hours} h`;
 }
 
-export type DisplayStatus = 'live' | 'ending' | 'closed';
+/** `closing`: the browser clock passed `closesAt` but the server has not confirmed the close yet. */
+export type DisplayStatus = 'live' | 'ending' | 'closing' | 'closed';
 
-export function displayStatus(auction: Auction, now: number): DisplayStatus {
+export function displayStatus(auction: Pick<Auction, 'status' | 'closesAt'>, now: number): DisplayStatus {
+  if (auction.status === 'CLOSED') return 'closed';
   const remaining = Date.parse(auction.closesAt) - now;
-  if (auction.status === 'CLOSED' || remaining <= 0) return 'closed';
+  if (remaining <= 0) return 'closing';
   return remaining <= ENDING_SOON_MS ? 'ending' : 'live';
 }
+
+/** True while bids can still be sent: before `closesAt` and not closed by the server. */
+export const acceptsBids = (status: DisplayStatus) => status === 'live' || status === 'ending';
 
 export function initials(name: string): string {
   return name

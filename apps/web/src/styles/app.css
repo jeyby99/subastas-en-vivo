@@ -317,9 +317,37 @@ main {
   background: var(--color-accent-gold);
 }
 
-.badge-closed {
+.badge-closed,
+.badge-closing,
+.badge-unsold {
   background: var(--color-bg-subtle);
   color: var(--color-text-secondary);
+}
+
+.badge-closing::before {
+  animation: pulse 1s ease-in-out infinite alternate;
+}
+
+.badge-unsold::before {
+  background: transparent;
+  border: 1.5px solid currentColor;
+}
+
+.badge-sold {
+  background: var(--color-status-success-subtle);
+  color: var(--color-status-success-text);
+}
+
+@keyframes pulse {
+  to {
+    opacity: 0.25;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .badge-closing::before {
+    animation: none;
+  }
 }
 
 .badge-leading {
@@ -561,6 +589,13 @@ main {
   white-space: nowrap;
 }
 
+.card-result {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+
 .card-foot {
   display: flex;
   align-items: flex-end;
@@ -750,9 +785,21 @@ main {
   color: var(--color-text-on-gold);
 }
 
-.bid-status.closed {
+.bid-status.closed,
+.bid-status.closing,
+.bid-status.unsold {
   background: var(--color-bg-inverse-raised);
   color: var(--color-text-on-inverse-secondary);
+}
+
+.bid-status.sold {
+  background: var(--color-status-success-subtle);
+  color: var(--color-status-success-text);
+}
+
+.bid-status.failed {
+  background: var(--color-status-danger-subtle);
+  color: var(--color-status-danger-text);
 }
 
 .history {

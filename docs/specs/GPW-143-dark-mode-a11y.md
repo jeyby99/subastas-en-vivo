@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Joel Paredes |
 | Reviewer | Julián Guevara |
-| Approved by (Product Owner) and date | |
+| Approved by (Product Owner) and date | Steven (PR #122), 2026-12-09 |
 | Jira | GPW-143, epic GPW-58 |
 | Requirements | Research Task (Unit 5, UI/UX trends) and Implementation Task: persistent dark mode, accessibility, design system; GPW-135 (Zustand `ui` store) |
 
