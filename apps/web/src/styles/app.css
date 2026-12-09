@@ -704,6 +704,10 @@ main {
 }
 
 .bid-form .field-error,
+.bid-panel .field-error {
+  color: var(--color-status-danger-on-inverse);
+}
+
 .bid-form .bid-note {
   grid-column: 1 / -1;
 }

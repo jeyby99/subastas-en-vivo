@@ -34,6 +34,16 @@ const darkChosen = block(tokensCss, "[data-theme='dark']");
 const darkSystem = block(tokensCss, ':root:not([data-theme])');
 const themes = { light, dark: new Map([...light, ...darkChosen]) };
 
+/** The token named by `color: var(--x)` in the first rule for `selector` in app.css. */
+function declaredColor(selector: string): string {
+  const start = appCss.indexOf(`\n${selector} {`); // a rule of its own, not the end of a longer selector
+  if (start < 0) throw new Error(`No rule ${selector} in app.css`);
+  const body = appCss.slice(start, appCss.indexOf('}', start));
+  const match = /(?:^|[\s;{])color:\s*var\((--[a-z0-9-]+)\)/.exec(body);
+  if (!match) throw new Error(`No color token in ${selector}`);
+  return match[1];
+}
+
 function resolve(theme: Map<string, string>, name: string): string {
   let value = theme.get(name);
   for (let i = 0; value?.startsWith('var(') && i < 10; i++) value = theme.get(value.slice(4, -1).trim());
@@ -48,7 +58,7 @@ const pairs: Array<[string, string[], number]> = [
   ['--color-status-success-text', ['--color-status-success-subtle', '--color-bg-surface'], 4.5],
   ['--color-status-danger-text', ['--color-status-danger-subtle', '--color-bg-surface', '--color-bg-page'], 4.5],
   ['--color-accent-gold-text', ['--color-accent-gold-subtle'], 4.5],
-  ['--color-text-inverse', ['--color-bg-inverse', '--color-bg-inverse-raised', '--color-action-primary'], 4.5],
+  ['--color-text-inverse', ['--color-bg-inverse', '--color-bg-inverse-raised', '--color-action-primary', '--color-action-primary-hover'], 4.5],
   ['--color-text-on-inverse-secondary', ['--color-bg-inverse', '--color-bg-inverse-raised'], 4.5],
   ['--color-text-on-inverse-muted', ['--color-bg-inverse'], 4.5],
   ['--color-status-danger-on-inverse', ['--color-bg-inverse'], 4.5],
@@ -80,6 +90,20 @@ describe('design tokens (GPW-143)', () => {
   it('the chosen dark theme and the system dark theme are the same', () => {
     expect(Object.fromEntries(darkSystem)).toEqual(Object.fromEntries(darkChosen));
   });
+
+  // Text inside the navy bid panel sits on --color-bg-inverse, whatever token its general rule uses.
+  const textInBidPanel = ['.bid-panel .field-error', '.bid-panel .label', '.bid-note', '.history time'];
+  for (const [theme, values] of Object.entries(themes)) {
+    it(`keeps the text of the bid panel readable in the ${theme} theme`, () => {
+      const failures: string[] = [];
+      for (const selector of textInBidPanel) {
+        const color = declaredColor(selector);
+        const ratio = contrastRatio(resolve(values, color), resolve(values, '--color-bg-inverse'));
+        if (ratio < 4.5) failures.push(`${selector}: ${ratio.toFixed(2)}`);
+      }
+      expect(failures).toEqual([]);
+    });
+  }
 
   for (const [theme, values] of Object.entries(themes)) {
     it(`keeps text contrast in the ${theme} theme`, () => {
