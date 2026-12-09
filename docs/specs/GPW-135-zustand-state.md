@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Joel Paredes |
 | Reviewer | Julián Guevara |
-| Approved by (Product Owner) and date | |
+| Approved by (Product Owner) and date | Steven (PR #120), 2026-12-09 |
 | Jira | GPW-135 |
 | Requirements | Instructor request: Zustand for client state and TanStack Query for server state; ADR-0004 (session token in `localStorage` behind the CSP) |
 
