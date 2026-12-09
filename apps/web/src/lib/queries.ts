@@ -1,7 +1,8 @@
 // Server state with TanStack Query (studied in GPW-13), kept fresh by realtime events.
-import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useQuery, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
 import { api, isDemo, type Auction, type AuctionEvent, type Bid } from '../api';
+import { displayStatus } from './format';
 
 export const keys = {
   auctions: ['auctions'] as const,
@@ -30,7 +31,16 @@ function patchAuction(auction: Auction | undefined, event: AuctionEvent): Auctio
         version: event.version,
       };
     case 'status':
-      return { ...auction, status: event.status, winnerBidId: event.winnerBidId, version: event.version };
+      return {
+        ...auction,
+        status: event.status,
+        winnerBidId: event.winnerBidId,
+        outcome: event.outcome,
+        winner: event.winner,
+        finalPrice: event.finalPrice,
+        paymentStatus: event.paymentStatus ?? null,
+        version: event.version,
+      };
     default:
       return auction;
   }
@@ -80,6 +90,31 @@ export function useWatchAuction(id: string) {
     // keys.auction(id) is a prefix of keys.bids(id), so both are reloaded.
     return api.watchAuction(id, () => void client.invalidateQueries({ queryKey: keys.auction(id) }));
   }, [client, id]);
+}
+
+/** How long an auction may stay "closing" before the screen asks the server again (GPW-134). */
+export const CLOSING_FALLBACK_MS = 5000;
+
+/**
+ * The server closes an auction within 2 s of `closesAt` and publishes a `status` event. If that event is
+ * lost (for example, the connection dropped), this reloads `queryKey` once per auction that has been
+ * "closing" for CLOSING_FALLBACK_MS, so the screen shows what the server decided.
+ */
+export function useClosingFallback(auctions: Auction[] | undefined, now: number, queryKey: QueryKey) {
+  const client = useQueryClient();
+  const reloaded = useRef(new Set<string>());
+  useEffect(() => {
+    const late = (auctions ?? []).filter(
+      (auction) =>
+        displayStatus(auction, now) === 'closing' &&
+        now - Date.parse(auction.closesAt) >= CLOSING_FALLBACK_MS &&
+        !reloaded.current.has(auction.id),
+    );
+    if (late.length === 0) return;
+    late.forEach((auction) => reloaded.current.add(auction.id));
+    void client.invalidateQueries({ queryKey });
+    // queryKey is a new array on every render; its content is what matters.
+  }, [auctions, now, client, JSON.stringify(queryKey)]);
 }
 
 /** Current time, refreshed every second, for countdowns. */

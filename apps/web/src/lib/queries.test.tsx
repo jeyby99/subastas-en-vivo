@@ -2,7 +2,8 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, expect, it, vi } from 'vitest';
-import { keys, useWatchAuction } from './queries';
+import type { Auction, AuctionEvent } from '../api';
+import { applyEvent, CLOSING_FALLBACK_MS, keys, useClosingFallback, useWatchAuction } from './queries';
 
 const { watchAuction, stop } = vi.hoisted(() => {
   const stop = vi.fn();
@@ -32,5 +33,98 @@ describe('useWatchAuction', () => {
 
     await act(async () => root.unmount());
     expect(stop).toHaveBeenCalledTimes(1);
+  });
+});
+
+const NOW = Date.parse('2026-12-09T15:00:00Z');
+
+function auction(overrides: Partial<Auction> = {}): Auction {
+  return {
+    id: 'a1', sellerId: 's', sellerName: 'S', sellerCity: 'Quito', title: 'Bike', description: '', category: 'BIKES',
+    imageUrl: null, startingPrice: 100, currentPrice: 260, minimumRaise: 5, bidCount: 2, watchers: 0, status: 'OPEN',
+    closesAt: new Date(NOW - 1000).toISOString(), leaderId: 'ana', winnerBidId: null, outcome: 'PENDING', winner: null,
+    finalPrice: null, paymentStatus: null, version: 4, createdAt: new Date(NOW - 3_600_000).toISOString(), ...overrides,
+  };
+}
+
+const closedEvent = (overrides: Partial<Extract<AuctionEvent, { type: 'status' }>> = {}): AuctionEvent => ({
+  type: 'status', auctionId: 'a1', status: 'CLOSED', outcome: 'PENDING', winnerBidId: 'b9',
+  winner: { id: 'ana', displayName: 'Ana' }, finalPrice: 260, paymentStatus: 'PENDING', version: 5, ...overrides,
+});
+
+describe('applyEvent with a status event', () => {
+  function seeded() {
+    const client = new QueryClient();
+    client.setQueryData(keys.auction('a1'), auction());
+    client.setQueryData(keys.auctions, [auction()]);
+    return client;
+  }
+
+  it('copies the outcome, winner, final price and payment status into the auction and the list', () => {
+    const client = seeded();
+    applyEvent(client, closedEvent());
+    const expected = {
+      status: 'CLOSED', outcome: 'PENDING', winnerBidId: 'b9', winner: { id: 'ana', displayName: 'Ana' },
+      finalPrice: 260, paymentStatus: 'PENDING', version: 5,
+    };
+    expect(client.getQueryData<Auction>(keys.auction('a1'))).toMatchObject(expected);
+    expect(client.getQueryData<Auction[]>(keys.auctions)?.[0]).toMatchObject(expected);
+  });
+
+  it('ignores a status event that is not newer than the auction on screen', () => {
+    const client = seeded();
+    const before = client.getQueryData<Auction>(keys.auction('a1'));
+    applyEvent(client, closedEvent({ version: 4 }));
+    expect(client.getQueryData<Auction>(keys.auction('a1'))).toBe(before);
+  });
+
+  it('ends sold when the payment event arrives before the closing one', () => {
+    const client = seeded();
+    applyEvent(client, closedEvent({ outcome: 'SOLD', paymentStatus: 'SUCCEEDED', version: 6 }));
+    applyEvent(client, closedEvent({ version: 5 }));
+    expect(client.getQueryData<Auction>(keys.auction('a1'))).toMatchObject({ outcome: 'SOLD', paymentStatus: 'SUCCEEDED' });
+  });
+});
+
+describe('useClosingFallback', () => {
+  function Watcher({ list, now }: { list: Auction[]; now: number }) {
+    useClosingFallback(list, now, keys.auctions);
+    return null;
+  }
+
+  async function render(client: QueryClient, list: Auction[], now: number, root = createRoot(document.createElement('div'))) {
+    await act(async () => root.render(<QueryClientProvider client={client}><Watcher list={list} now={now} /></QueryClientProvider>));
+    return root;
+  }
+
+  it('waits 5 seconds after closesAt before reloading', async () => {
+    const client = new QueryClient();
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+    const closesAt = NOW - CLOSING_FALLBACK_MS + 1;
+    const root = await render(client, [auction({ closesAt: new Date(closesAt).toISOString() })], NOW);
+    expect(CLOSING_FALLBACK_MS).toBe(5000);
+    expect(invalidate).not.toHaveBeenCalled();
+    await act(async () => root.unmount());
+  });
+
+  it('reloads once when an auction stays closing for 5 seconds, also on later ticks', async () => {
+    const client = new QueryClient();
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+    const late = [auction({ closesAt: new Date(NOW - CLOSING_FALLBACK_MS).toISOString() })];
+    const root = await render(client, late, NOW);
+    expect(invalidate).toHaveBeenCalledTimes(1);
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: keys.auctions });
+    await render(client, late, NOW + 1000, root);
+    await render(client, late, NOW + 2000, root);
+    expect(invalidate).toHaveBeenCalledTimes(1);
+    await act(async () => root.unmount());
+  });
+
+  it('never reloads for an auction the server already closed', async () => {
+    const client = new QueryClient();
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+    const root = await render(client, [auction({ status: 'CLOSED', closesAt: new Date(NOW - 60_000).toISOString() })], NOW);
+    expect(invalidate).not.toHaveBeenCalled();
+    await act(async () => root.unmount());
   });
 });
