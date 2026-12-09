@@ -1,0 +1,1200 @@
+{
+  "info": {
+    "_postman_id": "8c4799d0-640f-5b46-846c-284b7702eb9a",
+    "name": "Live Auctions API",
+    "description": "Integration tests of the Live Auctions API (Jira GPW-136). Run the folders in order with the `local` or `qa` environment. Every run registers its own users, so it can run again on the same database. See docs/api/postman/README.md.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Run values, created once per run. Nothing here is saved in the repository.",
+          "if (!pm.collectionVariables.get('runId')) {",
+          "    const runId = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);",
+          "    pm.collectionVariables.set('runId', runId);",
+          "    pm.collectionVariables.set('sellerEmail', `seller.${runId}@example.test`);",
+          "    pm.collectionVariables.set('buyerEmail', `buyer.${runId}@example.test`);",
+          "}",
+          "// The test password comes from the environment; when it is empty, a random one is used for this run.",
+          "if (!pm.collectionVariables.get('runPassword')) {",
+          "    const fromEnvironment = pm.environment.get('testPassword');",
+          "    pm.collectionVariables.set('runPassword', fromEnvironment || 'Pm-' + pm.variables.replaceIn('{{$guid}}'));",
+          "}"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "runId",
+      "value": ""
+    },
+    {
+      "key": "sellerEmail",
+      "value": ""
+    },
+    {
+      "key": "buyerEmail",
+      "value": ""
+    },
+    {
+      "key": "runPassword",
+      "value": ""
+    },
+    {
+      "key": "sellerToken",
+      "value": ""
+    },
+    {
+      "key": "sellerId",
+      "value": ""
+    },
+    {
+      "key": "buyerToken",
+      "value": ""
+    },
+    {
+      "key": "buyerId",
+      "value": ""
+    },
+    {
+      "key": "auctionId",
+      "value": ""
+    },
+    {
+      "key": "minimumRaise",
+      "value": ""
+    },
+    {
+      "key": "bidKey",
+      "value": ""
+    },
+    {
+      "key": "bidId",
+      "value": ""
+    },
+    {
+      "key": "closesAt",
+      "value": ""
+    },
+    {
+      "key": "closesTooSoon",
+      "value": ""
+    },
+    {
+      "key": "closesSoon",
+      "value": ""
+    },
+    {
+      "key": "closingAuctionId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "id": "5888f226-5266-5d47-b6f8-4e8b7773f590",
+      "name": "1. Accounts",
+      "description": "Register, sign in and read the signed-in user (GPW-95, GPW-99).",
+      "item": [
+        {
+          "id": "fb58570a-e7fe-5f25-92c0-b33c52ef7f64",
+          "name": "Register the seller",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/register",
+            "description": "Creates the seller of this run. The e-mail is unique per run, so the collection can run again on the same database.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"displayName\": \"Postman Seller\",\n  \"email\": \"{{sellerEmail}}\",\n  \"password\": \"{{runPassword}}\",\n  \"city\": \"Quito\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// A new run starts here: new e-mails, so the collection can run again on the same database.",
+                  "const runId = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);",
+                  "pm.collectionVariables.set('runId', runId);",
+                  "pm.collectionVariables.set('sellerEmail', `seller.${runId}@example.test`);",
+                  "pm.collectionVariables.set('buyerEmail', `buyer.${runId}@example.test`);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test('Returns a token and the user', () => {",
+                  "    pm.expect(body.token).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.user).to.include.all.keys(['id', 'email', 'displayName', 'city', 'roles', 'cardVerified']);",
+                  "});",
+                  "pm.test('The new user is a buyer and a seller, without a verified card', () => {",
+                  "    pm.expect(body.user.roles).to.include.members(['BUYER', 'SELLER']);",
+                  "    pm.expect(body.user.cardVerified).to.eql(false);",
+                  "    pm.expect(body.user.email).to.eql(pm.collectionVariables.get('sellerEmail'));",
+                  "});",
+                  "pm.test('The password is never returned', () => pm.expect(pm.response.text()).to.not.include(pm.collectionVariables.get('runPassword')));",
+                  "pm.collectionVariables.set('sellerToken', body.token);",
+                  "pm.collectionVariables.set('sellerId', body.user.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "bf88edd0-650d-566e-940a-ae6abc58aec8",
+          "name": "Register the buyer",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"displayName\": \"Postman Buyer\",\n  \"email\": \"{{buyerEmail}}\",\n  \"password\": \"{{runPassword}}\",\n  \"city\": \"Cuenca\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test('Returns a token', () => pm.expect(body.token).to.be.a('string').and.not.empty);",
+                  "pm.collectionVariables.set('buyerId', body.user.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "8c742dc6-4264-5ea8-8f6d-9cf8cfeaf0de",
+          "name": "Register with an e-mail already taken",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"displayName\": \"Postman Copy\",\n  \"email\": \"{{buyerEmail}}\",\n  \"password\": \"{{runPassword}}\",\n  \"city\": \"Cuenca\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 409', () => pm.response.to.have.status(409));",
+                  "pm.test('Error code is EMAIL_TAKEN', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.code).to.eql('EMAIL_TAKEN');",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "e1bc1739-acac-596a-bb4b-1d9c2b23c09e",
+          "name": "Register with a short password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"displayName\": \"Postman Short\",\n  \"email\": \"short.{{runId}}@example.test\",\n  \"password\": \"1234567\",\n  \"city\": \"Loja\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Error code is VALIDATION_ERROR', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.code).to.eql('VALIDATION_ERROR');",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.test('The error names the field', () => pm.expect(pm.response.json().params.field).to.eql('password'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "3dad0c8d-7de7-5a56-93d4-dd8850c36d26",
+          "name": "Sign in as the buyer",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "description": "Saves the JWT in the collection variable buyerToken, used by every bid that follows.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{buyerEmail}}\",\n  \"password\": \"{{runPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Returns a token for the same user', () => {",
+                  "    pm.expect(body.token).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.user.id).to.eql(pm.collectionVariables.get('buyerId'));",
+                  "});",
+                  "// Saved for the next requests: they send it as Authorization: Bearer {{buyerToken}}.",
+                  "pm.collectionVariables.set('buyerToken', body.token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "b95c82a9-4dcd-5bb9-9656-cec6ce5bbf15",
+          "name": "Sign in with a wrong password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{buyerEmail}}\",\n  \"password\": \"wrong-{{runPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Error code is INVALID_CREDENTIALS', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.code).to.eql('INVALID_CREDENTIALS');",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "480afe95-765e-5d7f-bf07-a08a77b476cd",
+          "name": "Get the signed-in user",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{buyerToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/me"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Has every field of User', () => pm.expect(body).to.include.all.keys(['id', 'email', 'displayName', 'city', 'roles', 'cardVerified']));",
+                  "pm.test('Is the buyer', () => pm.expect(body.email).to.eql(pm.collectionVariables.get('buyerEmail')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "7c6729da-6b9d-5bff-9b60-183a3bb7e0fa",
+          "name": "Get the signed-in user without a token",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/me"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Error code is UNAUTHORIZED', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.code).to.eql('UNAUTHORIZED');",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c7ea1c02-ed02-5aac-87d0-5da1715beb75",
+      "name": "2. Catalog",
+      "description": "Publish, list and read auctions (GPW-96, GPW-100).",
+      "item": [
+        {
+          "id": "8fb78a14-4895-5727-abd3-4055089b7e36",
+          "name": "Publish an auction",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{sellerToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auctions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Postman test camera {{runId}}\",\n  \"description\": \"Published by the GPW-136 integration tests.\",\n  \"category\": \"CAMERAS\",\n  \"startingPrice\": 120,\n  \"closesAt\": \"{{closesAt}}\",\n  \"imageUrl\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Closes in 30 minutes, so it stays open while the collection runs.",
+                  "pm.collectionVariables.set('closesAt', new Date(Date.now() + 30 * 60 * 1000).toISOString());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test('Has every field of Auction', () => pm.expect(body).to.include.all.keys(['id', 'sellerId', 'sellerName', 'sellerCity', 'title', 'description', 'category', 'imageUrl', 'startingPrice', 'currentPrice', 'minimumRaise', 'bidCount', 'watchers', 'status', 'closesAt', 'leaderId', 'winnerBidId', 'version', 'createdAt']));",
+                  "pm.test('Opens at once at the starting price, version 1', () => {",
+                  "    pm.expect(body.status).to.eql('OPEN');",
+                  "    pm.expect(Number(body.currentPrice)).to.eql(120);",
+                  "    pm.expect(body.bidCount).to.eql(0);",
+                  "    pm.expect(body.version).to.eql(1);",
+                  "    pm.expect(body.sellerId).to.eql(pm.collectionVariables.get('sellerId'));",
+                  "});",
+                  "pm.test('Location points to the new auction', () => pm.expect(pm.response.headers.get('Location')).to.eql('/api/auctions/' + body.id));",
+                  "pm.collectionVariables.set('auctionId', body.id);",
+                  "pm.collectionVariables.set('minimumRaise', body.minimumRaise);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "32f8c6bf-8998-5e68-8912-9bbb027a66f4",
+          "name": "Publish an auction that closes too soon",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{sellerToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auctions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Postman too soon {{runId}}\",\n  \"description\": \"Must be rejected.\",\n  \"category\": \"MUSIC\",\n  \"startingPrice\": 10,\n  \"closesAt\": \"{{closesTooSoon}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('closesTooSoon', new Date(Date.now() + 10 * 1000).toISOString());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Error code is VALIDATION_ERROR', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.code).to.eql('VALIDATION_ERROR');",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.test('The error names closesAt', () => pm.expect(pm.response.json().params.field).to.eql('closesAt'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "ae4f76e6-0fe2-5626-be49-8a0b8252a6ba",
+          "name": "List the auctions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auctions"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const list = pm.response.json();",
+                  "pm.test('Returns an array that contains the new auction', () => {",
+                  "    pm.expect(list).to.be.an('array');",
+                  "    pm.expect(list.map((a) => a.id)).to.include(pm.collectionVariables.get('auctionId'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "ec5c3285-be80-5bf3-8015-bfc7fc3e9d5e",
+          "name": "List open camera auctions that match the title",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auctions?status=OPEN&category=CAMERAS&q={{runId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const list = pm.response.json();",
+                  "pm.test('Returns only the auction of this run', () => {",
+                  "    pm.expect(list).to.have.lengthOf(1);",
+                  "    pm.expect(list[0].id).to.eql(pm.collectionVariables.get('auctionId'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "904b4d68-8618-5a6c-8c09-4a30d1548be1",
+          "name": "Get the auction",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auctions/{{auctionId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Is the auction of this run', () => pm.expect(body.id).to.eql(pm.collectionVariables.get('auctionId')));",
+                  "pm.test('Shows the seller name and city', () => {",
+                  "    pm.expect(body.sellerName).to.eql('Postman Seller');",
+                  "    pm.expect(body.sellerCity).to.eql('Quito');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "04c5eb66-4ecb-591d-9c8c-e937cebee0fe",
+          "name": "Get an auction that does not exist",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auctions/00000000-0000-4000-8000-000000000000"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 404', () => pm.response.to.have.status(404));",
+                  "pm.test('Error code is NOT_FOUND', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.code).to.eql('NOT_FOUND');",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c7c56511-1a58-5710-ad7b-055d5ccd569b",
+      "name": "3. Bidding",
+      "description": "Bidding rules of ADR-0002: seller, minimum raise and idempotent retries (GPW-97).",
+      "item": [
+        {
+          "id": "8842e19a-ef79-5b42-8dcb-52fffe2464a1",
+          "name": "Seller bids on their own auction",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{sellerToken}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auctions/{{auctionId}}/bids",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 120\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 403', () => pm.response.to.have.status(403));",
+                  "pm.test('Error code is SELLER_CANNOT_BID', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.code).to.eql('SELLER_CANNOT_BID');",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "5a6b218f-f8df-58d8-aad1-36629d78636d",
+          "name": "Buyer places the first bid",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{buyerToken}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{bidKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auctions/{{auctionId}}/bids",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 120\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('bidKey', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test('Has every field of Bid', () => pm.expect(body).to.include.all.keys(['id', 'auctionId', 'bidderId', 'bidderName', 'amount', 'status', 'idempotencyKey', 'createdAt']));",
+                  "pm.test('Is the leading bid of the buyer', () => {",
+                  "    pm.expect(body.status).to.eql('ACCEPTED');",
+                  "    pm.expect(Number(body.amount)).to.eql(120);",
+                  "    pm.expect(body.bidderId).to.eql(pm.collectionVariables.get('buyerId'));",
+                  "    pm.expect(body.idempotencyKey).to.eql(pm.collectionVariables.get('bidKey'));",
+                  "});",
+                  "pm.collectionVariables.set('bidId', body.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "466548bb-592a-5958-a005-99f8a64c89dc",
+          "name": "Buyer retries the same bid",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{buyerToken}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{bidKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auctions/{{auctionId}}/bids",
+            "description": "Same Idempotency-Key: the API returns the original bid with 200 and creates nothing (ADR-0002).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 120\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Returns the original bid', () => pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get('bidId')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "572b972c-d38e-5c0b-8488-2aa8bb8294b2",
+          "name": "Buyer bids below the minimum",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{buyerToken}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auctions/{{auctionId}}/bids",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 121\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 409', () => pm.response.to.have.status(409));",
+                  "pm.test('Error code is BID_TOO_LOW', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.code).to.eql('BID_TOO_LOW');",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.test('params.minimum is the current price plus the minimum raise', () => {",
+                  "    const expected = 120 + Number(pm.collectionVariables.get('minimumRaise'));",
+                  "    pm.expect(Number(pm.response.json().params.minimum)).to.eql(expected);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "b828a5fb-191d-5951-99db-f44ae8cfaba1",
+          "name": "Buyer bids without an Idempotency-Key",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{buyerToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auctions/{{auctionId}}/bids",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 500\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Error code is VALIDATION_ERROR', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.code).to.eql('VALIDATION_ERROR');",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.test('The error names the key', () => pm.expect(pm.response.json().params.field).to.eql('idempotencyKey'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "36028a80-6d0d-53ad-a4cd-c58e32933583",
+          "name": "Get the bid history",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auctions/{{auctionId}}/bids"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const history = pm.response.json();",
+                  "pm.test('Has exactly one bid: the retry and the rejected bids created nothing', () => pm.expect(history).to.have.lengthOf(1));",
+                  "pm.test('The bid is the accepted one', () => {",
+                  "    pm.expect(history[0].id).to.eql(pm.collectionVariables.get('bidId'));",
+                  "    pm.expect(history[0].status).to.eql('ACCEPTED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "2e724eaf-b2ff-563a-8625-b583420cb7fa",
+          "name": "The auction shows the new price",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auctions/{{auctionId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Price, count, leader and version moved once', () => {",
+                  "    pm.expect(Number(body.currentPrice)).to.eql(120);",
+                  "    pm.expect(body.bidCount).to.eql(1);",
+                  "    pm.expect(body.leaderId).to.eql(pm.collectionVariables.get('buyerId'));",
+                  "    pm.expect(body.version).to.eql(2);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "594152f6-59ed-5ed2-b1c4-44a27de75667",
+      "name": "4. Closed auction",
+      "description": "Slow on purpose: waits about one minute for an auction to close.",
+      "item": [
+        {
+          "id": "4da06dfc-e11b-5c95-bbeb-169abb8ec960",
+          "name": "Publish an auction that closes in 61 seconds",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{sellerToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auctions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Postman closing {{runId}}\",\n  \"description\": \"Closes during the run.\",\n  \"category\": \"BIKES\",\n  \"startingPrice\": 50,\n  \"closesAt\": \"{{closesSoon}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('closesSoon', new Date(Date.now() + 61 * 1000).toISOString());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('closingAuctionId', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "9a849a19-26ed-5a22-a0de-6ed34996b6f9",
+          "name": "Bid after the closing time",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{buyerToken}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auctions/{{closingAuctionId}}/bids",
+            "description": "Waits until the closing time has passed, then bids. The server clock decides (ADR-0002).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 50\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const wait = new Date(pm.collectionVariables.get('closesSoon')).getTime() - Date.now() + 3000;",
+                  "setTimeout(() => {}, Math.max(wait, 0));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 409', () => pm.response.to.have.status(409));",
+                  "pm.test('Error code is AUCTION_CLOSED', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.code).to.eql('AUCTION_CLOSED');",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "7f67c937-741a-5932-b9f2-f9147fc19843",
+      "name": "5. SOAP example",
+      "description": "Public SOAP service, for the SOAP vs REST study (GPW-137). Not run in CI.",
+      "item": [
+        {
+          "id": "2f550973-1168-5ac2-b11d-9bb5f53ed85c",
+          "name": "SOAP: NumberToWords",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "text/xml; charset=utf-8"
+              }
+            ],
+            "url": "https://www.dataaccess.com/webservicesserver/NumberConversion.wso",
+            "description": "Example for the SOAP vs REST study (GPW-137): one endpoint, the operation inside an XML envelope. Not run in CI.",
+            "body": {
+              "mode": "raw",
+              "raw": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\">\n  <soap:Body>\n    <NumberToWords xmlns=\"http://www.dataaccess.com/webservicesserver/\">\n      <ubiNum>125</ubiNum>\n    </NumberToWords>\n  </soap:Body>\n</soap:Envelope>",
+              "options": {
+                "raw": {
+                  "language": "xml"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const xml = xml2Json(pm.response.text());",
+                  "pm.test('The answer is a SOAP envelope', () => pm.expect(pm.response.text()).to.include('Envelope'));",
+                  "pm.test('125 in words', () => pm.expect(JSON.stringify(xml).toLowerCase()).to.include('one hundred and twenty five'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
