@@ -1,9 +1,11 @@
 package com.liveauctions.api.auction.adapter.out.persistence;
 
 import com.liveauctions.api.auction.domain.Auction;
+import com.liveauctions.api.auction.domain.AuctionOutcome;
 import com.liveauctions.api.auction.domain.AuctionStatus;
 import com.liveauctions.api.auction.domain.NewAuction;
 import com.liveauctions.api.auction.domain.Seller;
+import com.liveauctions.api.auction.domain.Winner;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -14,6 +16,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
@@ -21,7 +24,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
-/** Row of "auctions". The "outcome" column keeps its database default (PENDING) until closing (M4). */
+/** Row of "auctions". "outcome" is PENDING while open and set when the auction closes (GPW-130). */
 @Entity
 @Table(name = "auctions")
 class AuctionEntity {
@@ -38,6 +41,10 @@ class AuctionEntity {
     @Column(nullable = false, length = 10)
     private AuctionStatus status;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private AuctionOutcome outcome;
+
     @Column(name = "current_price", nullable = false, precision = 12, scale = 2)
     private BigDecimal currentPrice;
 
@@ -49,6 +56,11 @@ class AuctionEntity {
 
     @Column(name = "leader_id")
     private UUID leaderId;
+
+    /** Read-only view of leader_id, for the winner's display name once the auction is closed. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "leader_id", insertable = false, updatable = false)
+    private UserEntity leader;
 
     @Column(name = "winner_bid_id")
     private UUID winnerBidId;
@@ -71,6 +83,7 @@ class AuctionEntity {
         AuctionEntity auction = new AuctionEntity();
         auction.item = item;
         auction.status = AuctionStatus.OPEN;
+        auction.outcome = AuctionOutcome.PENDING;
         auction.currentPrice = item.getStartingPrice();
         auction.minimumRaise = NewAuction.MINIMUM_RAISE;
         auction.bidCount = 0;
@@ -98,6 +111,8 @@ class AuctionEntity {
                 leaderId,
                 winnerBidId,
                 status,
+                outcome,
+                winner(),
                 closesAt,
                 version,
                 createdAt);
@@ -109,5 +124,24 @@ class AuctionEntity {
         bidCount++;
         leaderId = bidderId;
         version++;
+    }
+
+    /**
+     * The auction closes (GPW-130): it takes no more bids, records the winning bid (null with no bids)
+     * and its outcome, and gets a new version for the clients.
+     */
+    void close(UUID winningBidId, AuctionOutcome closedOutcome) {
+        status = AuctionStatus.CLOSED;
+        outcome = closedOutcome;
+        winnerBidId = winningBidId;
+        version++;
+    }
+
+    /** The winner is the leader of a closed auction with a winning bid (GPW-131). */
+    private Winner winner() {
+        if (status != AuctionStatus.CLOSED || winnerBidId == null || leader == null) {
+            return null;
+        }
+        return new Winner(leader.getId(), leader.getDisplayName());
     }
 }
