@@ -3,6 +3,7 @@ package com.liveauctions.api.auction.adapter.out.realtime;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.liveauctions.api.TestcontainersConfiguration;
+import com.liveauctions.api.auction.application.port.in.BidPlacement;
 import com.liveauctions.api.auction.application.port.in.PlaceBidUseCase;
 import com.liveauctions.api.auction.application.port.out.AuctionRepository;
 import com.liveauctions.api.auction.domain.Auction;
@@ -143,6 +144,36 @@ class RealtimeEventsTest {
 
         assertThat(tab.poll(5, TimeUnit.SECONDS)).isNotNull();
         assertThat(tab.poll(1, TimeUnit.SECONDS)).isNull();
+    }
+
+    @Test
+    void theSchedulerClosesADueAuctionWithinTwoSecondsAndEveryTabHearsIt() throws Exception {
+        Auction auction = publish();
+        UUID luis = createUser("Luis Buyer");
+        BidPlacement winning = bidding.place(auction.id(), luis, new NewBid(new BigDecimal("120"), "key-1"));
+        String topic = "/topic/auctions/" + auction.id() + "/status";
+        BlockingQueue<Map<String, Object>> firstTab = subscribe(connect(), topic);
+        BlockingQueue<Map<String, Object>> secondTab = subscribe(connect(), topic);
+        waitForSubscriptions();
+
+        // No request closes it: only the server clock and the closing scheduler (GPW-130).
+        jdbc.update("update auctions set closes_at = now() where id = ?", auction.id());
+
+        for (BlockingQueue<Map<String, Object>> tab : List.of(firstTab, secondTab)) {
+            Map<String, Object> status = tab.poll(3, TimeUnit.SECONDS);
+            assertThat(status).isNotNull();
+            assertThat(status).containsEntry("type", "status")
+                    .containsEntry("status", "CLOSED")
+                    .containsEntry("outcome", "PENDING")
+                    .containsEntry("winnerBidId", winning.bid().id().toString())
+                    .containsEntry("finalPrice", 120.0)
+                    .containsEntry("version", 3);
+            assertThat(status.get("winner")).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
+                    .containsEntry("id", luis.toString())
+                    .containsEntry("displayName", "Luis Buyer")
+                    .doesNotContainKey("email");
+        }
+        assertThat(firstTab.poll(1500, TimeUnit.MILLISECONDS)).isNull();
     }
 
     @Test
