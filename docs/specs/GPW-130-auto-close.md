@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Julián Guevara |
 | Reviewer | Jhon Avila |
-| Approved by (Product Owner) and date | |
+| Approved by (Product Owner) and date | Steven Morales (PO), 2026-12-08 |
 | Jira | GPW-130 (story GPW-81, US-23), GPW-131 (story GPW-82, US-24) |
 | Requirements | US-23, US-24; ADR-0002 rule 2; Flow 02 of `docs/diagrams/gpw-32-bid-uml.md` |
 
@@ -103,6 +103,9 @@ Hexagonal structure of ADR-0003, inside `apps/api/src/main/java/com/liveauctions
 
 ## Open questions for the Product Owner
 
-- With a winner, should `outcome` stay `PENDING` until the payment of GPW-133, as Flow 02 says (proposed), or become `SOLD` at once while payments do not exist?
-- Should the list (`GET /api/auctions`) also return `winner` and `finalPrice`, as GPW-131 says, or only the detail?
-- Which SRS requirement IDs (FR, BR) cover closing and awarding? The SRS is not in the repository, so only the stories are linked above.
+None. Answered by the Product Owner on 2026-12-08 (review of the spec):
+
+- With a winner, `outcome` stays `PENDING` until the payment of GPW-133, as Flow 02 says.
+- The list (`GET /api/auctions`) also returns `winner` and `finalPrice`. They are additive and
+  nullable, and GPW-134 needs them on the cards.
+- Linking the stories (US-23, US-24) and ADR-0002 is enough while the SRS is not in the repository.
