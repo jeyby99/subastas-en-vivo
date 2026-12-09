@@ -299,9 +299,37 @@ main {
   background: var(--gold-500);
 }
 
-.badge-closed {
+.badge-closed,
+.badge-closing,
+.badge-unsold {
   background: var(--slate-100);
   color: var(--slate-600);
+}
+
+.badge-closing::before {
+  animation: pulse 1s ease-in-out infinite alternate;
+}
+
+.badge-unsold::before {
+  background: transparent;
+  border: 1.5px solid currentColor;
+}
+
+.badge-sold {
+  background: var(--green-50);
+  color: #067647;
+}
+
+@keyframes pulse {
+  to {
+    opacity: 0.25;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .badge-closing::before {
+    animation: none;
+  }
 }
 
 .badge-leading {
@@ -543,6 +571,13 @@ main {
   white-space: nowrap;
 }
 
+.card-result {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--slate-600);
+}
+
 .card-foot {
   display: flex;
   align-items: flex-end;
@@ -728,9 +763,21 @@ main {
   color: var(--navy-900);
 }
 
-.bid-status.closed {
+.bid-status.closed,
+.bid-status.closing,
+.bid-status.unsold {
   background: var(--navy-700);
   color: var(--slate-200);
+}
+
+.bid-status.sold {
+  background: var(--green-50);
+  color: #067647;
+}
+
+.bid-status.failed {
+  background: var(--coral-50);
+  color: var(--coral-600);
 }
 
 .history {

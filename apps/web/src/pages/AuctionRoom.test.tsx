@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuctionRoom } from './AuctionRoom';
 
-const { auction, user, placeBid, useWatchAuction } = vi.hoisted(() => ({
+const { auction, user, placeBid, useWatchAuction, useClosingFallback } = vi.hoisted(() => ({
   auction: {
     id: 'auc-1', sellerId: 'seller', sellerName: 'Seller', sellerCity: 'Cuenca', title: 'Test bike',
     description: 'A test auction', category: 'BIKES', imageUrl: null, startingPrice: 180, currentPrice: 240,
@@ -15,7 +15,9 @@ const { auction, user, placeBid, useWatchAuction } = vi.hoisted(() => ({
   user: { id: 'buyer', email: 'buyer@example.com', displayName: 'Buyer', city: 'Quito', roles: ['BUYER'], cardVerified: true },
   placeBid: vi.fn(),
   useWatchAuction: vi.fn(),
+  useClosingFallback: vi.fn(),
 }));
+const openAuction = structuredClone(auction);
 
 vi.mock('../lib/queries', () => ({
   keys: { auction: (id: string) => ['auction', id] },
@@ -23,6 +25,7 @@ vi.mock('../lib/queries', () => ({
   useBidHistory: () => ({ data: [] }),
   useNow: () => Date.now(),
   useWatchAuction,
+  useClosingFallback,
 }));
 vi.mock('../lib/session', () => ({ useSession: () => ({ user, token: 'test-token' }) }));
 vi.mock('../api', () => ({
@@ -50,6 +53,8 @@ describe('AuctionRoom', () => {
   });
 
   afterEach(async () => {
+    for (const key of Object.keys(auction)) delete (auction as Record<string, unknown>)[key];
+    Object.assign(auction, structuredClone(openAuction));
     if (root) await act(async () => root?.unmount());
     root = undefined;
     client?.clear();
@@ -174,5 +179,60 @@ describe('AuctionRoom', () => {
 
     expect(placeBid).toHaveBeenCalledTimes(1);
     expect(toast()).toContain('puja mínima de $260');
+  });
+
+  describe('closed result (GPW-134)', () => {
+    const past = new Date(Date.now() - 60_000).toISOString();
+    const panel = () => container.querySelector('.bid-status')?.textContent ?? '';
+    const closedWith = (fields: Record<string, unknown>) =>
+      Object.assign(auction, {
+        status: 'CLOSED', closesAt: past, currentPrice: 260, winnerBidId: 'b9', outcome: 'PENDING',
+        winner: { id: 'buyer', displayName: 'Buyer' }, finalPrice: 260, paymentStatus: 'PENDING', ...fields,
+      });
+
+    it('shows Closing and no bid form or winner while the server has not confirmed the close', async () => {
+      Object.assign(auction, { closesAt: past });
+      await renderRoom();
+
+      expect(panel()).toContain('Cerrando la subasta…');
+      expect(container.querySelector('#bid-amount')).toBeNull();
+      expect(container.textContent).not.toContain('Ganó');
+    });
+
+    it('reloads the auction when the closing event is late', async () => {
+      Object.assign(auction, { closesAt: past });
+      await renderRoom();
+
+      expect(useClosingFallback).toHaveBeenCalledWith([auction], expect.any(Number), ['auction', 'auc-1']);
+    });
+
+    it('tells the winner the payment is pending, from the server winner and not the bid history', async () => {
+      closedWith({});
+      await renderRoom();
+
+      expect(panel()).toContain('¡Ganaste! Pago pendiente de $260');
+      expect(container.querySelector('#bid-amount')).toBeNull();
+    });
+
+    it('tells everyone else who won', async () => {
+      closedWith({ winner: { id: 'ana', displayName: 'Ana' } });
+      await renderRoom();
+
+      expect(panel()).toContain('Ganó Ana con $260');
+    });
+
+    it('shows an auction closed without bids as without sale', async () => {
+      closedWith({ outcome: 'CLOSED_WITHOUT_SALE', winner: null, finalPrice: null, winnerBidId: null, paymentStatus: null });
+      await renderRoom();
+
+      expect(panel()).toContain('Cerró sin pujas: no hubo venta.');
+    });
+
+    it('confirms the payment to the winner of a sold auction', async () => {
+      closedWith({ outcome: 'SOLD', paymentStatus: 'SUCCEEDED' });
+      await renderRoom();
+
+      expect(panel()).toContain('Pago confirmado. ¡Es tuyo!');
+    });
   });
 });

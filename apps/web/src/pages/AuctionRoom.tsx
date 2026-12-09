@@ -6,8 +6,9 @@ import { api, isApiError, isDemo, type Auction, type Bid, type User } from '../a
 import { minimumBid } from '../api/mock/engine';
 import { Countdown, ProductThumb, StatusBadge } from '../components/AuctionCard';
 import { Icon } from '../components/Icon';
-import { displayStatus, formatAgo, formatPrice, newIdempotencyKey } from '../lib/format';
-import { keys, useAuction, useBidHistory, useNow, useWatchAuction } from '../lib/queries';
+import { formatAgo, formatPrice, newIdempotencyKey } from '../lib/format';
+import { keys, useAuction, useBidHistory, useClosingFallback, useNow, useWatchAuction } from '../lib/queries';
+import { auctionResult } from '../lib/result';
 import { useSession } from '../lib/session';
 
 export function AuctionRoom() {
@@ -17,6 +18,7 @@ export function AuctionRoom() {
   useWatchAuction(id);
   const { user } = useSession();
   const now = useNow();
+  useClosingFallback(auction ? [auction] : undefined, now, keys.auction(id));
   const [toast, setToast] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
 
   useEffect(() => {
@@ -105,7 +107,9 @@ function BidPanel({ auction, history, user, now, onResult }: BidPanelProps) {
   const client = useQueryClient();
   const location = useLocation();
   const minimum = minimumBid(auction);
-  const closed = displayStatus(auction, now) === 'closed';
+  const result = auctionResult(auction, now, user?.id ?? null);
+  // The browser clock only stops new bids; the result itself comes from the server (GPW-134).
+  const closed = result.kind !== 'live' && result.kind !== 'ending';
   const isSeller = user?.id === auction.sellerId;
   const leading = !!user && auction.leaderId === user.id;
   const myLastBid = user ? history.find((bid) => bid.bidderId === user.id) : undefined;
@@ -154,14 +158,15 @@ function BidPanel({ auction, history, user, now, onResult }: BidPanelProps) {
     await client.invalidateQueries({ queryKey: keys.auction(auction.id) });
   };
 
-  const winner = auction.winnerBidId ? history.find((bid) => bid.id === auction.winnerBidId) : history[0];
-  const won = closed && !!user && winner?.bidderId === user.id;
+  const payment = useMutation({
+    mutationFn: () => api.simulatePayment(auction.id),
+    onError: (error) => onResult({ kind: 'error', text: isApiError(error) ? error.message : 'No se pudo simular.' }),
+  });
+  const canSimulatePayment = result.kind === 'closed' && !!auction.winner && auction.outcome === 'PENDING';
 
   let status: { className: string; text: string } | null = null;
-  if (closed) {
-    status = won
-      ? { className: 'won', text: `¡Ganaste! Se cobrarán ${formatPrice(auction.currentPrice)} a tu tarjeta registrada.` }
-      : { className: 'closed', text: `Subasta cerrada. Precio final: ${formatPrice(auction.currentPrice)}.` };
+  if (closed && result.panel) {
+    status = { className: result.tone, text: result.panel };
   } else if (placeBid.isPending) {
     status = { className: 'pending', text: 'Enviando tu puja…' };
   } else if (leading) {
@@ -184,7 +189,7 @@ function BidPanel({ auction, history, user, now, onResult }: BidPanelProps) {
 
       {status && (
         <p className={`bid-status ${status.className}`} role="status">
-          {status.className === 'leading' || status.className === 'won' ? <Icon name="check" size={16} /> : null}
+          {['leading', 'won', 'sold'].includes(status.className) ? <Icon name="check" size={16} /> : null}
           {status.text}
         </p>
       )}
@@ -262,6 +267,17 @@ function BidPanel({ auction, history, user, now, onResult }: BidPanelProps) {
             </button>
             <button className="btn btn-sm" type="button" onClick={() => void closeNow()}>
               Cerrar ahora
+            </button>
+          </div>
+        </details>
+      )}
+      {isDemo && canSimulatePayment && (
+        <details className="presenter">
+          <summary>Controles de demostración</summary>
+          <p className="bid-note">Simula la confirmación del pago que enviaría Stripe.</p>
+          <div className="row">
+            <button className="btn btn-sm" type="button" onClick={() => payment.mutate()} disabled={payment.isPending}>
+              Simular pago aprobado
             </button>
           </div>
         </details>
