@@ -63,6 +63,7 @@ Every spec has a *Domain model* section. It names the bounded context and the ag
 | Recovery window | The time a winner has to fix a declined payment before the next bidder is offered the item | `PaymentAttempt.recoveryDeadline` |
 | Withdrawal | A winner who gives up the purchase voluntarily; carries a penalty, unlike a declined payment | `Withdrawal` (`penaltyAmount`) |
 | Next eligible bidder | The highest other bidder, who is offered the purchase after a withdrawal or an expired window (PO-15) | Chosen by amount among `Bid`s that are not the winner's |
+| Closing (screen state) | The browser clock has passed `closesAt` but the server has not confirmed the close yet; screens stop new bids and show no result | `auctionResult` in `apps/web/src/lib/result.ts` (GPW-134) |
 
 ### Invariants of the `Auction` aggregate
 
@@ -112,3 +113,4 @@ Changes to an auction and its bids go through the aggregate, inside one transact
 | GPW-130, GPW-131 | [Close auctions automatically and determine the winner](GPW-130-auto-close.md) | Julián Guevara | Approved |
 | GPW-132 | [Expose Swagger UI with JWT authorization, protected in QA and disabled in PROD](GPW-132-swagger-auth.md) | Julián Guevara | Approved |
 | GPW-133 | [Charge the winner in Stripe test mode and confirm the payment with a signed webhook](GPW-133-stripe-webhook.md) | Julián Guevara | Approved |
+| GPW-134 | [Show the closed status, final price and winner on every screen](GPW-134-closed-status-ui.md) | Joel Paredes | Draft |
