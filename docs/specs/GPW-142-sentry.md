@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Joel Paredes |
 | Reviewer | Jhon Avila |
-| Approved by (Product Owner) and date | |
+| Approved by (Product Owner) and date | Steven (PR #118), 2026-12-09 |
 | Jira | GPW-142 (epic GPW-56, M6 Auditing and Monitoring) |
 | Requirements | Course requirement 16 (monitoring and alerting); OWASP A09 Security Logging and Alerting Failures |
 

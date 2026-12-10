@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { initMonitoring, monitoringRootOptions } from './monitoring';
+import { startThemeSync } from './lib/theme';
 import './styles/tokens.css';
 import './styles/app.css';
 
@@ -15,6 +16,8 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
     });
   });
 }
+
+startThemeSync();
 
 createRoot(document.getElementById('root')!, monitoringRootOptions(monitoring)).render(
   <StrictMode>
