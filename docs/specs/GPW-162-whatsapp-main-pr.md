@@ -33,7 +33,7 @@ Not applicable: this task adds a delivery notification, not domain behaviour.
 3. **Given** the repository, its workflow files and the run logs, **then** no phone number or API key appears in them: both come from GitHub secrets, and GitHub masks them in the logs.
 4. **Given** WhatsApp or CallMeBot fails, or the secrets are missing, **then** the job writes a warning in the run summary and the pull request checks stay green.
 5. **Given** the test phase, **then** messages go only to Jhon's number. The instructor's number replaces it only after he agrees and sends the activation message.
-6. **Given** a manual run (`workflow_dispatch`) with a test text, **then** the message arrives, so the setup can be checked without opening a pull request to `main`.
+6. **Given** the number and the key, **when** the same CallMeBot call is made from a terminal (before the workflow reaches `main`) or from a manual run (`workflow_dispatch`, which GitHub only offers for workflows on the default branch), **then** the message arrives, so the setup can be checked without opening a pull request to `main`.
 
 ## Contract
 
@@ -67,7 +67,8 @@ Not applicable: this task adds a delivery notification, not domain behaviour.
 
 | Criterion | Check | Type |
 |---|---|---|
-| 1, 6 | Manual run to Jhon's number; screenshot of the message and the green run | Manual |
+| 6 | PowerShell call with Jhon's number and key (`docs/devops/whatsapp-notice.md`); screenshot of the message | Manual |
+| 1 | First pull request to `main` after the review (`test` → `main`); screenshot of the message and the green run | Manual |
 | 2 | The workflow filter (`branches: [main]`, draft check) read in review; a pull request to `dev` shows no run | Review, manual |
 | 3 | Search the run log for the number and the key | Manual |
 | 4 | Run once without the secrets: green run with the warning | Manual |
