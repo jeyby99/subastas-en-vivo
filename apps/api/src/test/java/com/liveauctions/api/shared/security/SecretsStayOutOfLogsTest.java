@@ -8,10 +8,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import com.liveauctions.api.TestcontainersConfiguration;
+import java.util.List;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.logging.LogLevel;
+import org.springframework.boot.logging.LoggingSystem;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -27,12 +32,10 @@ import org.springframework.web.context.WebApplicationContext;
 /**
  * GPW-120, OWASP A09: no password, JWT or Authorization header in the logs, across a sign-up, a
  * sign-in, a signed-in request and one that fails with 500. Spring's web and security logs run at
- * DEBUG here, louder than in any environment, so the check also covers what they print.
+ * DEBUG during the test, louder than in any environment, so the check also covers what they print.
+ * The levels go back afterwards, so other tests in the same run keep their normal output.
  */
-@SpringBootTest(properties = {
-        "logging.level.org.springframework.web=DEBUG",
-        "logging.level.org.springframework.security=DEBUG"
-})
+@SpringBootTest
 @Import({TestcontainersConfiguration.class, SecretsStayOutOfLogsTest.FailingEndpoint.class})
 @ExtendWith(OutputCaptureExtension.class)
 class SecretsStayOutOfLogsTest {
@@ -49,8 +52,23 @@ class SecretsStayOutOfLogsTest {
         }
     }
 
+    private static final List<String> LOUD_LOGGERS = List.of(
+            "org.springframework.web", "org.springframework.security");
+
     @Autowired
     private WebApplicationContext context;
+
+    private final LoggingSystem logging = LoggingSystem.get(getClass().getClassLoader());
+
+    @BeforeEach
+    void logAtDebug() {
+        LOUD_LOGGERS.forEach(logger -> logging.setLogLevel(logger, LogLevel.DEBUG));
+    }
+
+    @AfterEach
+    void restoreTheLogLevels() {
+        LOUD_LOGGERS.forEach(logger -> logging.setLogLevel(logger, null));
+    }
 
     @Test
     void keepsPasswordsTokensAndTheAuthorizationHeaderOutOfTheLogs(CapturedOutput output) throws Exception {
