@@ -189,3 +189,9 @@ Re-creating the stack gives new URLs: update [`../README.md`](../README.md#aws-u
 - GPW-138 adds that CloudFront distribution for the web app: HTTPS and `wss://` at `https://d3c4b42o70et93.cloudfront.net`, with the files on S3 and `/api` and `/ws` sent to this server. See [cloudfront/README.md](cloudfront/README.md).
 - An HTTP API does not proxy WebSocket connections. STOMP over `/ws` works through the load balancer (`ws://`), but a page or app served over HTTPS can only open `wss://`. Options: HTTPS on the load balancer, an API Gateway WebSocket API, or polling over the HTTPS API as a fallback.
 - The API runs **one replica** per environment. Each replica keeps its STOMP broker in memory, so with two a bid accepted by one replica would never reach the screens connected to the other, and sticky sessions would not fix that. A second replica waits for a shared broker (relay) in Sprint 3 (GPW-98).
+
+## The API on Elastic Beanstalk (GPW-139)
+
+Besides this IaaS server, the QA API also runs on AWS Elastic Beanstalk (PaaS) in Jhon's own account,
+so the CloudFront web app keeps an API when the lab stops. Creation, deployment, cost and how to
+terminate it after the review: [`../beanstalk/README.md`](../beanstalk/README.md).
