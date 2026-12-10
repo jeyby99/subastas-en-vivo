@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Jhon Avila |
 | Reviewer | Steven Morales |
-| Approved by (Product Owner) and date | |
+| Approved by (Product Owner) and date | Steven Morales, 2026-12-09 (#128) |
 | Jira | GPW-138 |
 | Requirements | AWS hosting (requirement 6), Astro / Jamstack, HTTPS for the PWA (GPW-121) |
 
