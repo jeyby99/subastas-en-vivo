@@ -186,5 +186,6 @@ Re-creating the stack gives new URLs: update [`../README.md`](../README.md#aws-u
 
 - The API Gateway URL already uses HTTPS with an AWS certificate, at no extra cost. The Android app needs it, because Capacitor blocks plain `http` calls (`allowMixedContent: false`), so the mobile and desktop builds must use `ApiGatewayUrl` as the API base URL.
 - The load balancer listens on HTTP only. HTTPS on it needs a domain name and an ACM certificate, or a CloudFront distribution in front of it.
+- GPW-138 adds that CloudFront distribution for the web app: HTTPS and `wss://` at `https://d3c4b42o70et93.cloudfront.net`, with the files on S3 and `/api` and `/ws` sent to this server. See [cloudfront/README.md](cloudfront/README.md).
 - An HTTP API does not proxy WebSocket connections. STOMP over `/ws` works through the load balancer (`ws://`), but a page or app served over HTTPS can only open `wss://`. Options: HTTPS on the load balancer, an API Gateway WebSocket API, or polling over the HTTPS API as a fallback.
 - The API runs **one replica** per environment. Each replica keeps its STOMP broker in memory, so with two a bid accepted by one replica would never reach the screens connected to the other, and sticky sessions would not fix that. A second replica waits for a shared broker (relay) in Sprint 3 (GPW-98).
