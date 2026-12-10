@@ -52,7 +52,9 @@ class OpenApiConfiguration {
             "GET /api/auctions/{id}", new ContractOperation("Auctions", true, List.of("200", "404")),
             "GET /api/auctions/{id}/bids", new ContractOperation("Bids", true, List.of("200", "404")),
             "POST /api/auctions/{id}/bids", new ContractOperation("Bids", false,
-                    List.of("201", "200", "400", "401", "403", "404", "409")));
+                    List.of("201", "200", "400", "401", "403", "404", "409")),
+            // Called by Stripe, not by the apps; its Stripe-Signature replaces the JWT (GPW-133).
+            "POST /api/webhooks/stripe", new ContractOperation("Payments", true, List.of("200", "400")));
 
     private static final Map<String, String> DESCRIPTIONS = Map.of(
             "200", "OK",

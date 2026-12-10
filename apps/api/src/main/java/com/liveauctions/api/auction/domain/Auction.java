@@ -1,5 +1,6 @@
 package com.liveauctions.api.auction.domain;
 
+import com.liveauctions.api.payment.domain.PaymentStatus;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
@@ -21,9 +22,19 @@ public record Auction(
         AuctionStatus status,
         AuctionOutcome outcome,
         Winner winner,
+        PaymentStatus paymentStatus,
         Instant closesAt,
         long version,
         Instant createdAt) {
+
+    /** A closed auction before any payment attempt (GPW-130, GPW-131): paymentStatus is null. */
+    public Auction(UUID id, Seller seller, String title, String description, Category category, String imageUrl,
+                   BigDecimal startingPrice, BigDecimal currentPrice, BigDecimal minimumRaise, int bidCount,
+                   UUID leaderId, UUID winnerBidId, AuctionStatus status, AuctionOutcome outcome, Winner winner,
+                   Instant closesAt, long version, Instant createdAt) {
+        this(id, seller, title, description, category, imageUrl, startingPrice, currentPrice, minimumRaise,
+                bidCount, leaderId, winnerBidId, status, outcome, winner, null, closesAt, version, createdAt);
+    }
 
     /** An auction that has not closed yet: outcome PENDING and no winner. */
     public Auction(UUID id, Seller seller, String title, String description, Category category, String imageUrl,
@@ -31,7 +42,7 @@ public record Auction(
                    UUID leaderId, UUID winnerBidId, AuctionStatus status, Instant closesAt, long version,
                    Instant createdAt) {
         this(id, seller, title, description, category, imageUrl, startingPrice, currentPrice, minimumRaise,
-                bidCount, leaderId, winnerBidId, status, AuctionOutcome.PENDING, null, closesAt, version,
+                bidCount, leaderId, winnerBidId, status, AuctionOutcome.PENDING, null, null, closesAt, version,
                 createdAt);
     }
 

@@ -37,8 +37,13 @@ info:
     same row lock as bids. The leading bid becomes `WON` and the others `LOST`; `winner` and `finalPrice`
     appear once the auction is `CLOSED` with a winner. `outcome` stays `PENDING` until the payment.
 
-    **Out of scope for now:** card verification and charging the winner with Stripe (payments), photo
-    upload, pagination of the auction list.
+    **Payments (GPW-133).** After a close with a winner, the server charges the winning bid with Stripe in
+    test mode, for the amount of that bid; no client sends an amount and no app calls a payment endpoint.
+    Stripe reports the result to `POST /api/webhooks/stripe`; `paymentStatus` then becomes `SUCCEEDED`
+    (and `outcome` becomes `SOLD`) or `FAILED`, with a new `version` and a `StatusEvent`.
+
+    **Out of scope for now:** card verification and real cards, the 24-hour payment recovery (Flow 03),
+    photo upload, pagination of the auction list.
 servers:
   - url: http://localhost:8080
     description: Local stack (Spring Boot default port)
@@ -49,6 +54,8 @@ tags:
     description: Browse and publish auctions
   - name: Bids
     description: Bid history and bid placement
+  - name: Payments
+    description: Payment provider callbacks (not called by the apps)
 
 paths:
   /api/auth/register:
@@ -228,6 +235,47 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /api/webhooks/stripe:
+    post:
+      tags: [Payments]
+      operationId: receiveStripeEvent
+      summary: Receive a Stripe event (Stripe only)
+      description: |
+        Called by Stripe, never by the apps. No JWT: the `Stripe-Signature` header, checked against the raw
+        body with the webhook secret, is the authentication, and a timestamp older than 5 minutes is rejected.
+        Handles `payment_intent.succeeded` and `payment_intent.payment_failed`. Every verified event gets
+        `200`, also a repeated one (applied once) and one the platform does not know (logged), so Stripe
+        stops resending it.
+      security: []
+      parameters:
+        - name: Stripe-Signature
+          in: header
+          required: true
+          description: '`t=<timestamp>,v1=<HMAC-SHA256 of "<timestamp>.<body>">`, as Stripe sends it.'
+          schema:
+            type: string
+      requestBody:
+        required: true
+        description: The Stripe event, exactly as Stripe sent it.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: The event was verified. `result` says whether it changed a payment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookReceipt'
+        '400':
+          description: Missing, wrong or expired signature (`INVALID_SIGNATURE`). Nothing changes.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+
   /api/auctions/{id}/bids:
     get:
       tags: [Bids]
@@ -389,6 +437,19 @@ components:
       type: string
       enum: [PENDING, SOLD, CLOSED_WITHOUT_SALE]
       description: '`PENDING` while open and, with a winner, until the payment succeeds; `SOLD` once paid; `CLOSED_WITHOUT_SALE` when the auction closes with no bids.'
+    PaymentStatus:
+      type: string
+      enum: [PENDING, SUCCEEDED, FAILED]
+      description: Status of the winner's latest payment attempt. Never carries provider ids or card data.
+    WebhookReceipt:
+      type: object
+      required: [received, result]
+      properties:
+        received:
+          type: boolean
+        result:
+          type: string
+          enum: [APPLIED, DUPLICATE, IGNORED]
     Winner:
       type: object
       description: Public data of the winning bidder. Never includes the e-mail.
@@ -555,6 +616,7 @@ components:
         - outcome
         - winner
         - finalPrice
+        - paymentStatus
         - version
         - createdAt
       properties:
@@ -613,6 +675,11 @@ components:
             - $ref: '#/components/schemas/Money'
           nullable: true
           description: Amount of the winning bid. Set only when `status` is `CLOSED` and the auction has a winner.
+        paymentStatus:
+          allOf:
+            - $ref: '#/components/schemas/PaymentStatus'
+          nullable: true
+          description: Null until the server charges the winner (and always without a winner or with payments off).
         version:
           type: integer
           format: int64
@@ -687,8 +754,8 @@ components:
           format: int64
     StatusEvent:
       type: object
-      description: 'STOMP `/topic/auctions/{id}/status`, after the closing commit (GPW-130).'
-      required: [type, auctionId, status, outcome, winnerBidId, winner, finalPrice, version]
+      description: 'STOMP `/topic/auctions/{id}/status`, after the closing commit (GPW-130) and after each payment result (GPW-133).'
+      required: [type, auctionId, status, outcome, winnerBidId, winner, finalPrice, paymentStatus, version]
       properties:
         type:
           type: string
@@ -709,6 +776,10 @@ components:
         finalPrice:
           allOf:
             - $ref: '#/components/schemas/Money'
+          nullable: true
+        paymentStatus:
+          allOf:
+            - $ref: '#/components/schemas/PaymentStatus'
           nullable: true
         version:
           type: integer

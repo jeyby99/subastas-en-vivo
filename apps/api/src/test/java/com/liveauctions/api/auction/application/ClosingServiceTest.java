@@ -7,6 +7,7 @@ import com.liveauctions.api.auction.application.port.out.AuctionEvents;
 import com.liveauctions.api.auction.application.port.out.AuctionRepository;
 import com.liveauctions.api.auction.application.port.out.BidRepository;
 import com.liveauctions.api.auction.application.port.out.Transactions;
+import com.liveauctions.api.auction.application.port.out.WinnerPayments;
 import com.liveauctions.api.auction.domain.Auction;
 import com.liveauctions.api.auction.domain.AuctionOutcome;
 import com.liveauctions.api.auction.domain.AuctionStatus;
@@ -41,8 +42,18 @@ class ClosingServiceTest {
     private final InMemoryStore store = new InMemoryStore();
     private final CountingTransactions transactions = new CountingTransactions();
     private final RecordingEvents events = new RecordingEvents();
+    private final List<UUID> charged = new ArrayList<>();
+    private boolean chargedInsideTransaction;
+    private boolean chargeFails;
+    private final WinnerPayments payments = auctionId -> {
+        chargedInsideTransaction |= transactions.open;
+        charged.add(auctionId);
+        if (chargeFails) {
+            throw new IllegalStateException("simulated payments failure");
+        }
+    };
     private final ClosingService service = new ClosingService(store, store, transactions, events,
-            Clock.fixed(NOW, ZoneOffset.UTC));
+            Clock.fixed(NOW, ZoneOffset.UTC), payments);
 
     private Auction save(int bidCount, Instant closesAt) {
         Auction auction = new Auction(UUID.randomUUID(), new Seller(SELLER, "Ana", "Quito"),
@@ -143,6 +154,30 @@ class ClosingServiceTest {
         assertThat(store.auctions.get(broken.id()).status()).isEqualTo(AuctionStatus.OPEN);
         assertThat(store.auctions.get(fine.id()).status()).isEqualTo(AuctionStatus.CLOSED);
         assertThat(events.closed).extracting(Auction::id).containsExactly(fine.id());
+    }
+
+    @Test
+    void chargesOnlyTheWinnerAndOnlyAfterTheCommit() {
+        Auction withWinner = save(3, NOW.minusSeconds(2));
+        save(0, NOW.minusSeconds(1));
+
+        service.closeDueAuctions();
+        service.closeDueAuctions();
+
+        assertThat(charged).containsExactly(withWinner.id());
+        assertThat(chargedInsideTransaction).isFalse();
+    }
+
+    @Test
+    void aFailingChargeDoesNotUndoTheClose() {
+        Auction auction = save(3, NOW.minusSeconds(1));
+        chargeFails = true;
+
+        int closed = service.closeDueAuctions();
+
+        assertThat(closed).isEqualTo(1);
+        assertThat(store.auctions.get(auction.id()).status()).isEqualTo(AuctionStatus.CLOSED);
+        assertThat(events.closed).hasSize(1);
     }
 
     /** Runs the work directly, counts transactions and remembers whether one is open. */

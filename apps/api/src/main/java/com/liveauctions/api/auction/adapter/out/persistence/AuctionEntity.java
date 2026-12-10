@@ -6,6 +6,7 @@ import com.liveauctions.api.auction.domain.AuctionStatus;
 import com.liveauctions.api.auction.domain.NewAuction;
 import com.liveauctions.api.auction.domain.Seller;
 import com.liveauctions.api.auction.domain.Winner;
+import com.liveauctions.api.payment.domain.PaymentStatus;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -20,6 +21,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
+import org.hibernate.annotations.Formula;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
@@ -44,6 +46,17 @@ class AuctionEntity {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private AuctionOutcome outcome;
+
+    /**
+     * Read-only: status of the latest payment attempt of the winning bid (GPW-133), or null when the
+     * auction has no attempt. Payments writes it; this entity only reads it.
+     */
+    @Formula("""
+            (select p.status from payment_attempts p
+             where p.bid_id = winner_bid_id
+             order by p.attempt_number desc
+             limit 1)""")
+    private String paymentStatus;
 
     @Column(name = "current_price", nullable = false, precision = 12, scale = 2)
     private BigDecimal currentPrice;
@@ -113,6 +126,7 @@ class AuctionEntity {
                 status,
                 outcome,
                 winner(),
+                paymentStatus == null ? null : PaymentStatus.valueOf(paymentStatus),
                 closesAt,
                 version,
                 createdAt);

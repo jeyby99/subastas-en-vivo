@@ -36,6 +36,10 @@ services:
       APP_DOCS_ENABLED: "true"
       APP_DOCS_USER: docs
       APP_DOCS_PASSWORD: local-only-docs-password
+      # Stripe in test mode (GPW-133), taken from your shell or a local .env file, never written here.
+      # Empty: auctions close without charging anybody. See apps/api/README.md.
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
     depends_on:
       db:
         condition: service_healthy
