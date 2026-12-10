@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Jhon Avila |
 | Reviewer | Steven Morales |
-| Approved by (Product Owner) and date | |
+| Approved by (Product Owner) and date | Steven Morales, 2026-12-09 |
 | Jira | GPW-139 |
 | Requirements | AWS hosting (requirement 6), PaaS vs IaaS (instructor request) |
 
@@ -34,7 +34,7 @@ Not applicable: this task changes where the API runs, not the domain.
 |---|---|
 | New bundle | `infra/beanstalk/docker-compose.yml`: PostgreSQL 17 with a volume and the API image from Docker Hub, one replica (GPW-110) |
 | New CI job | `deploy-api-beanstalk` in `ci-cd.yml`, on push to `test`, after the API image is pushed. AWS access through the GitHub OIDC role of GPW-138 with Beanstalk permissions added |
-| Environment properties | `POSTGRES_PASSWORD`, `APP_JWT_SECRET`, `APP_CORS_ALLOWED_ORIGINS` (the CloudFront URL) |
+| Environment properties | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `APP_JWT_SECRET`, `APP_CORS_ALLOWED_ORIGINS` (the CloudFront URL) |
 | CloudFront | Origin `qa-server` replaced by the Beanstalk environment URL (HTTP, port 80) |
 
 ## Plan
@@ -73,6 +73,6 @@ Not applicable: this task changes where the API runs, not the domain.
 - Amazon RDS, a load balancer and auto scaling (cost).
 - PROD on Beanstalk.
 
-## Open questions for the Product Owner
+## Answered questions
 
-- Is it acceptable that the Beanstalk database starts empty (users and auctions are created during the demo), or should it be seeded?
+- Answered: the database starts empty. Postman registers its own users and auctions, and the demo creates the rest.
