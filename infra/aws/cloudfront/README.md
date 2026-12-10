@@ -1,12 +1,14 @@
 # Web app on S3 and CloudFront (GPW-138)
 
 The QA web app is also served as static files from Amazon S3 through Amazon CloudFront, over HTTPS:
-**https://d3c4b42o70et93.cloudfront.net**. The QA server keeps running the API; CloudFront sends
-`/api/*` and `/ws*` to it. Spec: [docs/specs/GPW-138-s3-cloudfront.md](../../../docs/specs/GPW-138-s3-cloudfront.md).
+**https://d3c4b42o70et93.cloudfront.net**. CloudFront sends `/api/*` and `/ws*` to the API on
+Elastic Beanstalk (GPW-139, [`../../beanstalk/README.md`](../../beanstalk/README.md)), which keeps
+running when the AWS Academy lab stops. The origin of the QA server stays in the distribution, so
+the behaviors can point back to it. Spec: [docs/specs/GPW-138-s3-cloudfront.md](../../../docs/specs/GPW-138-s3-cloudfront.md).
 
 ```
 Browser --HTTPS--> CloudFront d3c4b42o70et93.cloudfront.net
-                    |-- /api/*, /ws*  --HTTP :8091--> QA server (Nginx -> API), no cache
+                    |-- /api/*, /ws*  --HTTP :80----> Beanstalk live-auctions-api-qa (API), no cache
                     '-- everything else --OAC-------> S3 bucket live-auctions-web-qa-jhon1209 (private)
 ```
 
@@ -31,8 +33,8 @@ stop when a lab session ends.
 
 | Path | Origin | Cache policy | Origin request policy | Function |
 |---|---|---|---|---|
-| `/api/*` | QA server, HTTP, port 8091 | `Managed-CachingDisabled` | `Managed-AllViewerExceptHostHeader` | `live-auctions-api-same-origin` |
-| `/ws*` | QA server, HTTP, port 8091 | `Managed-CachingDisabled` | `Managed-AllViewerExceptHostHeader` | `live-auctions-api-same-origin` |
+| `/api/*` | `beanstalk-api`: Beanstalk, HTTP, port 80 (before GPW-139: `qa-server`, port 8091) | `Managed-CachingDisabled` | `Managed-AllViewerExceptHostHeader` | `live-auctions-api-same-origin` |
+| `/ws*` | `beanstalk-api`: Beanstalk, HTTP, port 80 (before GPW-139: `qa-server`, port 8091) | `Managed-CachingDisabled` | `Managed-AllViewerExceptHostHeader` | `live-auctions-api-same-origin` |
 | `*` (default) | S3 bucket (OAC) | `Managed-CachingOptimized` | none | `live-auctions-spa-rewrite` |
 
 The default root object is `index.html`. There are **no custom error responses**: they apply to the
