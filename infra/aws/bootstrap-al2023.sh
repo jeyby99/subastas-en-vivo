@@ -3,13 +3,13 @@
 #
 # 1. Installs Docker, enables it at boot and lets ec2-user run it.
 # 2. Installs the Docker Compose plugin (pinned version, checked with its SHA-256).
-# 3. Adds a swap file, so PostgreSQL, two API replicas and the web app fit on a small server.
+# 3. Adds a swap file, so PostgreSQL, the API and the web app fit on a small server.
 # 4. With --env: downloads infra/compose.<env>.yml to /opt/live-auctions, creates <env>.env with a
 #    database password and a token signing key (APP_JWT_SECRET) generated on the server (they never
-#    leave it) and starts the stack.
+#    leave it) and starts the stack. QA also gets the Swagger UI login (APP_DOCS_*, GPW-132).
 #
 # The CloudFormation template (live-auctions-environment.yaml) runs it at first boot. On a server
-# that already exists, run it by hand; running it again is safe and never changes either secret:
+# that already exists, run it by hand; running it again is safe and never changes any secret:
 #
 #   curl -fsSLO https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/infra/aws/bootstrap-al2023.sh
 #   sudo bash bootstrap-al2023.sh                                   # Docker + Compose only
@@ -157,6 +157,16 @@ start_stack() {
   if ! has_value APP_JWT_SECRET "$env_file"; then
     log "Adding a new APP_JWT_SECRET to ${APP_DIR}/${env_file}"
     set_value APP_JWT_SECRET "$(new_jwt_secret)" "$env_file"
+  fi
+  # Swagger UI at /api/docs, behind its own login (GPW-132). Only QA: PROD has no docs. The password
+  # is created once and kept, like the other secrets; an existing APP_DOCS_ENABLED=false is respected.
+  if [ "$ENV_NAME" = qa ]; then
+    grep -q '^APP_DOCS_ENABLED=' "$env_file" || set_value APP_DOCS_ENABLED true "$env_file"
+    has_value APP_DOCS_USER "$env_file" || set_value APP_DOCS_USER docs "$env_file"
+    if ! has_value APP_DOCS_PASSWORD "$env_file"; then
+      log "Adding a new APP_DOCS_PASSWORD to ${APP_DIR}/${env_file} (sudo grep APP_DOCS_ ${env_file} to read it)"
+      set_value APP_DOCS_PASSWORD "$(new_password)" "$env_file"
+    fi
   fi
   [ -z "$DOCKERHUB_USER" ] || set_value DOCKERHUB_USERNAME "$DOCKERHUB_USER" "$env_file"
   [ -z "$CORS_ORIGINS" ] || set_value APP_CORS_ALLOWED_ORIGINS "$CORS_ORIGINS" "$env_file"

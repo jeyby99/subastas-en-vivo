@@ -63,6 +63,9 @@ export function Sell() {
     closesAt: values.closesAt ? new Date(values.closesAt).toISOString() : new Date(now + 3_600_000).toISOString(),
     leaderId: null,
     winnerBidId: null,
+    outcome: 'PENDING',
+    winner: null,
+    finalPrice: null,
     version: 0,
     createdAt: new Date(now).toISOString(),
   };
@@ -190,7 +193,7 @@ export function Sell() {
 
         <aside className="preview" aria-label="Vista previa para compradores">
           <h2 className="label">Vista del comprador</h2>
-          <div aria-hidden="true" style={{ pointerEvents: 'none' }}>
+          <div inert>
             <AuctionCard auction={preview} now={now} />
           </div>
           <p className="info-note">

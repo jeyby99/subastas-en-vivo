@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Jhon Avila |
 | Reviewer | Steven |
-| Approved by (Product Owner) and date | |
+| Approved by (Product Owner) and date | Steven Morales (PO), 2026-12-09 |
 | Jira | GPW-97, stories GPW-72 (US-14), GPW-73 (US-15), GPW-74 (US-16) |
 | Requirements | FR-011 to FR-019, BR-001 to BR-006, BR-016, NFR-003, NFR-005, NFR-020, UC-03 (A1 to A5) |
 
