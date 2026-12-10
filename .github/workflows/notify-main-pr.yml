@@ -51,10 +51,12 @@ jobs:
             text=$(printf 'Live Auctions (Grupo 4) - Programacion Web, UCE\nNew pull request to main: #%s\n%s\nAuthor: %s\n%s\n%s' \
               "$NUMBER" "$TITLE" "$AUTHOR" "$summary" "$URL")
           fi
+          # A random delimiter, so no PR title or body can end the output early.
+          delim="EOF_$(openssl rand -hex 8)"
           {
-            echo 'text<<EOF_TEXT'
+            echo "text<<$delim"
             printf '%s\n' "$text"
-            echo 'EOF_TEXT'
+            echo "$delim"
           } >> "$GITHUB_OUTPUT"
 
       - name: Send it with CallMeBot
