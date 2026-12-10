@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Steven Morales |
 | Reviewer | Jhon Avila |
-| Approved by (Product Owner) and date | |
+| Approved by (Product Owner) and date | Joel Paredes, 2026-12-10 |
 | Jira | GPW-109 |
 | Requirements | Step 2 of 2 after GPW-119 (monorepo structure); CI/CD pipeline of GPW-114 |
 

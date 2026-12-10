@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Steven Morales |
 | Reviewer | Jhon Avila |
-| Approved by (Product Owner) and date | |
+| Approved by (Product Owner) and date | Joel Paredes, 2026-12-10 |
 | Jira | GPW-119 |
 | Requirements | Step 1 of 2 before GPW-109 (Turborepo); one repository for web, desktop, mobile, API, landing and CMS |
 
