@@ -9,6 +9,8 @@
 | Jira | GPW-132 (epic GPW-58) |
 | Requirements | Requirement 18 of the course (documentation such as Swagger); OWASP Top 10 2025 A02 Security Misconfiguration, A05 in 2021 (`docs/security/owasp.md`) |
 
+> **PROD changed in GPW-167:** at the instructor's request, PROD now serves the docs behind its own login, like QA. Criterion 4 below (PROD answers `404`) is replaced by [GPW-167](GPW-167-swagger-prod-login.md); the rest of this spec still applies.
+
 ## Context
 
 The instructor asked for Swagger to try the API, with its documentation reachable only by authenticated people. Today the contract exists only as `docs/api/openapi.yaml`, written by hand in GPW-94. This task generates the documentation from the running API and adds an "Authorize" button for the JWT of `/api/auth/login`. QA protects it with its own login, and PROD turns it off.

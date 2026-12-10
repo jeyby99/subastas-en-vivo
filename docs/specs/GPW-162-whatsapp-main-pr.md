@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Jhon Avila |
 | Reviewer | Steven Morales |
-| Approved by (Product Owner) and date | |
+| Approved by (Product Owner) and date | Steven Morales, 2026-12-09 (#135) |
 | Jira | GPW-162 |
 | Requirements | Instructor request (optional, extra points); release flow of `docs/release/checklist.md` |
 
@@ -57,7 +57,7 @@ Not applicable: this task adds a delivery notification, not domain behaviour.
 
 ## Tasks
 
-- [ ] Spec approved by the Product Owner.
+- [x] Spec approved by the Product Owner.
 - [ ] Workflow `notify-main-pr.yml` and its documentation in `docs/devops/whatsapp-notice.md`.
 - [ ] Jhon activates CallMeBot on his own phone; the admin adds the two secrets.
 - [ ] Manual run with a test text (criterion 6) and a screenshot of the message.
