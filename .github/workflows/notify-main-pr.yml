@@ -1,0 +1,83 @@
+# GPW-162: send one WhatsApp message when a pull request to main is opened, so the instructor can
+# review it in time. Spec: docs/specs/GPW-162-whatsapp-main-pr.md. How to set it up, test it, rotate
+# the key and turn it off: docs/devops/whatsapp-notice.md.
+#
+# The phone number and the CallMeBot key are GitHub secrets of the "notifications" environment.
+# They never appear in this file or in the logs. A failure only writes a warning: it never blocks
+# the pull request.
+name: WhatsApp notice for pull requests to main
+
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      text:
+        description: Test text to send (goes to the number in the WHATSAPP_PHONE secret)
+        required: true
+        default: Live Auctions (Grupo 4) - test of the WhatsApp notice (GPW-162)
+
+# The job does not read or write the repository.
+permissions: {}
+
+jobs:
+  notify:
+    name: Send the WhatsApp notice
+    # Draft pull requests do not notify; they do when they are marked ready for review.
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    environment: notifications
+    timeout-minutes: 5
+    steps:
+      - name: Build the message
+        id: message
+        # Pull request text is written by people, so it is read from environment variables and
+        # never pasted into the script with ${{ }} (that would let a title run shell commands).
+        env:
+          EVENT: ${{ github.event_name }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          TITLE: ${{ github.event.pull_request.title }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          BODY: ${{ github.event.pull_request.body }}
+          URL: ${{ github.event.pull_request.html_url }}
+          TEST_TEXT: ${{ inputs.text }}
+        run: |
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            text="$TEST_TEXT"
+          else
+            # First 300 characters of the description, without Markdown comments or blank lines.
+            summary=$(printf '%s' "$BODY" | sed '/<!--/,/-->/d' | grep -v '^[[:space:]]*$' | tr '\n' ' ' | cut -c1-300)
+            text=$(printf 'Live Auctions (Grupo 4) - Programacion Web, UCE\nNew pull request to main: #%s\n%s\nAuthor: %s\n%s\n%s' \
+              "$NUMBER" "$TITLE" "$AUTHOR" "$summary" "$URL")
+          fi
+          {
+            echo 'text<<EOF_TEXT'
+            printf '%s\n' "$text"
+            echo 'EOF_TEXT'
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Send it with CallMeBot
+        continue-on-error: true
+        env:
+          PHONE: ${{ secrets.WHATSAPP_PHONE }}
+          APIKEY: ${{ secrets.CALLMEBOT_APIKEY }}
+          TEXT: ${{ steps.message.outputs.text }}
+        run: |
+          if [ -z "$PHONE" ] || [ -z "$APIKEY" ]; then
+            echo "::warning::WhatsApp notice skipped: the WHATSAPP_PHONE or CALLMEBOT_APIKEY secret is missing."
+            echo "WhatsApp notice skipped: secrets missing (see docs/devops/whatsapp-notice.md)." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          # --get with --data-urlencode builds the query string and encodes every value.
+          status=$(curl --silent --show-error --output /tmp/callmebot.html --write-out '%{http_code}' \
+            --max-time 30 --get https://api.callmebot.com/whatsapp.php \
+            --data-urlencode "phone=$PHONE" \
+            --data-urlencode "text=$TEXT" \
+            --data-urlencode "apikey=$APIKEY") || status=000
+          if [ "$status" = "200" ] && ! grep -qi 'error' /tmp/callmebot.html; then
+            echo "WhatsApp notice sent." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::WhatsApp notice failed (HTTP $status). The pull request is not affected."
+            echo "WhatsApp notice failed (HTTP $status)." >> "$GITHUB_STEP_SUMMARY"
+          fi
