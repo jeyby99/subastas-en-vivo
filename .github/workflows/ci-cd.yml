@@ -9,6 +9,7 @@
 #   3. Tests on the image:     E2E/functional (Playwright) | load (k6)
 #   4. Publish:                push the tested images to Docker Hub    (push to test or main only)
 #   5. Deploy:                 test -> QA automatically, main -> PROD after manual approval
+#                              | test -> the QA web app on S3 + CloudFront (GPW-138)
 #   6. Release:                GitHub release vX.Y.Z (PROD) or vX.Y.Z-qa.<run> (QA) with the APK and the
 #                              Windows app of that environment
 #
@@ -702,6 +703,42 @@ jobs:
       image: ${{ needs.publish-image.outputs.image }}
       container-name: live-auctions-web-qa
     secrets: inherit
+
+  # GPW-138: the same release of the web app, served from S3 through CloudFront over HTTPS.
+  # It only needs the tested build, not the SSH deployment above, so one can fail without the other.
+  deploy-qa-s3:
+    name: Deploy QA web to S3
+    needs: [e2e-tests, load-tests]
+    if: github.event_name == 'push' && github.ref_name == 'test'
+    uses: ./.github/workflows/deploy-web-s3.yml
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      environment: qa
+      vite-mode: qa
+      aws-role-arn: arn:aws:iam::876875539579:role/live-auctions-web-qa-deploy
+      bucket: live-auctions-web-qa-jhon1209
+      distribution-id: E1GDJOQNXKQWI5
+      public-url: https://d3c4b42o70et93.cloudfront.net
+
+  # GPW-139: the API image just pushed to Docker Hub, deployed on Elastic Beanstalk (PaaS). It does
+  # not depend on the lab server, so the CloudFront web app keeps an API when the lab is stopped.
+  deploy-api-beanstalk:
+    name: Deploy QA API to Beanstalk
+    needs: publish-image
+    if: github.event_name == 'push' && github.ref_name == 'test' && needs.publish-image.outputs.api-image != ''
+    uses: ./.github/workflows/deploy-api-beanstalk.yml
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      environment: qa
+      aws-role-arn: arn:aws:iam::876875539579:role/live-auctions-web-qa-deploy
+      image: ${{ needs.publish-image.outputs.api-image }}
+      application: live-auctions
+      beanstalk-environment: live-auctions-api-qa
+      bucket: elasticbeanstalk-us-east-1-876875539579
 
   deploy-prod:
     name: Deploy PROD

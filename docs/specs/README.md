@@ -93,14 +93,21 @@ Changes to an auction and its bids go through the aggregate, inside one transact
 | Task | Spec | Owner | Status |
 |---|---|---|---|
 | GPW-95 | [Implement register, sign-in (BCrypt + JWT) and request validation in apps/api](GPW-95-auth-jwt.md) | Jhon Avila | Draft |
+| GPW-96 | [Implement the auctions API and Flyway schema: list, detail and publish](GPW-96-auctions-api.md) | Jhon Avila | Approved |
+| GPW-97 | [Implement bid placement with row lock, eligibility rules and idempotency](GPW-97-bids.md) | Jhon Avila | Approved |
+| GPW-98 | [Publish price, bid and status events over STOMP after commit](GPW-98-realtime-events.md) | Jhon Avila | Approved |
 | GPW-99 | [Connect the sign-up and sign-in screens to the API](GPW-99-auth-api.md) | Julián Guevara | Draft |
 | GPW-100 | [Connect the catalog screens to the API](GPW-100-catalog-api.md) | Julián Guevara | Draft |
 | GPW-101 | [Build the HTTP + STOMP adapter and connect the live auction room](GPW-101-live-room.md) | Julián Guevara | Draft |
 | GPW-102 | [Installable and responsive web app](GPW-102-installable-pwa.md) | Julián Guevara | Draft |
+| GPW-105 | [Test the bidding rules: Testcontainers integration tests and 20 parallel bids](GPW-105-bidding-rules-tests.md) | Steven Morales | Approved |
+| GPW-109 | [Implement Turborepo on the monorepo](GPW-109-turborepo.md) | Steven Morales | Approved |
 | GPW-110 | [Build and push Docker images to Docker Hub per environment](GPW-110-docker-images.md) | Joel Paredes | Approved |
 | GPW-113 | [Provision the AWS QA and PROD environments](GPW-113-aws-environments.md) | Joel Paredes | Approved |
 | GPW-114 | [Automate CI/CD: checks on every PR, deploy test to QA and main to PROD](GPW-114-ci-cd-pipeline.md) | Joel Paredes | Approved |
 | GPW-115 | [Run the full stack locally on every team member's machine](GPW-115-local-stack.md) | Joel Paredes | Approved |
+| GPW-117 | [Package apps/web as a desktop app with Electron](GPW-117-desktop-electron-app.md) | Steven Morales | Approved |
+| GPW-119 | [Create the monorepo structure: npm workspaces, apps and shared packages](GPW-119-monorepo-structure.md) | Steven Morales | Approved |
 | GPW-121 | [Serve QA and PROD over HTTPS and add HSTS](GPW-121-https-hsts.md) | Joel Paredes | Approved |
 | GPW-122 | [Add a Content-Security-Policy to the web app Nginx](GPW-122-web-csp.md) | Julián Guevara | Draft |
 | GPW-94, GPW-107, GPW-112 | No spec: the deliverable is itself the document that is reviewed (`docs/api/openapi.yaml`, the next bidder rule PO-15 in `docs/diagrams/gpw-32-bid-uml.md`, `docs/security/owasp.md`) | Joel Paredes | n/a |
@@ -112,6 +119,7 @@ Changes to an auction and its bids go through the aggregate, inside one transact
 
 | Task | Spec | Owner | Status |
 |---|---|---|---|
+| GPW-120 | [Implement and test the Sprint 2 security controls in apps/api](GPW-120-api-security-controls.md) | Jhon Avila | Approved |
 | GPW-130, GPW-131 | [Close auctions automatically and determine the winner](GPW-130-auto-close.md) | Julián Guevara | Approved |
 | GPW-132 | [Expose Swagger UI with JWT authorization, protected in QA and disabled in PROD](GPW-132-swagger-auth.md) | Julián Guevara | Approved |
 | GPW-133 | [Charge the winner in Stripe test mode and confirm the payment with a signed webhook](GPW-133-stripe-webhook.md) | Julián Guevara | Approved |
@@ -119,5 +127,8 @@ Changes to an auction and its bids go through the aggregate, inside one transact
 | GPW-135 | [Manage client state with Zustand and server state with TanStack Query refreshed by STOMP events](GPW-135-zustand-state.md) | Joel Paredes | Approved |
 | GPW-136 | [Test the front-end and back-end integration with a Postman collection and run it with Newman in CI](GPW-136-postman-collection.md) | Steven Morales | Approved |
 | GPW-138 | [Host the web app and the Astro landing on Amazon S3 with CloudFront](GPW-138-s3-cloudfront.md) | Jhon Avila | Approved |
+| GPW-139 | [Deploy the API to AWS Elastic Beanstalk (PaaS) from CI](GPW-139-beanstalk-api.md) | Jhon Avila | Approved |
 | GPW-142 | [Add Sentry error monitoring to the web app and the API with an e-mail alert](GPW-142-sentry.md) | Joel Paredes | Approved |
 | GPW-143 | [Add a persistent dark mode and check WCAG 2.2 AA accessibility on the main screens](GPW-143-dark-mode-a11y.md) | Joel Paredes | Approved |
+| GPW-162 | [Notify the instructor on WhatsApp when a pull request to main is opened](GPW-162-whatsapp-main-pr.md) | Jhon Avila | Approved |
+| GPW-167 | [Turn on Swagger UI in PROD behind its own login](GPW-167-swagger-prod-login.md) | Joel Paredes | Draft |

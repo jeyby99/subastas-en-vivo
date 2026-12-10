@@ -1,0 +1,125 @@
+# Reusable job, called by ci-cd.yml after the tests of a push to test (GPW-138).
+# Builds apps/web for QA, uploads it to the S3 bucket behind CloudFront and clears the CloudFront
+# cache, so https://<distribution>.cloudfront.net serves the new release.
+#
+# No AWS keys are stored in GitHub: the job asks GitHub for a short-lived OpenID Connect token and
+# trades it for temporary credentials of an IAM role that only trusts this repository's "qa"
+# environment and can only write to this bucket and clear this distribution.
+# Setup, costs and teardown: infra/aws/cloudfront/README.md
+name: Deploy web to S3
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: GitHub environment of the deployment (qa)
+        required: true
+        type: string
+      aws-role-arn:
+        description: IAM role that GitHub Actions assumes through OIDC
+        required: true
+        type: string
+      bucket:
+        description: S3 bucket that holds the built web app
+        required: true
+        type: string
+      distribution-id:
+        description: CloudFront distribution in front of the bucket
+        required: true
+        type: string
+      vite-mode:
+        description: Vite mode of the build (qa or production)
+        required: true
+        type: string
+      public-url:
+        description: HTTPS address of the distribution, checked after the upload
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Upload to S3 and refresh CloudFront (${{ inputs.environment }})
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ inputs.environment }}
+    # One upload at a time per environment; a newer run waits instead of mixing files.
+    concurrency:
+      group: deploy-web-s3-${{ inputs.environment }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write # lets the job request the OIDC token for AWS
+    env:
+      AWS_REGION: us-east-1
+      DIST: apps/web/dist
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+
+      # Same data source and Sentry settings as the web image of this environment.
+      - name: Choose the data source
+        env:
+          API_MODE: ${{ inputs.vite-mode == 'production' && vars.VITE_API_MODE_PROD || vars.VITE_API_MODE_QA }}
+          SENTRY_DSN: ${{ inputs.vite-mode == 'production' && vars.VITE_SENTRY_DSN_PROD || vars.VITE_SENTRY_DSN_QA }}
+          DEPLOY_BUILD: 'true'
+        run: bash scripts/api-build-config.sh "${{ inputs.vite-mode == 'production' && 'PROD' || 'QA' }}" web
+
+      - name: Build the web app
+        run: npm run build -w live-auctions-web -- --mode ${{ inputs.vite-mode }}
+        env:
+          VITE_RELEASE: ${{ github.sha }}
+
+      - name: Get temporary AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ inputs.aws-role-arn }}
+          role-session-name: gh-${{ github.run_id }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      # Hashed files never change, so browsers and CloudFront keep them for a year. Old ones stay in
+      # the bucket, so a tab opened before the deployment can still load the chunks it asks for.
+      - name: Upload the hashed assets
+        run: |
+          aws s3 sync "$DIST/assets" "s3://${{ inputs.bucket }}/assets" \
+            --cache-control "public, max-age=31536000, immutable"
+
+      # Everything else (index.html, sw.js, manifest, icons, images) must be checked on every visit,
+      # so a new release shows up at once. --delete removes files the new build no longer has.
+      - name: Upload the other files
+        run: |
+          aws s3 sync "$DIST" "s3://${{ inputs.bucket }}" --delete \
+            --exclude "assets/*" --cache-control "no-cache"
+
+      # The AWS CLI does not know the .webmanifest extension and would store a wrong Content-Type.
+      - name: Fix the Content-Type of the manifest
+        run: |
+          aws s3 cp "$DIST/manifest.webmanifest" "s3://${{ inputs.bucket }}/manifest.webmanifest" \
+            --content-type "application/manifest+json" --cache-control "no-cache"
+
+      # Clears the copies that CloudFront keeps at its edge locations. The first 1,000 paths each
+      # month are free, and "/*" counts as one path.
+      - name: Clear the CloudFront cache
+        run: |
+          id=$(aws cloudfront create-invalidation --distribution-id "${{ inputs.distribution-id }}" \
+            --paths "/*" --query Invalidation.Id --output text)
+          aws cloudfront wait invalidation-completed --distribution-id "${{ inputs.distribution-id }}" --id "$id"
+
+      - name: Check the public URL
+        env:
+          PUBLIC_URL: ${{ inputs.public-url }}
+        run: |
+          curl -fsS --retry 5 --retry-delay 3 -o /dev/null "$PUBLIC_URL/"
+          curl -fsS --retry 5 --retry-delay 3 -o /dev/null "$PUBLIC_URL/api/auctions"
+          echo "Web app on S3 and CloudFront: $PUBLIC_URL" >> "$GITHUB_STEP_SUMMARY"

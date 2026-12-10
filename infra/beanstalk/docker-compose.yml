@@ -1,0 +1,51 @@
+# Bundle of the API on AWS Elastic Beanstalk (GPW-139): platform "Docker running on 64bit Amazon
+# Linux 2023", one t3.micro instance, no load balancer. Beanstalk runs this file with Docker Compose.
+#
+# The values in ${...} are environment properties of the Beanstalk environment: Beanstalk writes them
+# to a .env file next to this one. They are never in Git (see README.md).
+# The CI job replaces the "qa" tag of the API image with the sha-<commit> tag it just pushed.
+name: live-auctions-beanstalk
+
+x-hardening: &hardening
+  restart: unless-stopped
+  security_opt:
+    - no-new-privileges:true
+
+services:
+  db:
+    <<: *hardening
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      # Survives new versions and restarts; it is lost only when the environment is terminated.
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    mem_limit: 256m
+
+  api:
+    <<: *hardening
+    image: jeyby99/live-auctions-api:qa
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
+      APP_CORS_ALLOWED_ORIGINS: ${APP_CORS_ALLOWED_ORIGINS}
+      APP_JWT_SECRET: ${APP_JWT_SECRET}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      # Without a load balancer the instance itself answers on port 80, so the API publishes there.
+      - "80:8080"
+    # t3.micro has 1 GiB: 256 MiB for PostgreSQL, 512 MiB for the API, the rest for the system.
+    mem_limit: 512m
+
+volumes:
+  db-data:

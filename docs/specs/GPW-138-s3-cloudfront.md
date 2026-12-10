@@ -77,11 +77,13 @@ Not applicable: this task changes where the front end is hosted, not the domain.
 
 ## Tasks
 
-- [ ] Spec approved by the Product Owner
-- [ ] Web bucket and distribution created by hand; criteria 1–5 checked
-- [ ] Landing bucket and distribution; criterion 7 checked
-- [ ] CI job for the web upload and invalidation; criterion 6 checked
-- [ ] `infra/aws/README.md` updated
+- [x] Spec approved by the Product Owner
+- [x] Web bucket and distribution created by hand; criteria 1, 4, 5, 8, 9 and 10 checked with `curl`
+- [ ] Criteria 2 and 3 checked in the browser (sign in, bid, two windows)
+- [ ] Landing bucket and distribution; criterion 7 checked (proposed for Sprint 4, see below)
+- [x] CI job for the web upload and invalidation
+- [ ] Criterion 6 checked on the first push to `test` after this change
+- [x] `infra/aws/README.md` updated (details in `infra/aws/cloudfront/README.md`)
 - [ ] Evidence (screenshots of HTTPS, `/api` 200 and `/ws` 101) attached to GPW-138
 
 ## Test plan
@@ -98,6 +100,17 @@ Not applicable: this task changes where the front end is hosted, not the domain.
 | 8 | `curl -i https://<distribution>.cloudfront.net/api/auctions/00000000-0000-0000-0000-000000000000` returns `404` with `NOT_FOUND` | Manual |
 | 9 | `curl -I https://<distribution>.cloudfront.net/assets/missing.js` returns `404` | Manual |
 | 10 | `curl.exe -I https://<distribution>.cloudfront.net/` and `curl.exe -I http://<QA server>:8091/` show the same CSP and security headers; CloudFront adds `Strict-Transport-Security` | Manual |
+
+## Implementation notes (changes from the approved plan)
+
+| Plan | What was built | Why |
+|---|---|---|
+| Add the CloudFront URL to `APP_CORS_ALLOWED_ORIGINS` on the QA server | CloudFront Function `live-auctions-api-same-origin` on `/api/*` and `/ws*` drops `Origin` only when it equals the distribution host | The QA server is in another AWS account. A same-host request is not cross-site, and any other site keeps its `Origin`, so the API still rejects it (checked: `Origin: https://evil.example` gets `403 Invalid CORS request` on `/api` and `403` on `/ws`) |
+| AWS Academy credentials in the `qa` secrets | Resources in the DevOps owner's own AWS account; the CI job uses an IAM role through GitHub OIDC | No key is stored and nothing expires with the lab session, which answers the review note about who refreshes the secrets: nobody needs to |
+| Price class *North America and Europe only* | *All edge locations* | Includes South America (Bogotá, Lima); same cost at this traffic |
+| Origin 2: the QA load balancer | The EC2 public DNS name on port 8091 | The load balancer is not running |
+| Missing `/assets/` file | The bucket policy also grants `s3:ListBucket` to the distribution | Without it S3 answers 403 instead of 404 for a missing file |
+| Landing on its own distribution (criterion 7) | Not built in this sprint | It needs the CMS running at build time; proposed as a Sprint 4 task for the Product Owner to decide |
 
 ## Out of scope
 
