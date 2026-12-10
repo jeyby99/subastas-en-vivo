@@ -24,6 +24,9 @@ const apiAuction: Auction = {
   closesAt: '2099-01-01T00:00:00Z',
   leaderId: null,
   winnerBidId: null,
+  outcome: 'PENDING',
+  winner: null,
+  finalPrice: null,
   version: 1,
   createdAt: '2026-12-01T00:00:00Z',
 };

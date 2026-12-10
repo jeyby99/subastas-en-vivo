@@ -1,0 +1,41 @@
+package com.liveauctions.api.payment.application.port.out;
+
+import com.liveauctions.api.payment.domain.PaymentAttempt;
+import com.liveauctions.api.payment.domain.PaymentStatus;
+import com.liveauctions.api.payment.domain.WinningBid;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+/** Storage of payment attempts. Writes need the caller's transaction. */
+public interface PaymentAttempts {
+
+    /** The WON bid of a CLOSED auction whose outcome is still PENDING; empty for any other auction. */
+    Optional<WinningBid> findWinningBid(UUID auctionId);
+
+    /** Saves attempt 1 of the bid, or returns the one that already exists (never two). */
+    PaymentAttempt saveFirstAttempt(WinningBid winningBid, String currency, Instant now);
+
+    /** Records the provider's id of an attempt that has none yet. */
+    void recordProviderReference(UUID attemptId, String providerReference, Instant now);
+
+    /** Stops retrying an attempt the provider refused for good, and keeps why. */
+    void recordSendError(UUID attemptId, String reason, Instant now);
+
+    /**
+     * PENDING attempts with no provider id and no permanent send error, created before the given time,
+     * oldest first.
+     */
+    List<PaymentAttempt> findUnsent(Instant createdBefore, int limit);
+
+    Optional<PaymentAttempt> findById(UUID attemptId);
+
+    Optional<PaymentAttempt> findByProviderReference(String providerReference);
+
+    /** Locks the attempt row until the transaction ends and reads it again. */
+    Optional<PaymentAttempt> lock(UUID attemptId);
+
+    /** Moves a PENDING attempt to its final status. */
+    void settle(UUID attemptId, PaymentStatus status, String providerReference, Instant now);
+}

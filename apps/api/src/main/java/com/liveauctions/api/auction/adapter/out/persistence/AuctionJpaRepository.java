@@ -2,9 +2,11 @@ package com.liveauctions.api.auction.adapter.out.persistence;
 
 import com.liveauctions.api.auction.domain.AuctionStatus;
 import com.liveauctions.api.auction.domain.Category;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -18,6 +20,7 @@ interface AuctionJpaRepository extends JpaRepository<AuctionEntity, UUID> {
             select a from AuctionEntity a
             join fetch a.item i
             join fetch i.seller
+            left join fetch a.leader
             where (:status is null or a.status = :status)
               and (:category is null or i.category = :category)
               and (:pattern is null
@@ -33,11 +36,20 @@ interface AuctionJpaRepository extends JpaRepository<AuctionEntity, UUID> {
             select a from AuctionEntity a
             join fetch a.item i
             join fetch i.seller
+            left join fetch a.leader
             where a.id = :id
             """)
     Optional<AuctionEntity> findWithItemAndSeller(@Param("id") UUID id);
 
-        /**
+    /** Ids of OPEN auctions due to close, oldest first; the (status, closes_at) index serves it. */
+    @Query("""
+            select a.id from AuctionEntity a
+            where a.status = :status and a.closesAt <= :now
+            order by a.closesAt asc
+            """)
+    List<UUID> findDueIds(@Param("status") AuctionStatus status, @Param("now") Instant now, Limit limit);
+
+    /**
      * SELECT ... FOR UPDATE on the auction row only (no join fetch, so items and users stay unlocked).
      * A second buyer waits here until the first transaction ends (ADR-0002).
      */

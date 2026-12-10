@@ -18,7 +18,11 @@ ARG BUILD_MODE=production
 # /ws). CI sets it from the VITE_API_MODE_QA / _PROD variables. The browser always calls its own
 # origin, so the image takes no API address.
 ARG VITE_API_MODE=mock
-RUN VITE_API_MODE="$VITE_API_MODE" npm run build -w live-auctions-web -- --mode "$BUILD_MODE"
+# Error monitoring (GPW-142): the DSN of the Sentry project and the commit. Empty = off. CI passes them
+# only to deployment builds (scripts/api-build-config.sh).
+ARG VITE_SENTRY_DSN=
+ARG VITE_RELEASE=
+RUN VITE_API_MODE="$VITE_API_MODE" VITE_SENTRY_DSN="$VITE_SENTRY_DSN" VITE_RELEASE="$VITE_RELEASE" npm run build -w live-auctions-web -- --mode "$BUILD_MODE"
 
 # Stage 2: serve the files with nginx running as a non-root user on port 8080.
 # The official unprivileged Nginx image is published on GitHub Container Registry; the

@@ -36,8 +36,8 @@ Not applicable: this task automates builds and deployments and does not change t
 5. **Given** a release that does not become healthy, **when** the deploy script checks `/health` and
    `/api/auctions`, **then** the previous version keeps running (or comes back) and the pipeline run
    fails.
-6. **Given** a server that runs the Compose stack, **then** the deployment moves the web app and both
-   API replicas together to the new `sha-<commit>` tag; if the images cannot be pulled, nothing
+6. **Given** a server that runs the Compose stack, **then** the deployment moves the web app and the
+   API together to the new `sha-<commit>` tag; if the images cannot be pulled, nothing
    running is touched.
 7. **Given** two deployments to the same environment, **then** they never run at the same time.
 8. `infra/README.md` explains how to roll back, and `CONTRIBUTING.md` explains the flow and the

@@ -35,7 +35,7 @@ flowchart LR
 | 3 | `e2e-tests` | Starts that image and runs Playwright on desktop and mobile viewports: health, browse, search, deep link, sign-in and bid rules | every push and PR |
 | 3 | `load-tests` | Starts that image and runs k6 with 20 virtual users. Fails if more than 1% of requests fail or p95 > 500 ms | every push and PR |
 | 4 | `publish-image` | Pushes **the same tested images** to Docker Hub as `live-auctions-web` and `live-auctions-api`, each tagged `:qa` or `:prod`, `:sha-<commit>` and the release version (`:1.2.0` on `main`, `:1.2.0-qa.<run>` on `test`) | push to `test` or `main` |
-| 5 | `deploy-qa` | SSH to the QA server and deploy the release: through the Compose stack when the server has it (web app and two API replicas, checks `/health` and `/api/auctions`), otherwise the web container alone (checks `/health`). Rolls back to the previous release if the check fails | push to `test` |
+| 5 | `deploy-qa` | SSH to the QA server and deploy the release: through the Compose stack when the server has it (web app and API, checks `/health` and `/api/auctions`), otherwise the web container alone (checks `/health`). Rolls back to the previous release if the check fails | push to `test` |
 | 5 | `deploy-prod` | Same as QA, but the `production` environment waits for a reviewer to approve | push to `main` |
 | 6 | `release-apps` | After a successful deployment, creates the GitHub release `vX.Y.Z` (PROD) or `vX.Y.Z-qa.<run>` (QA, pre-release) with the list of changes, and attaches the APK and the Windows app of that environment | push to `test` or `main` |
 
@@ -98,6 +98,8 @@ Secrets are entered only in GitHub (**Settings > Secrets and variables > Actions
 | Secret | `ANDROID_KEYSTORE_PASSWORD` | Its password |
 | Secret | `ANDROID_KEY_ALIAS` | Alias of the release key |
 | Secret | `ANDROID_KEY_PASSWORD` | Password of the release key |
+| Variable | `VITE_SENTRY_DSN_QA` | DSN of the Sentry project `live-auctions-web`, for QA builds; see [Monitoring (Sentry)](#monitoring-sentry) |
+| Variable | `VITE_SENTRY_DSN_PROD` | Same DSN, for PROD builds |
 
 The API of each environment is set with four more repository variables, described in [API of each environment](#api-of-each-environment).
 
@@ -134,11 +136,12 @@ GPW-100, decision 3 of [the spec](../specs/GPW-100-catalog-api.md#decisions). Ev
 | `VITE_API_BASE_URL_PROD` | `ApiGatewayUrl` of the PROD stack, for example `https://abc123.execute-api.us-east-1.amazonaws.com/prod` | PROD APK and PROD Windows app |
 
 - **Nothing set: every build stays in mock mode**, as in Sprint 1. Each build job writes the mode it used to its summary.
-- The browser build never gets an address: it calls `/api` and `/ws` on its own origin, and Nginx sends them to the API. So its Content-Security-Policy keeps `connect-src 'self'`.
-- The apps need the address. A build fails if `VITE_API_MODE_<env>` is `http` and `VITE_API_BASE_URL_<env>` is missing or is not an `http(s)://` URL, and warns if it is not HTTPS (the Android app blocks mixed content). The CSP `<meta>` tag of ADR-0004 (GPW-126) reads the same variable, so the apps' `connect-src` allows that API origin.
+- The browser build never gets an address: it calls `/api` and `/ws` on its own origin, and Nginx sends them to the API. So its Content-Security-Policy keeps `connect-src 'self'`, plus `https://*.sentry.io` for the error reports (GPW-142).
+- **Only the builds that deploy use `http`**: a push to `test` (QA) or `main` (PROD). Pull requests and `dev` always build with sample data, so the E2E tests, which run the web image without an API, keep their data. On a deployment build in `http` mode the E2E job skips the tests tagged `@mock-data` (list, search, detail and bid) and still runs the health, header, CSP and `/api` and `/ws` checks against the image that is pushed.
+- The apps need the address. In `http` mode without `VITE_API_BASE_URL_<env>`, an app build keeps the sample data and the job shows a warning, so the web app can use the real API before the API Gateway of that environment exists. A build fails if the address is not an `http(s)://` URL, and warns if it is not HTTPS (the Android app blocks mixed content). The CSP `<meta>` tag of ADR-0004 (GPW-126) reads the same variable, so the apps' `connect-src` allows that API origin.
 - Which values a run uses: the PROD ones for the web image on a push to `main`, for the PROD APK on every run, and for the Windows app on `main` and on pull requests into `main`; the QA ones everywhere else, including pull requests into `dev`.
 - They are **repository** variables, not variables of the `qa` and `production` environments, because GitHub gives environment variables only to jobs that deploy to that environment. `production` accepts only `main` and waits for a reviewer, and the PROD APK is built on every pull request, so the build jobs cannot use it.
-- Before turning `VITE_API_MODE_QA` to `http`: the E2E and load tests start the web image alone, with no API behind `/api`, and expect the sample data. They must run against the API first (for example with `infra/compose.qa.yml`), or every pull request fails.
+- Before turning `VITE_API_MODE_<env>` to `http`, the server of that environment must run the API (the Compose stack of `infra/compose.<env>.yml`), or the deployed web app gets `502` on `/api`. Running the E2E tests against the real API, so that the `@mock-data` tests also run on deployment builds, is a next step.
 - The logic is in [`scripts/api-build-config.sh`](../../scripts/api-build-config.sh). To build locally with the real API, see [`apps/web/.env.example`](../../apps/web/.env.example).
 
 ### Server
@@ -152,6 +155,28 @@ sudo usermod -aG docker ec2-user   # sign out and in again
 ```
 
 The image on Docker Hub must be public, or the server must run `docker login` once.
+
+## Monitoring (Sentry)
+
+Errors of the web app (browser, Android and desktop) and of the API go to Sentry, which e-mails the team when a new kind of error appears (GPW-142, [spec](../specs/GPW-142-sentry.md)). Course requirement 16; OWASP A09.
+
+**Set-up, once (free plan).**
+1. Create a Sentry organisation and two projects: `live-auctions-web` (platform *React*) and `live-auctions-api` (platform *Spring Boot*).
+2. In each project: *Settings > Client Keys (DSN)* gives the DSN. A DSN only lets someone send events to the project, but it is still kept in variables, never in the repository.
+3. Web: set the repository variables `VITE_SENTRY_DSN_QA` and `VITE_SENTRY_DSN_PROD` to the DSN of `live-auctions-web`. The next push to `test` or `main` builds it in.
+4. API: on each server, set `SENTRY_DSN` in `qa.env` or `prod.env` to the DSN of `live-auctions-api`, then restart the stack. `SENTRY_ENVIRONMENT` is already `qa` or `prod` in the Compose file.
+5. Alerts: in each project, *Alerts > Create Alert > Issues*, "A new issue is created", action "Send a notification to the team" by e-mail.
+
+**What is sent.**
+- Web (`apps/web/src/monitoring.ts`): unhandled errors, rejected promises and React render errors, with the environment (`qa` or `production`) and the commit. No user, cookies, headers, request bodies, query strings or local variables; a `beforeSend` hook also replaces e-mail addresses and tokens. No tracing and no session replay.
+- API (`application.properties`): every `ERROR` log, which includes each unexpected exception (`ApiExceptionHandler`). No personal data and no request bodies. No tracing.
+- Only deployment builds (a push to `test` or `main`) get the web DSN, so pull requests, `dev` and their E2E runs send nothing. Without a DSN, both apps run with Sentry off.
+- The Content-Security-Policy allows `https://*.sentry.io` in `connect-src` (Nginx header and `<meta>` tag), so the DSN must be a `sentry.io` one; the build fails otherwise.
+
+**Check an environment.**
+1. Web: open the deployed app, open the browser console and run `setTimeout(() => { throw new Error('GPW-142 web check') })`.
+2. API: set `APP_MONITORING_STARTUP_CHECK=true` in `qa.env`, restart the API, then set it back to `false`. The API logs "Sentry check from live-auctions-api" at `ERROR`.
+3. Both events appear in Sentry within a minute with environment `qa` (or `production` / `prod`), and the alert e-mail arrives.
 
 ## Run the same checks locally
 

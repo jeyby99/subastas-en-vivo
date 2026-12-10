@@ -34,14 +34,19 @@ describe('appContentSecurityPolicy', () => {
     const policy = directives(appContentSecurityPolicy('https://abc123.execute-api.us-east-1.amazonaws.com/qa'));
 
     expect(policy.get('connect-src')).toBe(
-      "'self' https://abc123.execute-api.us-east-1.amazonaws.com wss://abc123.execute-api.us-east-1.amazonaws.com",
+      "'self' https://*.sentry.io https://abc123.execute-api.us-east-1.amazonaws.com wss://abc123.execute-api.us-east-1.amazonaws.com",
     );
     expect(policy.get('script-src')).toBe("'self'");
   });
 
   it('uses ws for a plain http API address, as in the local Android build', () => {
     expect(directives(appContentSecurityPolicy('http://10.0.2.2:8081')).get('connect-src')).toBe(
-      "'self' http://10.0.2.2:8081 ws://10.0.2.2:8081",
+      "'self' https://*.sentry.io http://10.0.2.2:8081 ws://10.0.2.2:8081",
     );
+  });
+
+  it('lets the error reports reach Sentry and nothing else outside the app (GPW-142)', () => {
+    expect(directives(appContentSecurityPolicy()).get('connect-src')).toBe("'self' https://*.sentry.io");
+    expect(nginxPolicy().get('connect-src')).toBe("'self' https://*.sentry.io");
   });
 });
