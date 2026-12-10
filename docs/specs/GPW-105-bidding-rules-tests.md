@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Steven Morales |
 | Reviewer | Jhon Avila |
-| Approved by (Product Owner) and date | |
+| Approved by (Product Owner) and date | Joel Paredes, 2026-12-10 |
 | Jira | GPW-105 |
 | Requirements | ADR-0002 (bid concurrency); bid placement of GPW-97 |
 
