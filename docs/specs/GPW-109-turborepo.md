@@ -4,64 +4,83 @@
 |---|---|
 | Status | Draft |
 | Owner | Steven Morales |
-| Reviewer | Joel Paredes |
+| Reviewer | Jhon Avila |
 | Approved by (Product Owner) and date | |
 | Jira | GPW-109 |
-| Requirements | Monorepo build/task orchestration (`turbo@2.11.13`, Node `>=22.23.4`, `npm@10.9.9`) |
+| Requirements | Step 2 of 2 after GPW-119 (monorepo structure); CI/CD pipeline of GPW-114 |
 
 ## Context
 
-With multiple applications and workspaces inside the repository, running builds, linting, type-checking, and tests manually across packages is slow and inconsistent. Turborepo (`turbo@2.11.13`) orchestrates workspace tasks with dependency awareness and caching on top of npm workspaces (`npm@10.9.9`) and Node `>=22.23.4`.
+The monorepo has four npm workspaces (`apps/web`, `apps/desktop`, `apps/mobile`, `apps/api`). Running the same task in each one by hand is slow and easy to get wrong. Turborepo (`turbo@2.11.13`, Node `>=22.23.4`, `npm@10.9.9`) runs a task in every workspace that defines it, in dependency order, and caches the outputs so an unchanged workspace is not built twice.
+
+What `turbo.json` on `dev` defines today:
+
+| Task | Depends on | Cached outputs |
+|---|---|---|
+| `build` | `^build` | `dist/**` (web), `target/**` (API) |
+| `test` | `^build` | none (results only) |
+| `test:coverage` | `^build` | `coverage/**` |
+| `typecheck` | none | none |
+| `dev` | none | not cached (`cache: false`, `persistent: true`) |
+
+Which workspace takes part in each task depends on its scripts: `apps/web` has `build`, `test`, `test:coverage`, `typecheck` and `dev`; `apps/api` has `build` and `test`, which wrap the Maven wrapper (GPW-119); `apps/desktop` and `apps/mobile` have no `build` or `test` script, because they package the web build (`package:qa`, `sync:qa` and their PROD versions).
 
 ## Domain model (DDD)
 
-- **Bounded context:** Cross-cutting platform / build tooling (supports Accounts, Catalog, Bidding, Payments, and Realtime workspaces)
-- **Aggregate and entities touched:** Build and task graph configuration only; no domain aggregates or runtime entities are modified.
-- **Invariants this task must protect:**
-  - Task execution respects workspace dependency ordering (`dependsOn`) so upstream dependencies build before dependent workspaces.
-  - Cached task outputs accurately reflect inputs and environment/file changes without stale false positives.
-- **Domain events published or consumed:** None (build-time task orchestration only).
+Not applicable: this task changes build tooling only. No aggregate, entity or domain event is touched.
 
 ## Acceptance criteria
 
-1. **Given** the monorepo configured with Node `>=22.23.4`, `npm@10.9.9`, and `turbo@2.11.13`, **when** a Turborepo pipeline task (such as `build`, `lint`, `test`, or `check`) is invoked from the repository root, **then** Turborepo resolves workspace dependencies and executes the configured tasks.
-2. **Given** a subsequent run of a cached Turborepo task with unchanged inputs, **when** the command runs again, **then** Turborepo reuses cached results (`CACHE HIT`) to speed up execution.
-3. **Given** changes to a workspace's source files or dependencies, **when** the task runs again, **then** Turborepo invalidates cache for affected workspaces and re-runs required tasks.
+1. **Given** a clean clone with `npm ci` run at the root, **when** `npm run build` (`turbo run build`) runs, **then** Turborepo builds `apps/web` into `dist/` and `apps/api` into `target/` (the API build needs a JDK 17).
+2. **Given** a build that already ran, **when** the same command runs again with no change, **then** Turborepo restores the outputs from its cache and reports `FULL TURBO` (every task a cache hit).
+3. **Given** a change to a source file of a workspace, **when** the build runs again, **then** that workspace reports `cache miss` and is built again.
+4. **Given** the root, **when** `npx turbo run build --filter=live-auctions-web` runs, **then** only the web app is built.
+5. **Given** the pull request checks of GPW-114, **when** the job `Web - typecheck and unit tests` runs, **then** it calls `npx turbo run typecheck` and `npx turbo run test:coverage` instead of per-app scripts.
+6. **Given** the root `README.md`, **then** it lists the Turborepo commands (`npm run dev`, `build`, `test`, `typecheck` and `npx turbo run build --filter=…`) and what each one does.
 
 ## Contract
 
 | Interface | Change |
 |---|---|
-| Root `turbo.json` | Defines Turborepo task pipeline (`tasks` / `pipeline`), dependency graph (`dependsOn`), outputs, and cache inputs |
-| Root `package.json` | Exposes `turbo` (`2.11.13`) scripts and enforces `engines` (`node >=22.23.4`, `npm@10.9.9`) alongside workspaces |
-| Workspace `package.json` files | Define task scripts (`build`, `lint`, `test`, etc.) consumed by Turborepo |
+| Root `turbo.json` | Tasks `build`, `test`, `test:coverage`, `typecheck` and `dev`, with `dependsOn` and the cached outputs listed in *Context* |
+| Root `package.json` | `turbo` `2.11.13` as a dev dependency; scripts `dev`, `build`, `test` and `typecheck` call `turbo run` |
+| Workspace `package.json` files | Expose the scripts that Turborepo runs (`build`, `test`, `test:coverage`, `typecheck`, `dev`) |
+| `.github/workflows/ci-cd.yml` | The web checks run `npx turbo run typecheck` and `npx turbo run test:coverage` |
+| Root `README.md` | Table of Turborepo commands |
 
 ## Plan
 
-- Configure root `turbo.json` with task dependencies, outputs, and cache behavior across monorepo workspaces.
-- Align root and workspace npm scripts with `turbo@2.11.13` under Node `>=22.23.4` and `npm@10.9.9`.
-- Verify cache hit/miss behavior and CI compatibility.
+- Keep one root `turbo.json` with the five tasks above; a workspace takes part in a task by defining the script.
+- Use the root scripts and `npx turbo run … --filter=<package>` for one app.
+- Leave the Maven job, the Android build and the Windows build in CI as they are: they package artifacts that Turborepo does not cache today (see *Out of scope*).
 
 ## Tasks
 
-- [x] Install and configure `turbo@2.11.13` and `turbo.json` at the repository root.
-- [x] Wire workspace scripts (`apps/web`, `apps/desktop`, `apps/mobile`, etc.) into Turborepo tasks.
-- [ ] Verify cache behavior and execution across clean and incremental runs.
-- [ ] Reviewer and Product Owner review and approval.
+- [x] Install `turbo@2.11.13` and add `turbo.json` at the repository root.
+- [x] Wire the workspace scripts into the Turborepo tasks.
+- [x] Call Turborepo from the web checks in CI (GPW-114).
+- [x] Document the commands in the root `README.md`.
+- [x] Verify cache behavior: on `dev` (2026-12-09), a second `npx turbo run build --filter=live-auctions-web` reported `Cached: 1 cached, 1 total` and `FULL TURBO`; after editing `apps/web/src/main.tsx` the next run reported `cache miss`.
+- [ ] Review by Jhon and approval by the Product Owner.
 
 ## Test plan
 
 | Criterion | How it is verified | Type |
 |---|---|---|
-| 1 | Run Turborepo task from root and confirm all targeted workspaces execute in dependency order | CLI / Integration |
-| 2 | Re-run the same command without file changes and verify Turborepo cache hit | CLI / Cache |
-| 3 | Modify a file in a workspace and re-run to verify cache miss and re-execution | CLI / Cache |
+| 1 | `npm ci` then `npm run build`; `apps/web/dist` and `apps/api/target` exist | CLI |
+| 2 | Run the same build again; the summary shows `FULL TURBO` | CLI |
+| 3 | Edit a web source file and run again; the log shows `cache miss` for `live-auctions-web` | CLI |
+| 4 | `npx turbo run build --filter=live-auctions-web`; the summary shows one task | CLI |
+| 5 | Read the job `Web - typecheck and unit tests` in `.github/workflows/ci-cd.yml` and its log on a pull request | Review, CI |
+| 6 | Read the root `README.md` | Review |
 
 ## Out of scope
 
-- Application business logic inside `apps/api`, `apps/web`, `apps/mobile`, or `apps/desktop`.
-- Remote caching billing/credentials setup unless configured in CI/CD tasks (`GPW-114`).
+- A `lint` task: no workspace has a linter yet; it is not required in Sprint 2 (answer of the Product Owner).
+- `build` and `test` tasks for `apps/desktop` and `apps/mobile`, and caching their Windows and Android outputs: both apps package the web build with their own scripts, so `--filter` for them and moving their CI jobs to Turborepo are left for a later sprint.
+- Running the Maven job of CI through Turborepo: it keeps calling the Maven wrapper directly.
+- Remote caching (Vercel or a self-hosted cache).
 
 ## Open questions for the Product Owner
 
-- Which exact set of root npm scripts (`build`, `dev`, `lint`, `typecheck`, `test`) should be standardized as the required checks across all JS/TS workspaces?
+None. Answered on 2026-12-04: every JS/TS workspace exposes `build`, `typecheck`, `test` and `dev` where it applies, as `turbo.json` has today; `lint` is not required in Sprint 2.
