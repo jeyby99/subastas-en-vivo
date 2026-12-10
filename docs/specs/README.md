@@ -100,11 +100,14 @@ Changes to an auction and its bids go through the aggregate, inside one transact
 | GPW-100 | [Connect the catalog screens to the API](GPW-100-catalog-api.md) | Julián Guevara | Draft |
 | GPW-101 | [Build the HTTP + STOMP adapter and connect the live auction room](GPW-101-live-room.md) | Julián Guevara | Draft |
 | GPW-102 | [Installable and responsive web app](GPW-102-installable-pwa.md) | Julián Guevara | Draft |
+| GPW-105 | [Test the bidding rules: Testcontainers integration tests and 20 parallel bids](GPW-105-bidding-rules-tests.md) | Steven Morales | Approved |
+| GPW-109 | [Implement Turborepo on the monorepo](GPW-109-turborepo.md) | Steven Morales | Draft |
 | GPW-110 | [Build and push Docker images to Docker Hub per environment](GPW-110-docker-images.md) | Joel Paredes | Approved |
 | GPW-113 | [Provision the AWS QA and PROD environments](GPW-113-aws-environments.md) | Joel Paredes | Approved |
 | GPW-114 | [Automate CI/CD: checks on every PR, deploy test to QA and main to PROD](GPW-114-ci-cd-pipeline.md) | Joel Paredes | Approved |
 | GPW-115 | [Run the full stack locally on every team member's machine](GPW-115-local-stack.md) | Joel Paredes | Approved |
-| GPW-117 | [Package apps/web as a desktop app with Electron](GPW-117-desktop-electron-app.md) | Steven Morales | Draft |
+| GPW-117 | [Package apps/web as a desktop app with Electron](GPW-117-desktop-electron-app.md) | Steven Morales | Approved |
+| GPW-119 | [Create the monorepo structure: npm workspaces, apps and shared packages](GPW-119-monorepo-structure.md) | Steven Morales | Draft |
 | GPW-121 | [Serve QA and PROD over HTTPS and add HSTS](GPW-121-https-hsts.md) | Joel Paredes | Approved |
 | GPW-122 | [Add a Content-Security-Policy to the web app Nginx](GPW-122-web-csp.md) | Julián Guevara | Draft |
 | GPW-94, GPW-107, GPW-112 | No spec: the deliverable is itself the document that is reviewed (`docs/api/openapi.yaml`, the next bidder rule PO-15 in `docs/diagrams/gpw-32-bid-uml.md`, `docs/security/owasp.md`) | Joel Paredes | n/a |
@@ -124,6 +127,7 @@ Changes to an auction and its bids go through the aggregate, inside one transact
 | GPW-135 | [Manage client state with Zustand and server state with TanStack Query refreshed by STOMP events](GPW-135-zustand-state.md) | Joel Paredes | Approved |
 | GPW-136 | [Test the front-end and back-end integration with a Postman collection and run it with Newman in CI](GPW-136-postman-collection.md) | Steven Morales | Approved |
 | GPW-138 | [Host the web app and the Astro landing on Amazon S3 with CloudFront](GPW-138-s3-cloudfront.md) | Jhon Avila | Approved |
+| GPW-139 | [Deploy the API to AWS Elastic Beanstalk (PaaS) from CI](GPW-139-beanstalk-api.md) | Jhon Avila | Approved |
 | GPW-142 | [Add Sentry error monitoring to the web app and the API with an e-mail alert](GPW-142-sentry.md) | Joel Paredes | Approved |
 | GPW-143 | [Add a persistent dark mode and check WCAG 2.2 AA accessibility on the main screens](GPW-143-dark-mode-a11y.md) | Joel Paredes | Approved |
 | GPW-162 | [Notify the instructor on WhatsApp when a pull request to main is opened](GPW-162-whatsapp-main-pr.md) | Jhon Avila | Approved |
