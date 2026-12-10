@@ -1,0 +1,114 @@
+# Reusable job, called by ci-cd.yml after the API image of a push to test is on Docker Hub (GPW-139).
+# Writes that image's tag into the Beanstalk bundle, uploads the bundle as a new application version
+# and switches the environment to it. Beanstalk pulls the image and restarts the containers.
+#
+# No AWS keys are stored in GitHub: like deploy-web-s3.yml, the job trades a short-lived OpenID
+# Connect token for temporary credentials of the IAM role that only trusts the "qa" environment.
+# The database password and the JWT key are environment properties of Beanstalk, not inputs here.
+# Setup, costs and teardown: infra/beanstalk/README.md
+name: Deploy API to Beanstalk
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: GitHub environment of the deployment (qa)
+        required: true
+        type: string
+      aws-role-arn:
+        description: IAM role that GitHub Actions assumes through OIDC
+        required: true
+        type: string
+      image:
+        description: API image pushed to Docker Hub (<user>/live-auctions-api:sha-<commit>)
+        required: true
+        type: string
+      application:
+        description: Elastic Beanstalk application
+        required: true
+        type: string
+      beanstalk-environment:
+        description: Elastic Beanstalk environment
+        required: true
+        type: string
+      bucket:
+        description: S3 bucket where Beanstalk keeps the application versions
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: New version on Beanstalk (${{ inputs.environment }})
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ inputs.environment }}
+    # Beanstalk rejects an update while another one is running, so deployments wait in line.
+    concurrency:
+      group: deploy-api-beanstalk-${{ inputs.environment }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write # lets the job request the OIDC token for AWS
+    env:
+      AWS_REGION: us-east-1
+      IMAGE: ${{ inputs.image }}
+      APPLICATION: ${{ inputs.application }}
+      BEANSTALK_ENVIRONMENT: ${{ inputs.beanstalk-environment }}
+      BUCKET: ${{ inputs.bucket }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # The version label is unique per run, so a re-run of the same commit is also a new version.
+      - name: Build the bundle
+        id: bundle
+        run: |
+          IMAGE_TAG="${IMAGE##*:}"
+          case "$IMAGE_TAG" in sha-*) ;; *) echo "::error::Unexpected image tag: $IMAGE_TAG"; exit 1 ;; esac
+          label="$IMAGE_TAG-run$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir -p "$RUNNER_TEMP/bundle"
+          sed "s|live-auctions-api:qa|live-auctions-api:$IMAGE_TAG|" infra/beanstalk/docker-compose.yml \
+            > "$RUNNER_TEMP/bundle/docker-compose.yml"
+          grep -q "live-auctions-api:$IMAGE_TAG" "$RUNNER_TEMP/bundle/docker-compose.yml"
+          (cd "$RUNNER_TEMP/bundle" && zip -q "$RUNNER_TEMP/$label.zip" docker-compose.yml)
+          echo "label=$label" >> "$GITHUB_OUTPUT"
+          echo "tag=$IMAGE_TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Get temporary AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ inputs.aws-role-arn }}
+          role-session-name: gh-${{ github.run_id }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Upload the version and switch the environment to it
+        env:
+          LABEL: ${{ steps.bundle.outputs.label }}
+        run: |
+          key="$APPLICATION/$LABEL.zip"
+          aws s3 cp "$RUNNER_TEMP/$LABEL.zip" "s3://$BUCKET/$key"
+          aws elasticbeanstalk create-application-version --application-name "$APPLICATION" \
+            --version-label "$LABEL" --source-bundle "S3Bucket=$BUCKET,S3Key=$key" \
+            --description "API image $IMAGE, commit $GITHUB_SHA"
+          aws elasticbeanstalk update-environment --environment-name "$BEANSTALK_ENVIRONMENT" \
+            --version-label "$LABEL" > /dev/null
+          aws elasticbeanstalk wait environment-updated --environment-names "$BEANSTALK_ENVIRONMENT"
+
+      # "wait" only says the update ended, not that it worked: check the running version and health.
+      - name: Check the running version and the health
+        env:
+          LABEL: ${{ steps.bundle.outputs.label }}
+        run: |
+          read -r running health cname < <(aws elasticbeanstalk describe-environments \
+            --environment-names "$BEANSTALK_ENVIRONMENT" \
+            --query 'Environments[0].[VersionLabel,Health,CNAME]' --output text)
+          echo "Running $running, health $health"
+          if [ "$running" != "$LABEL" ]; then
+            echo "::error::Beanstalk rolled back to $running. See its events and logs in the console."
+            exit 1
+          fi
+          curl -fsS --retry 10 --retry-delay 6 --retry-all-errors -o /dev/null "http://$cname/actuator/health"
+          curl -fsS --retry 3 --retry-delay 3 -o /dev/null "http://$cname/api/auctions"
+          echo "API on Beanstalk: http://$cname (version \`$LABEL\`, health $health)" >> "$GITHUB_STEP_SUMMARY"

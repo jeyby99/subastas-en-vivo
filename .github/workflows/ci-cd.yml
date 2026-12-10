@@ -722,6 +722,24 @@ jobs:
       distribution-id: E1GDJOQNXKQWI5
       public-url: https://d3c4b42o70et93.cloudfront.net
 
+  # GPW-139: the API image just pushed to Docker Hub, deployed on Elastic Beanstalk (PaaS). It does
+  # not depend on the lab server, so the CloudFront web app keeps an API when the lab is stopped.
+  deploy-api-beanstalk:
+    name: Deploy QA API to Beanstalk
+    needs: publish-image
+    if: github.event_name == 'push' && github.ref_name == 'test' && needs.publish-image.outputs.api-image != ''
+    uses: ./.github/workflows/deploy-api-beanstalk.yml
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      environment: qa
+      aws-role-arn: arn:aws:iam::876875539579:role/live-auctions-web-qa-deploy
+      image: ${{ needs.publish-image.outputs.api-image }}
+      application: live-auctions
+      beanstalk-environment: live-auctions-api-qa
+      bucket: elasticbeanstalk-us-east-1-876875539579
+
   deploy-prod:
     name: Deploy PROD
     needs: publish-image
