@@ -5,6 +5,7 @@ import com.liveauctions.api.auction.domain.AuctionOutcome;
 import com.liveauctions.api.auction.domain.AuctionStatus;
 import com.liveauctions.api.auction.domain.Category;
 import com.liveauctions.api.auction.domain.Winner;
+import com.liveauctions.api.payment.domain.PaymentStatus;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
@@ -31,6 +32,7 @@ record AuctionResponse(
         AuctionOutcome outcome,
         Winner winner,
         BigDecimal finalPrice,
+        PaymentStatus paymentStatus,
         long version,
         Instant createdAt) {
 
@@ -59,6 +61,7 @@ record AuctionResponse(
                 a.outcome(),
                 a.winner(),
                 a.finalPrice(),
+                a.paymentStatus(),
                 a.version(),
                 a.createdAt());
     }

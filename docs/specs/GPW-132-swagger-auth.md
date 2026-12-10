@@ -59,12 +59,20 @@ Not a domain change. Swagger is a developer tool around the Accounts, Catalog an
 
 ## Tasks
 
-- [ ] Add springdoc and the properties; check that the UI and the JSON answer under `/api/docs`
-- [ ] Docs security chain with HTTP Basic, created only when the docs are enabled
-- [ ] `bearerAuth` scheme and public operations marked without security
-- [ ] Compare the generated document with `docs/api/openapi.yaml` and fix the differences
-- [ ] Local, QA and PROD configuration (`compose.yaml`, `compose.qa.yml`, `qa.env.example`, bootstrap script)
-- [ ] `apps/api/README.md`: how to open and authorize; spec status *Done*
+- [x] Add springdoc and the properties; check that the UI and the JSON answer under `/api/docs`
+- [x] Docs security chain with HTTP Basic when the docs are enabled, and `404` for every docs path when they are not
+- [x] `bearerAuth` scheme and public operations marked without security
+- [x] Compare the generated document with `docs/api/openapi.yaml` and fix the differences
+- [x] Local, QA and PROD configuration (`compose.yaml`, `compose.qa.yml`, `qa.env.example`, bootstrap script)
+- [x] `apps/api/README.md`: how to open and authorize
+- [ ] Spec status *Done* (set by the reviewer, step 6 of the SDD guide)
+
+Changes found during implementation (same criteria, no contract change):
+
+- The docs chain exists in both modes. With the docs off it answers `404` for every docs path; without it, the JWT chain would answer `401` to anonymous requests instead of the `404` of criterion 4.
+- springdoc serves the UI files next to the `swagger-ui.path` page. That path is `/api/docs/index.html`, so the files stay under `/api/docs/swagger-ui/`, and `/api/docs` redirects there.
+- The generated document takes the tags, the public operations and the status codes of `docs/api/openapi.yaml` from one table in `OpenApiConfiguration`, and `OpenApiContractTest` fails when that table, a controller or the contract changes alone. Schema names follow the Java records (`AuctionResponse` for `Auction`); their fields are the same.
+- `BidController` names its path variable `{id}`, as in the contract (it was `{auctionId}`; the URL is the same).
 
 ## Test plan
 

@@ -5,6 +5,7 @@ import com.liveauctions.api.auction.application.port.out.AuctionEvents;
 import com.liveauctions.api.auction.application.port.out.AuctionRepository;
 import com.liveauctions.api.auction.application.port.out.BidRepository;
 import com.liveauctions.api.auction.application.port.out.Transactions;
+import com.liveauctions.api.auction.application.port.out.WinnerPayments;
 import com.liveauctions.api.auction.domain.Auction;
 import java.time.Clock;
 import java.util.Optional;
@@ -13,7 +14,8 @@ import java.util.UUID;
 /**
  * Closes due auctions (GPW-130) and records their single winner (GPW-131). Each auction is closed in
  * its own short transaction under the same row lock as bids (ADR-0002), so a bid and the close never
- * run at the same time. The status event goes out only after the commit.
+ * run at the same time. The status event goes out only after the commit, and then the winner is
+ * charged (GPW-133), outside the lock.
  */
 public class ClosingService implements CloseAuctionUseCase {
 
@@ -27,14 +29,21 @@ public class ClosingService implements CloseAuctionUseCase {
     private final Transactions transactions;
     private final AuctionEvents events;
     private final Clock clock;
+    private final WinnerPayments payments;
 
     public ClosingService(AuctionRepository auctions, BidRepository bids, Transactions transactions,
                           AuctionEvents events, Clock clock) {
+        this(auctions, bids, transactions, events, clock, WinnerPayments.NONE);
+    }
+
+    public ClosingService(AuctionRepository auctions, BidRepository bids, Transactions transactions,
+                          AuctionEvents events, Clock clock, WinnerPayments payments) {
         this.auctions = auctions;
         this.bids = bids;
         this.transactions = transactions;
         this.events = events;
         this.clock = clock;
+        this.payments = payments;
     }
 
     @Override
@@ -47,6 +56,7 @@ public class ClosingService implements CloseAuctionUseCase {
                 if (result.isPresent()) {
                     events.auctionClosed(result.get());
                     closed++;
+                    chargeWinner(result.get());
                 }
             } catch (RuntimeException e) {
                 // One failing auction must not stop the others; the next run tries it again.
@@ -54,6 +64,18 @@ public class ClosingService implements CloseAuctionUseCase {
             }
         }
         return closed;
+    }
+
+    /** The close is already saved: a failing charge is logged and retried by the payments retry. */
+    private void chargeWinner(Auction closed) {
+        if (closed.winner() == null) {
+            return;
+        }
+        try {
+            payments.chargeWinner(closed.id());
+        } catch (RuntimeException e) {
+            LOG.log(System.Logger.Level.WARNING, "Could not charge the winner of auction " + closed.id(), e);
+        }
     }
 
     /** Inside the lock the auction is read again: a concurrent run may have closed it already. */

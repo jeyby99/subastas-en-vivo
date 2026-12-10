@@ -76,13 +76,37 @@ US-26 asks that the winner be charged automatically when the auction closes. Thi
 
 ## Tasks
 
-- [ ] Migration with `payment_attempts` and `provider_events`
-- [ ] Payments domain and use cases, with unit tests (transitions, duplicate event, unknown payment)
-- [ ] Stripe adapter (test-key guard, idempotency key) and no-op provider
-- [ ] Hook into the closing flow of GPW-130, plus the retry of attempts without a provider id
-- [ ] Webhook controller with signature check, and its security rule
-- [ ] `paymentStatus` in `Auction`, `StatusEvent` and `docs/api/openapi.yaml`
-- [ ] QA secrets in the deploy job, `qa.env.example` and `apps/api/README.md` (Stripe CLI steps); spec status *Done*
+- [x] Migration with `payment_attempts` and `provider_events`
+- [x] Payments domain and use cases, with unit tests (transitions, duplicate event, unknown payment)
+- [x] Stripe adapter (test-key guard, idempotency key) and no-op provider
+- [x] Hook into the closing flow of GPW-130, plus the retry of attempts without a provider id
+- [x] Webhook controller with signature check, and its security rule
+- [x] `paymentStatus` in `Auction`, `StatusEvent` and `docs/api/openapi.yaml`
+- [x] `qa.env.example` and `apps/api/README.md` (Stripe CLI steps); QA secrets by hand, see below
+- [ ] Spec status *Done* (reviewer, after the end-to-end demo)
+
+### Changes found during implementation
+
+- **QA secrets.** The QA deploy job only deploys the web today, so `STRIPE_SECRET_KEY` and
+  `STRIPE_WEBHOOK_SECRET` go into `qa.env` on the server by hand; `infra/compose.qa.yml` passes them to
+  the API (empty keeps payments off). Writing them from GitHub environment secrets waits for the API
+  deploy job.
+- **Retry scheduler.** The retry of unsent attempts runs in its own scheduler (`PaymentRetryScheduler`,
+  every 15 s), switched on and off with the closing scheduler (`app.closing.enabled`), instead of inside
+  the closing run, so a slow Stripe call never delays a close.
+- **Card only, without `payment_method_types`.** Stripe no longer accepts that parameter (methods are
+  managed in the Dashboard). The PaymentIntent uses `automatic_payment_methods` with
+  `allow_redirects=never` and the card `pm_card_visa`, so the charge is a card with no redirect.
+- **Event matching.** Besides `metadata.attemptId`, an event whose PaymentIntent id differs from the one
+  already saved for the attempt is ignored, as is one for another amount or currency.
+- **Retry only what can change.** Found in the end-to-end test: a request Stripe refuses (here
+  `payment_method_types`) gets the same answer forever, and Stripe then ties the idempotency key to it.
+  Only no answer, `409`, `429` and `5xx` are retried; any other refusal is saved in the new column
+  `payment_attempts.send_error` (`V3__payment_send_errors.sql`), logged once, and the attempt is not
+  sent again until the column is cleared. The attempt stays `PENDING`, so the winner is not told that a
+  payment was declined because of a platform error.
+- **Webhook answer.** `200` carries `{ "received": true, "result": "APPLIED" | "DUPLICATE" | "IGNORED" }`
+  (schema `WebhookReceipt`), which Stripe ignores and the tests and the Stripe CLI log use.
 
 ## Test plan
 
