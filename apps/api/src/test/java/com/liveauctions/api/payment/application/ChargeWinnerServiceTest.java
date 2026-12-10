@@ -1,0 +1,153 @@
+package com.liveauctions.api.payment.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.liveauctions.api.payment.domain.PaymentAttempt;
+import com.liveauctions.api.payment.domain.PaymentRequest;
+import com.liveauctions.api.payment.domain.PaymentStatus;
+import com.liveauctions.api.payment.domain.WinningBid;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
+/** GPW-133, criteria 1, 7 and 8: who is charged, for how much, and how a failed call is retried. */
+class ChargeWinnerServiceTest {
+
+    private static final Instant NOW = Instant.parse("2026-12-08T15:00:00Z");
+
+    private final InMemoryPayments store = new InMemoryPayments();
+    private final InMemoryPayments.SimulatedProvider provider = new InMemoryPayments.SimulatedProvider(store);
+    private final ChargeWinnerService service = new ChargeWinnerService(store, provider, store.transactions,
+            Clock.fixed(NOW, ZoneOffset.UTC));
+
+    private WinningBid closedWithWinner(String finalPrice) {
+        WinningBid winningBid = new WinningBid(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                new BigDecimal(finalPrice));
+        store.winningBids.put(winningBid.auctionId(), winningBid);
+        return winningBid;
+    }
+
+    @Test
+    void chargesTheWinningBidForTheFinalPriceStoredByTheServer() {
+        WinningBid winningBid = closedWithWinner("125.50");
+
+        service.chargeWinner(winningBid.auctionId());
+
+        PaymentAttempt attempt = store.only();
+        assertThat(attempt.bidId()).isEqualTo(winningBid.bidId());
+        assertThat(attempt.amount()).isEqualByComparingTo("125.50");
+        assertThat(attempt.status()).isEqualTo(PaymentStatus.PENDING);
+        assertThat(provider.requests).singleElement().satisfies(request -> {
+            assertThat(request.amountInCents()).isEqualTo(12_550L);
+            assertThat(request.currency()).isEqualTo("usd");
+            assertThat(request.auctionId()).isEqualTo(winningBid.auctionId());
+            assertThat(request.idempotencyKey()).isEqualTo(attempt.id().toString());
+        });
+        assertThat(store.only().providerReference()).isEqualTo("pi_sim_" + attempt.id());
+    }
+
+    @Test
+    void anAuctionWithoutAWinningBidToChargeIsNeverCharged() {
+        // Open, closed without a winner, or already SOLD: the store has no winning bid for it.
+        UUID auctionWithoutWinner = UUID.randomUUID();
+
+        service.chargeWinner(auctionWithoutWinner);
+
+        assertThat(store.attempts).isEmpty();
+        assertThat(provider.requests).isEmpty();
+    }
+
+    @Test
+    void theAttemptIsSavedBeforeTheProviderIsCalledAndOutsideAnyTransaction() {
+        WinningBid winningBid = closedWithWinner("120.00");
+
+        service.chargeWinner(winningBid.auctionId());
+
+        // The simulator throws if either rule is broken; here it simply recorded the call.
+        assertThat(provider.requests).hasSize(1);
+    }
+
+    @Test
+    void chargingTwiceNeverCreatesASecondAttemptOrASecondCharge() {
+        WinningBid winningBid = closedWithWinner("120.00");
+
+        service.chargeWinner(winningBid.auctionId());
+        service.chargeWinner(winningBid.auctionId());
+
+        assertThat(store.attempts).hasSize(1);
+        assertThat(provider.requests).hasSize(1);
+    }
+
+    @Test
+    void aFailedCallLeavesTheAttemptPendingAndTheRetryUsesTheSameKey() {
+        WinningBid winningBid = closedWithWinner("120.00");
+        provider.failuresLeft = 1;
+
+        service.chargeWinner(winningBid.auctionId());
+
+        PaymentAttempt unsent = store.only();
+        assertThat(unsent.status()).isEqualTo(PaymentStatus.PENDING);
+        assertThat(unsent.isSent()).isFalse();
+
+        store.makeOlder(unsent.id(), NOW.minus(ChargeWinnerService.RETRY_AFTER).minusSeconds(1));
+        int sent = service.retryUnsentAttempts();
+
+        assertThat(sent).isEqualTo(1);
+        assertThat(provider.requests).extracting(PaymentRequest::idempotencyKey)
+                .containsExactly(unsent.id().toString(), unsent.id().toString());
+        assertThat(store.only().providerReference()).isEqualTo("pi_sim_" + unsent.id());
+        assertThat(service.retryUnsentAttempts()).isZero();
+    }
+
+    @Test
+    void anAttemptRefusedForGoodKeepsTheReasonAndIsNotRetried() {
+        WinningBid winningBid = closedWithWinner("120.00");
+        provider.refuseForGood = true;
+
+        service.chargeWinner(winningBid.auctionId());
+
+        PaymentAttempt refused = store.only();
+        assertThat(refused.status()).isEqualTo(PaymentStatus.PENDING);
+        assertThat(refused.isSent()).isFalse();
+        assertThat(store.sendErrors).containsEntry(refused.id(), "HTTP 400 parameter_unknown");
+
+        store.makeOlder(refused.id(), NOW.minus(ChargeWinnerService.RETRY_AFTER).minusSeconds(1));
+        assertThat(service.retryUnsentAttempts()).isZero();
+        assertThat(provider.requests).hasSize(1);
+    }
+
+    @Test
+    void aRetryableFailureRecordsNoReason() {
+        WinningBid winningBid = closedWithWinner("120.00");
+        provider.failuresLeft = 1;
+
+        service.chargeWinner(winningBid.auctionId());
+
+        assertThat(store.sendErrors).isEmpty();
+    }
+
+    @Test
+    void theRetryLeavesAnAttemptThatMayStillBeOnItsWay() {
+        WinningBid winningBid = closedWithWinner("120.00");
+        provider.failuresLeft = 1;
+        service.chargeWinner(winningBid.auctionId());
+
+        assertThat(service.retryUnsentAttempts()).isZero();
+        assertThat(provider.requests).hasSize(1);
+    }
+
+    @Test
+    void withoutAProviderTheAuctionClosesAndNothingIsSaved() {
+        WinningBid winningBid = closedWithWinner("120.00");
+        provider.enabled = false;
+
+        service.chargeWinner(winningBid.auctionId());
+
+        assertThat(store.attempts).isEmpty();
+        assertThat(provider.requests).isEmpty();
+        assertThat(service.retryUnsentAttempts()).isZero();
+    }
+}

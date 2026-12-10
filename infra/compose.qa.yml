@@ -43,6 +43,13 @@ services:
       APP_DOCS_ENABLED: ${APP_DOCS_ENABLED:-false}
       APP_DOCS_USER: ${APP_DOCS_USER:-}
       APP_DOCS_PASSWORD: ${APP_DOCS_PASSWORD:-}
+      # Stripe in test mode (GPW-133); empty turns payments off.
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      # Error monitoring (GPW-142). Empty SENTRY_DSN = off.
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: qa
+      APP_MONITORING_STARTUP_CHECK: ${APP_MONITORING_STARTUP_CHECK:-false}
     deploy:
       # One replica until the STOMP broker is shared (Sprint 3): each replica keeps its own in-memory
       # broker, so with two a bid accepted by one replica never reaches the screens connected to the

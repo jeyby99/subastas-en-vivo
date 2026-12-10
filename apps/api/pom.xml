@@ -15,6 +15,8 @@
 	<description>REST and STOMP API of Live Auctions (Spring Boot, hexagonal architecture)</description>
 	<properties>
 		<java.version>17</java.version>
+		<!-- Error monitoring (GPW-142). sentry-spring-boot-4 is Sentry's module for Spring Boot 4. -->
+		<sentry.version>8.67.0</sentry.version>
 	</properties>
 	<dependencies>
 		<dependency>
@@ -51,6 +53,12 @@
 			<artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
 			<version>3.2.1</version>
 		</dependency>
+		<!-- Stripe in test mode: charge the winner and verify the signed webhooks (GPW-133). -->
+		<dependency>
+			<groupId>com.stripe</groupId>
+			<artifactId>stripe-java</artifactId>
+			<version>34.2.0</version>
+		</dependency>
 		<dependency>
 			<groupId>org.flywaydb</groupId>
 			<artifactId>flyway-database-postgresql</artifactId>
@@ -59,6 +67,17 @@
 			<groupId>org.postgresql</groupId>
 			<artifactId>postgresql</artifactId>
 			<scope>runtime</scope>
+		</dependency>
+		<dependency>
+			<groupId>io.sentry</groupId>
+			<artifactId>sentry-spring-boot-4</artifactId>
+			<version>${sentry.version}</version>
+		</dependency>
+		<dependency>
+			<!-- Sends ERROR logs to Sentry: unexpected exceptions reach it through ApiExceptionHandler's log. -->
+			<groupId>io.sentry</groupId>
+			<artifactId>sentry-logback</artifactId>
+			<version>${sentry.version}</version>
 		</dependency>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
