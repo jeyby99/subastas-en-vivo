@@ -106,6 +106,7 @@ Changes to an auction and its bids go through the aggregate, inside one transact
 | GPW-113 | [Provision the AWS QA and PROD environments](GPW-113-aws-environments.md) | Joel Paredes | Approved |
 | GPW-114 | [Automate CI/CD: checks on every PR, deploy test to QA and main to PROD](GPW-114-ci-cd-pipeline.md) | Joel Paredes | Approved |
 | GPW-115 | [Run the full stack locally on every team member's machine](GPW-115-local-stack.md) | Joel Paredes | Approved |
+| GPW-117 | [Package apps/web as a desktop app with Electron](GPW-117-desktop-electron-app.md) | Steven Morales | Approved |
 | GPW-119 | [Create the monorepo structure: npm workspaces, apps and shared packages](GPW-119-monorepo-structure.md) | Steven Morales | Draft |
 | GPW-121 | [Serve QA and PROD over HTTPS and add HSTS](GPW-121-https-hsts.md) | Joel Paredes | Approved |
 | GPW-122 | [Add a Content-Security-Policy to the web app Nginx](GPW-122-web-csp.md) | Julián Guevara | Draft |
