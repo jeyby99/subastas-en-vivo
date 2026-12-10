@@ -24,6 +24,9 @@ interface BidJpaRepository extends JpaRepository<BidEntity, UUID> {
     /** The current leading bid; Spring Data writes the query from the method name. */
     Optional<BidEntity> findFirstByAuctionIdAndStatus(UUID auctionId, BidStatus status);
 
+    /** Every bid of an auction, to settle them when it closes (GPW-131). */
+    List<BidEntity> findByAuctionId(UUID auctionId);
+
     @Query("""
             select b from BidEntity b
             join fetch b.bidder
