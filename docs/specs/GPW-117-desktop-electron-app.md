@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Steven Morales |
 | Reviewer | Julián Guevara |
-| Approved by (Product Owner) and date | |
+| Approved by (Product Owner) and date | Joel Paredes, 2026-12-10 |
 | Jira | GPW-117 |
 | Requirements | Delivery of 2026-12-03: the same app on web, mobile and desktop, with QA and PROD builds; branch model `dev` → `test` (QA) → `main` (PROD) |
 
