@@ -56,10 +56,16 @@ Every spec has a *Domain model* section. It names the bounded context and the ag
 | Minimum raise | The smallest amount over the current price that a new bid must add ($5) | `Auction.minimumRaise` |
 | Current price | The latest accepted bid, or the starting price if there is none | `Auction.currentPrice` |
 | Seller / Buyer | Roles of the same `User`. A seller cannot bid on their own auction | `User`, rule `SELLER_CANNOT_BID` |
-| Provisional winner | The highest accepted bid when the auction closes, before payment | `Auction` → `Bid` with status `WINNER` |
+| Provisional winner | The highest accepted bid when the auction closes, before payment | `Auction.winner` (`Winner`) → `Bid` with status `WON` (the other bids become `LOST`) |
+| Due auction | An `OPEN` auction whose `closesAt` has passed on the server clock; the closing scheduler closes it within 2 seconds (GPW-130) | `Auction.isDueAt(now)` |
+| Final price | The amount of the winning bid, shown once the auction is `CLOSED` with a winner (GPW-131) | `Auction.finalPrice()` |
+| Outcome | The result of an auction: `PENDING` until it is paid, `SOLD`, or `CLOSED_WITHOUT_SALE` when nobody bid | `Auction.outcome` (`AuctionOutcome`) |
+| Payment attempt | One charge of the winning bid at the payment provider, for the final price, `PENDING` until the provider reports `SUCCEEDED` or `FAILED` (GPW-133) | `PaymentAttempt` (`status`, `amount`, `providerReference`) |
+| Provider event | A signed notification from the payment provider; each one is applied at most once | `ProviderEvent`, table `provider_events` |
 | Recovery window | The time a winner has to fix a declined payment before the next bidder is offered the item | `PaymentAttempt.recoveryDeadline` |
 | Withdrawal | A winner who gives up the purchase voluntarily; carries a penalty, unlike a declined payment | `Withdrawal` (`penaltyAmount`) |
 | Next eligible bidder | The highest other bidder, who is offered the purchase after a withdrawal or an expired window (PO-15) | Chosen by amount among `Bid`s that are not the winner's |
+| Closing (screen state) | The browser clock has passed `closesAt` but the server has not confirmed the close yet; screens stop new bids and show no result | `auctionResult` in `apps/web/src/lib/result.ts` (GPW-134) |
 
 ### Invariants of the `Auction` aggregate
 
@@ -87,9 +93,9 @@ Changes to an auction and its bids go through the aggregate, inside one transact
 | Task | Spec | Owner | Status |
 |---|---|---|---|
 | GPW-95 | [Implement register, sign-in (BCrypt + JWT) and request validation in apps/api](GPW-95-auth-jwt.md) | Jhon Avila | Draft |
-| GPW-96 | [Implement the auctions API and Flyway schema: list, detail and publish](GPW-96-auctions-api.md) | Jhon Avila | Draft |
-| GPW-97 | [Implement bid placement with row lock, eligibility rules and idempotency](GPW-97-bids.md) | Jhon Avila | Draft |
-| GPW-98 | [Publish price, bid and status events over STOMP after commit](GPW-98-realtime-events.md) | Jhon Avila | Draft |
+| GPW-96 | [Implement the auctions API and Flyway schema: list, detail and publish](GPW-96-auctions-api.md) | Jhon Avila | Approved |
+| GPW-97 | [Implement bid placement with row lock, eligibility rules and idempotency](GPW-97-bids.md) | Jhon Avila | Approved |
+| GPW-98 | [Publish price, bid and status events over STOMP after commit](GPW-98-realtime-events.md) | Jhon Avila | Approved |
 | GPW-99 | [Connect the sign-up and sign-in screens to the API](GPW-99-auth-api.md) | Julián Guevara | Draft |
 | GPW-100 | [Connect the catalog screens to the API](GPW-100-catalog-api.md) | Julián Guevara | Draft |
 | GPW-101 | [Build the HTTP + STOMP adapter and connect the live auction room](GPW-101-live-room.md) | Julián Guevara | Draft |
@@ -104,3 +110,17 @@ Changes to an auction and its bids go through the aggregate, inside one transact
 | GPW-103 | Covered by the specs of GPW-110 and GPW-114, which extend its CI and Docker Compose stack | Joel Paredes | n/a |
 | GPW-108, GPW-111 | No spec: process tasks (accepting the sprint and the demo, this SDD guide) | Joel Paredes | n/a |
 | Every other Sprint 2 task (GPW-94 to GPW-118) | To be written by each owner from `_template.md` and added to this table | Task owner | Missing |
+
+## Sprint 3 specs
+
+| Task | Spec | Owner | Status |
+|---|---|---|---|
+| GPW-130, GPW-131 | [Close auctions automatically and determine the winner](GPW-130-auto-close.md) | Julián Guevara | Approved |
+| GPW-132 | [Expose Swagger UI with JWT authorization, protected in QA and disabled in PROD](GPW-132-swagger-auth.md) | Julián Guevara | Approved |
+| GPW-133 | [Charge the winner in Stripe test mode and confirm the payment with a signed webhook](GPW-133-stripe-webhook.md) | Julián Guevara | Approved |
+| GPW-134 | [Show the closed status, final price and winner on every screen](GPW-134-closed-status-ui.md) | Joel Paredes | Approved |
+| GPW-135 | [Manage client state with Zustand and server state with TanStack Query refreshed by STOMP events](GPW-135-zustand-state.md) | Joel Paredes | Approved |
+| GPW-136 | [Test the front-end and back-end integration with a Postman collection and run it with Newman in CI](GPW-136-postman-collection.md) | Steven Morales | Approved |
+| GPW-138 | [Host the web app and the Astro landing on Amazon S3 with CloudFront](GPW-138-s3-cloudfront.md) | Jhon Avila | Approved |
+| GPW-142 | [Add Sentry error monitoring to the web app and the API with an e-mail alert](GPW-142-sentry.md) | Joel Paredes | Approved |
+| GPW-143 | [Add a persistent dark mode and check WCAG 2.2 AA accessibility on the main screens](GPW-143-dark-mode-a11y.md) | Joel Paredes | Approved |

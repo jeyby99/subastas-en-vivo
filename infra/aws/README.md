@@ -16,23 +16,20 @@ flowchart LR
     B[Browser] -->|HTTP /| L
     G -->|HTTP /api/*| L[Application Load Balancer<br/>port 80]
     L -->|default rule: web| W[web :8091 / :8092]
-    L -->|/api/*, /ws, /actuator/health| A1[api replica 1<br/>:8181 / :8281]
-    L --> A2[api replica 2<br/>:8182 / :8282]
+    L -->|/api/*, /ws, /actuator/health| A1[api<br/>:8181 / :8281]
     subgraph EC2[EC2 server, Docker Compose]
         W
         A1
-        A2
         D[(PostgreSQL 16)]
     end
     A1 --> D
-    A2 --> D
 ```
 
 | Resource | QA (`live-auctions-qa`) | PROD (`live-auctions-prod`) |
 |---|---|---|
 | EC2 server | Amazon Linux 2023, `t3.medium`, 20 GiB gp3 (encrypted), Elastic IP | same |
 | Web target group | port 8091, health check `/health` | port 8092 |
-| API target group (2 replicas) | ports 8181 and 8182, health check `/actuator/health` | ports 8281 and 8282 |
+| API target group (1 replica) | port 8181, health check `/actuator/health` | port 8281 |
 | Load balancer rules | `/api/*`, `/ws`, `/ws/*` and `/actuator/health` to the API, everything else to the web app | same |
 | API Gateway HTTP API | `live-auctions-qa`, stage `qa`: `ANY /api/{proxy+}` and `GET /actuator/health` | `live-auctions-prod`, stage `prod` |
 | Throttling (stage) | 50 requests/s, burst 100 | same (parameters) |
@@ -44,7 +41,7 @@ Each environment has its own HTTP API with one stage named after it (`qa`, `prod
 | Group | Inbound | From |
 |---|---|---|
 | `live-auctions-<env>-alb` | TCP 80 | anywhere (browsers and API Gateway) |
-| `live-auctions-<env>-server` | web port and the two API ports | only the load balancer's security group |
+| `live-auctions-<env>-server` | web port and the API port | only the load balancer's security group |
 | `live-auctions-<env>-server` | TCP 22 (SSH) | only the team IPs given in `SshCidr1` to `SshCidr4` |
 
 PostgreSQL is not published on the host. The containers cannot be reached from the internet without going through the load balancer.
@@ -157,7 +154,7 @@ The CD pipeline ([docs/ci-cd](../../docs/ci-cd/README.md)) reaches the server ov
 
 GitHub-hosted runners do not have fixed IPs, so SSH limited to the team IPs blocks the deploy job. Until the pipeline deploys another way (for example by opening port 22 to the runner's IP for the duration of the job with the AWS keys in GitHub secrets, or with Systems Manager), add a temporary SSH rule in the server's security group before a deployment and remove it afterwards.
 
-Once the server runs the Compose stack, `deploy-web.sh` deploys through it: it sets `IMAGE_TAG` in `/opt/live-auctions/<env>.env` to the new `sha-<commit>` tag, so the web app and both API replicas move to the same release, checks `/health` and `/api/auctions`, and goes back to the previous tag if the check fails. On a server without the stack it still runs the web image alone.
+Once the server runs the Compose stack, `deploy-web.sh` deploys through it: it sets `IMAGE_TAG` in `/opt/live-auctions/<env>.env` to the new `sha-<commit>` tag, so the web app and the API move to the same release, checks `/health` and `/api/auctions`, and goes back to the previous tag if the check fails. On a server without the stack it still runs the web image alone.
 
 ## Cost and teardown
 
@@ -189,5 +186,6 @@ Re-creating the stack gives new URLs: update [`../README.md`](../README.md#aws-u
 
 - The API Gateway URL already uses HTTPS with an AWS certificate, at no extra cost. The Android app needs it, because Capacitor blocks plain `http` calls (`allowMixedContent: false`), so the mobile and desktop builds must use `ApiGatewayUrl` as the API base URL.
 - The load balancer listens on HTTP only. HTTPS on it needs a domain name and an ACM certificate, or a CloudFront distribution in front of it.
+- GPW-138 adds that CloudFront distribution for the web app: HTTPS and `wss://` at `https://d3c4b42o70et93.cloudfront.net`, with the files on S3 and `/api` and `/ws` sent to this server. See [cloudfront/README.md](cloudfront/README.md).
 - An HTTP API does not proxy WebSocket connections. STOMP over `/ws` works through the load balancer (`ws://`), but a page or app served over HTTPS can only open `wss://`. Options: HTTPS on the load balancer, an API Gateway WebSocket API, or polling over the HTTPS API as a fallback.
-- With two API replicas, a broker kept in memory by each replica only reaches the clients connected to that replica. Real-time bids need a shared broker or sticky sessions on the API target group.
+- The API runs **one replica** per environment. Each replica keeps its STOMP broker in memory, so with two a bid accepted by one replica would never reach the screens connected to the other, and sticky sessions would not fix that. A second replica waits for a shared broker (relay) in Sprint 3 (GPW-98).

@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Jhon Avila |
 | Reviewer | Julián Guevara |
-| Approved by (Product Owner) and date | |
+| Approved by (Product Owner) and date | Steven Morales (PO), 2026-12-09 |
 | Jira | GPW-98, stories GPW-71 (US-13), GPW-75 (US-17) |
 | Requirements | FR-010, FR-020, OBJ-01, NFR-006, NFR-007, NFR-022 |
 
@@ -63,16 +63,17 @@ code, from pull request #66, merged into `dev` on 2026-12-03.
 | Shared | `shared/realtime/WebSocketConfiguration`: endpoint `/ws`, simple broker on `/topic`, and an interceptor that refuses `SEND` |
 | Security | `SecurityConfiguration` permits `/ws/**` |
 
-Risk: the simple broker lives in the memory of each API replica. With two replicas, a client must
-stay on the replica it connected to (sticky sessions on the load balancer), and an event published
-by one replica does not reach the clients of the other. A shared broker relay is planned for Sprint 3.
+Risk: the simple broker lives in the memory of each API replica, so an event published by one
+replica does not reach the clients of another. QA and PROD run one API replica until a shared broker
+relay exists (#99, GPW-110; see `infra/README.md`). This was chosen over sticky sessions on the load
+balancer, which still would not deliver an event to the clients of another replica.
 
 ## Tasks
 
 - [x] STOMP endpoint and the auction events publisher (`61f74bb`).
 - [x] Publish the price and the bid to subscribers after commit (`53abc02`).
 - [x] Pull request #66, merged into `dev`.
-- [ ] Sticky sessions on the load balancer of QA and PROD (GPW-113, Joel).
+- [x] One API replica in QA and PROD until the broker is shared (#99, GPW-110).
 
 ## Test plan
 
@@ -97,3 +98,4 @@ by one replica does not reach the clients of the other. A shared broker relay is
 - The load balancer of `infra/aws/live-auctions-environment.yaml` has no stickiness on the API
   target group yet. Until it does, or until the broker relay exists, should QA and PROD run one
   API replica, so that every client receives every price?
+  **Answer (Steven, 2026-12-09):** yes, one API replica in QA and PROD until the broker is shared; already done in #99 (GPW-110).

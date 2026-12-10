@@ -59,7 +59,7 @@ test('a missing built file answers 404, not the app page', async ({ request }) =
   expect(response.headers()['x-content-type-options']).toBe('nosniff');
 });
 
-test('a visitor browses the open auctions and filters by search', async ({ page }) => {
+test('a visitor browses the open auctions and filters by search', { tag: '@mock-data' }, async ({ page }) => {
   await page.goto('/');
   await expect(page).toHaveURL(/\/subastas$/);
   await expect(page.getByRole('heading', { name: 'En vivo ahora' })).toBeVisible();
@@ -70,7 +70,7 @@ test('a visitor browses the open auctions and filters by search', async ({ page 
   await expect(page.getByText('Cámara de rollo vintage')).toHaveCount(0);
 });
 
-test('a deep link to an auction works after a page reload', async ({ page }) => {
+test('a deep link to an auction works after a page reload', { tag: '@mock-data' }, async ({ page }) => {
   await page.goto('/subastas');
   await page.getByText('Cámara de rollo vintage').click();
   await expect(page.getByRole('heading', { level: 1, name: 'Cámara de rollo vintage' })).toBeVisible();
@@ -79,7 +79,7 @@ test('a deep link to an auction works after a page reload', async ({ page }) => 
   await expect(page.getByRole('heading', { level: 1, name: 'Cámara de rollo vintage' })).toBeVisible();
 });
 
-test('a buyer signs in and places a valid bid', async ({ page }) => {
+test('a buyer signs in and places a valid bid', { tag: '@mock-data' }, async ({ page }) => {
   await page.goto('/ingresar');
   await page.getByRole('button', { name: 'Comprador' }).click();
   await page.getByRole('button', { name: 'Ingresar' }).click();
@@ -98,7 +98,7 @@ test('a buyer signs in and places a valid bid', async ({ page }) => {
   await expect(panel.getByRole('status')).toContainText('Vas ganando');
 });
 
-test('the app works on a plain http page, without a secure context', async ({ page }) => {
+test('the app works on a plain http page, without a secure context', { tag: '@mock-data' }, async ({ page }) => {
   // QA is served over http on a public IP, where browsers hide crypto.subtle and crypto.randomUUID.
   // CI runs on 127.0.0.1, which counts as secure, so remove them here to reproduce QA.
   await page.addInitScript(() => {

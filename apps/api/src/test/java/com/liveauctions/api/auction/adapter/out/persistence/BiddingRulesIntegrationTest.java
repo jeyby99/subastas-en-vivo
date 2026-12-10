@@ -39,8 +39,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * GPW-105: every rule of ADR-0002 checked against PostgreSQL 17 in Docker, through the real
- * bidding use case, lock and transaction. Rule 2 (closing under the same lock) is not covered
- * yet because the closing scheduler does not exist.
+ * bidding use case, lock and transaction. Rule 2 (closing under the same lock) is covered by
+ * AuctionClosingIntegrationTest (GPW-130).
  */
 @SpringBootTest
 @Import(TestcontainersConfiguration.class)

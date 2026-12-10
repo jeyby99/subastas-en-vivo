@@ -1,7 +1,7 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
   Live Auctions - one environment (qa or prod), GPW-113. EC2 server with Docker and Docker Compose,
-  Application Load Balancer (web rule + API target group with two replicas) and an HTTP API in
+  Application Load Balancer (web rule + API target group with one API replica) and an HTTP API in
   Amazon API Gateway that proxies /api/* to the load balancer with throttling.
   Create one stack per environment: live-auctions-qa and live-auctions-prod.
 
@@ -78,7 +78,7 @@ Parameters:
     Type: String
     Default: t3.medium
     AllowedValues: [t3.small, t3.medium, t3.large]
-    Description: t3.medium (4 GiB) fits PostgreSQL, two API replicas and the web app. t3.small works with the 2 GiB swap file.
+    Description: t3.medium (4 GiB) fits PostgreSQL, the API and the web app. t3.small works with the 2 GiB swap file.
   KeyName:
     Type: String
     Default: vockey
@@ -120,12 +120,10 @@ Mappings:
   Ports:
     qa:
       Web: 8091
-      ApiFirst: 8181
-      ApiSecond: 8182
+      Api: 8181
     prod:
       Web: 8092
-      ApiFirst: 8281
-      ApiSecond: 8282
+      Api: 8281
 
 Conditions:
   CreateInstance: !Equals [!Ref ExistingInstanceId, ""]
@@ -164,10 +162,10 @@ Resources:
           FromPort: !FindInMap [Ports, !Ref EnvironmentName, Web]
           ToPort: !FindInMap [Ports, !Ref EnvironmentName, Web]
           SourceSecurityGroupId: !Ref LoadBalancerSecurityGroup
-        - Description: API replicas, only from the load balancer
+        - Description: API, only from the load balancer
           IpProtocol: tcp
-          FromPort: !FindInMap [Ports, !Ref EnvironmentName, ApiFirst]
-          ToPort: !FindInMap [Ports, !Ref EnvironmentName, ApiSecond]
+          FromPort: !FindInMap [Ports, !Ref EnvironmentName, Api]
+          ToPort: !FindInMap [Ports, !Ref EnvironmentName, Api]
           SourceSecurityGroupId: !Ref LoadBalancerSecurityGroup
       Tags:
         - { Key: Name, Value: !Sub "live-auctions-${EnvironmentName}-server" }
@@ -307,7 +305,7 @@ Resources:
       VpcId: !Ref VpcId
       TargetType: instance
       Protocol: HTTP
-      Port: !FindInMap [Ports, !Ref EnvironmentName, ApiFirst]
+      Port: !FindInMap [Ports, !Ref EnvironmentName, Api]
       HealthCheckPath: /actuator/health
       HealthCheckIntervalSeconds: 15
       HealthyThresholdCount: 2
@@ -315,12 +313,11 @@ Resources:
       Matcher: { HttpCode: "200" }
       TargetGroupAttributes:
         - { Key: deregistration_delay.timeout_seconds, Value: "30" }
-      # The two API replicas of the Compose stack, one host port each.
+      # One API replica until the STOMP broker is shared (GPW-98, Sprint 3). To add a second one,
+      # publish another host port in the Compose file and add it here as a target.
       Targets:
         - Id: !If [CreateInstance, !Ref Instance, !Ref ExistingInstanceId]
-          Port: !FindInMap [Ports, !Ref EnvironmentName, ApiFirst]
-        - Id: !If [CreateInstance, !Ref Instance, !Ref ExistingInstanceId]
-          Port: !FindInMap [Ports, !Ref EnvironmentName, ApiSecond]
+          Port: !FindInMap [Ports, !Ref EnvironmentName, Api]
 
   HttpListener:
     Type: AWS::ElasticLoadBalancingV2::Listener
