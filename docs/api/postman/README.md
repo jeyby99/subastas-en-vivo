@@ -31,6 +31,21 @@ How the variables work:
 3. Choose the environment **Live Auctions local** in the top-right corner.
 4. Open the collection, choose **Run**, keep the folders in their order (leave out *5. SOAP example* if you are offline) and start the run. Every test must be green.
 
+## Team workspace
+
+Each member keeps the collection in a Postman workspace with the same name, **Live Auctions (Grupo 4)**, on their own account. The free Postman plan cannot invite people to a workspace, so every member imports the files from this repository, and the repository stays the source of truth.
+
+1. In Postman: **Workspaces → Create Workspace**, name `Live Auctions (Grupo 4)`, type **Internal**, **Blank workspace**.
+2. Inside it, **Import** (Ctrl+O) and paste these links one by one. No download is needed, because the repository is public:
+   - `https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/docs/api/postman/live-auctions.postman_collection.json`
+   - `https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/docs/api/postman/local.postman_environment.json`
+   - `https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/docs/api/postman/qa.postman_environment.json`
+3. Check that the workspace shows the collection **Live Auctions API** (five folders, 24 requests) and the environments **Live Auctions local** and **Live Auctions QA**.
+4. Leave the **Initial value** of `testPassword` empty. If you want a fixed password, write it only in **Current value**, which stays on your computer.
+5. Run it as in the previous section. **Live Auctions QA** answers only while the AWS lab is running.
+
+The links point to `dev`, which always has the newest collection. To bring a change into your workspace, import the links again and replace the old items. To change the collection, follow [Keep it up to date](#keep-it-up-to-date); an edit that stays only in a workspace is never run by CI.
+
 ## Run it with Newman
 
 From the repository root, with the API running:
