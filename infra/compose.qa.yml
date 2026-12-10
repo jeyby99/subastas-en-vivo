@@ -39,7 +39,7 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
       APP_CORS_ALLOWED_ORIGINS: ${APP_CORS_ALLOWED_ORIGINS:?set APP_CORS_ALLOWED_ORIGINS in qa.env}
       APP_JWT_SECRET: ${APP_JWT_SECRET:?set APP_JWT_SECRET in qa.env}
-      # Swagger UI at /api/docs with its own login (GPW-132). compose.prod.yml does not pass these, so PROD has no docs.
+      # Swagger UI at /api/docs with its own login (GPW-132). PROD has its own user and password (GPW-167).
       APP_DOCS_ENABLED: ${APP_DOCS_ENABLED:-false}
       APP_DOCS_USER: ${APP_DOCS_USER:-}
       APP_DOCS_PASSWORD: ${APP_DOCS_PASSWORD:-}
