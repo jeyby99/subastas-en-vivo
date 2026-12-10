@@ -64,7 +64,9 @@ Every push to `test` runs the job **Deploy QA API to Beanstalk** in `ci-cd.yml`,
 on Docker Hub:
 
 1. Writes the tag `sha-<commit>` into `docker-compose.yml` and zips it.
-2. Gets temporary AWS credentials through OIDC (no AWS keys in GitHub).
+2. Gets temporary AWS credentials through OIDC (no AWS keys in GitHub), with the same role as
+   the S3 deployment. Its trust policy must accept GitHub's immutable subject; see
+   [Deployment (CI)](../aws/cloudfront/README.md#deployment-ci) in the CloudFront README.
 3. Uploads the zip, creates the application version and switches the environment to it.
 4. Fails if Beanstalk rolled back to the previous version, then checks `/actuator/health` and
    `/api/auctions`.
