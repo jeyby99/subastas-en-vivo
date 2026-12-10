@@ -6,7 +6,7 @@
 # 3. Adds a swap file, so PostgreSQL, the API and the web app fit on a small server.
 # 4. With --env: downloads infra/compose.<env>.yml to /opt/live-auctions, creates <env>.env with a
 #    database password and a token signing key (APP_JWT_SECRET) generated on the server (they never
-#    leave it) and starts the stack. QA also gets the Swagger UI login (APP_DOCS_*, GPW-132).
+#    leave it) and starts the stack. It also creates the Swagger UI login (APP_DOCS_*, GPW-132, GPW-167).
 #
 # The CloudFormation template (live-auctions-environment.yaml) runs it at first boot. On a server
 # that already exists, run it by hand; running it again is safe and never changes any secret:
@@ -158,9 +158,10 @@ start_stack() {
     log "Adding a new APP_JWT_SECRET to ${APP_DIR}/${env_file}"
     set_value APP_JWT_SECRET "$(new_jwt_secret)" "$env_file"
   fi
-  # Swagger UI at /api/docs, behind its own login (GPW-132). Only QA: PROD has no docs. The password
-  # is created once and kept, like the other secrets; an existing APP_DOCS_ENABLED=false is respected.
-  if [ "$ENV_NAME" = qa ]; then
+  # Swagger UI at /api/docs, behind its own login (GPW-132; PROD too since GPW-167). Each server gets
+  # its own password, created once and kept like the other secrets. An existing
+  # APP_DOCS_ENABLED=false is respected, so the docs of one server can still be turned off by hand.
+  if [ "$ENV_NAME" = qa ] || [ "$ENV_NAME" = prod ]; then
     grep -q '^APP_DOCS_ENABLED=' "$env_file" || set_value APP_DOCS_ENABLED true "$env_file"
     has_value APP_DOCS_USER "$env_file" || set_value APP_DOCS_USER docs "$env_file"
     if ! has_value APP_DOCS_PASSWORD "$env_file"; then
