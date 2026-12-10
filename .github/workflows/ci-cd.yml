@@ -241,6 +241,7 @@ jobs:
         id: api
         env:
           API_MODE: ${{ vars[format('VITE_API_MODE_{0}', steps.mode.outputs.label)] }}
+          SENTRY_DSN: ${{ vars[format('VITE_SENTRY_DSN_{0}', steps.mode.outputs.label)] }}
         run: bash scripts/api-build-config.sh "${{ steps.mode.outputs.label }}" web
 
       - uses: docker/setup-buildx-action@v4
@@ -253,6 +254,8 @@ jobs:
           build-args: |
             BUILD_MODE=${{ steps.mode.outputs.value }}
             VITE_API_MODE=${{ steps.api.outputs.mode }}
+            VITE_SENTRY_DSN=${{ steps.api.outputs.sentry_dsn }}
+            VITE_RELEASE=${{ github.sha }}
           tags: live-auctions-web:ci
           outputs: type=docker,dest=${{ runner.temp }}/web-image.tar
           cache-from: type=gha
@@ -411,6 +414,7 @@ jobs:
         env:
           API_MODE: ${{ vars[format('VITE_API_MODE_{0}', matrix.label)] }}
           API_BASE_URL: ${{ vars[format('VITE_API_BASE_URL_{0}', matrix.label)] }}
+          SENTRY_DSN: ${{ vars[format('VITE_SENTRY_DSN_{0}', matrix.label)] }}
         run: bash scripts/api-build-config.sh "${{ matrix.label }}" app
 
       - name: Build the web app for ${{ matrix.label }} and copy it into the Android project
@@ -525,6 +529,7 @@ jobs:
         env:
           API_MODE: ${{ vars[format('VITE_API_MODE_{0}', steps.env.outputs.label)] }}
           API_BASE_URL: ${{ vars[format('VITE_API_BASE_URL_{0}', steps.env.outputs.label)] }}
+          SENTRY_DSN: ${{ vars[format('VITE_SENTRY_DSN_{0}', steps.env.outputs.label)] }}
         run: bash scripts/api-build-config.sh "${{ steps.env.outputs.label }}" app
 
       # The release version goes into the .exe file properties and its name. The change to
