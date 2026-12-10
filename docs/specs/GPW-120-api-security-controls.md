@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Jhon Avila |
 | Reviewer | Joel Paredes |
-| Approved by (Product Owner) and date | |
+| Approved by (Product Owner) and date | Steven Morales (PO), 2026-12-09 |
 | Jira | GPW-120, source GPW-112 |
 | Requirements | OWASP Top 10 2025 A01, A04, A05, A07 and A09; `docs/security/owasp.md`, "Sprint 2 code check" |
 
@@ -108,3 +108,7 @@ header only from the load balancer, or anyone could fake their IP and skip the l
   15 minutes. Is that window kept, adding the IP to it?
 - This task was created on 2026-12-02 outside the Sprint 2 board. Is it part of Sprint 2 or of
   Sprint 3?
+
+**Answers (Steven, 2026-12-09):** keep the validation in the domain records, with no Bean
+Validation (one place for each rule); keep 5 failed sign-ins in 15 minutes, counted per email and
+per client IP; the task belongs to Sprint 3.
