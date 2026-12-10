@@ -31,8 +31,8 @@ If an item fails, fix it on the spot in a `hotfix/GPW-<n>-<short-name>` branch, 
 | # | Check | QA | PROD |
 |---|---|---|---|
 | 2.1 | `GET <API Gateway>/api/actuator/health` returns `UP` | | |
-| 2.2 | Both API targets are healthy in the load balancer target group | | |
-| 2.3 | With one API replica stopped, the API still answers through the gateway | | |
+| 2.2 | The API target is healthy in the load balancer target group | | |
+| 2.3 | Not applicable while QA and PROD run one API replica (GPW-98, until the shared broker of Sprint 3) | n/a | n/a |
 | 2.4 | `GET /api/auctions` returns the auction list | | |
 | 2.5 | `GET /api/auctions/{id}` returns the detail; an unknown id returns `404 NOT_FOUND` | | |
 | 2.6 | `POST /api/auctions` with invalid data returns `400 VALIDATION_ERROR` | | |

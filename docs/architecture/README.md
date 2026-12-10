@@ -39,6 +39,7 @@ flowchart LR
 - [ADR-0002](adr/0002-bid-concurrency.md): bids and closing are serialized on the auction row; idempotency keys per bidder; events after commit.
 - [ADR-0003](adr/0003-hexagonal-api.md): the API is hexagonal and organized by feature; domain and application have no framework imports.
 - [ADR-0004](adr/0004-session-token-storage.md): the session token stays in `localStorage` on every client, behind the same Content-Security-Policy.
+- [ADR-0005](adr/0005-staff-sign-in-directory.md) (proposed): staff will sign in with Microsoft Entra ID through OpenID Connect when the admin features arrive; buyers and sellers keep local accounts.
 
 ## Front end structure (`apps/web`)
 

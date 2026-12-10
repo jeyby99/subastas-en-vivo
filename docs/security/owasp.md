@@ -21,9 +21,9 @@ Status values:
 | A04 | A02 | Cryptographic Failures | Partial (BCrypt and JWT done; no TLS yet) |
 | A05 | A03 | Injection | Done (code checked on 2026-12-03) |
 | A06 | A04 | Insecure Design | Partial (row lock and idempotency done; no bid rate limit) |
-| A07 | A07 | Authentication Failures | Partial (login limit per email only, in memory) |
+| A07 | A07 | Authentication Failures | Partial (login limit per email and per client IP, tested; in memory per replica) |
 | A08 | A08 | Software or Data Integrity Failures | Partial |
-| A09 | A09 | Security Logging and Alerting Failures | Planned |
+| A09 | A09 | Security Logging and Alerting Failures | Partial (no secrets in logs, tested by GPW-120; Sentry alerts by GPW-142) |
 | A10 | — | Mishandling of Exceptional Conditions | Partial |
 
 SSRF, category A10 in 2021, is now part of A01. Live Auctions makes no server-side requests to URLs that users supply, so it has no SSRF surface today. Photo upload (Sprint 3) must not accept a URL to fetch; it must accept only a file.
@@ -76,6 +76,7 @@ SSRF, category A10 in 2021, is now part of A01. Live Auctions makes no server-si
   - The build adds the same policy as a `<meta>` tag (`apps/web/src/csp.ts`, ADR-0004), because the
     Android and desktop apps load the files without Nginx. Its `connect-src` also allows the API Gateway
     address of the apps. A unit test keeps it equal to the Nginx header.
+  - Both policies allow `https://*.sentry.io` in `connect-src` for the error reports (GPW-142, ADR-0004 update).
 - To add:
   - `Strict-Transport-Security` once QA and PROD serve HTTPS.
 - API:
@@ -277,13 +278,14 @@ Findings on 2026-12-02:
 - Structured logs (JSON) in the API, written to stdout and collected by Docker, or by CloudWatch on AWS.
 - The API logs failed logins, `403` errors, rate-limit hits and rejected bids, each with the user ID and a request ID.
 - It never logs passwords, JWTs, `Authorization` headers or card tokens. A Logback mask is a second barrier, and a test checks it.
+- Errors of the web app and the API go to Sentry, which e-mails the team when a new kind of error appears (GPW-142). Off when no DSN is set. The web SDK collects no user, cookies, headers, bodies or query strings, and a `beforeSend` hook replaces e-mail addresses and tokens; the API SDK sends no personal data and no request bodies.
 - To add: an alert when failed logins spike.
 
 **Why this control.** We log the events an attacker would cause, not everything, so that the signal stays readable. Not logging secrets is safer than trying to protect log files after the fact.
 
-**Where.** Planned: `logback-spring.xml` and a request-ID filter in `apps/api`. The contract already says that the password is never returned or logged.
+**Where.** Sentry: `apps/web/src/monitoring.ts` and `apps/api/src/main/resources/application.properties` (GPW-142). Planned: `logback-spring.xml` and a request-ID filter in `apps/api`. The contract already says that the password is never returned or logged.
 
-**Status.** Planned.
+**Status.** Partly done: error alerts with Sentry (GPW-142). The structured logs are planned.
 
 ## A10 Mishandling of Exceptional Conditions
 
@@ -312,16 +314,16 @@ Findings on 2026-12-02:
 
 ## Sprint 2 code check
 
-The table below lists the controls from the Jira task, checked against the code of GPW-95, GPW-96 and GPW-97 (and GPW-98) on `dev` at commit `212c172`, on 2026-12-03. On 2026-12-02 no code existed yet. Paths are under `apps/api/src/main/java/com/liveauctions/api/`.
+The table below lists the controls from the Jira task, checked against the code of GPW-95, GPW-96 and GPW-97 (and GPW-98) on `dev` at commit `212c172`, on 2026-12-03. GPW-120 added the tests named in the table and the limit per client IP on 2026-12-09. On 2026-12-02 no code existed yet. Paths are under `apps/api/src/main/java/com/liveauctions/api/`.
 
 | # | Control | Where it is | Result |
 |---|---|---|---|
 | 1 | Access control: anonymous calls to publish or bid return `401`; a missing role returns `403`; the seller cannot bid (`SELLER_CANNOT_BID`); the user ID comes from the JWT | `shared/security/SecurityConfiguration`, `AuctionController`, `BidController`; tests in `AuctionControllerTest` and `BidControllerTest` | **Pass.** Every new account gets both roles, so the roles do not separate people yet |
-| 2 | BCrypt for passwords; the JWT secret comes from the environment, not from the repository | `user/adapter/out/security/BCryptPasswordHasher` (cost 10), `JwtTokenIssuer` (HS256, 2 hours), `app.jwt.secret=${APP_JWT_SECRET}` (32 bytes at least, no default) | **Pass.** `compose.yaml` keeps a local-only key on purpose. The AWS bootstrap script creates `APP_JWT_SECRET` on each server (fixed after the check) |
-| 3 | Validation of every request; only JPA or named parameters, no string-built SQL | Domain records `Registration`, `Credentials`, `NewAuction`, `NewBid`; `AuctionJpaRepository`, `BidJpaRepository` | **Pass.** Validation lives in the domain records, not in Bean Validation annotations. The `LIKE` search escapes `%`, `_` and `!` |
-| 4 | CORS allow-list per environment; security headers on API responses | `shared/web/CorsConfiguration`, `shared/realtime/WebSocketConfiguration`, Spring Security default headers | **Pass.** `/ws` uses the same origins and refuses client `SEND` frames |
-| 5 | Login rate limit returns `429` | `user/adapter/out/security/InMemoryLoginAttempts`; test in `AuthControllerTest` | **Partial.** 5 failures per email in 15 minutes, counted in each replica's memory; no limit per IP or on `register` |
-| 6 | No passwords or tokens in logs | `toString` of `Credentials`, `Registration` and both request records leaves the password out; the only error log is in `ApiExceptionHandler` and does not log request bodies | **Pass** by reading the code. There is no log-capture test yet |
+| 2 | BCrypt for passwords; the JWT secret comes from the environment, not from the repository | `user/adapter/out/security/BCryptPasswordHasher` (cost 10), `JwtTokenIssuer` (HS256, 2 hours), `app.jwt.secret=${APP_JWT_SECRET}` (32 bytes at least, no default) | **Pass.** Tests: `AuthControllerTest.storesABcryptHashAndNeverThePassword`, `JwtKeyTest` (a 31-byte key is refused; the property has no default). `compose.yaml` keeps a local-only key on purpose. The AWS bootstrap script creates `APP_JWT_SECRET` on each server |
+| 3 | Validation of every request; only JPA or named parameters, no string-built SQL | Domain records `Registration`, `Credentials`, `NewAuction`, `NewBid`; `AuctionJpaRepository`, `BidJpaRepository` | **Pass.** Validation lives in the domain records, not in Bean Validation annotations. Tests: `RegistrationTest`, `NewAuctionTest`, `NewBidTest`, `AuctionPersistenceAdapterTest.treatsLikeWildcardsTypedByTheUserAsPlainText` and `treatsSqlTypedByTheUserAsPlainText` |
+| 4 | CORS allow-list per environment; security headers on API responses | `shared/web/CorsConfiguration`, `shared/realtime/WebSocketConfiguration`, Spring Security default headers | **Pass.** Tests: `AuctionControllerTest.allowsTheDesktopAppOriginAndRejectsOthers` (`/api`), `ClientFacingSecurityTest.acceptsTheWebSocketFromAnAllowedOriginAndRefusesAnUnknownOne` (`/ws` answers `101` or `403`). `/ws` also refuses client `SEND` frames |
+| 5 | Login rate limit returns `429` | `user/adapter/out/security/InMemoryLoginAttempts` (5 failures per email in 15 minutes), `user/adapter/in/web/SignInLimitPerClient` (20 failures per client IP in 15 minutes, GPW-120) | **Pass.** Tests: `AuthControllerTest.answersTooManyAttemptsAfterFiveWrongPasswords`, `InMemoryLoginAttemptsTest`, `SignInLimitPerClientTest`, `ClientFacingSecurityTest.blocksAClientIpThatFailsWithManyEmailsAndNotTheOthers`. The IP comes from `X-Forwarded-For` only when Nginx (a private address) sends it (`server.forward-headers-strategy=native`). The limit per IP is higher than per email because a classroom shares one public IP. Behind CloudFront (GPW-138) the IP is the CloudFront edge address, shared by many users in one city; trusting CloudFront's addresses as proxies is left for later. Still open: the counters live in each replica's memory, and `register` has no limit |
+| 6 | No passwords or tokens in logs | `toString` of `Credentials`, `Registration` and both request records leaves the password out; the only error log is in `ApiExceptionHandler` and does not log request bodies | **Pass.** Test: `SecretsStayOutOfLogsTest` captures the output of a sign-up, a sign-in, a signed-in request and a `500`, with Spring's web and security logs at `DEBUG`, and finds no password, JWT or `Authorization` header |
 
 Other findings of the same check:
 - `GET /api/auctions/{id}/bids` is public and returns each bid's `idempotencyKey` and `bidderId`. They cannot be used to replay a bid, because the key is unique per bidder, but other users do not need them.

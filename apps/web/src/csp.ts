@@ -8,11 +8,16 @@
  *
  * Differences with the header, both forced by the meta tag or by the apps:
  * - `connect-src` also allows the API Gateway address that the apps call (VITE_API_BASE_URL), with
- *   `wss:` for STOMP. In the browser the header still limits it to 'self'.
+ *   `wss:` for STOMP. In the browser the header still limits it to 'self' and Sentry.
  * - `frame-ancestors` is left out: browsers ignore it in a meta tag.
+ *
+ * Both allow `https://*.sentry.io` in `connect-src`: the error reports of GPW-142 go there.
  */
+/** Where the Sentry SDK sends the error reports (GPW-142); any region and organisation of sentry.io. */
+const SENTRY_INGEST = 'https://*.sentry.io';
+
 export function appContentSecurityPolicy(apiBaseUrl?: string): string {
-  const connect = ["'self'"];
+  const connect = ["'self'", SENTRY_INGEST];
   if (apiBaseUrl) {
     const api = new URL(apiBaseUrl);
     connect.push(api.origin, `${api.protocol === 'https:' ? 'wss:' : 'ws:'}//${api.host}`);
