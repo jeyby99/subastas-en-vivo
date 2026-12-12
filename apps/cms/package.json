@@ -17,7 +17,7 @@
     "better-sqlite3": "^12.0.0",
     "react": "^18.0.0",
     "react-dom": "^18.0.0",
-    "react-router-dom": "^6.0.0",
+    "react-router-dom": "^7.18.7",
     "styled-components": "^6.0.0"
   }
 }
