@@ -1,0 +1,195 @@
+package com.liveauctions.api.auction.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.liveauctions.api.auction.application.port.in.AuctionFilter;
+import com.liveauctions.api.auction.application.port.in.BidPlacement;
+import com.liveauctions.api.auction.application.port.out.AuctionEvents;
+import com.liveauctions.api.auction.application.port.out.AuctionRepository;
+import com.liveauctions.api.auction.application.port.out.BidRepository;
+import com.liveauctions.api.auction.application.port.out.Transactions;
+import com.liveauctions.api.auction.domain.Auction;
+import com.liveauctions.api.auction.domain.AuctionNotFoundException;
+import com.liveauctions.api.auction.domain.AuctionStatus;
+import com.liveauctions.api.auction.domain.Bid;
+import com.liveauctions.api.auction.domain.BidStatus;
+import com.liveauctions.api.auction.domain.BidTooLowException;
+import com.liveauctions.api.auction.domain.Category;
+import com.liveauctions.api.auction.domain.NewAuction;
+import com.liveauctions.api.auction.domain.NewBid;
+import com.liveauctions.api.auction.domain.Seller;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Supplier;
+import org.junit.jupiter.api.Test;
+
+/** The bidding flow against in-memory fakes: no Spring, no database. */
+class BiddingServiceTest {
+
+    private static final Instant NOW = Instant.parse("2026-12-03T15:00:00Z");
+    private static final UUID SELLER = UUID.randomUUID();
+    private static final UUID BUYER = UUID.randomUUID();
+
+    private final InMemoryStore store = new InMemoryStore();
+    private final CountingTransactions transactions = new CountingTransactions();
+    private final RecordingEvents events = new RecordingEvents();
+    private final BiddingService service = new BiddingService(store, store, transactions, events,
+            Clock.fixed(NOW, ZoneOffset.UTC));
+
+    private Auction openAuction() {
+        Auction auction = new Auction(UUID.randomUUID(), new Seller(SELLER, "Ana", "Quito"),
+                "Vintage camera", "Works fine", Category.CAMERAS, null,
+                new BigDecimal("100.00"), new BigDecimal("100.00"), new BigDecimal("5.00"),
+                0, null, null, AuctionStatus.OPEN, NOW.plusSeconds(3600), 1, NOW);
+        store.auctions.put(auction.id(), auction);
+        return auction;
+    }
+
+    @Test
+    void acceptsTheFirstBidInsideOneTransactionAndPublishesItAfterwards() {
+        Auction auction = openAuction();
+
+        BidPlacement placement = service.place(auction.id(), BUYER,
+                new NewBid(new BigDecimal("100"), "key-1"));
+
+        assertThat(placement.replayed()).isFalse();
+        assertThat(placement.bid().status()).isEqualTo(BidStatus.ACCEPTED);
+        assertThat(placement.auction().currentPrice()).isEqualByComparingTo("100.00");
+        assertThat(placement.auction().bidCount()).isEqualTo(1);
+        assertThat(placement.auction().leaderId()).isEqualTo(BUYER);
+        assertThat(placement.auction().version()).isEqualTo(2);
+        assertThat(transactions.count).isEqualTo(1);
+        assertThat(events.published).containsExactly(placement.bid());
+        assertThat(events.publishedInsideTransaction).isFalse();
+    }
+
+    @Test
+    void aRetryWithTheSameKeyReturnsTheOriginalBidAndPublishesNothingNew() {
+        Auction auction = openAuction();
+
+        BidPlacement first = service.place(auction.id(), BUYER,
+                new NewBid(new BigDecimal("100"), "key-1"));
+        BidPlacement retry = service.place(auction.id(), BUYER,
+                new NewBid(new BigDecimal("100"), "key-1"));
+
+        assertThat(retry.replayed()).isTrue();
+        assertThat(retry.bid().id()).isEqualTo(first.bid().id());
+        assertThat(store.bids).hasSize(1);
+        assertThat(events.published).hasSize(1);
+    }
+
+    @Test
+    void aRejectedBidSavesAndPublishesNothing() {
+        Auction auction = openAuction();
+
+        assertThatThrownBy(() -> service.place(auction.id(), BUYER,
+                new NewBid(new BigDecimal("99.99"), "key-1")))
+                .isInstanceOf(BidTooLowException.class);
+
+        assertThat(store.bids).isEmpty();
+        assertThat(events.published).isEmpty();
+    }
+
+    @Test
+    void reportsAnUnknownAuction() {
+        UUID unknown = UUID.randomUUID();
+
+        assertThatThrownBy(() -> service.place(unknown, BUYER, new NewBid(BigDecimal.TEN, "key-1")))
+                .isInstanceOf(AuctionNotFoundException.class);
+        assertThatThrownBy(() -> service.history(unknown))
+                .isInstanceOf(AuctionNotFoundException.class);
+    }
+
+    /** Runs the work directly, counts transactions and remembers whether one is open. */
+    private static final class CountingTransactions implements Transactions {
+
+        private int count;
+        private boolean open;
+
+        @Override
+        public <T> T inTransaction(Supplier<T> work) {
+            count++;
+            open = true;
+            try {
+                return work.get();
+            } finally {
+                open = false;
+            }
+        }
+    }
+
+    /** Records the published bids and whether a transaction was still open at that moment. */
+    private final class RecordingEvents implements AuctionEvents {
+
+        private final List<Bid> published = new ArrayList<>();
+        private boolean publishedInsideTransaction;
+
+        @Override
+        public void bidAccepted(Auction auction, Bid bid) {
+            published.add(bid);
+            publishedInsideTransaction |= transactions.open;
+        }
+    }
+
+    /** One fake for both ports, as both share the same database in the real app. */
+    private static final class InMemoryStore implements AuctionRepository, BidRepository {
+
+        private final Map<UUID, Auction> auctions = new HashMap<>();
+        private final List<Bid> bids = new ArrayList<>();
+
+        @Override
+        public List<Auction> search(AuctionFilter filter) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Optional<Auction> findById(UUID id) {
+            return Optional.ofNullable(auctions.get(id));
+        }
+
+        @Override
+        public Auction create(UUID sellerId, NewAuction newAuction) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Optional<Auction> lockAuction(UUID auctionId) {
+            return findById(auctionId);
+        }
+
+        @Override
+        public Optional<Bid> findRetry(UUID auctionId, UUID bidderId, String idempotencyKey) {
+            return bids.stream()
+                    .filter(b -> b.auctionId().equals(auctionId)
+                            && b.bidderId().equals(bidderId)
+                            && b.idempotencyKey().equals(idempotencyKey))
+                    .findFirst();
+        }
+
+        @Override
+        public Bid accept(Auction a, UUID bidderId, NewBid newBid, Instant now) {
+            Bid bid = new Bid(UUID.randomUUID(), a.id(), bidderId, "Luis", newBid.amount(),
+                    BidStatus.ACCEPTED, newBid.idempotencyKey(), now);
+            bids.add(bid);
+            auctions.put(a.id(), new Auction(a.id(), a.seller(), a.title(), a.description(),
+                    a.category(), a.imageUrl(), a.startingPrice(), newBid.amount(), a.minimumRaise(),
+                    a.bidCount() + 1, bidderId, a.winnerBidId(), a.status(), a.closesAt(),
+                    a.version() + 1, a.createdAt()));
+            return bid;
+        }
+
+        @Override
+        public List<Bid> history(UUID auctionId) {
+            return bids.stream().filter(b -> b.auctionId().equals(auctionId)).toList();
+        }
+    }
+}

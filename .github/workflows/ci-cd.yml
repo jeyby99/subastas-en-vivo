@@ -1,0 +1,778 @@
+# CI/CD pipeline of Live Auctions (GPW-103).
+#
+#   0. Version:                MAJOR.MINOR.PATCH from the pull request titles (scripts/release-version.sh)
+#   1. Quality (in parallel):  web unit tests + coverage + npm audit | API tests (Maven) | SonarCloud
+#   2. Build:                  Docker images of apps/web and apps/api, built once, scanned with Trivy
+#                              and reused below
+#                              | Android APKs: QA debug, PROD release signed and verified (apps/mobile, run artifacts)
+#                              | Windows app (apps/desktop), portable .exe (run artifact)
+#   3. Tests on the image:     E2E/functional (Playwright) | load (k6)
+#   4. Publish:                push the tested images to Docker Hub    (push to test or main only)
+#   5. Deploy:                 test -> QA automatically, main -> PROD after manual approval
+#   6. Release:                GitHub release vX.Y.Z (PROD) or vX.Y.Z-qa.<run> (QA) with the APK and the
+#                              Windows app of that environment
+#
+# Pull requests run stages 1 to 3 only: nothing is published or deployed from a PR.
+# Setup of secrets, variables and environments: docs/ci-cd/README.md
+name: CI/CD
+
+on:
+  push:
+    branches: [dev, test, main]
+  pull_request:
+    branches: [dev, test, main]
+  workflow_dispatch:
+
+# A new push to the same branch or PR cancels the run that is still going,
+# except on test and main, where a deployment must never be cut in half.
+concurrency:
+  group: ci-cd-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_name != 'test' && github.ref_name != 'main' }}
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: 22
+  # GPW-100: only the builds that deploy (a push to test or main) use VITE_API_MODE_<env> = http.
+  # Pull requests and dev keep the sample data, because the E2E tests run the web image without an API.
+  DEPLOY_BUILD: ${{ github.event_name == 'push' && (github.ref_name == 'test' || github.ref_name == 'main') }}
+  # The desktop workspace pulls in Electron; CI does not need its binary.
+  ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+
+jobs:
+  # ---------------------------------------------------------------- 0. Version
+  # MAJOR.MINOR.PATCH from the pull request titles merged since the last vX.Y.Z tag
+  # (scripts/release-version.sh, docs/ci-cd/README.md#versioning). The APKs, the Windows app,
+  # the Docker images and the GitHub release all use this one number.
+  version:
+    name: Version - compute the release version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      full: ${{ steps.version.outputs.full }}
+      code: ${{ steps.version.outputs.code }}
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # every merge commit and tag since the last release
+          fetch-tags: true
+
+      - name: Compute the version from the pull request titles
+        id: version
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$GITHUB_REF_NAME" = "main" ]; then channel=prod
+          elif [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$GITHUB_REF_NAME" = "test" ]; then channel=qa
+          else channel=dev; fi
+          bash scripts/release-version.sh "$channel" "$GITHUB_RUN_NUMBER" "$RUNNER_TEMP/release-notes.md" | tee "$RUNNER_TEMP/version.txt"
+          {
+            echo "### Version"
+            echo '```'
+            cat "$RUNNER_TEMP/version.txt"
+            echo '```'
+            cat "$RUNNER_TEMP/release-notes.md"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the release notes
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/release-notes.md
+          retention-days: 14
+
+  # ---------------------------------------------------------------- 1. Quality
+  web-unit-tests:
+    name: Web - typecheck and unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # OWASP A03 (GPW-123). The packages that run in the apps (dependencies) must have no
+      # high or critical advisory. Build tools (devDependencies: Electron Builder, Capacitor CLI,
+      # node-gyp...) are reported in the job summary as a warning, because their fix often waits
+      # for the tool's maintainers; Dependabot opens the PR when one exists.
+      - name: Audit the app dependencies (npm audit, fails on high)
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Report advisories in the build tools (npm audit, warning only)
+        run: |
+          if npm audit --audit-level=high > "$RUNNER_TEMP/npm-audit.txt"; then
+            echo "npm audit: no high or critical advisories in any dependency." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::npm audit found high or critical advisories in build tools (devDependencies). See the job summary."
+            {
+              echo '### npm audit: advisories in build tools (not blocking)'
+              echo '```'
+              cat "$RUNNER_TEMP/npm-audit.txt"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      # Turborepo runs each task in every workspace that defines it (today apps/web).
+      - name: Type-check
+        run: npx turbo run typecheck
+
+      - name: Unit tests with coverage (Vitest)
+        run: npx turbo run test:coverage
+
+      - name: Keep the coverage report for SonarCloud
+        uses: actions/upload-artifact@v7
+        with:
+          name: web-coverage
+          path: apps/web/coverage/lcov.info
+          retention-days: 7
+
+  api-tests:
+    name: API - build and tests (Maven)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Look for the Spring Boot project
+        id: api
+        run: |
+          if [ -f apps/api/pom.xml ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::apps/api has no pom.xml yet, so the backend tests are skipped."
+          fi
+
+      - name: Set up Java 17
+        if: steps.api.outputs.present == 'true'
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: maven
+
+      - name: Build and run unit and integration tests
+        if: steps.api.outputs.present == 'true'
+        working-directory: apps/api
+        run: |
+          if [ -f mvnw ]; then chmod +x mvnw && ./mvnw -B verify; else mvn -B verify; fi
+
+      - name: Keep the test reports
+        if: always() && steps.api.outputs.present == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: api-test-reports
+          path: apps/api/target/*-reports/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  sonarcloud:
+    name: SonarCloud analysis
+    needs: web-unit-tests
+    runs-on: ubuntu-latest
+    # Pull requests from forks do not receive secrets, so they cannot be analyzed.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # full history, so SonarCloud can tell new code from old code
+
+      - name: Check that SonarCloud is configured
+        id: sonar
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_ORGANIZATION: ${{ vars.SONAR_ORGANIZATION }}
+          SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY }}
+        run: |
+          if [ -n "$SONAR_TOKEN" ] && [ -n "$SONAR_ORGANIZATION" ] && [ -n "$SONAR_PROJECT_KEY" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::SONAR_TOKEN, SONAR_ORGANIZATION or SONAR_PROJECT_KEY is not set, so the SonarCloud analysis is skipped."
+          fi
+
+      - name: Download the coverage report
+        if: steps.sonar.outputs.configured == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: web-coverage
+          path: apps/web/coverage
+
+      - name: Make coverage paths relative to the repository root
+        if: steps.sonar.outputs.configured == 'true'
+        run: sed -i 's|^SF:src/|SF:apps/web/src/|' apps/web/coverage/lcov.info
+
+      - name: Scan
+        if: steps.sonar.outputs.configured == 'true'
+        uses: SonarSource/sonarqube-scan-action@v8
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        with:
+          args: >
+            -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }}
+            -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY }}
+
+  # ---------------------------------------------------------------- 2. Build
+  docker-image:
+    name: Docker - build the web image
+    needs: [web-unit-tests, api-tests]
+    runs-on: ubuntu-latest
+    outputs:
+      api-mode: ${{ steps.api.outputs.mode }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Choose the Vite mode
+        id: mode
+        run: |
+          if [ "$GITHUB_REF_NAME" = "main" ] && [ "$GITHUB_EVENT_NAME" != "pull_request" ]; then
+            echo "value=production" >> "$GITHUB_OUTPUT"; echo "label=PROD" >> "$GITHUB_OUTPUT"
+          else
+            echo "value=qa" >> "$GITHUB_OUTPUT"; echo "label=QA" >> "$GITHUB_OUTPUT"
+          fi
+
+      # GPW-100: mock data until VITE_API_MODE_QA / _PROD is "http". The browser calls its own
+      # origin through Nginx, so the image never gets the API Gateway address.
+      - name: Choose the data source
+        id: api
+        env:
+          API_MODE: ${{ vars[format('VITE_API_MODE_{0}', steps.mode.outputs.label)] }}
+        run: bash scripts/api-build-config.sh "${{ steps.mode.outputs.label }}" web
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build the image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: apps/web/Dockerfile
+          build-args: |
+            BUILD_MODE=${{ steps.mode.outputs.value }}
+            VITE_API_MODE=${{ steps.api.outputs.mode }}
+          tags: live-auctions-web:ci
+          outputs: type=docker,dest=${{ runner.temp }}/web-image.tar
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # OWASP A03 (GPW-123): scan the image file before any job tests or pushes it.
+      # The report lists every high and critical finding; the gate fails on critical
+      # findings that already have a fixed version (a newer base image or package).
+      - name: Scan the image with Trivy (report)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          input: ${{ runner.temp }}/web-image.tar
+          severity: HIGH,CRITICAL
+          format: table
+          output: ${{ runner.temp }}/trivy-web.txt
+          exit-code: '0'
+
+      - name: Add the Trivy report to the job summary
+        run: |
+          {
+            echo '### Trivy: web image, high and critical findings'
+            echo '```'
+            cat "$RUNNER_TEMP/trivy-web.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Fail on critical vulnerabilities (Trivy gate)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          input: ${{ runner.temp }}/web-image.tar
+          severity: CRITICAL
+          ignore-unfixed: true
+          format: table
+          exit-code: '1'
+          skip-setup-trivy: true
+
+      # The same file is tested in stage 3 and pushed in stage 4:
+      # what reaches Docker Hub is exactly what passed the tests.
+      - name: Keep the image for the next jobs
+        uses: actions/upload-artifact@v7
+        with:
+          name: web-image
+          path: ${{ runner.temp }}/web-image.tar
+          retention-days: 1
+
+  api-image:
+    name: Docker - build the API image
+    needs: [api-tests]
+    runs-on: ubuntu-latest
+    outputs:
+      built: ${{ steps.api.outputs.present }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Look for the Spring Boot project
+        id: api
+        run: |
+          if [ -f apps/api/pom.xml ] && [ -f apps/api/Dockerfile ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::apps/api has no pom.xml yet, so there is no API image to build."
+          fi
+
+      - uses: docker/setup-buildx-action@v4
+        if: steps.api.outputs.present == 'true'
+
+      - name: Build the image
+        if: steps.api.outputs.present == 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: apps/api
+          tags: live-auctions-api:ci
+          outputs: type=docker,dest=${{ runner.temp }}/api-image.tar
+          cache-from: type=gha,scope=api-image
+          cache-to: type=gha,mode=max,scope=api-image
+
+      # OWASP A03 (GPW-123): scan the image file before any job tests or pushes it.
+      # The report lists every high and critical finding; the gate fails on critical
+      # findings that already have a fixed version (a newer base image or package).
+      - name: Scan the image with Trivy (report)
+        if: steps.api.outputs.present == 'true'
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          input: ${{ runner.temp }}/api-image.tar
+          severity: HIGH,CRITICAL
+          format: table
+          output: ${{ runner.temp }}/trivy-api.txt
+          exit-code: '0'
+
+      - name: Add the Trivy report to the job summary
+        if: steps.api.outputs.present == 'true'
+        run: |
+          {
+            echo '### Trivy: api image, high and critical findings'
+            echo '```'
+            cat "$RUNNER_TEMP/trivy-api.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Fail on critical vulnerabilities (Trivy gate)
+        if: steps.api.outputs.present == 'true'
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          input: ${{ runner.temp }}/api-image.tar
+          severity: CRITICAL
+          ignore-unfixed: true
+          format: table
+          exit-code: '1'
+          skip-setup-trivy: true
+
+      - name: Keep the image for the push
+        if: steps.api.outputs.present == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: api-image
+          path: ${{ runner.temp }}/api-image.tar
+          retention-days: 1
+
+  android-apk:
+    name: Android - build the ${{ matrix.label }} APK
+    needs: [web-unit-tests, version]
+    runs-on: ubuntu-latest
+    env:
+      APP_VERSION: ${{ needs.version.outputs.full }}
+      APP_VERSION_CODE: ${{ needs.version.outputs.code }}
+    strategy:
+      matrix:
+        include:
+          - env: qa
+            label: QA
+          - env: prod
+            label: PROD
+    steps:
+      - uses: actions/checkout@v7
+
+      # Capacitor CLI 9 needs Node.js 24.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Set up Java 21 for the Android build
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Install dependencies
+        run: npm ci
+
+      # GPW-100: mock data until VITE_API_MODE_QA / _PROD is "http"; then the app calls
+      # VITE_API_BASE_URL_QA / _PROD (the API Gateway of that environment).
+      - name: Choose the data source and the API of the ${{ matrix.label }} app
+        env:
+          API_MODE: ${{ vars[format('VITE_API_MODE_{0}', matrix.label)] }}
+          API_BASE_URL: ${{ vars[format('VITE_API_BASE_URL_{0}', matrix.label)] }}
+        run: bash scripts/api-build-config.sh "${{ matrix.label }}" app
+
+      - name: Build the web app for ${{ matrix.label }} and copy it into the Android project
+        run: npm run sync:${{ matrix.env }} -w live-auctions-mobile
+
+      # QA: debug APK, as before. PROD: release APK, signed (GPW-125, OWASP A08).
+      # The release key reaches only pushes to test and main: pull requests and dev never see it.
+      # Without it, the PROD APK is signed with a throwaway key made in this job, so the signing
+      # path and `apksigner verify` still run on every PR, and the job never fails for a missing secret.
+      - name: Build the ${{ matrix.label }} APK
+        working-directory: apps/mobile/android
+        env:
+          LIVE_AUCTIONS_ENV: ${{ matrix.env }}
+          LABEL: ${{ matrix.label }}
+          USE_RELEASE_KEY: ${{ matrix.env == 'prod' && github.event_name == 'push' && (github.ref_name == 'test' || github.ref_name == 'main') }}
+          KEYSTORE_BASE64: ${{ matrix.env == 'prod' && github.event_name == 'push' && (github.ref_name == 'test' || github.ref_name == 'main') && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
+          KEYSTORE_PASSWORD: ${{ matrix.env == 'prod' && github.event_name == 'push' && (github.ref_name == 'test' || github.ref_name == 'main') && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+          KEY_ALIAS: ${{ matrix.env == 'prod' && github.event_name == 'push' && (github.ref_name == 'test' || github.ref_name == 'main') && secrets.ANDROID_KEY_ALIAS || '' }}
+          KEY_PASSWORD: ${{ matrix.env == 'prod' && github.event_name == 'push' && (github.ref_name == 'test' || github.ref_name == 'main') && secrets.ANDROID_KEY_PASSWORD || '' }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/LiveAuctions-$LABEL-$APP_VERSION.apk"
+          version_args=(-PliveAuctionsVersionName="$APP_VERSION" -PliveAuctionsVersionCode="$APP_VERSION_CODE")
+          if [ "$LIVE_AUCTIONS_ENV" != "prod" ]; then
+            ./gradlew assembleDebug -PliveAuctionsEnv="$LIVE_AUCTIONS_ENV" "${version_args[@]}" --no-daemon
+            cp app/build/outputs/apk/debug/app-debug.apk "$out"
+            exit 0
+          fi
+
+          keystore="$RUNNER_TEMP/release-signing.p12"
+          trap 'rm -f "$keystore"' EXIT
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore"
+            store_password="$KEYSTORE_PASSWORD"; key_alias="$KEY_ALIAS"; key_password="$KEY_PASSWORD"
+            echo "SIGNING_KEY=release" >> "$GITHUB_ENV"
+          else
+            if [ "$USE_RELEASE_KEY" = "true" ]; then
+              echo "::warning::The Android signing secrets are not set: the PROD APK is signed with a throwaway key and cannot update an installed app. Setup: apps/mobile/README.md#release-signing"
+            else
+              echo "::notice::The PROD APK is signed with a throwaway key. Only pushes to test and main use the release key."
+            fi
+            store_password="$(openssl rand -hex 24)"; echo "::add-mask::$store_password"
+            key_alias="throwaway"; key_password="$store_password"
+            keytool -genkeypair -noprompt -keystore "$keystore" -storetype PKCS12 \
+              -storepass "$store_password" -keypass "$key_password" -alias "$key_alias" \
+              -keyalg RSA -keysize 2048 -validity 1 -dname "CN=Live Auctions CI throwaway key"
+            echo "SIGNING_KEY=throwaway" >> "$GITHUB_ENV"
+          fi
+
+          ANDROID_KEYSTORE_FILE="$keystore" ANDROID_KEYSTORE_PASSWORD="$store_password" \
+            ANDROID_KEY_ALIAS="$key_alias" ANDROID_KEY_PASSWORD="$key_password" \
+            ./gradlew assembleRelease -PliveAuctionsEnv=prod "${version_args[@]}" --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk "$out"
+
+      - name: Verify the APK signature
+        if: matrix.env == 'prod'
+        run: |
+          set -euo pipefail
+          apk="$RUNNER_TEMP/LiveAuctions-${{ matrix.label }}-$APP_VERSION.apk"
+          build_tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
+          "$build_tools/apksigner" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/apksigner.txt"
+          if grep -q "CN=Android Debug" "$RUNNER_TEMP/apksigner.txt"; then
+            echo "::error::The PROD APK is signed with the Android debug key."
+            exit 1
+          fi
+          {
+            echo "### PROD APK signature"
+            echo "Version \`$APP_VERSION\` (versionCode $APP_VERSION_CODE). Key: \`$SIGNING_KEY\`. \`apksigner verify\` passed."
+            echo '```'
+            grep -E "Verified using|certificate DN|certificate SHA-256" "$RUNNER_TEMP/apksigner.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-apk-${{ matrix.env }}
+          path: ${{ runner.temp }}/LiveAuctions-${{ matrix.label }}-${{ needs.version.outputs.full }}.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  desktop-exe:
+    name: Desktop - build the Windows app
+    needs: [web-unit-tests, version]
+    # Built on every run, like the APKs, so a change that breaks the Windows app shows up in its PR.
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Choose the environment
+        id: env
+        run: |
+          if [ "$GITHUB_REF_NAME" = "main" ] || [ "$GITHUB_BASE_REF" = "main" ]; then
+            echo "name=prod" >> "$GITHUB_OUTPUT"; echo "label=PROD" >> "$GITHUB_OUTPUT"
+          else
+            echo "name=qa" >> "$GITHUB_OUTPUT"; echo "label=QA" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # GPW-100: same rule as the Android app.
+      - name: Choose the data source and the API of the ${{ steps.env.outputs.label }} app
+        env:
+          API_MODE: ${{ vars[format('VITE_API_MODE_{0}', steps.env.outputs.label)] }}
+          API_BASE_URL: ${{ vars[format('VITE_API_BASE_URL_{0}', steps.env.outputs.label)] }}
+        run: bash scripts/api-build-config.sh "${{ steps.env.outputs.label }}" app
+
+      # The release version goes into the .exe file properties and its name. The change to
+      # apps/desktop/package.json lives only on this runner and is never committed.
+      - name: Build the web app and package it as a portable .exe
+        env:
+          APP_VERSION: ${{ needs.version.outputs.full }}
+          LABEL: ${{ steps.env.outputs.label }}
+        run: |
+          node -e "const f='apps/desktop/package.json', fs=require('fs'), p=JSON.parse(fs.readFileSync(f)); p.version=process.env.APP_VERSION; fs.writeFileSync(f, JSON.stringify(p, null, 2) + '\n')"
+          npm run package:${{ steps.env.outputs.name }} -w live-auctions-desktop
+          cp "apps/desktop/release/LiveAuctions-$LABEL.exe" "$RUNNER_TEMP/LiveAuctions-$LABEL-$APP_VERSION.exe"
+
+      - name: Keep the executable
+        uses: actions/upload-artifact@v7
+        with:
+          name: desktop-exe-${{ steps.env.outputs.name }}
+          path: ${{ runner.temp }}/LiveAuctions-${{ steps.env.outputs.label }}-${{ needs.version.outputs.full }}.exe
+          if-no-files-found: error
+          retention-days: 14
+
+  # ---------------------------------------------------------------- 3. Tests on the image
+  e2e-tests:
+    name: Web - E2E and functional tests (Playwright)
+    needs: docker-image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/start-web-container
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Install dependencies and the Chromium browser
+        run: |
+          npm ci
+          npx --workspace live-auctions-web playwright install --with-deps chromium
+
+      # An image built for the real API (a deployment to QA or PROD) has no sample data and no API
+      # behind it here, so the tests tagged @mock-data are skipped; health, headers, the CSP and the
+      # /api and /ws reachability still run against the image that is pushed.
+      - name: Run Playwright on desktop and mobile viewports
+        run: |
+          if [ "$API_MODE" = "http" ]; then
+            npm run test:e2e -w live-auctions-web -- --grep-invert @mock-data
+          else
+            npm run test:e2e -w live-auctions-web
+          fi
+        env:
+          E2E_BASE_URL: http://127.0.0.1:8080
+          API_MODE: ${{ needs.docker-image.outputs.api-mode }}
+
+      - name: Keep the Playwright report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: apps/web/playwright-report/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  load-tests:
+    name: Web - load test (k6)
+    needs: docker-image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/start-web-container
+
+      - uses: grafana/setup-k6-action@v1
+
+      - name: Run 20 virtual users against the container
+        run: k6 run --summary-export k6-summary.json apps/web/load/k6-smoke.js
+        env:
+          BASE_URL: http://127.0.0.1:8080
+
+      - name: Keep the k6 summary
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: k6-summary
+          path: k6-summary.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # ---------------------------------------------------------------- 4. Publish
+  publish-image:
+    name: Docker Hub - push the tested image
+    needs: [e2e-tests, load-tests, api-image, version]
+    if: github.event_name != 'pull_request' && (github.ref_name == 'test' || github.ref_name == 'main')
+    runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.tags.outputs.image }}
+      api-image: ${{ steps.api-tags.outputs.image }}
+    steps:
+      - name: Check the Docker Hub settings
+        env:
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          if [ -z "$DOCKERHUB_USERNAME" ] || [ -z "$DOCKERHUB_TOKEN" ]; then
+            echo "::error::Set the DOCKERHUB_USERNAME variable and the DOCKERHUB_TOKEN secret (see docs/ci-cd/README.md)."
+            exit 1
+          fi
+
+      - name: Download the tested image
+        uses: actions/download-artifact@v8
+        with:
+          name: web-image
+          path: ${{ runner.temp }}
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v4
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Tag with the environment and the commit, then push
+        id: tags
+        env:
+          REPOSITORY: ${{ vars.DOCKERHUB_USERNAME }}/live-auctions-web
+          VERSION_TAG: ${{ needs.version.outputs.full }}
+        run: |
+          if [ "$GITHUB_REF_NAME" = "main" ]; then environment_tag=prod; else environment_tag=qa; fi
+          commit_tag="sha-${GITHUB_SHA::7}"
+          docker load --input "$RUNNER_TEMP/web-image.tar"
+          for tag in "$environment_tag" "$commit_tag" "$VERSION_TAG"; do
+            docker tag live-auctions-web:ci "$REPOSITORY:$tag"
+            docker push "$REPOSITORY:$tag"
+          done
+          echo "image=$REPOSITORY:$commit_tag" >> "$GITHUB_OUTPUT"
+          echo "Pushed \`$REPOSITORY:$environment_tag\`, \`$REPOSITORY:$commit_tag\` and \`$REPOSITORY:$VERSION_TAG\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Download the API image
+        if: needs.api-image.outputs.built == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: api-image
+          path: ${{ runner.temp }}
+
+      - name: Tag the API image with the environment and the commit, then push
+        id: api-tags
+        if: needs.api-image.outputs.built == 'true'
+        env:
+          REPOSITORY: ${{ vars.DOCKERHUB_USERNAME }}/live-auctions-api
+          VERSION_TAG: ${{ needs.version.outputs.full }}
+        run: |
+          if [ "$GITHUB_REF_NAME" = "main" ]; then environment_tag=prod; else environment_tag=qa; fi
+          commit_tag="sha-${GITHUB_SHA::7}"
+          docker load --input "$RUNNER_TEMP/api-image.tar"
+          for tag in "$environment_tag" "$commit_tag" "$VERSION_TAG"; do
+            docker tag live-auctions-api:ci "$REPOSITORY:$tag"
+            docker push "$REPOSITORY:$tag"
+          done
+          echo "image=$REPOSITORY:$commit_tag" >> "$GITHUB_OUTPUT"
+          echo "Pushed \`$REPOSITORY:$environment_tag\`, \`$REPOSITORY:$commit_tag\` and \`$REPOSITORY:$VERSION_TAG\`" >> "$GITHUB_STEP_SUMMARY"
+
+  # ---------------------------------------------------------------- 5. Deploy
+  deploy-qa:
+    name: Deploy QA
+    needs: publish-image
+    if: github.ref_name == 'test'
+    uses: ./.github/workflows/deploy-web.yml
+    with:
+      environment: qa
+      image: ${{ needs.publish-image.outputs.image }}
+      container-name: live-auctions-web-qa
+    secrets: inherit
+
+  deploy-prod:
+    name: Deploy PROD
+    needs: publish-image
+    if: github.ref_name == 'main'
+    uses: ./.github/workflows/deploy-web.yml
+    with:
+      environment: production
+      image: ${{ needs.publish-image.outputs.image }}
+      container-name: live-auctions-web-prod
+    secrets: inherit
+
+  # ---------------------------------------------------------------- 6. Release
+  # After a successful deployment, the APK and the Windows app of the same environment are
+  # attached to a GitHub release, so testers download the build that matches QA or PROD.
+  release-apps:
+    name: GitHub release - attach the APK and the Windows app
+    needs: [version, android-apk, desktop-exe, deploy-qa, deploy-prod]
+    if: >-
+      always() && github.event_name == 'push' &&
+      needs.android-apk.result == 'success' && needs.desktop-exe.result == 'success' &&
+      (needs.deploy-qa.result == 'success' || needs.deploy-prod.result == 'success')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Choose the environment
+        id: env
+        run: |
+          if [ "$GITHUB_REF_NAME" = "main" ]; then
+            echo "name=prod" >> "$GITHUB_OUTPUT"; echo "label=PROD" >> "$GITHUB_OUTPUT"; echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "name=qa" >> "$GITHUB_OUTPUT"; echo "label=QA" >> "$GITHUB_OUTPUT"; echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Download the APK
+        uses: actions/download-artifact@v8
+        with:
+          name: android-apk-${{ steps.env.outputs.name }}
+          path: ${{ runner.temp }}/release
+
+      - name: Download the Windows app
+        uses: actions/download-artifact@v8
+        with:
+          name: desktop-exe-${{ steps.env.outputs.name }}
+          path: ${{ runner.temp }}/release
+
+      - name: Download the release notes
+        uses: actions/download-artifact@v8
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/notes
+
+      # Tag vX.Y.Z for PROD, vX.Y.Z-qa.<run> for QA (see docs/ci-cd/README.md#versioning).
+      # The PROD tag is what the next run counts new changes from.
+      - name: Create or update the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LABEL: ${{ steps.env.outputs.label }}
+          PRERELEASE: ${{ steps.env.outputs.prerelease }}
+          TAG: ${{ needs.version.outputs.tag }}
+          APP_VERSION: ${{ needs.version.outputs.full }}
+        run: |
+          files=("$RUNNER_TEMP"/release/*)
+          notes="$RUNNER_TEMP/notes/release-notes.md"
+          {
+            echo
+            echo "Apps of the $LABEL environment built from commit $GITHUB_SHA (branch $GITHUB_REF_NAME)."
+            echo "Android: install the APK (QA: debug build; PROD: signed release build). Windows: run the portable .exe, no installation needed."
+          } >> "$notes"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            flags=()
+            if [ "$PRERELEASE" = "true" ]; then flags+=(--prerelease); else flags+=(--latest); fi
+            gh release create "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --title "$LABEL $APP_VERSION" --notes-file "$notes" "${flags[@]}"
+          fi
+          echo "Release $TAG: $(ls "$RUNNER_TEMP/release" | xargs)" >> "$GITHUB_STEP_SUMMARY"

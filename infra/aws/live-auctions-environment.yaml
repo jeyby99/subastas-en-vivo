@@ -1,0 +1,433 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Live Auctions - one environment (qa or prod), GPW-113. EC2 server with Docker and Docker Compose,
+  Application Load Balancer (web rule + API target group with one API replica) and an HTTP API in
+  Amazon API Gateway that proxies /api/* to the load balancer with throttling.
+  Create one stack per environment: live-auctions-qa and live-auctions-prod.
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label: { default: Environment }
+        Parameters: [EnvironmentName, DockerHubUsername, ExtraCorsOrigins]
+      - Label: { default: Network }
+        Parameters: [VpcId, SubnetIds, SshCidr1, SshCidr2, SshCidr3, SshCidr4]
+      - Label: { default: Server }
+        Parameters: [ExistingInstanceId, InstanceType, KeyName, InstanceProfileName, AllocateElasticIp, LatestAmiId]
+      - Label: { default: Bootstrap source }
+        Parameters: [GitHubRepository, GitRef]
+      - Label: { default: API Gateway throttling }
+        Parameters: [ThrottlingRateLimit, ThrottlingBurstLimit]
+    ParameterLabels:
+      ExistingInstanceId: { default: "Existing instance ID (leave empty to create a new server)" }
+
+Parameters:
+  EnvironmentName:
+    Type: String
+    AllowedValues: [qa, prod]
+    Description: Environment of this stack. Also the API Gateway stage name.
+  DockerHubUsername:
+    Type: String
+    AllowedPattern: "^[a-z0-9]+([._-][a-z0-9]+)*$"
+    ConstraintDescription: a Docker Hub user or organization name (lower case)
+    Description: Docker Hub user that owns live-auctions-web and live-auctions-api (the DOCKERHUB_USERNAME variable of the repository).
+  ExtraCorsOrigins:
+    Type: String
+    Default: "https://localhost,app://web"
+    Description: Origins allowed by CORS besides the load balancer URL, separated by commas (Android app, desktop app).
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: VPC of the environment (the default VPC is fine).
+  SubnetIds:
+    Type: List<AWS::EC2::Subnet::Id>
+    Description: At least two public subnets in different Availability Zones. The server goes in the first one.
+  SshCidr1:
+    Type: String
+    AllowedPattern: "^$|^([0-9]{1,3}\\.){3}[0-9]{1,3}/[0-9]{1,2}$"
+    ConstraintDescription: an IPv4 CIDR such as 203.0.113.25/32, or empty
+    Default: ""
+    Description: Team IP allowed to use SSH (port 22), for example 203.0.113.25/32. Leave empty for none.
+  SshCidr2:
+    Type: String
+    AllowedPattern: "^$|^([0-9]{1,3}\\.){3}[0-9]{1,3}/[0-9]{1,2}$"
+    ConstraintDescription: an IPv4 CIDR such as 203.0.113.25/32, or empty
+    Default: ""
+    Description: Second team IP allowed to use SSH. Leave empty for none.
+  SshCidr3:
+    Type: String
+    AllowedPattern: "^$|^([0-9]{1,3}\\.){3}[0-9]{1,3}/[0-9]{1,2}$"
+    ConstraintDescription: an IPv4 CIDR such as 203.0.113.25/32, or empty
+    Default: ""
+    Description: Third team IP allowed to use SSH. Leave empty for none.
+  SshCidr4:
+    Type: String
+    AllowedPattern: "^$|^([0-9]{1,3}\\.){3}[0-9]{1,3}/[0-9]{1,2}$"
+    ConstraintDescription: an IPv4 CIDR such as 203.0.113.25/32, or empty
+    Default: ""
+    Description: Fourth team IP allowed to use SSH. Leave empty for none.
+  ExistingInstanceId:
+    Type: String
+    AllowedPattern: "^$|^i-[0-9a-f]{8,17}$"
+    ConstraintDescription: an instance ID such as i-0123456789abcdef0, or empty
+    Default: ""
+    Description: >-
+      Use a server that already exists instead of creating one. Then attach the InstanceSecurityGroup
+      output to it and run bootstrap-al2023.sh on it, by hand or with the AWS environment workflow
+      (see infra/aws/README.md).
+  InstanceType:
+    Type: String
+    Default: t3.medium
+    AllowedValues: [t3.small, t3.medium, t3.large]
+    Description: t3.medium (4 GiB) fits PostgreSQL, the API and the web app. t3.small works with the 2 GiB swap file.
+  KeyName:
+    Type: String
+    Default: vockey
+    Description: EC2 key pair for SSH (vockey in an AWS Academy lab). Leave empty for none.
+  InstanceProfileName:
+    Type: String
+    Default: ""
+    Description: Optional instance profile, for example LabInstanceProfile in an AWS Academy lab (enables Session Manager).
+  AllocateElasticIp:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: Keep the same public IP after the server stops and starts (the deployment pipeline connects to it over SSH).
+  LatestAmiId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+    Description: Amazon Linux 2023 image, read from the public SSM parameter. Do not change.
+  GitHubRepository:
+    Type: String
+    Default: jeyby99/subastas-en-vivo
+    Description: Public repository the server downloads bootstrap-al2023.sh and the Compose file from.
+  GitRef:
+    Type: String
+    Default: dev
+    Description: Branch, tag or commit to download them from.
+  ThrottlingRateLimit:
+    Type: Number
+    Default: 50
+    MinValue: 1
+    Description: Steady requests per second allowed by the API Gateway stage.
+  ThrottlingBurstLimit:
+    Type: Number
+    Default: 100
+    MinValue: 1
+    Description: Burst of requests allowed by the API Gateway stage.
+
+Mappings:
+  # Host ports of infra/compose.qa.yml and infra/compose.prod.yml.
+  Ports:
+    qa:
+      Web: 8091
+      Api: 8181
+    prod:
+      Web: 8092
+      Api: 8281
+
+Conditions:
+  CreateInstance: !Equals [!Ref ExistingInstanceId, ""]
+  HasKey: !Not [!Equals [!Ref KeyName, ""]]
+  HasInstanceProfile: !Not [!Equals [!Ref InstanceProfileName, ""]]
+  CreateElasticIp: !And [!Condition CreateInstance, !Equals [!Ref AllocateElasticIp, "true"]]
+  HasSsh1: !Not [!Equals [!Ref SshCidr1, ""]]
+  HasSsh2: !Not [!Equals [!Ref SshCidr2, ""]]
+  HasSsh3: !Not [!Equals [!Ref SshCidr3, ""]]
+  HasSsh4: !Not [!Equals [!Ref SshCidr4, ""]]
+
+Resources:
+  # ---------------------------------------------------------------- Security groups
+  LoadBalancerSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: !Sub Live Auctions ${EnvironmentName} load balancer - HTTP from the internet
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - Description: HTTP from anywhere (browsers and API Gateway)
+          IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+      Tags:
+        - { Key: Name, Value: !Sub "live-auctions-${EnvironmentName}-alb" }
+
+  InstanceSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: !Sub Live Auctions ${EnvironmentName} server - containers only from the load balancer, SSH only from the team
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - Description: Web container, only from the load balancer
+          IpProtocol: tcp
+          FromPort: !FindInMap [Ports, !Ref EnvironmentName, Web]
+          ToPort: !FindInMap [Ports, !Ref EnvironmentName, Web]
+          SourceSecurityGroupId: !Ref LoadBalancerSecurityGroup
+        - Description: API, only from the load balancer
+          IpProtocol: tcp
+          FromPort: !FindInMap [Ports, !Ref EnvironmentName, Api]
+          ToPort: !FindInMap [Ports, !Ref EnvironmentName, Api]
+          SourceSecurityGroupId: !Ref LoadBalancerSecurityGroup
+      Tags:
+        - { Key: Name, Value: !Sub "live-auctions-${EnvironmentName}-server" }
+
+  SshIngress1:
+    Type: AWS::EC2::SecurityGroupIngress
+    Condition: HasSsh1
+    Properties:
+      GroupId: !Ref InstanceSecurityGroup
+      Description: SSH from a team IP
+      IpProtocol: tcp
+      FromPort: 22
+      ToPort: 22
+      CidrIp: !Ref SshCidr1
+  SshIngress2:
+    Type: AWS::EC2::SecurityGroupIngress
+    Condition: HasSsh2
+    Properties:
+      GroupId: !Ref InstanceSecurityGroup
+      Description: SSH from a team IP
+      IpProtocol: tcp
+      FromPort: 22
+      ToPort: 22
+      CidrIp: !Ref SshCidr2
+  SshIngress3:
+    Type: AWS::EC2::SecurityGroupIngress
+    Condition: HasSsh3
+    Properties:
+      GroupId: !Ref InstanceSecurityGroup
+      Description: SSH from a team IP
+      IpProtocol: tcp
+      FromPort: 22
+      ToPort: 22
+      CidrIp: !Ref SshCidr3
+  SshIngress4:
+    Type: AWS::EC2::SecurityGroupIngress
+    Condition: HasSsh4
+    Properties:
+      GroupId: !Ref InstanceSecurityGroup
+      Description: SSH from a team IP
+      IpProtocol: tcp
+      FromPort: 22
+      ToPort: 22
+      CidrIp: !Ref SshCidr4
+
+  # ---------------------------------------------------------------- Server
+  Instance:
+    Type: AWS::EC2::Instance
+    Condition: CreateInstance
+    Properties:
+      ImageId: !Ref LatestAmiId
+      InstanceType: !Ref InstanceType
+      KeyName: !If [HasKey, !Ref KeyName, !Ref AWS::NoValue]
+      IamInstanceProfile: !If [HasInstanceProfile, !Ref InstanceProfileName, !Ref AWS::NoValue]
+      NetworkInterfaces:
+        - DeviceIndex: "0"
+          SubnetId: !Select [0, !Ref SubnetIds]
+          AssociatePublicIpAddress: true
+          GroupSet: [!Ref InstanceSecurityGroup]
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs:
+            VolumeType: gp3
+            VolumeSize: 20
+            Encrypted: true
+            DeleteOnTermination: true
+      Tags:
+        - { Key: Name, Value: !Sub "live-auctions-${EnvironmentName}" }
+        - { Key: Project, Value: live-auctions }
+        - { Key: Environment, Value: !Ref EnvironmentName }
+      # Installs Docker and Docker Compose, then starts infra/compose.<env>.yml with a database
+      # password generated on the server. Log: /var/log/live-auctions-bootstrap.log
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          set -uo pipefail
+          exec >>/var/log/live-auctions-bootstrap.log 2>&1
+          curl -fsSL --retry 5 -o /root/bootstrap-al2023.sh \
+            "https://raw.githubusercontent.com/${GitHubRepository}/${GitRef}/infra/aws/bootstrap-al2023.sh"
+          bash /root/bootstrap-al2023.sh \
+            --env "${EnvironmentName}" \
+            --repo "${GitHubRepository}" \
+            --ref "${GitRef}" \
+            --dockerhub-user "${DockerHubUsername}" \
+            --cors-origins "http://${LoadBalancer.DNSName},${ExtraCorsOrigins}"
+
+  ElasticIp:
+    Type: AWS::EC2::EIP
+    Condition: CreateElasticIp
+    Properties:
+      Domain: vpc
+      InstanceId: !Ref Instance
+      Tags:
+        - { Key: Name, Value: !Sub "live-auctions-${EnvironmentName}" }
+
+  # ---------------------------------------------------------------- Application Load Balancer
+  LoadBalancer:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Name: !Sub live-auctions-${EnvironmentName}
+      Type: application
+      Scheme: internet-facing
+      IpAddressType: ipv4
+      Subnets: !Ref SubnetIds
+      SecurityGroups: [!Ref LoadBalancerSecurityGroup]
+      LoadBalancerAttributes:
+        # STOMP over WebSocket keeps connections open; heartbeats arrive well within 2 minutes.
+        - { Key: idle_timeout.timeout_seconds, Value: "120" }
+        - { Key: routing.http.drop_invalid_header_fields.enabled, Value: "true" }
+      Tags:
+        - { Key: Project, Value: live-auctions }
+        - { Key: Environment, Value: !Ref EnvironmentName }
+
+  WebTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Name: !Sub live-auctions-${EnvironmentName}-web
+      VpcId: !Ref VpcId
+      TargetType: instance
+      Protocol: HTTP
+      Port: !FindInMap [Ports, !Ref EnvironmentName, Web]
+      HealthCheckPath: /health
+      HealthCheckIntervalSeconds: 15
+      HealthyThresholdCount: 2
+      UnhealthyThresholdCount: 3
+      Matcher: { HttpCode: "200" }
+      TargetGroupAttributes:
+        - { Key: deregistration_delay.timeout_seconds, Value: "30" }
+      Targets:
+        - Id: !If [CreateInstance, !Ref Instance, !Ref ExistingInstanceId]
+          Port: !FindInMap [Ports, !Ref EnvironmentName, Web]
+
+  ApiTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Name: !Sub live-auctions-${EnvironmentName}-api
+      VpcId: !Ref VpcId
+      TargetType: instance
+      Protocol: HTTP
+      Port: !FindInMap [Ports, !Ref EnvironmentName, Api]
+      HealthCheckPath: /actuator/health
+      HealthCheckIntervalSeconds: 15
+      HealthyThresholdCount: 2
+      UnhealthyThresholdCount: 3
+      Matcher: { HttpCode: "200" }
+      TargetGroupAttributes:
+        - { Key: deregistration_delay.timeout_seconds, Value: "30" }
+      # One API replica until the STOMP broker is shared (GPW-98, Sprint 3). To add a second one,
+      # publish another host port in the Compose file and add it here as a target.
+      Targets:
+        - Id: !If [CreateInstance, !Ref Instance, !Ref ExistingInstanceId]
+          Port: !FindInMap [Ports, !Ref EnvironmentName, Api]
+
+  HttpListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref LoadBalancer
+      Protocol: HTTP
+      Port: 80
+      # Web rule: everything that is not the API goes to the web app (Nginx serves the single-page app).
+      DefaultActions:
+        - Type: forward
+          TargetGroupArn: !Ref WebTargetGroup
+
+  ApiListenerRule:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      ListenerArn: !Ref HttpListener
+      Priority: 10
+      Conditions:
+        - Field: path-pattern
+          PathPatternConfig:
+            Values: ["/api/*", "/ws", "/ws/*", "/actuator/health"]
+      Actions:
+        - Type: forward
+          TargetGroupArn: !Ref ApiTargetGroup
+
+  # ---------------------------------------------------------------- API Gateway (HTTP API)
+  HttpApi:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: !Sub live-auctions-${EnvironmentName}
+      ProtocolType: HTTP
+      Description: !Sub Live Auctions ${EnvironmentName} - HTTPS entry point that proxies /api/* to the load balancer
+      Tags:
+        Project: live-auctions
+        Environment: !Ref EnvironmentName
+
+  ApiProxyIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref HttpApi
+      IntegrationType: HTTP_PROXY
+      IntegrationMethod: ANY
+      IntegrationUri: !Sub "http://${LoadBalancer.DNSName}/api/{proxy}"
+      PayloadFormatVersion: "1.0"
+      TimeoutInMillis: 29000
+
+  ApiProxyRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: "ANY /api/{proxy+}"
+      Target: !Sub integrations/${ApiProxyIntegration}
+
+  HealthIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref HttpApi
+      IntegrationType: HTTP_PROXY
+      IntegrationMethod: GET
+      IntegrationUri: !Sub "http://${LoadBalancer.DNSName}/actuator/health"
+      PayloadFormatVersion: "1.0"
+      TimeoutInMillis: 10000
+
+  HealthRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: "GET /actuator/health"
+      Target: !Sub integrations/${HealthIntegration}
+
+  ApiStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref HttpApi
+      StageName: !Ref EnvironmentName
+      AutoDeploy: true
+      Description: !Sub Live Auctions ${EnvironmentName}
+      DefaultRouteSettings:
+        ThrottlingRateLimit: !Ref ThrottlingRateLimit
+        ThrottlingBurstLimit: !Ref ThrottlingBurstLimit
+      Tags:
+        Project: live-auctions
+        Environment: !Ref EnvironmentName
+
+Outputs:
+  ApiGatewayUrl:
+    Description: HTTPS base URL of the API (add /api/... to it). Use it from the Android and desktop apps.
+    Value: !Sub "https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com/${EnvironmentName}"
+  ApiGatewayHealthUrl:
+    Description: API health through API Gateway, the load balancer and the API target group
+    Value: !Sub "https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com/${EnvironmentName}/actuator/health"
+  LoadBalancerUrl:
+    Description: Web app (and /api, /ws) through the load balancer
+    Value: !Sub "http://${LoadBalancer.DNSName}"
+  LoadBalancerDnsName:
+    Description: DNS name of the load balancer
+    Value: !GetAtt LoadBalancer.DNSName
+  CorsOrigins:
+    Description: Value for APP_CORS_ALLOWED_ORIGINS in the server's .env file
+    Value: !Sub "http://${LoadBalancer.DNSName},${ExtraCorsOrigins}"
+  InstanceId:
+    Description: Server of this environment
+    Value: !If [CreateInstance, !Ref Instance, !Ref ExistingInstanceId]
+  InstancePublicIp:
+    Condition: CreateInstance
+    Description: Public IP of the server, for SSH and the EC2_HOST secret of the GitHub environment
+    Value: !If [CreateElasticIp, !Ref ElasticIp, !GetAtt Instance.PublicIp]
+  InstanceSecurityGroup:
+    Description: Security group of the server (attach it by hand when ExistingInstanceId is used)
+    Value: !Ref InstanceSecurityGroup
+  WebPort:
+    Description: Host port of the web container (APP_PORT of the GitHub environment)
+    Value: !FindInMap [Ports, !Ref EnvironmentName, Web]

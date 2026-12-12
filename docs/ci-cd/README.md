@@ -1,0 +1,181 @@
+# CI/CD with GitHub Actions
+
+Jira: GPW-103 (story US-01, GPW-59). Workflows: [`.github/workflows/ci-cd.yml`](../../.github/workflows/ci-cd.yml) and [`.github/workflows/deploy-web.yml`](../../.github/workflows/deploy-web.yml). The load balancer and API Gateway of each environment are created and deleted by hand with [`.github/workflows/aws-environment.yml`](../../.github/workflows/aws-environment.yml) (GPW-113, see [infra/aws](../../infra/aws/README.md#create-and-delete-with-github-actions)).
+
+## Pipeline
+
+```mermaid
+flowchart LR
+    subgraph S1[1. Quality]
+        U[Web: npm audit + typecheck +<br/>unit tests + coverage]
+        A[API: Maven verify]
+        S[SonarCloud]
+    end
+    U --> S
+    U --> B[2. Build<br/>Docker images +<br/>Trivy scan]
+    A --> B
+    B --> E[3. E2E / functional<br/>Playwright]
+    B --> L[3. Load test<br/>k6]
+    E --> P[4. Push to<br/>Docker Hub]
+    L --> P
+    P -->|branch test| QA[5. Deploy QA]
+    P -->|branch main| AP{{Manual approval}} --> PROD[5. Deploy PROD]
+```
+
+| Stage | Job | What it does | Runs on |
+|---|---|---|---|
+| 0 | `version` | Works out the release version `MAJOR.MINOR.PATCH` from the pull request titles merged since the last `vX.Y.Z` tag (see [Versioning](#versioning)) and keeps the release notes | every push and PR |
+| 1 | `web-unit-tests` | `npm ci`, then `npm audit` (fails on a high or critical advisory in the app dependencies; advisories in build tools go to the job summary as a warning), TypeScript check and Vitest unit tests with V8 coverage through Turborepo (`turbo run typecheck`, `turbo run test:coverage`) | every push and PR |
+| 1 | `api-tests` | `mvn verify` in `apps/api` (unit and Testcontainers integration tests). Skipped with a notice while `apps/api/pom.xml` does not exist | every push and PR |
+| 1 | `sonarcloud` | Static analysis, coverage and quality gate. The gate is reported but does not stop the pipeline. Skipped with a warning if SonarCloud is not configured | every push and same-repo PR |
+| 2 | `docker-image` | Builds `apps/web/Dockerfile` once (Vite mode `qa`, or `production` on `main`; mock data or the API, see [API of each environment](#api-of-each-environment)), scans it with Trivy (report of high and critical findings in the job summary; fails on a critical finding that has a fix) and keeps it as a run artifact | every push and PR |
+| 2 | `api-image` | Builds `apps/api/Dockerfile` (multi-stage, non-root) once, scans it with Trivy like the web image and keeps it as a run artifact. Skipped with a notice while `apps/api/pom.xml` does not exist | every push and PR |
+| 2 | `android-apk` | Builds the web app in Vite mode `qa` or `production`, with the API of that environment (see [API of each environment](#api-of-each-environment)), copies it into `apps/mobile` with Capacitor and builds `LiveAuctions-QA-<version>.apk` (debug) and `LiveAuctions-PROD-<version>.apk` (release, signed, checked with `apksigner verify`), with the release version as `versionName` and `versionCode`. Download them from the run's artifacts. See [release signing](../../apps/mobile/README.md#release-signing) | every push and PR |
+| 2 | `desktop-exe` | On a Windows runner, builds the web app with the API of that environment and packages `apps/desktop` as `LiveAuctions-QA-<version>.exe` (or `LiveAuctions-PROD-<version>.exe` for `main`), a portable app with the release version in its file properties | every push and PR |
+| 3 | `e2e-tests` | Starts that image and runs Playwright on desktop and mobile viewports: health, browse, search, deep link, sign-in and bid rules | every push and PR |
+| 3 | `load-tests` | Starts that image and runs k6 with 20 virtual users. Fails if more than 1% of requests fail or p95 > 500 ms | every push and PR |
+| 4 | `publish-image` | Pushes **the same tested images** to Docker Hub as `live-auctions-web` and `live-auctions-api`, each tagged `:qa` or `:prod`, `:sha-<commit>` and the release version (`:1.2.0` on `main`, `:1.2.0-qa.<run>` on `test`) | push to `test` or `main` |
+| 5 | `deploy-qa` | SSH to the QA server and deploy the release: through the Compose stack when the server has it (web app and API, checks `/health` and `/api/auctions`), otherwise the web container alone (checks `/health`). Rolls back to the previous release if the check fails | push to `test` |
+| 5 | `deploy-prod` | Same as QA, but the `production` environment waits for a reviewer to approve | push to `main` |
+| 6 | `release-apps` | After a successful deployment, creates the GitHub release `vX.Y.Z` (PROD) or `vX.Y.Z-qa.<run>` (QA, pre-release) with the list of changes, and attaches the APK and the Windows app of that environment | push to `test` or `main` |
+
+Pull requests run stages 1 to 3: nothing is published or deployed from a PR. The existing `PR checks` workflow still validates PR titles and branch names (except on Dependabot PRs).
+
+## Versioning
+
+Every release has one version number, `MAJOR.MINOR.PATCH`, used by the Android APKs (`versionName`), the Windows app (file properties and file name), the Docker images (tag) and the GitHub release (tag and title). Nobody types it: the `version` job works it out with [`scripts/release-version.sh`](../../scripts/release-version.sh) from the titles of the pull requests merged since the last PROD release tag `vX.Y.Z`. That is why PR titles must follow the format in [CONTRIBUTING.md](../../CONTRIBUTING.md#commits-conventional-commits).
+
+| Number | Meaning | Raised when the pull requests since the last release include | Example |
+|---|---|---|---|
+| MAJOR | Main version | a breaking change: `!` before the colon in the title, e.g. `feat(GPW-130)!: replace the bid API` | 1.4.2 -> 2.0.0 |
+| MINOR | New features | at least one `feat(...)` | 1.4.2 -> 1.5.0 |
+| PATCH | Fixes | only `fix(...)`, `docs`, `chore`, `ci` and the other types | 1.4.2 -> 1.4.3 |
+
+Only the largest change counts: a release with three fixes and one feature raises MINOR once. The first PROD release is `1.0.0`.
+
+| Run | Version | GitHub release | Example |
+|---|---|---|---|
+| Push to `main` (PROD) | `X.Y.Z` | `vX.Y.Z`, marked as latest | `v1.0.0` with `LiveAuctions-PROD-1.0.0.apk` and `LiveAuctions-PROD-1.0.0.exe` |
+| Push to `test` (QA) | `X.Y.Z-qa.<run>`: the version PROD will get, plus the run number | `vX.Y.Z-qa.<run>`, pre-release | `v1.0.0-qa.57` with `LiveAuctions-QA-1.0.0-qa.57.apk` |
+| Pull request, `dev`, manual run | `X.Y.Z-dev.<run>` | none, run artifacts only | `LiveAuctions-PROD-1.0.0-dev.60.apk` |
+
+The Android `versionCode` is `MAJOR * 1000000 + MINOR * 1000 + PATCH` (1.2.3 -> 1002003), so each new release installs over the previous one. MINOR and PATCH must stay below 1000.
+
+The `version` job summary shows the version and the list of changes, and the release notes are that same list. To see the version a branch would get, run `bash scripts/release-version.sh dev 0` in Git Bash (it needs the tags: `git fetch --tags`).
+
+Releases before versioning (`qa-<commit>`, `prod-<commit>`) keep their old names.
+
+## Dependency and image scans
+
+OWASP A03, GPW-123. See [the OWASP mapping](../security/owasp.md#a03-software-supply-chain-failures) for the reasons.
+
+| Tool | Where | Blocks the pipeline when |
+|---|---|---|
+| Dependabot version updates | [`.github/dependabot.yml`](../../.github/dependabot.yml): npm (root workspaces, `apps/landing`, `apps/cms`), Maven (`apps/api`), Docker (`apps/web`, `apps/api`), GitHub Actions. Weekly PRs into `dev`, minor and patch updates grouped | Never: it opens PRs, which run this pipeline like any other change |
+| `npm audit` | `web-unit-tests` job | An app dependency has a high or critical advisory. Build tools are only reported |
+| Trivy | `docker-image` and `api-image` jobs, on the image file, before the E2E tests and the push | The image has a critical vulnerability with a fixed version available |
+
+To read the findings, open the run and then the job's **Summary**.
+
+- A failing `npm audit`: run `npm audit` locally, then `npm audit fix` (never `--force` without reading what it changes), or wait for the Dependabot PR.
+- A failing Trivy gate: rebuild on a newer base image (the Dependabot Docker PR), or update the package named in the report.
+- Dependabot alerts and security updates are turned on in **Settings > Code security** by a repository admin.
+
+## One-time setup (repository admin)
+
+Secrets are entered only in GitHub (**Settings > Secrets and variables > Actions**) and never in the repository.
+
+### Repository secrets and variables
+
+| Kind | Name | Value |
+|---|---|---|
+| Variable | `DOCKERHUB_USERNAME` | Docker Hub user or organization that owns `live-auctions-web` and `live-auctions-api` |
+| Secret | `DOCKERHUB_TOKEN` | Docker Hub access token with *Read & Write* permission (Docker Hub > Account settings > Personal access tokens) |
+| Secret | `SONAR_TOKEN` | SonarCloud token (My Account > Security) |
+| Variable | `SONAR_ORGANIZATION` | SonarCloud organization key |
+| Variable | `SONAR_PROJECT_KEY` | SonarCloud project key |
+| Secret | `ANDROID_KEYSTORE_BASE64` | Release keystore of the Android app, in base64 |
+| Secret | `ANDROID_KEYSTORE_PASSWORD` | Its password |
+| Secret | `ANDROID_KEY_ALIAS` | Alias of the release key |
+| Secret | `ANDROID_KEY_PASSWORD` | Password of the release key |
+
+The API of each environment is set with four more repository variables, described in [API of each environment](#api-of-each-environment).
+
+Create the four Android secrets with the commands in [apps/mobile/README.md](../../apps/mobile/README.md#create-the-key-and-the-secrets-once-repository-admin). Without them, the PROD APK is signed with a throwaway key and the run shows a warning.
+
+In SonarCloud, turn off *Automatic Analysis* for the project (Administration > Analysis Method), because the analysis runs in GitHub Actions.
+
+### Environments
+
+Create two environments in **Settings > Environments**:
+
+| Environment | Protection | Secrets | Variables |
+|---|---|---|---|
+| `qa` | Deployment branches: `test` only | `EC2_HOST`, `EC2_USER`, `EC2_SSH_KEY`; for the AWS environment workflow also `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` | `APP_PORT`, `PUBLIC_URL`; optional `AWS_REGION`, `AWS_INSTANCE_ID` |
+| `production` | Required reviewers (for example the instructor or the Tech Lead); deployment branches: `main` only | the same as `qa` | the same as `qa` |
+
+- `EC2_HOST`: public IP or DNS name of the server. `EC2_USER`: `ec2-user` (Amazon Linux) or `ubuntu`.
+- `EC2_SSH_KEY`: the full content of the private key (`.pem`) of that server.
+- `APP_PORT`: host port of the container, for example `8091` for QA and `8092` for PROD. Open it in the security group.
+- `PUBLIC_URL`: for example `http://<public-ip>:8091`, or the `LoadBalancerUrl` once the load balancer exists. Optional; when set, the pipeline also checks `/health` from outside.
+- `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`: the lab credentials from **AWS Details**. They expire with each AWS Academy lab session, so they are updated before each run of the AWS environment workflow.
+
+Required reviewers on a private repository need a paid GitHub plan; on a public repository they are free.
+
+### API of each environment
+
+GPW-100, decision 3 of [the spec](../specs/GPW-100-catalog-api.md#decisions). Every build that ships (the web image, the Android APKs and the Windows app) chooses its data source and API address at build time. The values are public configuration, so they are Actions **variables**, not secrets, and there are no `.env.qa` or `.env.production` files in the repository.
+
+| Variable (repository) | Value | Used by |
+|---|---|---|
+| `VITE_API_MODE_QA` | `http` for the real API. Unset, empty or `mock`: sample data | QA web image, QA APK, QA Windows app |
+| `VITE_API_BASE_URL_QA` | `ApiGatewayUrl` of the QA stack, with its stage and no trailing `/`, for example `https://abc123.execute-api.us-east-1.amazonaws.com/qa` | QA APK and QA Windows app |
+| `VITE_API_MODE_PROD` | Same as QA | PROD web image, PROD APK, PROD Windows app |
+| `VITE_API_BASE_URL_PROD` | `ApiGatewayUrl` of the PROD stack, for example `https://abc123.execute-api.us-east-1.amazonaws.com/prod` | PROD APK and PROD Windows app |
+
+- **Nothing set: every build stays in mock mode**, as in Sprint 1. Each build job writes the mode it used to its summary.
+- The browser build never gets an address: it calls `/api` and `/ws` on its own origin, and Nginx sends them to the API. So its Content-Security-Policy keeps `connect-src 'self'`.
+- **Only the builds that deploy use `http`**: a push to `test` (QA) or `main` (PROD). Pull requests and `dev` always build with sample data, so the E2E tests, which run the web image without an API, keep their data. On a deployment build in `http` mode the E2E job skips the tests tagged `@mock-data` (list, search, detail and bid) and still runs the health, header, CSP and `/api` and `/ws` checks against the image that is pushed.
+- The apps need the address. In `http` mode without `VITE_API_BASE_URL_<env>`, an app build keeps the sample data and the job shows a warning, so the web app can use the real API before the API Gateway of that environment exists. A build fails if the address is not an `http(s)://` URL, and warns if it is not HTTPS (the Android app blocks mixed content). The CSP `<meta>` tag of ADR-0004 (GPW-126) reads the same variable, so the apps' `connect-src` allows that API origin.
+- Which values a run uses: the PROD ones for the web image on a push to `main`, for the PROD APK on every run, and for the Windows app on `main` and on pull requests into `main`; the QA ones everywhere else, including pull requests into `dev`.
+- They are **repository** variables, not variables of the `qa` and `production` environments, because GitHub gives environment variables only to jobs that deploy to that environment. `production` accepts only `main` and waits for a reviewer, and the PROD APK is built on every pull request, so the build jobs cannot use it.
+- Before turning `VITE_API_MODE_<env>` to `http`, the server of that environment must run the API (the Compose stack of `infra/compose.<env>.yml`), or the deployed web app gets `502` on `/api`. Running the E2E tests against the real API, so that the `@mock-data` tests also run on deployment builds, is a next step.
+- The logic is in [`scripts/api-build-config.sh`](../../scripts/api-build-config.sh). To build locally with the real API, see [`apps/web/.env.example`](../../apps/web/.env.example).
+
+### Server
+
+The server needs Docker, `curl`, and the SSH user in the `docker` group. Amazon Linux 2023:
+
+```bash
+sudo dnf install -y docker
+sudo systemctl enable --now docker
+sudo usermod -aG docker ec2-user   # sign out and in again
+```
+
+The image on Docker Hub must be public, or the server must run `docker login` once.
+
+## Run the same checks locally
+
+From the repository root (Windows PowerShell: use `npm.cmd`):
+
+```bash
+npm ci
+npm run typecheck -w live-auctions-web
+npm run test:coverage -w live-auctions-web
+docker build -f apps/web/Dockerfile -t live-auctions-web:ci .
+docker run -d --name web -p 8080:8080 live-auctions-web:ci
+npx --workspace live-auctions-web playwright install chromium
+E2E_BASE_URL=http://127.0.0.1:8080 npm run test:e2e -w live-auctions-web
+k6 run apps/web/load/k6-smoke.js
+```
+
+## Rollback
+
+`infra/deploy/deploy-web.sh` remembers the release that was running, starts the new one and checks its health (`/health` for 30 seconds; with the Compose stack also `/api/auctions` for up to 2 more minutes). If the new release does not start or never becomes healthy, it starts the previous one again and the job fails, so the run shows red even though users still get the last good version.
+
+To roll back by hand to any earlier commit, see [infra/README.md](../../infra/README.md#roll-back).
+
+## Next steps
+
+- When `apps/api` is merged: add its source folder to `sonar-project.properties` and its endpoints to the k6 script.
+- Delete the AWS environment automatically after some hours (for example a timer inside AWS), because a scheduled GitHub run cannot use expired lab credentials.

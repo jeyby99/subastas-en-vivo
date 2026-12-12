@@ -18,11 +18,19 @@ jobs:
           PR_TITLE: ${{ github.event.pull_request.title }}
           HEAD_REF: ${{ github.head_ref }}
           BASE_REF: ${{ github.base_ref }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
           set -eu
           status=0
 
-          title_re='^(feat|fix|docs|chore|refactor|test|ci|build|style|perf)\(GPW-[0-9]+\): .+'
+          # Dependabot PRs (GPW-123) have no Jira task: 'chore(deps): bump ...' on a dependabot/... branch.
+          if [ "$PR_AUTHOR" = "dependabot[bot]" ] && case "$HEAD_REF" in dependabot/*) true ;; *) false ;; esac; then
+            echo "Dependabot PR: title and branch name checks skipped."
+            exit 0
+          fi
+
+          # A "!" before the colon marks a breaking change: the next release raises MAJOR (docs/ci-cd/README.md#versioning).
+          title_re='^(feat|fix|docs|chore|refactor|test|ci|build|style|perf)\(GPW-[0-9]+\)!?: .+'
           if ! printf '%s' "$PR_TITLE" | grep -Eq "$title_re"; then
             echo "::error::PR title must look like 'docs(GPW-12): add report draft'. Got: $PR_TITLE"
             status=1

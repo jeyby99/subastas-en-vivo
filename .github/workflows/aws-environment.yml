@@ -1,0 +1,128 @@
+# Creates or deletes the AWS part of the QA or PROD environment (GPW-113, GPW-114): load balancer,
+# API Gateway and security groups around the server that already runs the environment. Started by
+# hand from the Actions tab, so the lab budget is only spent while the environment is needed.
+# What it does and the secrets it needs: infra/aws/README.md (Create and delete with GitHub Actions).
+name: AWS environment
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment (qa runs from the test branch, prod from main)
+        required: true
+        type: choice
+        options: [qa, prod]
+        default: qa
+      action:
+        description: create (or update) the load balancer and API Gateway, or delete them
+        required: true
+        type: choice
+        options: [create, delete]
+        default: create
+
+permissions:
+  contents: read
+
+# Same group as the deployment job of deploy-web.yml: never change the environment during a deployment.
+concurrency:
+  group: deploy-${{ inputs.environment == 'prod' && 'production' || 'qa' }}
+  cancel-in-progress: false
+
+jobs:
+  aws-environment:
+    name: ${{ inputs.action }} ${{ inputs.environment }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment:
+      name: ${{ inputs.environment == 'prod' && 'production' || 'qa' }}
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check the environment settings
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+          ACTION: ${{ inputs.action }}
+        run: |
+          needed="AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY"
+          if [ "$ACTION" = create ]; then
+            needed="$needed EC2_HOST EC2_USER EC2_SSH_KEY DOCKERHUB_USERNAME"
+          fi
+          missing=""
+          for name in $needed; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing:$missing (see infra/aws/README.md, Create and delete with GitHub Actions)."
+            exit 1
+          fi
+
+      - name: Check the AWS credentials
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+        run: |
+          if ! aws sts get-caller-identity >/dev/null; then
+            echo "::error::AWS rejected the credentials. In AWS Academy they expire with the lab session: start the lab, open AWS Details and copy them again into the environment's secrets."
+            exit 1
+          fi
+          echo "AWS credentials accepted, region $AWS_REGION"
+
+      - name: Prepare the SSH key
+        if: inputs.action == 'create'
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "$EC2_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+
+      - name: ${{ inputs.action == 'create' && 'Create the load balancer and API Gateway' || 'Delete the load balancer and API Gateway' }}
+        id: manage
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+          INSTANCE_ID: ${{ vars.AWS_INSTANCE_ID }}
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+          GIT_REF: ${{ github.sha }}
+          ACTION: ${{ inputs.action }}
+          ENVIRONMENT: ${{ inputs.environment }}
+        run: |
+          SSH_KEY_FILE="$HOME/.ssh/deploy_key" OUTPUT_FILE="$GITHUB_OUTPUT" \
+            bash infra/aws/manage-environment.sh "$ACTION" "$ENVIRONMENT"
+
+      - name: Summary
+        if: always() && inputs.action == 'create' && steps.manage.outputs.api_gateway_url != ''
+        env:
+          API_GATEWAY_URL: ${{ steps.manage.outputs.api_gateway_url }}
+          LOAD_BALANCER_URL: ${{ steps.manage.outputs.load_balancer_url }}
+          ENVIRONMENT: ${{ inputs.environment }}
+        run: |
+          {
+            echo "### ${ENVIRONMENT} environment"
+            echo
+            echo "| | URL |"
+            echo "|---|---|"
+            echo "| API Gateway (HTTPS, for the Android and desktop apps) | ${API_GATEWAY_URL} |"
+            echo "| API health through API Gateway | ${API_GATEWAY_URL}/actuator/health |"
+            echo "| Load balancer and web app | ${LOAD_BALANCER_URL} |"
+            echo
+            echo "Copy them into the AWS URLs table of infra/README.md and set PUBLIC_URL of the environment to the load balancer URL."
+            echo "Delete the environment with this workflow (action delete) when it is not needed: the load balancer costs money even while the lab is stopped."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove the SSH key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key

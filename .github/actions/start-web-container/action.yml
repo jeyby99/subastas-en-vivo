@@ -1,0 +1,24 @@
+name: Start the web container
+description: Loads the web image built earlier in this run and starts it on port 8080 until /health answers.
+
+runs:
+  using: composite
+  steps:
+    - name: Download the image of this commit
+      uses: actions/download-artifact@v8
+      with:
+        name: web-image
+        path: ${{ runner.temp }}
+
+    - name: Load and start the container
+      shell: bash
+      run: |
+        docker load --input "$RUNNER_TEMP/web-image.tar"
+        docker run -d --name web -p 8080:8080 --cap-drop ALL --security-opt no-new-privileges live-auctions-web:ci
+        for _ in $(seq 1 30); do
+          if curl -fsS http://127.0.0.1:8080/health; then echo; exit 0; fi
+          sleep 1
+        done
+        echo "::error::The web container did not become healthy."
+        docker logs web
+        exit 1

@@ -1,0 +1,19 @@
+{
+  "name": "live-auctions-mobile",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Live Auctions Android app: the web app packaged with Capacitor",
+  "scripts": {
+    "sync:qa": "npm run build -w live-auctions-web -- --mode qa && cap sync android",
+    "sync:prod": "npm run build -w live-auctions-web -- --mode production && cap sync android",
+    "sync:local": "npm run build -w live-auctions-web && cap sync android",
+    "open": "cap open android"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.0.0"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.0.0",
+    "@capacitor/core": "9.0.0"
+  }
+}

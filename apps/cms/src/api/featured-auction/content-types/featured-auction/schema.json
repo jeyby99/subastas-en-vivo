@@ -1,0 +1,27 @@
+{
+  "kind": "collectionType",
+  "collectionName": "featured_auctions",
+  "info": {
+    "singularName": "featured-auction",
+    "pluralName": "featured-auctions",
+    "displayName": "Featured auction"
+  },
+  "options": {
+    "draftAndPublish": true
+  },
+  "attributes": {
+    "title": {
+      "type": "string",
+      "required": true
+    },
+    "summary": {
+      "type": "text",
+      "required": true
+    },
+    "position": {
+      "type": "integer",
+      "min": 1,
+      "required": true
+    }
+  }
+}
