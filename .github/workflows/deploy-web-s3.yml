@@ -82,7 +82,7 @@ jobs:
           VITE_RELEASE: ${{ github.sha }}
 
       - name: Get temporary AWS credentials (OIDC)
-        uses: aws-actions/configure-aws-credentials@v5
+        uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ inputs.aws-role-arn }}
           role-session-name: gh-${{ github.run_id }}
