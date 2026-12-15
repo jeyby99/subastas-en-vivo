@@ -52,6 +52,8 @@ services:
   web:
     <<: *hardening
     image: jeyby99/live-auctions-web:qa
+    # Starts without waiting for the API to be healthy: /api answers 502 for about a minute after a
+    # restart, until Spring Boot is up. /health answers at once. The deploy job retries both.
     depends_on:
       - api
     ports:

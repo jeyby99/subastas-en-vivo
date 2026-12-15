@@ -82,7 +82,8 @@ Updates, monitoring, and logging > Environment properties**.
    ```
 
 3. Wait until **Health** is **Green** (5 to 10 minutes). The script prints the fixed IP. It also adds
-   that IP to the allowed origins of the API and creates the GitHub deploy role of the environment,
+   that IP and the origins of the Android (`https://localhost`) and Windows (`app://web`) apps to the
+   allowed origins of the API, and creates the GitHub deploy role of the environment,
    which can only deploy that environment.
 
 Running it again on an existing environment only refreshes the allowed origins and the deploy role.
@@ -114,7 +115,7 @@ bash team-access.sh add <user-name>
 ```
 
 The teammate changes the one-time password on the first sign-in and must turn on MFA before anything
-else works. The group can see both environments, read their logs and restart the app, read the web
+else works. The MFA device must have the same name as the IAM user: each user can manage only that one. The group can see both environments, read their logs and restart the app, read the web
 bucket and invalidate the CloudFront cache. It cannot change or terminate an environment, touch IAM or
 see billing. CloudTrail records every action under the teammate's name. Changes to the app go through
 the pipeline, and environment properties stay with the account owner.
@@ -126,6 +127,23 @@ Replace `<IP>` with the address of the environment.
 ```bash
 curl -i http://<IP>/health          # Nginx of the web container
 curl -i http://<IP>/api/auctions    # Nginx, API and database
+```
+
+After a restart, `/api` answers `502` for about a minute while the API starts; `/health` answers at once.
+
+**What to run after a deployment:**
+
+| Environment | Checks |
+|---|---|
+| QA | The two commands above, the full Postman collection and a bid in the browser |
+| PROD | **Read-only checks only**: `/`, `/health`, `/api/auctions` and the `/ws` handshake. Never the Postman collection or any test that writes: its folders create users, auctions and bids, which stay in the PROD database |
+
+The `/ws` handshake, which must answer `101 Switching Protocols`, writes nothing:
+
+```bash
+curl -i -N --max-time 5 --http1.1 http://<IP>/ws -H "Origin: http://<IP>" \
+  -H "Connection: Upgrade" -H "Upgrade: websocket" \
+  -H "Sec-WebSocket-Version: 13" -H "Sec-WebSocket-Key: $(openssl rand -base64 16)"
 ```
 
 Logs: environment page > **Logs > Request logs > Last 100 lines** (includes the container output).
@@ -147,7 +165,8 @@ owner if a month goes over USD 50.
    the versions), and empty and delete the versions bucket if nothing else uses it.
 3. **IAM > Roles**: delete `live-auctions-prod-deploy`; on `live-auctions-web-qa-deploy`, detach
    `AdministratorAccess-AWSElasticBeanstalk` and delete the inline policy `only-own-beanstalk-environment`.
-4. In `ci-cd.yml`, remove the job of the terminated environment, or it fails on the next push.
+4. In `ci-cd.yml`, remove the job of the terminated environment, or it fails on the next push. The
+   GitHub release of that environment (`release-apps`) depends on it.
 5. If the CloudFront distribution stays and QA is terminated, point its `/api/*` and `/ws*` behaviors
    back to the lab server (see [`../aws/cloudfront/README.md`](../aws/cloudfront/README.md)).
 6. Update the row of the group in the instructor's workbook.

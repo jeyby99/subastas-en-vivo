@@ -39,6 +39,8 @@ SERVICE_ROLE=aws-elasticbeanstalk-service-role
 INSTANCE_ROLE=aws-elasticbeanstalk-ec2-role
 FIRST_VERSION=initial-$TARGET
 REPOSITORY=jeyby99/subastas-en-vivo
+# The Android (Capacitor) and Windows (Electron) apps call the API from these origins.
+APP_ORIGINS=https://localhost,app://web
 COMPOSE_URL=https://raw.githubusercontent.com/$REPOSITORY/${BRANCH:-dev}/infra/beanstalk/docker-compose.yml
 
 export AWS_DEFAULT_REGION=$REGION AWS_PAGER=""
@@ -108,7 +110,7 @@ if [ "$status" = "None" ]; then
   # The secrets go from openssl straight into the settings file, which is deleted right after.
   POSTGRES_PASSWORD=$(openssl rand -hex 24) APP_JWT_SECRET=$(openssl rand -base64 48 | tr -d '\n') \
   INSTANCE_ROLE=$INSTANCE_ROLE SERVICE_ROLE=$SERVICE_ROLE INSTANCE_TYPE=$INSTANCE_TYPE \
-  CORS_ORIGINS=${EXTRA_ORIGINS:-http://localhost} DOCS_ENABLED=$DOCS_ENABLED \
+  CORS_ORIGINS=$APP_ORIGINS${EXTRA_ORIGINS:+,$EXTRA_ORIGINS} DOCS_ENABLED=$DOCS_ENABLED \
   python3 - > "$settings" <<'PY'
 import json, os
 def opt(namespace, name, value):
@@ -140,10 +142,10 @@ PY
 fi
 aws elasticbeanstalk wait environment-exists --environment-names "$ENV_NAME"
 
-echo "7/8 Allowed origins: the Elastic IP of the environment (and CloudFront for QA)"
+echo "7/8 Allowed origins: the Elastic IP, the Android and Windows apps (and CloudFront for QA)"
 ip=$(aws elasticbeanstalk describe-environments --environment-names "$ENV_NAME" \
   --query 'Environments[0].EndpointURL' --output text)
-origins="http://$ip${EXTRA_ORIGINS:+,$EXTRA_ORIGINS}"
+origins="http://$ip${EXTRA_ORIGINS:+,$EXTRA_ORIGINS},$APP_ORIGINS"
 current=$(aws elasticbeanstalk describe-configuration-settings --application-name "$APP" --environment-name "$ENV_NAME" \
   --query "ConfigurationSettings[0].OptionSettings[?OptionName=='APP_CORS_ALLOWED_ORIGINS'].Value | [0]" --output text)
 if [ "$current" != "$origins" ]; then
