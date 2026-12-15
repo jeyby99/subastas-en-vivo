@@ -15,7 +15,7 @@ University Web Programming project: a real-time auction platform accessible from
 | `apps/desktop` | Windows app (Electron) that packages the `apps/web` build | Portable `.exe` for QA and PROD built in CI (GPW-117) |
 | `apps/api` | Backend API (Java 17, Spring Boot, hexagonal, [ADR-0003](docs/architecture/adr/0003-hexagonal-api.md)) | Accounts, auctions, bids and STOMP events (GPW-95 to GPW-98) |
 | `docs` | Requirements, architecture, diagrams, reports (English) | In progress |
-| `infra` | Containers and deployment (`deploy/deploy-web.sh` is used by the CD pipeline) | In progress |
+| `infra` | Containers and deployment (the CD pipeline deploys `beanstalk/`) | In progress |
 | `.github` | PR template and workflows: PR checks and CI/CD ([docs/ci-cd](docs/ci-cd/README.md)) | Ready |
 
 ## Working in the monorepo
