@@ -722,12 +722,13 @@ jobs:
       distribution-id: E1GDJOQNXKQWI5
       public-url: https://d3c4b42o70et93.cloudfront.net
 
-  # GPW-139: the API image just pushed to Docker Hub, deployed on Elastic Beanstalk (PaaS). It does
-  # not depend on the lab server, so the CloudFront web app keeps an API when the lab is stopped.
+  # GPW-139, GPW-196: the images just pushed to Docker Hub, deployed on Elastic Beanstalk (PaaS) in
+  # the team AWS account. QA serves the whole app on its Elastic IP and is also the API of the
+  # CloudFront web app, so neither depends on the lab server.
   deploy-api-beanstalk:
-    name: Deploy QA API to Beanstalk
+    name: Deploy QA to Beanstalk
     needs: publish-image
-    if: github.event_name == 'push' && github.ref_name == 'test' && needs.publish-image.outputs.api-image != ''
+    if: github.event_name == 'push' && github.ref_name == 'test' && needs.publish-image.outputs.image != ''
     uses: ./.github/workflows/deploy-api-beanstalk.yml
     permissions:
       contents: read
@@ -736,8 +737,31 @@ jobs:
       environment: qa
       aws-role-arn: arn:aws:iam::876875539579:role/live-auctions-web-qa-deploy
       image: ${{ needs.publish-image.outputs.api-image }}
+      web-image: ${{ needs.publish-image.outputs.image }}
+      image-tag: qa
       application: live-auctions
       beanstalk-environment: live-auctions-api-qa
+      bucket: elasticbeanstalk-us-east-1-876875539579
+
+  # GPW-196: PROD on Beanstalk in the team AWS account, with the images built from main. The
+  # "production" environment makes the job wait for its reviewer, and its IAM role trusts only that
+  # environment, so no other branch can deploy PROD.
+  deploy-prod-beanstalk:
+    name: Deploy PROD to Beanstalk
+    needs: publish-image
+    if: github.event_name == 'push' && github.ref_name == 'main' && needs.publish-image.outputs.image != ''
+    uses: ./.github/workflows/deploy-api-beanstalk.yml
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      environment: production
+      aws-role-arn: arn:aws:iam::876875539579:role/live-auctions-prod-deploy
+      image: ${{ needs.publish-image.outputs.api-image }}
+      web-image: ${{ needs.publish-image.outputs.image }}
+      image-tag: prod
+      application: live-auctions
+      beanstalk-environment: live-auctions-prod
       bucket: elasticbeanstalk-us-east-1-876875539579
 
   deploy-prod:
