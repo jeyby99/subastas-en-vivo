@@ -1,9 +1,14 @@
-# Bundle of the API on AWS Elastic Beanstalk (GPW-139): platform "Docker running on 64bit Amazon
-# Linux 2023", one t3.micro instance, no load balancer. Beanstalk runs this file with Docker Compose.
+# Bundle of Live Auctions on AWS Elastic Beanstalk (GPW-139, GPW-196): platform "Docker running on
+# 64bit Amazon Linux 2023", one t3.small instance, no load balancer. Beanstalk runs this file with
+# Docker Compose. The same bundle serves QA (live-auctions-api-qa) and PROD (live-auctions-prod).
+#
+# The web container publishes port 80 and serves the whole app on the instance's fixed IP: the web
+# files, and /api and /ws forwarded to the api container (apps/web/nginx.conf, upstream api:8080).
 #
 # The values in ${...} are environment properties of the Beanstalk environment: Beanstalk writes them
 # to a .env file next to this one. They are never in Git (see README.md).
-# The CI job replaces the "qa" tag of the API image with the sha-<commit> tag it just pushed.
+# Image tags: the file says "qa". The QA deploy job replaces them with the sha-<commit> tags it just
+# pushed; the PROD job and create-environment.sh for PROD use the images built from main.
 name: live-auctions-beanstalk
 
 x-hardening: &hardening
@@ -41,11 +46,18 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    ports:
-      # Without a load balancer the instance itself answers on port 80, so the API publishes there.
-      - "80:8080"
-    # t3.micro has 1 GiB: 256 MiB for PostgreSQL, 512 MiB for the API, the rest for the system.
+    # No published port: only the web container reaches the API, on the Compose network (api:8080).
     mem_limit: 512m
+
+  web:
+    <<: *hardening
+    image: jeyby99/live-auctions-web:qa
+    depends_on:
+      - api
+    ports:
+      # Without a load balancer the instance itself answers on port 80.
+      - "80:8080"
+    mem_limit: 64m
 
 volumes:
   db-data:
