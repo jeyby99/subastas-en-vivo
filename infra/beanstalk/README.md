@@ -30,7 +30,7 @@ flowchart LR
 | | QA | PROD |
 |---|---|---|
 | Environment | `live-auctions-api-qa` | `live-auctions-prod` |
-| Fixed IP | See **Addresses** below | See **Addresses** below |
+| Fixed IP | `184.196.224.172` | `32.198.246.37` |
 | Images | Built from `test` (`sha-<commit>`, first version `qa`) | Built from `main` (`sha-<commit>`, first version `prod`) |
 | Deployed by | Job **Deploy QA to Beanstalk**, every push to `test` | Job **Deploy PROD to Beanstalk**, every push to `main`, after the reviewer of the `production` environment approves it |
 | GitHub environment and IAM role | `qa`, `live-auctions-web-qa-deploy` | `production`, `live-auctions-prod-deploy` |
@@ -43,7 +43,7 @@ Shared by both:
 |---|---|---|
 | Application | `live-auctions` | Groups the versions and both environments |
 | Platform | Docker running on 64bit Amazon Linux 2023 | Runs [`docker-compose.yml`](docker-compose.yml) |
-| Instance | one per environment, single instance (no load balancer) | PostgreSQL 256 MiB, API 512 MiB, web 64 MiB. PROD uses `t3.small` (2 GiB) |
+| Instance | one per environment, single instance (no load balancer) | `t3.small` (2 GiB): PostgreSQL 256 MiB, API 512 MiB, web 64 MiB. QA used 90 % of the 1 GiB of `t3.micro` with only two containers |
 | Versions bucket | `elasticbeanstalk-us-east-1-876875539579` | One zip per deployed version |
 | Service role | `aws-elasticbeanstalk-service-role` | Lets Beanstalk read the health data |
 | Instance profile | `aws-elasticbeanstalk-ec2-role` | Lets the server send its logs |
@@ -55,8 +55,8 @@ Compose network, and the security group that Beanstalk creates opens port 80 onl
 
 | Environment | Address | Check |
 |---|---|---|
-| QA | `http://<QA IP>` (written after the creation, GPW-196) | `curl -i http://<QA IP>/api/auctions` |
-| PROD | `http://<PROD IP>` (written after the creation, GPW-196) | `curl -i http://<PROD IP>/api/auctions` |
+| QA | http://184.196.224.172 | `curl -i http://184.196.224.172/api/auctions` |
+| PROD | http://32.198.246.37 | `curl -i http://32.198.246.37/api/auctions` |
 
 An Elastic IP stays while the environment exists, also across new versions and restarts. It changes
 only if the environment is terminated or rebuilt.
@@ -112,6 +112,8 @@ under the teammate's name. Changes to the app still go through the pipeline: the
 health, the logs, the environment properties and a restart.
 
 ## Check them
+
+Replace `<IP>` with the address of the environment.
 
 ```bash
 curl -i http://<IP>/health          # Nginx of the web container
