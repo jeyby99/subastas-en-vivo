@@ -132,4 +132,4 @@ Changes to an auction and its bids go through the aggregate, inside one transact
 | GPW-143 | [Add a persistent dark mode and check WCAG 2.2 AA accessibility on the main screens](GPW-143-dark-mode-a11y.md) | Joel Paredes | Approved |
 | GPW-162 | [Notify the instructor on WhatsApp when a pull request to main is opened](GPW-162-whatsapp-main-pr.md) | Jhon Avila | Approved |
 | GPW-167 | [Turn on Swagger UI in PROD behind its own login](GPW-167-swagger-prod-login.md) | Joel Paredes | Draft |
-| GPW-196 | [Run QA and PROD in the team AWS account with a fixed IP each](GPW-196-qa-prod-fixed-ip.md) | Jhon Avila | Draft |
+| GPW-196 | [Run QA and PROD in the team AWS account with a fixed IP each](GPW-196-qa-prod-fixed-ip.md) | Jhon Avila | Approved |

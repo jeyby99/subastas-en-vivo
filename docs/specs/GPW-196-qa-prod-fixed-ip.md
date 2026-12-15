@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Jhon Avila |
 | Reviewer | Joel Paredes (Tech Lead) |
-| Approved by (Product Owner) and date | Steven Morales, as in GPW-176: Jhon is the Product Owner of Sprint 4 and the owner of this task, so he does not approve his own spec |
+| Approved by (Product Owner) and date | Steven Morales, 2026-12-14 (Jhon is the Product Owner of Sprint 4 and the owner of this task, so he does not approve his own spec, as in GPW-176). Reviewed by Joel Paredes, 2026-12-14 |
 | Jira | GPW-196 (epic GPW-58) |
 | Requirements | AWS hosting (requirement 6), QA and PROD environments (instructor request of 14/12) |
 
@@ -95,7 +95,9 @@ Not applicable: this task changes where the app runs, not the domain.
 
 ## Open questions
 
+Approved with these questions open. Until Joel answers 3 and 4, the plan uses the defaults written in each one.
+
 1. Does the instructor need a bare IP, or is a host name also fine? The plan gives IPs, which work for both cases.
 2. Will the instructor put Cloudflare in front of the IPs? If so, the host names he creates go into `APP_CORS_ALLOWED_ORIGINS`.
-3. Which teammates need console access, and to which environment? The default is read and operate (health, logs, properties, restart), not delete.
-4. Joel: after this, should GPW-173 still deploy release 1.0.0 to the lab, or does PROD in the team account replace it?
+3. Which teammates need console access, and to which environment? Default: no IAM user is created until a teammate asks; access is read and operate (health, logs, restart), not delete.
+4. Joel: after this, should GPW-173 still deploy release 1.0.0 to the lab, or does PROD in the team account replace it? Default: the lab is left as it is.
