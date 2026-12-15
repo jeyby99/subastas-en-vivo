@@ -50,14 +50,17 @@ aws iam put-group-policy --group-name "$GROUP" --policy-name operate-live-auctio
 }"
 
 echo "3/3 Own password and MFA; nothing else works until MFA is on"
+# A user manages only their own MFA device, so the device must be named like the user.
 aws iam put-group-policy --group-name "$GROUP" --policy-name own-credentials-and-mfa --policy-document '{
   "Version": "2012-10-17",
   "Statement": [
     {"Sid": "ManageOwnPasswordAndMfa", "Effect": "Allow",
-     "Action": ["iam:ChangePassword", "iam:GetAccountPasswordPolicy", "iam:GetUser",
+     "Action": ["iam:ChangePassword", "iam:GetUser",
        "iam:CreateVirtualMFADevice", "iam:EnableMFADevice", "iam:ListMFADevices",
-       "iam:ResyncMFADevice", "iam:ListVirtualMFADevices"],
-     "Resource": ["arn:aws:iam::*:user/${aws:username}", "arn:aws:iam::*:mfa/*"]},
+       "iam:ResyncMFADevice"],
+     "Resource": ["arn:aws:iam::*:user/${aws:username}", "arn:aws:iam::*:mfa/${aws:username}"]},
+    {"Sid": "ListForTheSignInPages", "Effect": "Allow",
+     "Action": ["iam:GetAccountPasswordPolicy", "iam:ListVirtualMFADevices"], "Resource": "*"},
     {"Sid": "DenyEverythingElseWithoutMfa", "Effect": "Deny",
      "NotAction": ["iam:ChangePassword", "iam:GetAccountPasswordPolicy", "iam:GetUser",
        "iam:CreateVirtualMFADevice", "iam:EnableMFADevice", "iam:ListMFADevices",
@@ -79,6 +82,7 @@ if [ "${1:-}" = "add" ]; then
     aws iam create-login-profile --user-name "$user" --password "$first" --password-reset-required > /dev/null
     echo "Sign-in page: https://$account.signin.aws.amazon.com/console  user: $user"
     echo "One-time password (changed on the first sign-in): $first"
+    echo "MFA: name the device $user, the same as the user, or AWS denies it."
   fi
 fi
 echo "Group $GROUP ready: $(aws iam get-group --group-name "$GROUP" --query 'length(Users)' --output text) user(s)"
