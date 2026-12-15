@@ -106,10 +106,18 @@ earlier version, **Actions > Deploy** to the environment. The database volume is
 ## Team access
 
 Nobody signs in with the owner's account. A teammate who needs the console gets an IAM user of their
-own, with MFA and no access keys, in the group `live-auctions-devops`, whose policy reaches only these
-two environments, the web bucket and the CloudFront distribution. CloudTrail records every action
-under the teammate's name. Changes to the app still go through the pipeline: the console is for the
-health, the logs, the environment properties and a restart.
+own, with MFA and no access keys, in the group `live-auctions-devops` that
+[`team-access.sh`](team-access.sh) creates:
+
+```bash
+bash team-access.sh add <user-name>
+```
+
+The teammate changes the one-time password on the first sign-in and must turn on MFA before anything
+else works. The group can see both environments, read their logs and restart the app, read the web
+bucket and invalidate the CloudFront cache. It cannot change or terminate an environment, touch IAM or
+see billing. CloudTrail records every action under the teammate's name. Changes to the app go through
+the pipeline, and environment properties stay with the account owner.
 
 ## Check them
 
