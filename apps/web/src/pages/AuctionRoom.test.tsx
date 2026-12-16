@@ -5,13 +5,14 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuctionRoom } from './AuctionRoom';
 
-const { auction, user, placeBid, useWatchAuction, useClosingFallback } = vi.hoisted(() => ({
+const { auction, history, user, placeBid, useWatchAuction, useClosingFallback } = vi.hoisted(() => ({
   auction: {
     id: 'auc-1', sellerId: 'seller', sellerName: 'Seller', sellerCity: 'Cuenca', title: 'Test bike',
     description: 'A test auction', category: 'BIKES', imageUrl: null, startingPrice: 180, currentPrice: 240,
     minimumRaise: 5, bidCount: 3, watchers: 18, status: 'OPEN', closesAt: '2099-01-01T00:00:00.000Z',
     leaderId: 'other', winnerBidId: null, version: 3, createdAt: '2026-01-01T00:00:00.000Z',
   },
+  history: [] as Array<Record<string, unknown>>,
   user: { id: 'buyer', email: 'buyer@example.com', displayName: 'Buyer', city: 'Quito', roles: ['BUYER'], cardVerified: true },
   placeBid: vi.fn(),
   useWatchAuction: vi.fn(),
@@ -22,7 +23,7 @@ const openAuction = structuredClone(auction);
 vi.mock('../lib/queries', () => ({
   keys: { auction: (id: string) => ['auction', id] },
   useAuction: () => ({ data: auction, isPending: false, isError: false }),
-  useBidHistory: () => ({ data: [] }),
+  useBidHistory: () => ({ data: history }),
   useNow: () => Date.now(),
   useWatchAuction,
   useClosingFallback,
@@ -55,6 +56,7 @@ describe('AuctionRoom', () => {
   afterEach(async () => {
     for (const key of Object.keys(auction)) delete (auction as Record<string, unknown>)[key];
     Object.assign(auction, structuredClone(openAuction));
+    history.length = 0;
     if (root) await act(async () => root?.unmount());
     root = undefined;
     client?.clear();
@@ -67,6 +69,11 @@ describe('AuctionRoom', () => {
     document.body.append(container);
     client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     root = createRoot(container);
+    await rerenderRoom();
+  }
+
+  /** Renders the room again, as when the cached auction changes after a realtime event. */
+  async function rerenderRoom() {
     await act(async () => root?.render(
       <QueryClientProvider client={client}>
         <MemoryRouter initialEntries={['/subastas/auc-1']}>
@@ -247,6 +254,46 @@ describe('AuctionRoom', () => {
 
       expect(bidError()).toBe('No pudimos enviar tu puja. Intenta de nuevo.');
       expect(container.textContent).not.toContain('HTTP 500');
+    });
+  });
+
+  describe('outbid notification (GPW-77)', () => {
+    const status = () => container.querySelector('.bid-status');
+    const myBid = { id: 'b1', auctionId: 'auc-1', bidderId: 'buyer', bidderName: 'Buyer', amount: 245, status: 'ACCEPTED', createdAt: '2026-01-01T00:00:00.000Z' };
+    beforeEach(() => {
+      history.push(myBid);
+    });
+
+    it('marks the bid outbid and shows an alert with the new price when another buyer takes the lead', async () => {
+      Object.assign(auction, { leaderId: 'buyer' });
+      await renderRoom();
+      expect(status()?.className).toBe('bid-status leading');
+      expect(toast()).toBe('');
+
+      Object.assign(auction, { leaderId: 'other', currentPrice: 250, version: 4 });
+      await rerenderRoom();
+
+      expect(status()?.className).toBe('bid-status outbid');
+      expect(container.querySelector('.toast')?.className).toBe('toast outbid');
+      expect(container.querySelector('.toast')?.getAttribute('role')).toBe('alert');
+      expect(toast()).toContain('Te superaron: la puja actual es $250.');
+    });
+
+    it('does not notify when the room opens with the buyer already outbid', async () => {
+      await renderRoom();
+      await rerenderRoom();
+
+      expect(toast()).toBe('');
+    });
+
+    it('does not notify when the auction closes with another leader', async () => {
+      Object.assign(auction, { leaderId: 'buyer' });
+      await renderRoom();
+
+      Object.assign(auction, { leaderId: 'other', closesAt: new Date(Date.now() - 1000).toISOString() });
+      await rerenderRoom();
+
+      expect(toast()).toBe('');
     });
   });
 
