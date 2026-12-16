@@ -8,6 +8,7 @@ import { Countdown, ProductThumb, StatusBadge } from '../components/AuctionCard'
 import { Icon } from '../components/Icon';
 import { describeBidError } from '../lib/bidError';
 import { bidStatusView } from '../lib/bidStatus';
+import { useOnline } from '../lib/connection';
 import { formatAgo, formatPrice, newIdempotencyKey } from '../lib/format';
 import { keys, useAuction, useBidHistory, useClosingFallback, useNow, useWatchAuction } from '../lib/queries';
 import { auctionResult } from '../lib/result';
@@ -22,6 +23,19 @@ export function AuctionRoom() {
   const now = useNow();
   useClosingFallback(auction ? [auction] : undefined, now, keys.auction(id));
   const [toast, setToast] = useState<Toast | null>(null);
+  const client = useQueryClient();
+  const online = useOnline();
+
+  // Back online (GPW-78): reload the auction and its bids, so the price shown is the server's again.
+  // Over STOMP the resync of useWatchAuction does it too; this also covers a short drop it did not see.
+  const wasOnline = useRef(online);
+  useEffect(() => {
+    if (!wasOnline.current && online) {
+      void client.invalidateQueries({ queryKey: keys.auction(id) });
+      setToast({ kind: 'ok', text: 'Conexión recuperada. El precio está actualizado.' });
+    }
+    wasOnline.current = online;
+  }, [client, id, online]);
 
   useEffect(() => {
     if (!toast) return;
@@ -44,6 +58,12 @@ export function AuctionRoom() {
       <Link className="back" to="/subastas">
         <Icon name="arrowLeft" size={16} /> Todas las subastas
       </Link>
+      {!online && (
+        <div className="toast error" role="alert">
+          <Icon name="info" />
+          Sin conexión. Estamos reconectando; mientras tanto no puedes pujar.
+        </div>
+      )}
       {toast && (
         <div className={toast.kind === 'ok' ? 'toast' : `toast ${toast.kind}`} role={toast.kind === 'outbid' ? 'alert' : 'status'}>
           <Icon name={toast.kind === 'ok' ? 'check' : 'info'} />
@@ -79,7 +99,7 @@ export function AuctionRoom() {
           </div>
         </div>
 
-        <BidPanel auction={auction} history={history} user={user} now={now} onResult={setToast} />
+        <BidPanel auction={auction} history={history} user={user} now={now} online={online} onResult={setToast} />
       </div>
     </>
   );
@@ -96,6 +116,8 @@ interface BidPanelProps {
   history: Bid[];
   user: User | null;
   now: number;
+  /** False while the room may show a stale price: bidding waits until the connection is back (GPW-78). */
+  online: boolean;
   onResult(toast: Toast): void;
 }
 
@@ -106,7 +128,7 @@ function describedBy(invalidAmount: boolean, failedBid: boolean): string | undef
 }
 
 /** Organisms / Bid Panel. States: Open, Pending, Leading, Outbid, Won, Closed. */
-function BidPanel({ auction, history, user, now, onResult }: BidPanelProps) {
+function BidPanel({ auction, history, user, now, online, onResult }: BidPanelProps) {
   const { token } = useSession();
   const client = useQueryClient();
   const location = useLocation();
@@ -230,7 +252,9 @@ function BidPanel({ auction, history, user, now, onResult }: BidPanelProps) {
         <form
           className="bid-form"
           noValidate
-          onSubmit={handleSubmit(({ amount }) => placeBid.mutate({ amount, key: keyFor(amount) }))}
+          onSubmit={handleSubmit(({ amount }) => {
+            if (online) placeBid.mutate({ amount, key: keyFor(amount) });
+          })}
         >
           <label className="sr-only" htmlFor="bid-amount">
             Monto de tu puja en dólares
@@ -250,7 +274,7 @@ function BidPanel({ auction, history, user, now, onResult }: BidPanelProps) {
               onChange: () => setBidError(null),
             })}
           />
-          <button className="btn btn-gold" type="submit" disabled={placeBid.isPending}>
+          <button className="btn btn-gold" type="submit" disabled={placeBid.isPending || !online}>
             {placeBid.isPending ? 'Enviando…' : `Pujar ${formatPrice(form.watch('amount') || minimum)}`}
           </button>
           {formState.errors.amount && (

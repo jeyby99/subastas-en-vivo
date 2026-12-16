@@ -9,6 +9,7 @@ function fakeStomp() {
   const stomp = {
     connected: false,
     onConnect: () => undefined,
+    onWebSocketClose: () => undefined,
     activate: vi.fn(),
     deactivate: vi.fn().mockResolvedValue(undefined),
     subscribe: vi.fn((destination: string, handler: (message: IMessage) => void) => {
@@ -27,6 +28,7 @@ function fakeStomp() {
     },
     drop() {
       stomp.connected = false;
+      (stomp.onWebSocketClose as () => void)();
     },
     send(destination: string, body: unknown) {
       handlers.get(destination)?.({ body: JSON.stringify(body) } as IMessage);
@@ -148,6 +150,35 @@ describe('createRealtime', () => {
 
     expect(fake.stomp.subscribe).toHaveBeenCalledTimes(6);
     expect(onResync).toHaveBeenCalledTimes(2);
+  });
+
+  it('tells the connection listeners when the connection drops and comes back (GPW-78)', () => {
+    const { fake, realtime } = setup();
+    const listener = vi.fn();
+    realtime.watchConnection(listener);
+    realtime.watchAuction('a1', () => undefined);
+
+    fake.connect();
+    fake.drop();
+    fake.drop();
+    fake.connect();
+
+    expect(listener.mock.calls.map(([up]) => up)).toEqual([true, false, true]);
+  });
+
+  it('does not report a drop when it closes the connection because nobody watches', () => {
+    const { fake, realtime } = setup();
+    const listener = vi.fn();
+    const stopListening = realtime.watchConnection(listener);
+    const stopWatching = realtime.watchAuction('a1', () => undefined);
+    fake.connect();
+
+    stopWatching();
+    fake.drop();
+    stopListening();
+    fake.connect();
+
+    expect(listener.mock.calls.map(([up]) => up)).toEqual([true]);
   });
 
   it('unsubscribes from an auction nobody watches and closes the connection after the last one', () => {
