@@ -176,7 +176,8 @@ Findings on 2026-12-02:
 
 **Status.** Done for the HTTPS addresses (GPW-121; PROD from the next release to `main`). Deviation: the
 fixed IPs of QA and PROD answer over plain HTTP, because no trusted certificate exists for a bare IP;
-Swagger UI (`/api/docs`) is blocked there so its login never travels in clear text.
+on the PROD IP, Swagger UI (`/api/docs`) answers `404` so its login never travels in clear text
+(QA keeps Swagger on its IP, as before).
 - The SHA-256 password hash in `apps/web/src/api/mock/seed.ts` is demo-only. It must not reach the real API.
 
 ## A05 Injection

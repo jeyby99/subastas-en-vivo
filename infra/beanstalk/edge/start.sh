@@ -16,13 +16,14 @@ cert_stamp() {
   if [ -n "$DOMAIN" ]; then stat -L -c %Y "$CERT" 2>/dev/null || echo none; else echo none; fi
 }
 
-# Only TLS_DOMAIN and REDIRECT_HOST are replaced; Nginx variables such as $host are kept.
+# Only TLS_DOMAIN, REDIRECT_HOST and BLOCK_DOCS are replaced; Nginx variables such as $host are kept.
 # shellcheck disable=SC2016 # the single quotes are meant: envsubst reads the names itself
 render() {
   rm -f "$CONF"/*.conf
   if [ "$(cert_stamp)" = none ]; then REDIRECT_HOST=; else REDIRECT_HOST=$DOMAIN; fi
-  export TLS_DOMAIN="$DOMAIN" REDIRECT_HOST
-  envsubst '${TLS_DOMAIN} ${REDIRECT_HOST}' < /edge/http.conf.template > "$CONF/http.conf"
+  if [ -n "$DOMAIN" ]; then BLOCK_DOCS=1; else BLOCK_DOCS=0; fi
+  export TLS_DOMAIN="$DOMAIN" REDIRECT_HOST BLOCK_DOCS
+  envsubst '${REDIRECT_HOST} ${BLOCK_DOCS}' < /edge/http.conf.template > "$CONF/http.conf"
   if [ -n "$REDIRECT_HOST" ]; then
     envsubst '${TLS_DOMAIN}' < /edge/https.conf.template > "$CONF/https.conf"
   fi

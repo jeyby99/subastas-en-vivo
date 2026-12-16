@@ -85,7 +85,8 @@ How PROD gets it ([`edge/`](edge)):
 - `edge` turns port 443 and the redirect on within five minutes of the certificate appearing, and
   reloads Nginx after each renewal. It adds `Strict-Transport-Security: max-age=31536000` only on 443.
 - **The fixed IPs stay on plain HTTP** (the instructor's workbook): no trusted certificate exists for
-  a bare IP. Over HTTP, `/api/docs` answers `404`, so the Swagger login never travels in clear text.
+  a bare IP. Where `TLS_DOMAIN` is set (PROD), `/api/docs` answers `404` over HTTP, so the Swagger
+  login never travels in clear text. QA keeps Swagger on its IP and through CloudFront, as before.
 
 Turn it on, once, after the release that carries `edge/` reaches PROD (Jhon or Joel, in CloudShell):
 

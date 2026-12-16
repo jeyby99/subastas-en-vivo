@@ -1,4 +1,4 @@
-# Port 80 of the edge container (GPW-121). start.sh fills ${TLS_DOMAIN} and ${REDIRECT_HOST}.
+# Port 80 of the edge container (GPW-121). start.sh fills ${REDIRECT_HOST} and ${BLOCK_DOCS}.
 #
 # - The fixed IP keeps answering over plain HTTP: it is the address in the instructor's workbook
 #   (GPW-196), and no trusted certificate can be issued for a bare IP. This is a recorded deviation.
@@ -32,12 +32,19 @@ server {
     }
 
     # Swagger UI asks for an HTTP Basic login (GPW-167): over plain HTTP the password would travel in
-    # clear text, so the docs answer only over HTTPS.
+    # clear text, so where this edge serves HTTPS (TLS_DOMAIN set, PROD) the docs answer only there.
+    # Without TLS_DOMAIN (QA) they keep going through: QA's HTTPS is CloudFront, which reaches this
+    # port over HTTP.
     location /api/docs {
         if ($edge_redirect) {
             return 301 https://$host$request_uri;
         }
-        return 404;
+        set $edge_block_docs ${BLOCK_DOCS};
+        if ($edge_block_docs) {
+            return 404;
+        }
+        set $edge_web http://web:8080;
+        include /edge/proxy.conf;
     }
 
     location / {
