@@ -2,7 +2,10 @@ import { Client, type IMessage } from '@stomp/stompjs';
 import type { AuctionEvent } from '../types';
 
 /** The part of the @stomp/stompjs client this module uses, so tests can pass a fake one. */
-export type StompConnection = Pick<Client, 'activate' | 'deactivate' | 'subscribe' | 'connected' | 'onConnect'>;
+export type StompConnection = Pick<
+  Client,
+  'activate' | 'deactivate' | 'subscribe' | 'connected' | 'onConnect' | 'onWebSocketClose'
+>;
 
 export interface Realtime {
   /** Receives the events of every watched auction. Returns a function that stops it. */
@@ -12,6 +15,11 @@ export interface Realtime {
    * the subscription starts on a new connection, so the caller reloads what it may have missed.
    */
   watchAuction(auctionId: string, onResync: () => void): () => void;
+  /**
+   * Tells `listener` when the connection of the watched auctions drops (false) and comes back (true), so
+   * the room can warn the buyer (GPW-78). Closing it because no room watches anymore is not a drop.
+   */
+  watchConnection(listener: (up: boolean) => void): () => void;
 }
 
 /** Topics of one auction (docs/api/openapi.yaml, "Realtime"). */
@@ -45,8 +53,9 @@ export function parseEvent(body: string): AuctionEvent | null {
 function defaultConnection(url: string): StompConnection {
   return new Client({
     brokerURL: url,
-    // Tries again every 5 s after a drop; heartbeats keep proxies and load balancers from closing it.
-    reconnectDelay: 5000,
+    // Tries again every 3 s after a drop, so the room is back within 10 s of the network (GPW-78);
+    // heartbeats keep proxies and load balancers from closing it and detect a dead connection.
+    reconnectDelay: 3000,
     heartbeatIncoming: 10000,
     heartbeatOutgoing: 10000,
   });
@@ -66,7 +75,15 @@ export function createRealtime(url: string, connect: (url: string) => StompConne
   const listeners = new Set<(event: AuctionEvent) => void>();
   const watches = new Set<Watch>();
   const subscriptions = new Map<string, Array<{ unsubscribe(): void }>>();
+  const connectionListeners = new Set<(up: boolean) => void>();
   let connection: StompConnection | null = null;
+  let up = false;
+
+  function setUp(value: boolean) {
+    if (up === value) return;
+    up = value;
+    connectionListeners.forEach((listener) => listener(value));
+  }
 
   function deliver(message: IMessage) {
     const event = parseEvent(message.body);
@@ -83,7 +100,12 @@ export function createRealtime(url: string, connect: (url: string) => StompConne
 
   function open(): StompConnection {
     const stomp = connect(url);
+    stomp.onWebSocketClose = () => {
+      // Only the connection in use counts: the one closed by the last room leaving is not a drop.
+      if (connection === stomp) setUp(false);
+    };
     stomp.onConnect = () => {
+      setUp(true);
       // The subscriptions of a dropped connection are gone on the server.
       subscriptions.clear();
       const current = [...watches];
@@ -122,8 +144,17 @@ export function createRealtime(url: string, connect: (url: string) => StompConne
           const closing = connection;
           connection = null;
           subscriptions.clear();
+          // A close on purpose, not a drop: nobody is told, and the next connection starts from "down".
+          up = false;
           void closing.deactivate();
         }
+      };
+    },
+
+    watchConnection(listener) {
+      connectionListeners.add(listener);
+      return () => {
+        connectionListeners.delete(listener);
       };
     },
   };
