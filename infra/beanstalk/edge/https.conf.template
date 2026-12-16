@@ -1,0 +1,29 @@
+# Port 443 of the edge container (GPW-121), written by start.sh only when the Let's Encrypt
+# certificate of ${TLS_DOMAIN} exists. OWASP A04 (Cryptographic Failures) and A02 (HSTS).
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name _;
+    server_tokens off;
+
+    ssl_certificate     /etc/letsencrypt/live/${TLS_DOMAIN}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${TLS_DOMAIN}/privkey.pem;
+
+    # Mozilla "intermediate" profile: TLS 1.2 and 1.3, forward-secret ciphers only.
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305;
+    ssl_prefer_server_ciphers off;
+    ssl_session_timeout 1d;
+    ssl_session_cache shared:EdgeTLS:1m;
+    ssl_session_tickets off;
+
+    # Sent only here, never over plain HTTP. One year, no includeSubDomains or preload: the parent
+    # domain (elasticbeanstalk.com) belongs to AWS, not to us. The web container adds the other
+    # security headers (CSP, X-Frame-Options...), which pass through unchanged.
+    add_header Strict-Transport-Security "max-age=31536000" always;
+
+    location / {
+        set $edge_web http://web:8080;
+        include /edge/proxy.conf;
+    }
+}

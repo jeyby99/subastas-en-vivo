@@ -2,8 +2,10 @@
 # 64bit Amazon Linux 2023", one t3.small instance, no load balancer. Beanstalk runs this file with
 # Docker Compose. The same bundle serves QA (live-auctions-api-qa) and PROD (live-auctions-prod).
 #
-# The web container publishes port 80 and serves the whole app on the instance's fixed IP: the web
-# files, and /api and /ws forwarded to the api container (apps/web/nginx.conf, upstream api:8080).
+# The web container serves the whole app: the web files, and /api and /ws forwarded to the api
+# container (apps/web/nginx.conf, upstream api:8080). The edge container (GPW-121) publishes ports 80
+# and 443 on the instance's fixed IP and forwards to the web container; the bundle is this file and
+# the edge/ folder.
 #
 # The values in ${...} are environment properties of the Beanstalk environment: Beanstalk writes them
 # to a .env file next to this one. They are never in Git (see README.md).
@@ -56,10 +58,46 @@ services:
     # restart, until Spring Boot is up. /health answers at once. The deploy job retries both.
     depends_on:
       - api
-    ports:
-      # Without a load balancer the instance itself answers on port 80.
-      - "80:8080"
+    # No published port: the edge container forwards to it (web:8080).
     mem_limit: 64m
+
+  # HTTPS in front of the web container (GPW-121, files in edge/). Without a load balancer the
+  # instance itself answers: port 80 on the fixed IP, and port 443 with a Let's Encrypt certificate
+  # for the Beanstalk host name when the environment property TLS_DOMAIN is set (PROD).
+  edge:
+    <<: *hardening
+    image: nginx:1.30-alpine
+    entrypoint: ["/bin/sh", "/edge/start.sh"]
+    environment:
+      TLS_DOMAIN: ${TLS_DOMAIN:-}
+    depends_on:
+      - web
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./edge:/edge:ro
+      - letsencrypt:/etc/letsencrypt:ro
+      - acme-challenge:/var/www/acme:ro
+    mem_limit: 64m
+
+  # Issues and renews the certificate of TLS_DOMAIN; idle when it is not set (edge/renew.sh).
+  certbot:
+    <<: *hardening
+    image: certbot/certbot:v5.12.0
+    entrypoint: ["/bin/sh", "/edge/renew.sh"]
+    environment:
+      TLS_DOMAIN: ${TLS_DOMAIN:-}
+    depends_on:
+      - edge
+    volumes:
+      - ./edge:/edge:ro
+      - letsencrypt:/etc/letsencrypt
+      - acme-challenge:/var/www/acme
+    mem_limit: 128m
 
 volumes:
   db-data:
+  # Kept across new versions, like db-data, so each deployment does not ask for a new certificate.
+  letsencrypt:
+  acme-challenge:

@@ -1,0 +1,50 @@
+# Port 80 of the edge container (GPW-121). start.sh fills ${TLS_DOMAIN} and ${REDIRECT_HOST}.
+#
+# - The fixed IP keeps answering over plain HTTP: it is the address in the instructor's workbook
+#   (GPW-196), and no trusted certificate can be issued for a bare IP. This is a recorded deviation.
+# - The Beanstalk host name (TLS_DOMAIN) is redirected to https:// once its certificate exists.
+# - Let's Encrypt checks /.well-known/acme-challenge/ over HTTP before it issues or renews.
+
+# Docker's DNS, looked up on each request, so a restarted web container is found at its new address.
+resolver 127.0.0.11 valid=10s ipv6=off;
+resolver_timeout 2s;
+
+# 1 for the host name that has a certificate; empty REDIRECT_HOST means no redirect yet.
+map $host $edge_redirect {
+    default 0;
+    "${REDIRECT_HOST}" 1;
+}
+
+# WebSocket (/ws): pass the upgrade on; plain requests close the connection to the web container.
+map $http_upgrade $edge_connection {
+    default upgrade;
+    "" close;
+}
+
+server {
+    listen 80 default_server;
+    server_name _;
+    server_tokens off;
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/acme;
+        default_type text/plain;
+    }
+
+    # Swagger UI asks for an HTTP Basic login (GPW-167): over plain HTTP the password would travel in
+    # clear text, so the docs answer only over HTTPS.
+    location /api/docs {
+        if ($edge_redirect) {
+            return 301 https://$host$request_uri;
+        }
+        return 404;
+    }
+
+    location / {
+        if ($edge_redirect) {
+            return 301 https://$host$request_uri;
+        }
+        set $edge_web http://web:8080;
+        include /edge/proxy.conf;
+    }
+}
