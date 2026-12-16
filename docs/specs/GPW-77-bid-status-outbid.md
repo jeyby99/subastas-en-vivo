@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Joel Paredes |
 | Reviewer | To be named in the PR |
-| Approved by (Product Owner) and date | |
+| Approved by (Product Owner) and date | Joel Paredes, 2026-12-16 |
 | Jira | GPW-77 (US-19), epic GPW-53 |
 | Requirements | FR-022, NFR-002, PO-07 |
 
