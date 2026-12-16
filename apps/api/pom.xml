@@ -16,7 +16,7 @@
 	<properties>
 		<java.version>17</java.version>
 		<!-- Error monitoring (GPW-142). sentry-spring-boot-4 is Sentry's module for Spring Boot 4. -->
-		<sentry.version>8.67.0</sentry.version>
+		<sentry.version>8.68.0</sentry.version>
 	</properties>
 	<dependencies>
 		<dependency>
