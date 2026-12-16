@@ -158,11 +158,17 @@ start_stack() {
     log "Adding a new APP_JWT_SECRET to ${APP_DIR}/${env_file}"
     set_value APP_JWT_SECRET "$(new_jwt_secret)" "$env_file"
   fi
-  # Swagger UI at /api/docs, behind its own login (GPW-132; PROD too since GPW-167). Each server gets
-  # its own password, created once and kept like the other secrets. An existing
-  # APP_DOCS_ENABLED=false is respected, so the docs of one server can still be turned off by hand.
+  # Swagger UI at /api/docs, behind its own login (GPW-132, GPW-167). Each server gets its own
+  # password, created once and kept like the other secrets. An existing APP_DOCS_ENABLED value is
+  # respected, so the docs of one server can still be turned on or off by hand.
+  # PROD keeps the docs off until it is served over HTTPS (GPW-121): HTTP Basic over plain HTTP
+  # would expose the docs login. Once HTTPS works, set APP_DOCS_ENABLED=true in prod.env.
   if [ "$ENV_NAME" = qa ] || [ "$ENV_NAME" = prod ]; then
-    grep -q '^APP_DOCS_ENABLED=' "$env_file" || set_value APP_DOCS_ENABLED true "$env_file"
+    docs_default=true
+    if [ "$ENV_NAME" = prod ]; then
+      docs_default=false
+    fi
+    grep -q '^APP_DOCS_ENABLED=' "$env_file" || set_value APP_DOCS_ENABLED "$docs_default" "$env_file"
     has_value APP_DOCS_USER "$env_file" || set_value APP_DOCS_USER docs "$env_file"
     if ! has_value APP_DOCS_PASSWORD "$env_file"; then
       log "Adding a new APP_DOCS_PASSWORD to ${APP_DIR}/${env_file} (sudo grep APP_DOCS_ ${env_file} to read it)"
