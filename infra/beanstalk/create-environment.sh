@@ -6,9 +6,11 @@
 #   bash create-environment.sh qa      # live-auctions-api-qa, images tagged qa
 #   bash create-environment.sh prod    # live-auctions-prod, images tagged prod (built from main)
 #
-# Running it again skips what already exists and only refreshes the deploy role and the allowed
-# origins. It never prints the database password or the JWT key: both are generated here and stored
-# only as environment properties of the Beanstalk environment.
+# Running it again skips what already exists and only refreshes the deploy role, the allowed
+# origins and, in PROD, HTTPS (GPW-121: port 443 and the TLS_DOMAIN property that turns on the
+# Let's Encrypt certificate of the edge container). It never prints the database password or the
+# JWT key: both are generated here and stored only as environment properties of the Beanstalk
+# environment.
 # Teardown: infra/beanstalk/README.md
 set -euo pipefail
 
@@ -20,6 +22,8 @@ case "$TARGET" in
     DEPLOY_ROLE=live-auctions-web-qa-deploy
     EXTRA_ORIGINS=https://d3c4b42o70et93.cloudfront.net
     DOCS_ENABLED=true
+    # QA is served over HTTPS by CloudFront (GPW-138), so its Beanstalk host name stays on HTTP.
+    HTTPS=false
     ;;
   prod)
     ENV_NAME=live-auctions-prod
@@ -28,6 +32,8 @@ case "$TARGET" in
     EXTRA_ORIGINS=
     # Swagger UI stays off in PROD until PROD serves HTTPS (GPW-167, GPW-121).
     DOCS_ENABLED=false
+    # HTTPS on the Beanstalk host name with a Let's Encrypt certificate (GPW-121).
+    HTTPS=true
     ;;
   *) echo "Usage: bash create-environment.sh qa|prod" >&2; exit 2 ;;
 esac
@@ -41,7 +47,8 @@ FIRST_VERSION=initial-$TARGET
 REPOSITORY=jeyby99/subastas-en-vivo
 # The Android (Capacitor) and Windows (Electron) apps call the API from these origins.
 APP_ORIGINS=https://localhost,app://web
-COMPOSE_URL=https://raw.githubusercontent.com/$REPOSITORY/${BRANCH:-dev}/infra/beanstalk/docker-compose.yml
+BUNDLE_URL=https://raw.githubusercontent.com/$REPOSITORY/${BRANCH:-dev}/infra/beanstalk
+EDGE_FILES="start.sh renew.sh http.conf.template https.conf.template proxy.conf"
 
 export AWS_DEFAULT_REGION=$REGION AWS_PAGER=""
 account=$(aws sts get-caller-identity --query Account --output text)
@@ -87,10 +94,12 @@ fi
 echo "5/8 First version: the bundle with the images tagged $TARGET"
 if [ -z "$(aws elasticbeanstalk describe-application-versions --application-name "$APP" --version-labels "$FIRST_VERSION" --query 'ApplicationVersions[0].VersionLabel' --output text | grep -v None)" ]; then
   work=$(mktemp -d)
-  curl -fsSL "$COMPOSE_URL" | sed -e "s|live-auctions-api:qa|live-auctions-api:$TARGET|" \
+  curl -fsSL "$BUNDLE_URL/docker-compose.yml" | sed -e "s|live-auctions-api:qa|live-auctions-api:$TARGET|" \
     -e "s|live-auctions-web:qa|live-auctions-web:$TARGET|" > "$work/docker-compose.yml"
   grep -q "live-auctions-web:$TARGET" "$work/docker-compose.yml"
-  (cd "$work" && zip -q bundle.zip docker-compose.yml)
+  mkdir "$work/edge"
+  for f in $EDGE_FILES; do curl -fsSL -o "$work/edge/$f" "$BUNDLE_URL/edge/$f"; done
+  (cd "$work" && zip -q -r bundle.zip docker-compose.yml edge)
   aws s3 cp "$work/bundle.zip" "s3://$bucket/$APP/$FIRST_VERSION.zip" > /dev/null
   aws elasticbeanstalk create-application-version --application-name "$APP" --version-label "$FIRST_VERSION" \
     --source-bundle "S3Bucket=$bucket,S3Key=$APP/$FIRST_VERSION.zip" \
@@ -142,18 +151,44 @@ PY
 fi
 aws elasticbeanstalk wait environment-exists --environment-names "$ENV_NAME"
 
-echo "7/8 Allowed origins: the Elastic IP, the Android and Windows apps (and CloudFront for QA)"
-ip=$(aws elasticbeanstalk describe-environments --environment-names "$ENV_NAME" \
-  --query 'Environments[0].EndpointURL' --output text)
-origins="http://$ip${EXTRA_ORIGINS:+,$EXTRA_ORIGINS},$APP_ORIGINS"
-current=$(aws elasticbeanstalk describe-configuration-settings --application-name "$APP" --environment-name "$ENV_NAME" \
-  --query "ConfigurationSettings[0].OptionSettings[?OptionName=='APP_CORS_ALLOWED_ORIGINS'].Value | [0]" --output text)
-if [ "$current" != "$origins" ]; then
+echo "7/8 Allowed origins (the Elastic IP, the Android and Windows apps, CloudFront for QA, HTTPS for PROD)"
+read -r ip cname < <(aws elasticbeanstalk describe-environments --environment-names "$ENV_NAME" \
+  --query 'Environments[0].[EndpointURL,CNAME]' --output text)
+if [ "$HTTPS" = true ]; then
+  tls_domain=$cname
+  # The browser sends Origin https://<host name>, while the API sees http:// behind the edge container.
+  origins="http://$ip,https://$tls_domain${EXTRA_ORIGINS:+,$EXTRA_ORIGINS},$APP_ORIGINS"
+else
+  tls_domain=
+  origins="http://$ip${EXTRA_ORIGINS:+,$EXTRA_ORIGINS},$APP_ORIGINS"
+fi
+if [ "$HTTPS" = true ]; then
+  # Port 443 on the security group of the instance, opened before HTTPS is turned on; port 80 is
+  # already open (Let's Encrypt checks it there).
+  sg=$(aws ec2 describe-security-groups --query 'SecurityGroups[0].GroupId' --output text \
+    --filters "Name=tag:elasticbeanstalk:environment-name,Values=$ENV_NAME")
+  case "$sg" in sg-*) ;; *) echo "No security group found for $ENV_NAME" >&2; exit 1 ;; esac
+  if [ "$(aws ec2 describe-security-groups --group-ids "$sg" --output text --query \
+      "SecurityGroups[0].IpPermissions[?FromPort==\`443\`] | length(@)")" = 0 ]; then
+    aws ec2 authorize-security-group-ingress --group-id "$sg" --ip-permissions \
+      '[{"IpProtocol": "tcp", "FromPort": 443, "ToPort": 443, "IpRanges": [{"CidrIp": "0.0.0.0/0", "Description": "HTTPS (GPW-121)"}]}]' > /dev/null
+  fi
+fi
+read -r current_origins current_tls < <(aws elasticbeanstalk describe-configuration-settings \
+  --application-name "$APP" --environment-name "$ENV_NAME" --output text --query \
+  "ConfigurationSettings[0].[OptionSettings[?OptionName=='APP_CORS_ALLOWED_ORIGINS'].Value | [0], OptionSettings[?OptionName=='TLS_DOMAIN'].Value | [0]]")
+[ "$current_tls" = None ] && current_tls=
+if [ "$current_origins" != "$origins" ] || [ "$current_tls" != "$tls_domain" ]; then
   # JSON, because the value has commas that the CLI shorthand would split.
-  aws elasticbeanstalk update-environment --environment-name "$ENV_NAME" --option-settings \
-    "[{\"Namespace\": \"aws:elasticbeanstalk:application:environment\", \"OptionName\": \"APP_CORS_ALLOWED_ORIGINS\", \"Value\": \"$origins\"}]" > /dev/null
+  props="aws:elasticbeanstalk:application:environment"
+  settings="{\"Namespace\": \"$props\", \"OptionName\": \"APP_CORS_ALLOWED_ORIGINS\", \"Value\": \"$origins\"}"
+  if [ -n "$tls_domain" ]; then
+    settings="$settings, {\"Namespace\": \"$props\", \"OptionName\": \"TLS_DOMAIN\", \"Value\": \"$tls_domain\"}"
+  fi
+  aws elasticbeanstalk update-environment --environment-name "$ENV_NAME" --option-settings "[$settings]" > /dev/null
   aws elasticbeanstalk wait environment-updated --environment-names "$ENV_NAME"
 fi
+[ -n "$tls_domain" ] && echo "   HTTPS: https://$tls_domain (the certificate arrives a few minutes after the update)"
 
 echo "8/8 GitHub deploy role $DEPLOY_ROLE: trusted only by the $GITHUB_ENVIRONMENT environment, deploys only $ENV_NAME"
 if ! aws iam get-role --role-name "$DEPLOY_ROLE" > /dev/null 2>&1; then

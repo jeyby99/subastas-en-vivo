@@ -17,6 +17,7 @@ cert_stamp() {
 }
 
 # Only TLS_DOMAIN and REDIRECT_HOST are replaced; Nginx variables such as $host are kept.
+# shellcheck disable=SC2016 # the single quotes are meant: envsubst reads the names itself
 render() {
   rm -f "$CONF"/*.conf
   if [ "$(cert_stamp)" = none ]; then REDIRECT_HOST=; else REDIRECT_HOST=$DOMAIN; fi
