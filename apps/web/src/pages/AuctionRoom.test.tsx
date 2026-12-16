@@ -96,6 +96,9 @@ describe('AuctionRoom', () => {
 
   const keysSent = () => placeBid.mock.calls.map((call) => call[3]);
   const toast = () => container.querySelector('.toast')?.textContent ?? '';
+  const bidError = () => container.querySelector('#bid-error')?.textContent ?? '';
+  const amountField = () => container.querySelector<HTMLInputElement>('#bid-amount')!;
+  const price = () => container.querySelector('.price-xl')?.textContent ?? '';
 
   it('watches the auction of the room for realtime events', async () => {
     await renderRoom();
@@ -136,7 +139,7 @@ describe('AuctionRoom', () => {
 
     await bid(245);
     await settle();
-    expect(toast()).toContain('No pudimos enviar tu puja');
+    expect(bidError()).toContain('No pudimos enviar tu puja');
 
     placeBid.mockImplementation(() => accepted(245));
     await bid(245);
@@ -167,18 +170,84 @@ describe('AuctionRoom', () => {
     expect(keysSent()[0]).not.toBe(keysSent()[1]);
   });
 
-  it('shows the minimum the server gives with BID_TOO_LOW', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    placeBid.mockImplementation(() =>
-      Promise.reject({ code: 'BID_TOO_LOW', message: 'Tu puja es menor que la puja mínima.', params: { minimum: 260 } }),
-    );
-    await renderRoom();
+  describe('failed bid feedback (GPW-76)', () => {
+    const tooLow = () =>
+      Promise.reject({ code: 'BID_TOO_LOW', message: 'Tu puja es menor que la puja mínima.', params: { minimum: 260 } });
 
-    await bid(245);
-    await settle();
+    it('keeps the reason next to the form and the server price after a rejected bid', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      placeBid.mockImplementation(() => Promise.reject({ code: 'AUCTION_CLOSED', message: 'La subasta ya está cerrada.' }));
+      await renderRoom();
 
-    expect(placeBid).toHaveBeenCalledTimes(1);
-    expect(toast()).toContain('puja mínima de $260');
+      await bid(300);
+      await settle();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(6000);
+      });
+
+      expect(bidError()).toBe('La subasta ya está cerrada.');
+      expect(container.querySelector('#bid-error')?.getAttribute('role')).toBe('alert');
+      expect(amountField().getAttribute('aria-describedby')).toBe('bid-error');
+      expect(price()).toBe('$240');
+      expect(toast()).toBe('');
+    });
+
+    it('clears the reason when the buyer changes the amount', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      placeBid.mockImplementation(tooLow);
+      await renderRoom();
+      await bid(245);
+      await settle();
+
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(amountField(), '270');
+      await act(async () => {
+        amountField().dispatchEvent(new Event('input', { bubbles: true }));
+      });
+
+      expect(container.querySelector('#bid-error')).toBeNull();
+    });
+
+    it('shows the minimum of BID_TOO_LOW, puts it in the field and focuses it', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      placeBid.mockImplementation(tooLow);
+      await renderRoom();
+
+      await bid(245);
+      await settle();
+
+      expect(placeBid).toHaveBeenCalledTimes(1);
+      expect(bidError()).toContain('puja mínima de $260');
+      expect(amountField().value).toBe('260');
+      expect(document.activeElement).toBe(amountField());
+    });
+
+    it('bids the server minimum with one more click', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      placeBid.mockImplementationOnce(tooLow).mockImplementationOnce(() => accepted(260));
+      await renderRoom();
+      await bid(245);
+      await settle();
+
+      await act(async () => {
+        container.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      });
+      await settle();
+
+      expect(placeBid).toHaveBeenLastCalledWith('test-token', 'auc-1', 260, expect.any(String));
+      expect(container.querySelector('#bid-error')).toBeNull();
+    });
+
+    it('shows a plain sentence, not the technical error, when the server fails', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      placeBid.mockImplementation(() => Promise.reject(new Error('POST /api/auctions/auc-1/bids failed with HTTP 500')));
+      await renderRoom();
+
+      await bid(245);
+      await settle();
+
+      expect(bidError()).toBe('No pudimos enviar tu puja. Intenta de nuevo.');
+      expect(container.textContent).not.toContain('HTTP 500');
+    });
   });
 
   describe('closed result (GPW-134)', () => {
