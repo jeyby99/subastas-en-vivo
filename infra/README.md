@@ -2,6 +2,19 @@
 
 Containers and deployment definitions (Docker, AWS).
 
+## Addresses of QA and PROD
+
+QA and PROD run on Elastic Beanstalk in the team AWS account (GPW-196). Use the HTTPS address
+(GPW-121); the fixed IP is the one in the instructor's workbook and answers over plain HTTP only.
+
+| Environment | HTTPS address | Fixed IP (HTTP) |
+|---|---|---|
+| QA | https://d3c4b42o70et93.cloudfront.net (CloudFront, GPW-138) | http://184.196.224.172 |
+| PROD | https://live-auctions-prod.us-east-1.elasticbeanstalk.com (Let's Encrypt, from the next release to `main`) | http://32.198.246.37 |
+
+Both HTTPS addresses send `Strict-Transport-Security: max-age=31536000` and redirect `http://` to
+`https://`. Details: [beanstalk/README.md](beanstalk/README.md#https-gpw-121).
+
 | Path | Purpose |
 |---|---|
 | `deploy/deploy-web.sh` | Runs on the EC2 server over SSH: deploys a web image, checks `/health` and rolls back on failure. For the lab servers only: since GPW-196 the pipeline deploys to [Elastic Beanstalk](beanstalk/README.md) |
