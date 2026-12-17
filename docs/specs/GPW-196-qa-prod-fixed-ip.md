@@ -40,10 +40,10 @@ Not applicable: this task changes where the app runs, not the domain.
 |---|---|
 | Bundle `infra/beanstalk/docker-compose.yml` | Adds the `web` container (the Nginx image of `apps/web`, already used on the lab servers). It publishes port 80 and forwards `/api` and `/ws` to the `api` container, which no longer publishes a port. One bundle for both environments; the image tag is set per environment |
 | Beanstalk environments | `live-auctions-api-qa` (exists) and a new `live-auctions-prod`, both single instance |
-| Environment properties of PROD | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `APP_JWT_SECRET` (new values, different from QA), `APP_CORS_ALLOWED_ORIGINS` (the PROD IP), `APP_DOCS_ENABLED=false` (GPW-167) |
-| Environment property of QA | `APP_CORS_ALLOWED_ORIGINS` adds `http://<QA IP>` to the CloudFront address |
+| Environment properties of PROD | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `APP_JWT_SECRET` (new values, different from QA), `APP_CORS_ALLOWED_ORIGINS` (the PROD IP and the Android and Windows apps), `APP_DOCS_ENABLED=false` (GPW-167) |
+| Environment property of QA | `APP_CORS_ALLOWED_ORIGINS` adds `http://<QA IP>` and the Android (`https://localhost`) and Windows (`app://web`) apps to the CloudFront address |
 | IAM | New role `live-auctions-prod-deploy`, trusted only by the `production` environment of the repository, allowed to update only the PROD environment |
-| CI | New job "Deploy PROD to Beanstalk" in `ci-cd.yml`, on push to `main`, in the `production` environment (it waits for the instructor or the reviewer of that environment). The QA job stays as it is |
+| CI | New job "Deploy PROD to Beanstalk" in `ci-cd.yml`, on push to `main`, in the `production` environment (it waits for the instructor or the reviewer of that environment). The lab jobs `deploy-qa` and `deploy-prod` are removed, and the GitHub release depends on the two Beanstalk jobs (decision on question 4) |
 
 ## Plan
 
@@ -54,7 +54,7 @@ Not applicable: this task changes where the app runs, not the domain.
 | Instance | `t3.small` (2 GiB) for both: three containers do not fit well in the 1 GiB of `t3.micro`. Memory limits: PostgreSQL 256 MiB, API 512 MiB, web 64 MiB |
 | PROD contents | Images tagged `prod`, built by the pipeline from `main` (run 49017086597 of release 1.0.0 already pushed them). PROD is created once with the creation script and those images; after that, only the pipeline of `main` updates it |
 | When PROD updates itself | The new PROD job lives in `dev` and reaches `main` with the next release that the instructor approves. Until then PROD stays on release 1.0.0, which is correct: PROD runs only what was approved |
-| Lab servers | They stay as they are. GPW-173 (Joel) can still deploy release 1.0.0 there; the workbook will list the team account |
+| Lab servers | Replaced by the team account (decision on question 4). The pipeline stops deploying to them; GPW-173 (Joel) uses them one last time to publish release 1.0.0 |
 | HTTPS | Out of scope: both IPs answer on HTTP, port 80. If the instructor puts Cloudflare in front of the IPs, Cloudflare gives HTTPS; then its host names are added to `APP_CORS_ALLOWED_ORIGINS` |
 | Cost | Free-plan credits, not real money. About USD 0.65 a day per environment (`t3.small`, its public IPv4 and an 8 GiB disk), so about USD 40 a month for both. With USD 180 of credits that is over four months. CloudFront and S3 stay in the free tier |
 | Team access | An IAM group `live-auctions-devops` with a policy limited to the two environments, the web bucket and the distribution, and an MFA condition. One IAM user per teammate who needs it (console only, no access keys), each with a password the teammate sets on first sign-in. Nobody gets the root user or the owner's password. Changes to the app keep going through the pipeline; the console is for checking health, logs and environment properties |
@@ -90,14 +90,14 @@ Not applicable: this task changes where the app runs, not the domain.
 
 - HTTPS on the IP addresses, and a domain of our own (GPW-121).
 - A load balancer, auto scaling and Amazon RDS (cost).
-- Turning off the lab servers (GPW-173 still uses them).
+- Deleting the lab servers (GPW-173 uses them one last time).
 - Swagger UI in PROD (GPW-167: off until HTTPS).
 
 ## Open questions
 
-Approved with these questions open. Until Joel answers 3 and 4, the plan uses the defaults written in each one.
+Approved with these questions open. Until Joel answers 3, the plan uses its default.
 
 1. Does the instructor need a bare IP, or is a host name also fine? The plan gives IPs, which work for both cases.
 2. Will the instructor put Cloudflare in front of the IPs? If so, the host names he creates go into `APP_CORS_ALLOWED_ORIGINS`.
 3. Which teammates need console access, and to which environment? Default: no IAM user is created until a teammate asks; access is read and operate (health, logs, restart), not delete.
-4. Joel: after this, should GPW-173 still deploy release 1.0.0 to the lab, or does PROD in the team account replace it? Default: the lab is left as it is.
+4. Joel: after this, should GPW-173 still deploy release 1.0.0 to the lab, or does PROD in the team account replace it? **Answered by Joel on 2026-12-15 (review of pull request #157):** the team account replaces the lab for QA and PROD, because the lab credits are almost gone. GPW-173 publishes release 1.0.0 in one last lab session.

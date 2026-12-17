@@ -262,7 +262,7 @@ Findings on 2026-12-02:
 **Why this control.** Deploying the exact tested image by its commit tag, and not by a mutable tag like `latest`, means what we tested is what runs. Android installs an update only if it is signed with the same key as the installed app, so a stable release key kept out of the repository stops a tampered APK from replacing the real PROD app, and the certificate fingerprint in the job summary lets anyone check where an APK came from. Branch protection closes the gap where someone can merge to `main` without review (US-01 AC2). It also matters for the key: repository secrets reach any run from a branch of this repository, including a pull request that edits the workflow, so the step condition only keeps the key out of normal pull request and `dev` runs. Who can push, and review of workflow changes, is what keeps the key from leaking. A later step is to move the four secrets into a GitHub environment that only `test` and `main` can use.
 
 **Where.**
-- `.github/workflows/ci-cd.yml` and `deploy-web.yml`, and `apps/web/src/lib/queries.ts` (`applyEvent`): done.
+- `.github/workflows/ci-cd.yml` and `deploy-api-beanstalk.yml`, and `apps/web/src/lib/queries.ts` (`applyEvent`): done.
 - APK signing: `apps/mobile/android/app/build.gradle` (`signingConfigs.release`) and the `android-apk` job of `ci-cd.yml`: done. Setup and key rotation: [`apps/mobile/README.md`](../../apps/mobile/README.md#release-signing). The release key itself is created by the repository admin.
 - Branch protection: done in the GitHub settings (GPW-124).
 

@@ -14,8 +14,9 @@ The page goes from the widest view to the most detailed one:
 ## 1. Infrastructure, high level
 
 Three providers: GitHub keeps the code and runs the pipeline, Docker Hub keeps the images, and AWS
-runs them. AWS is split in two accounts: the team account keeps a QA environment that is always on,
-and the AWS Academy lab keeps the QA and PROD servers of GPW-113, which stop when the lab session ends.
+runs them. The team AWS account keeps QA and PROD, always on, each with a fixed IP (GPW-196). The
+servers of GPW-113 in the AWS Academy lab stop when the lab session ends, and the pipeline no longer
+deploys to them.
 
 ```mermaid
 flowchart LR
@@ -33,11 +34,11 @@ flowchart LR
         Img["Repositories<br/>live-auctions-web<br/>live-auctions-api"]
     end
 
-    subgraph Team["AWS, team account · Region us-east-1 (N. Virginia) · QA, always on"]
+    subgraph Team["AWS, team account · Region us-east-1 (N. Virginia) · QA and PROD, always on"]
         CF["CloudFront"]
         S3["S3<br/>web app files"]
-        EB["Elastic Beanstalk<br/>API + PostgreSQL"]
-        IAM["IAM<br/>OIDC provider + deploy role"]
+        EB["Elastic Beanstalk, QA and PROD<br/>web + API + PostgreSQL"]
+        IAM["IAM<br/>OIDC provider + one deploy<br/>role per environment"]
     end
 
     subgraph Lab["AWS Academy lab · Region us-east-1 · QA and PROD (GPW-113)"]
@@ -47,13 +48,13 @@ flowchart LR
 
     Stripe["Stripe<br/>test mode"]
 
-    Internet -->|HTTPS| CF
+    Internet -->|"HTTPS (QA)"| CF
+    Internet -->|"HTTP, fixed IP of QA or PROD"| EB
     Internet -->|"HTTP (while the lab runs)"| ALB
     GA -->|"docker push"| Img
     GA -->|"OIDC, temporary credentials"| IAM
     GA -->|"upload the build"| S3
     GA -->|"new version"| EB
-    GA -->|"SSH: docker compose pull, up"| EC2
     Img -->|"docker pull"| EB
     Img -->|"docker pull"| EC2
     CF --> S3
@@ -67,7 +68,8 @@ flowchart LR
 | GitHub repository | Code, pull requests, branch rules: `dev` (integration), `test` (QA), `main` (PROD) | all |
 | GitHub Actions | Tests, builds the images and the apps, deploys | all |
 | Docker Hub | Registry of the tested images, tagged `qa`, `prod` and `sha-<commit>` | all |
-| CloudFront + S3 + Elastic Beanstalk | The QA that the review and the demo use; it does not stop | QA (team account) |
+| CloudFront + S3 | The web app of QA over HTTPS | QA (team account) |
+| Elastic Beanstalk | The whole app of each environment on its fixed IP; QA is also the API of CloudFront | QA and PROD (team account) |
 | EC2 servers of the lab | The QA and PROD servers of GPW-113, one Docker Compose per server | QA and PROD (lab) |
 | Stripe | Charges the winner in test mode; confirms with a signed webhook | QA |
 
@@ -168,7 +170,7 @@ flowchart LR
     IGW --> ALB
     ALB --> Web
     ALB --> Api
-    Team -->|"SSH 22<br/>(also the deploy job)"| EC2
+    Team -->|"SSH 22"| EC2
     ALB -.- AZ2
 ```
 
@@ -204,10 +206,9 @@ flowchart LR
     APK["Android APK"]
     EXE["Windows app"]
     PUB["Docker Hub:<br/>push the tested images"]
-    DQ["Deploy QA<br/>(lab, SSH)"]
     DS3["Deploy QA web to S3<br/>(OIDC)"]
-    DEB["Deploy QA API to Beanstalk<br/>(OIDC)"]
-    DP["Deploy PROD<br/>(lab, SSH, main only)"]
+    DEB["Deploy QA to Beanstalk<br/>(OIDC)"]
+    DP["Deploy PROD to Beanstalk<br/>(OIDC, main only, approved)"]
     REL["GitHub release<br/>APK and Windows app"]
 
     Push --> V & WT & AT
@@ -217,14 +218,15 @@ flowchart LR
     WT & V --> APK & EXE
     DI --> E2E & K6
     E2E & K6 & AI & V --> PUB
-    PUB --> DQ & DEB & DP
+    PUB --> DEB & DP
     E2E & K6 --> DS3
-    DQ & DP & APK & EXE --> REL
+    DEB & DP & APK & EXE --> REL
 ```
 
 Other workflows: `pr-checks.yml` (title and branch name of each pull request), `api-integration.yml`
 (the Postman collection with Newman), `aws-environment.yml` (creates or deletes the lab stack), and the
-reusable `deploy-web.yml`, `deploy-web-s3.yml` and `deploy-api-beanstalk.yml`.
+reusable `deploy-web-s3.yml` and `deploy-api-beanstalk.yml`. `deploy-web.yml` (SSH to the lab) is no longer
+called.
 
 ## 4. Software, high level
 

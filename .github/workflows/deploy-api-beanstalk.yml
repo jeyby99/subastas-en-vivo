@@ -1,9 +1,11 @@
-# Reusable job, called by ci-cd.yml after the API image of a push to test is on Docker Hub (GPW-139).
-# Writes that image's tag into the Beanstalk bundle, uploads the bundle as a new application version
-# and switches the environment to it. Beanstalk pulls the image and restarts the containers.
+# Reusable job, called by ci-cd.yml after the images of a push to test (QA) or main (PROD) are on
+# Docker Hub (GPW-139, GPW-196). Writes those images' tags into the Beanstalk bundle, uploads it as a
+# new application version and switches the environment to it. Beanstalk pulls the images and restarts
+# the containers; the instance keeps its Elastic IP.
 #
 # No AWS keys are stored in GitHub: like deploy-web-s3.yml, the job trades a short-lived OpenID
-# Connect token for temporary credentials of the IAM role that only trusts the "qa" environment.
+# Connect token for temporary credentials of an IAM role that trusts only one GitHub environment
+# ("qa" or "production").
 # The database password and the JWT key are environment properties of Beanstalk, not inputs here.
 # Setup, costs and teardown: infra/beanstalk/README.md
 name: Deploy API to Beanstalk
@@ -12,7 +14,7 @@ on:
   workflow_call:
     inputs:
       environment:
-        description: GitHub environment of the deployment (qa)
+        description: GitHub environment of the deployment (qa or production)
         required: true
         type: string
       aws-role-arn:
@@ -20,7 +22,16 @@ on:
         required: true
         type: string
       image:
-        description: API image pushed to Docker Hub (<user>/live-auctions-api:sha-<commit>)
+        description: API image pushed to Docker Hub (<user>/live-auctions-api:sha-<commit>); empty keeps the environment tag (qa or prod)
+        required: false
+        type: string
+        default: ""
+      web-image:
+        description: Web image pushed to Docker Hub (<user>/live-auctions-web:sha-<commit>)
+        required: true
+        type: string
+      image-tag:
+        description: Environment tag of the images (qa or prod), used for the API when no API image was built
         required: true
         type: string
       application:
@@ -54,7 +65,9 @@ jobs:
       id-token: write # lets the job request the OIDC token for AWS
     env:
       AWS_REGION: us-east-1
-      IMAGE: ${{ inputs.image }}
+      API_IMAGE: ${{ inputs.image }}
+      WEB_IMAGE: ${{ inputs.web-image }}
+      ENV_TAG: ${{ inputs.image-tag }}
       APPLICATION: ${{ inputs.application }}
       BEANSTALK_ENVIRONMENT: ${{ inputs.beanstalk-environment }}
       BUCKET: ${{ inputs.bucket }}
@@ -65,16 +78,24 @@ jobs:
       - name: Build the bundle
         id: bundle
         run: |
-          IMAGE_TAG="${IMAGE##*:}"
-          case "$IMAGE_TAG" in sha-*) ;; *) echo "::error::Unexpected image tag: $IMAGE_TAG"; exit 1 ;; esac
-          label="$IMAGE_TAG-run$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          case "$ENV_TAG" in qa|prod) ;; *) echo "::error::Unexpected environment tag: $ENV_TAG"; exit 1 ;; esac
+          WEB_TAG="${WEB_IMAGE##*:}"
+          # Without a new API image the API keeps the environment tag, the last one pushed for it.
+          API_TAG="${API_IMAGE:+${API_IMAGE##*:}}"
+          API_TAG="${API_TAG:-$ENV_TAG}"
+          for tag in "$WEB_TAG" "$API_TAG"; do
+            case "$tag" in sha-*|qa|prod) ;; *) echo "::error::Unexpected image tag: $tag"; exit 1 ;; esac
+          done
+          label="$WEB_TAG-run$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           mkdir -p "$RUNNER_TEMP/bundle"
-          sed "s|live-auctions-api:qa|live-auctions-api:$IMAGE_TAG|" infra/beanstalk/docker-compose.yml \
+          sed -e "s|live-auctions-api:qa|live-auctions-api:$API_TAG|" \
+              -e "s|live-auctions-web:qa|live-auctions-web:$WEB_TAG|" infra/beanstalk/docker-compose.yml \
             > "$RUNNER_TEMP/bundle/docker-compose.yml"
-          grep -q "live-auctions-api:$IMAGE_TAG" "$RUNNER_TEMP/bundle/docker-compose.yml"
+          grep -q "live-auctions-api:$API_TAG" "$RUNNER_TEMP/bundle/docker-compose.yml"
+          grep -q "live-auctions-web:$WEB_TAG" "$RUNNER_TEMP/bundle/docker-compose.yml"
           (cd "$RUNNER_TEMP/bundle" && zip -q "$RUNNER_TEMP/$label.zip" docker-compose.yml)
           echo "label=$label" >> "$GITHUB_OUTPUT"
-          echo "tag=$IMAGE_TAG" >> "$GITHUB_OUTPUT"
+          echo "Images: api \`$API_TAG\`, web \`$WEB_TAG\`" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Get temporary AWS credentials (OIDC)
         uses: aws-actions/configure-aws-credentials@v6
@@ -91,7 +112,7 @@ jobs:
           aws s3 cp "$RUNNER_TEMP/$LABEL.zip" "s3://$BUCKET/$key"
           aws elasticbeanstalk create-application-version --application-name "$APPLICATION" \
             --version-label "$LABEL" --source-bundle "S3Bucket=$BUCKET,S3Key=$key" \
-            --description "API image $IMAGE, commit $GITHUB_SHA"
+            --description "Images api and web of commit $GITHUB_SHA ($ENV_TAG)"
           aws elasticbeanstalk update-environment --environment-name "$BEANSTALK_ENVIRONMENT" \
             --version-label "$LABEL" > /dev/null
           aws elasticbeanstalk wait environment-updated --environment-names "$BEANSTALK_ENVIRONMENT"
@@ -103,12 +124,14 @@ jobs:
         run: |
           read -r running health cname < <(aws elasticbeanstalk describe-environments \
             --environment-names "$BEANSTALK_ENVIRONMENT" \
-            --query 'Environments[0].[VersionLabel,Health,CNAME]' --output text)
+            --query 'Environments[0].[VersionLabel,Health,EndpointURL]' --output text)
           echo "Running $running, health $health"
           if [ "$running" != "$LABEL" ]; then
             echo "::error::Beanstalk rolled back to $running. See its events and logs in the console."
             exit 1
           fi
-          curl -fsS --retry 10 --retry-delay 6 --retry-all-errors -o /dev/null "http://$cname/actuator/health"
-          curl -fsS --retry 3 --retry-delay 3 -o /dev/null "http://$cname/api/auctions"
-          echo "API on Beanstalk: http://$cname (version \`$LABEL\`, health $health)" >> "$GITHUB_STEP_SUMMARY"
+          # The single instance answers on its Elastic IP: /health is Nginx, /api/auctions goes through
+          # Nginx to the API and the database.
+          curl -fsS --retry 10 --retry-delay 6 --retry-all-errors -o /dev/null "http://$cname/health"
+          curl -fsS --retry 10 --retry-delay 6 --retry-all-errors -o /dev/null "http://$cname/api/auctions"
+          echo "App on Beanstalk: http://$cname (version \`$LABEL\`, health $health)" >> "$GITHUB_STEP_SUMMARY"
