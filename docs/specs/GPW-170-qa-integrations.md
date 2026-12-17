@@ -216,6 +216,24 @@ These are the criteria of GPW-170, made testable. Criteria 7 and 8 make explicit
 | t3.micro memory with Sentry and Stripe on | No new container; the API keeps its 512 MiB limit. Watch health after GPW-171 |
 | QA environment stopped or out of credits during the week | Agreed in the Sprint 4 record: keep QA on only while GPW-170 and GPW-175 need it, check cost daily |
 
+## Implementation notes (2026-12-16)
+
+Found while building the pull request, after GPW-196 moved QA and PROD to one shared bundle. The
+acceptance criteria do not change.
+
+- **The bundle now serves PROD too.** Every default still keeps its feature off, and PROD sets none of
+  the eight properties. `scripts/check-beanstalk-bundle.sh` proves both cases in CI (job *Beanstalk
+  bundle - safe defaults*), and both Beanstalk deployments wait for it. `SENTRY_ENVIRONMENT` keeps the
+  approved default `qa`; the README says that any other environment that sets `SENTRY_DSN` sets it too.
+- **Order in QA.** `create-environment.sh qa` (GPW-196) already sets `APP_DOCS_ENABLED=true`, and the
+  API refuses to start with docs on and no login. So "merging before GPW-171 cannot break QA" holds for
+  `dev`, but **the promotion to `test` must wait until GPW-171 sets `APP_DOCS_USER` and
+  `APP_DOCS_PASSWORD`**. Otherwise the QA API does not start and the deployment job fails.
+- **CORS** for the apps was already applied by GPW-196; checked on 2026-12-16 through CloudFront:
+  `https://localhost` and `app://web` answer `200`, an unknown origin `403`.
+- **QA before the change** (2026-12-16, through CloudFront): `/api/docs` `404`, unsigned webhook `400`,
+  `/ws` handshake `101`, `/api/auctions` `200`.
+
 ## Open questions, answered by the Product Owner (2026-12-16)
 
 1. **CORS:** may GPW-171 include the change to `APP_CORS_ALLOWED_ORIGINS` (adding `https://localhost,app://web`) as an eighth property?

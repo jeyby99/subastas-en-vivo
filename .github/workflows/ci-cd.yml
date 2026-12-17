@@ -2,6 +2,7 @@
 #
 #   0. Version:                MAJOR.MINOR.PATCH from the pull request titles (scripts/release-version.sh)
 #   1. Quality (in parallel):  web unit tests + coverage + npm audit | API tests (Maven) | SonarCloud
+#                              | Beanstalk bundle: safe defaults for QA and PROD (GPW-170)
 #   2. Build:                  Docker images of apps/web and apps/api, built once, scanned with Trivy
 #                              and reused below
 #                              | Android APKs: QA debug, PROD release signed and verified (apps/mobile, run artifacts)
@@ -171,6 +172,18 @@ jobs:
           path: apps/api/target/*-reports/
           if-no-files-found: ignore
           retention-days: 7
+
+  # GPW-170: the Beanstalk bundle serves QA and PROD. Checks, without starting anything, that with no
+  # environment property every optional feature (Swagger UI, Stripe, Sentry) stays off, and that each
+  # value set reaches only the api container. Both Beanstalk deployments wait for it.
+  beanstalk-bundle:
+    name: Beanstalk bundle - safe defaults
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check the Compose file of QA and PROD
+        run: bash scripts/check-beanstalk-bundle.sh
 
   sonarcloud:
     name: SonarCloud analysis
@@ -717,7 +730,7 @@ jobs:
   # CloudFront web app. Since GPW-196 the pipeline no longer deploys to the AWS Academy lab.
   deploy-api-beanstalk:
     name: Deploy QA to Beanstalk
-    needs: publish-image
+    needs: [publish-image, beanstalk-bundle]
     if: github.event_name == 'push' && github.ref_name == 'test' && needs.publish-image.outputs.image != ''
     uses: ./.github/workflows/deploy-api-beanstalk.yml
     permissions:
@@ -738,7 +751,7 @@ jobs:
   # environment, so no other branch can deploy PROD.
   deploy-prod-beanstalk:
     name: Deploy PROD to Beanstalk
-    needs: publish-image
+    needs: [publish-image, beanstalk-bundle]
     if: github.event_name == 'push' && github.ref_name == 'main' && needs.publish-image.outputs.image != ''
     uses: ./.github/workflows/deploy-api-beanstalk.yml
     permissions:

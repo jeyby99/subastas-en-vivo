@@ -34,7 +34,8 @@ flowchart LR
 | Images | Built from `test` (`sha-<commit>`, first version `qa`) | Built from `main` (`sha-<commit>`, first version `prod`) |
 | Deployed by | Job **Deploy QA to Beanstalk**, every push to `test` | Job **Deploy PROD to Beanstalk**, every push to `main`, after the reviewer of the `production` environment approves it |
 | GitHub environment and IAM role | `qa`, `live-auctions-web-qa-deploy` | `production`, `live-auctions-prod-deploy` |
-| Swagger UI | On (behind its own login, GPW-132) | Off until PROD has HTTPS (GPW-167) |
+| Swagger UI | On once its login is set (GPW-132, [GPW-170](#payments-monitoring-and-api-docs-in-qa-gpw-170)) | Off until PROD has HTTPS (GPW-167) |
+| Stripe charge (test mode) and Sentry | On once their properties are set (GPW-170) | Off: no property set |
 | Also used by | The CloudFront web app (`/api/*` and `/ws*`) | Nothing else |
 
 Shared by both:
@@ -70,6 +71,69 @@ Git, in GitHub or in any log. The CI jobs only change the version, so they never
 
 To read or change them: **Elastic Beanstalk > Environments > (environment) > Configuration >
 Updates, monitoring, and logging > Environment properties**.
+
+## Payments, monitoring and API docs in QA (GPW-170)
+
+The bundle passes eight more properties to the api container ([spec](../../docs/specs/GPW-170-qa-integrations.md)).
+Each default turns its feature **off**, so an environment that does not set the property runs as
+before. Only QA sets them (GPW-171, by the account owner); **PROD sets none of them**: payments stay
+off and Swagger UI stays off until PROD has HTTPS (GPW-167, GPW-121).
+[`scripts/check-beanstalk-bundle.sh`](../../scripts/check-beanstalk-bundle.sh) checks these defaults
+in CI, and both deployments wait for it.
+
+| Property | Default in the bundle | Secret | QA value comes from |
+|---|---|---|---|
+| `STRIPE_SECRET_KEY` | empty: auctions close without a charge | Yes | Stripe Dashboard, **test mode**, Developers > API keys. Only `sk_test_…`: the API refuses to start with any other key |
+| `STRIPE_WEBHOOK_SECRET` | empty: every webhook answers `400` | Yes | Signing secret (`whsec_…`) of the QA endpoint below |
+| `SENTRY_DSN` | empty: nothing is sent | Not a password, kept out of Git | Sentry project `live-auctions-api`, Settings > Client Keys (DSN) |
+| `SENTRY_ENVIRONMENT` | `qa` | No | Default. An environment that sets `SENTRY_DSN` and is not QA must set it too (PROD: `prod`) |
+| `APP_DOCS_ENABLED` | `false`: `/api/docs` answers `404` | No | `true` (already set by `create-environment.sh qa`) |
+| `APP_DOCS_USER` | empty | No | A user name chosen by the account owner |
+| `APP_DOCS_PASSWORD` | empty | Yes | `openssl rand -base64 24`, run in CloudShell, so it never leaves the account |
+| `APP_MONITORING_STARTUP_CHECK` | `false` | No | `true` for one restart during the Sentry check, then `false` |
+
+> [!IMPORTANT]
+> **Order in QA.** `create-environment.sh qa` already sets `APP_DOCS_ENABLED=true`, and with docs on
+> the API refuses to start without `APP_DOCS_USER` and `APP_DOCS_PASSWORD`. Set both (GPW-171)
+> **before** the first version of this bundle reaches QA, or the API of QA does not start and the
+> deployment job fails. To go back: deploy the previous version, or set `APP_DOCS_ENABLED=false`.
+
+Where each piece lives:
+
+```mermaid
+flowchart LR
+    S[Stripe Dashboard<br/>test mode] -->|"sk_test_, whsec_<br/>private channel"| P
+    Y[Sentry projects] -->|"API DSN<br/>private channel"| P
+    P[Beanstalk environment properties<br/>QA only, set by the account owner] -->|".env on the server"| C[docker-compose.yml<br/>api service]
+    C --> A[Spring Boot API]
+    G[GitHub repository variables<br/>VITE_API_BASE_URL_QA, VITE_SENTRY_DSN_QA] -->|build time| W[QA web, APK, Windows app]
+    A -->|errors| Y
+    S -->|"signed webhook, HTTPS<br/>CloudFront /api/webhooks/stripe"| A
+```
+
+- **Stripe webhook endpoint (test mode):** `https://d3c4b42o70et93.cloudfront.net/api/webhooks/stripe`,
+  events `payment_intent.succeeded` and `payment_intent.payment_failed`. Stripe needs HTTPS, so it
+  uses the CloudFront address, never the fixed IP.
+- **Allowed origins:** QA already accepts the Android (`https://localhost`) and Windows (`app://web`)
+  apps (GPW-196); nothing to change for GPW-170.
+- **Use the CloudFront address for the docs login.** The fixed IP is plain HTTP, so HTTP Basic would
+  travel unencrypted there.
+- The values go from whoever creates them to the account owner through a private channel only, never
+  in the team chat, Jira, Confluence, Git or screenshots. The deployment jobs never read them.
+
+Checks in QA, after the properties and the promotion to `test`:
+
+```bash
+QA=https://d3c4b42o70et93.cloudfront.net
+curl -i "$QA/api/docs"                                      # 401 and WWW-Authenticate: Basic
+curl -i -u "<docs user>" "$QA/api/docs/index.html"          # 200 (curl asks for the password)
+curl -i -H "Authorization: Bearer <JWT>" "$QA/api/docs"     # 401: a user token does not open the docs
+curl -i -X POST "$QA/api/webhooks/stripe" -d '{}'           # 400: no Stripe-Signature, nothing changes
+```
+
+The end-to-end checks (a paid auction, Sentry events, the apps) are in the test plan of the spec.
+To turn one feature off in QA without a new version, clear its property: empty `STRIPE_SECRET_KEY`,
+`APP_DOCS_ENABLED=false` or empty `SENTRY_DSN`.
 
 ## Create them (once each)
 
