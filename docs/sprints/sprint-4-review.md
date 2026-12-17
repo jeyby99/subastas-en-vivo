@@ -42,7 +42,7 @@ Rules:
 | GPW-174 Tech Lead review | Joel | *Pending* (*Listo* in Jira, ready for acceptance) | Reviews and merges of 2026-12-15 and 2026-12-16; `dev` is protected. |
 | GPW-175 Release checklist in QA | Steven | *Pending* | Waits for the promotion to `test`. |
 | GPW-176 Backlog, specs and this review | Jhon | *Pending* | Specs of GPW-170 and GPW-167 approved (#163, merged on 2026-12-16). The backlog is ordered (decision 4). Missing: the final version of this document. |
-| GPW-196 QA and PROD with a fixed IP | Jhon | *Pending* | #157, merged on 2026-12-16. Both environments run with their own IP. A budget alert of USD 50 a month is set. Missing: the owner's e-mail check of the alert, the addresses in the instructor's workbook and the first run of the new deployment jobs. |
+| GPW-196 QA and PROD with a fixed IP | Jhon | *Pending* | #157, merged on 2026-12-16. Both environments run with their own IP. The budget alert of USD 50 a month is set and its e-mail address is verified, and both addresses are in the instructor's workbook (2026-12-17). Missing: the first run of the new deployment jobs. |
 
 ### Cloud platforms practice (GPW-177)
 
