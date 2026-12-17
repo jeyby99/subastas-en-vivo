@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Joel Paredes |
 | Reviewer | Julián Guevara |
-| Approved by (Product Owner) and date | |
+| Approved by (Product Owner) and date | Jhon Ávila, 2026-12-16 (GPW-176), on the condition that Swagger UI stays off in PROD until PROD is served over HTTPS (GPW-121) |
 | Jira | GPW-167, follows GPW-132; blocked by GPW-121 |
 | Requirements | Requirement 18 of the course (documentation such as Swagger); instructor's request in the Sprint 3 review; OWASP Top 10 2025 A02 Security Misconfiguration (`docs/security/owasp.md`) |
 

@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Julián Guevara (Scrum Master + DevOps) |
 | Reviewer | Joel Paredes (Tech Lead) |
-| Approved by (Product Owner) and date | Pending: Jhon Avila (GPW-176) |
+| Approved by (Product Owner) and date | Jhon Ávila, 2026-12-16 (GPW-176), with the decisions at the end of this document |
 | Jira | GPW-170; sub-task GPW-171; stories GPW-84 (US-26), GPW-81 (US-23), GPW-83 (US-25) |
 | Requirements | Course requirements 7 (payment gateway), 14 (webhooks), 16 (monitoring) and 18 (Swagger); built in GPW-133, GPW-142 and GPW-132; OWASP A02 and A09 (`docs/security/owasp.md`) |
 
@@ -141,7 +141,7 @@ These are the criteria of GPW-170, made testable. Criteria 7 and 8 make explicit
 
 ## Tasks
 
-- [ ] Spec approved by the Product Owner (GPW-176), reviewed by Joel
+- [x] Spec approved by the Product Owner (GPW-176), reviewed by Joel
 - [ ] Stripe test-mode webhook endpoint registered; secrets handed to Jhon privately
 - [ ] Pull request: `infra/beanstalk/docker-compose.yml`, `infra/beanstalk/README.md`, `infra/qa.env.example`, `docs/ci-cd/README.md`
 - [ ] GPW-171 properties and the CORS change applied by Jhon; health Green
@@ -216,9 +216,13 @@ These are the criteria of GPW-170, made testable. Criteria 7 and 8 make explicit
 | t3.micro memory with Sentry and Stripe on | No new container; the API keeps its 512 MiB limit. Watch health after GPW-171 |
 | QA environment stopped or out of credits during the week | Agreed in the Sprint 4 record: keep QA on only while GPW-170 and GPW-175 need it, check cost daily |
 
-## Open questions for the Product Owner
+## Open questions, answered by the Product Owner (2026-12-16)
 
-1. **CORS:** may GPW-171 include the change to `APP_CORS_ALLOWED_ORIGINS` (adding `https://localhost,app://web`) as an eighth property? Without it the apps cannot call the QA API.
-2. **GitHub variables:** who creates `VITE_API_BASE_URL_QA` and `VITE_SENTRY_DSN_QA`? It must be a repository admin, presumably Joel as the repository owner.
-3. **Docs password:** may Jhon generate it in CloudShell, so it never leaves the AWS account? GPW-171 says the values come from Julián.
-4. **Failed payment demo:** is the GPW-133 integration test enough evidence for the failure path (criterion 2)? Showing it live in QA would need a test-only switch in the code, which is outside this task.
+1. **CORS:** may GPW-171 include the change to `APP_CORS_ALLOWED_ORIGINS` (adding `https://localhost,app://web`) as an eighth property?
+   **Yes.** It is already applied: GPW-196 added both origins to QA on 2026-12-15, and QA answers them with `200`.
+2. **GitHub variables:** who creates `VITE_API_BASE_URL_QA` and `VITE_SENTRY_DSN_QA`?
+   **Joel**, as the repository admin.
+3. **Docs password:** may Jhon generate it in CloudShell, so it never leaves the AWS account?
+   **Yes.** Julián only has to send Jhon the Stripe and Sentry values, through the private channel.
+4. **Failed payment demo:** is the GPW-133 integration test enough evidence for the failure path (criterion 2)?
+   **Yes**, for this task. Criterion 2 still needs the signed event that changes nothing in QA. This decision does not change the criteria of US-26 (GPW-84).
