@@ -6,6 +6,7 @@ import { api, isApiError, isDemo, type Auction, type Bid, type User } from '../a
 import { minimumBid } from '../api/mock/engine';
 import { Countdown, ProductThumb, StatusBadge } from '../components/AuctionCard';
 import { Icon } from '../components/Icon';
+import { describeBidError } from '../lib/bidError';
 import { formatAgo, formatPrice, newIdempotencyKey } from '../lib/format';
 import { keys, useAuction, useBidHistory, useClosingFallback, useNow, useWatchAuction } from '../lib/queries';
 import { auctionResult } from '../lib/result';
@@ -91,14 +92,10 @@ interface BidPanelProps {
   onResult(toast: { kind: 'ok' | 'error'; text: string }): void;
 }
 
-/** Text for a failed bid. For BID_TOO_LOW the server says which amount is the minimum now. */
-function bidErrorText(error: unknown): string {
-  if (!isApiError(error)) return 'No pudimos enviar tu puja. Intenta de nuevo.';
-  const minimum = Number(error.params?.minimum);
-  if (error.code === 'BID_TOO_LOW' && error.params?.minimum != null && Number.isFinite(minimum)) {
-    return `Tu puja es menor que la puja mínima de ${formatPrice(minimum)}.`;
-  }
-  return error.message;
+/** Ids of the messages that describe the amount field, or undefined when there is none. */
+function describedBy(invalidAmount: boolean, failedBid: boolean): string | undefined {
+  const ids = [invalidAmount && 'bid-amount-error', failedBid && 'bid-error'].filter(Boolean);
+  return ids.length > 0 ? ids.join(' ') : undefined;
 }
 
 /** Organisms / Bid Panel. States: Open, Pending, Leading, Outbid, Won, Closed. */
@@ -115,7 +112,9 @@ function BidPanel({ auction, history, user, now, onResult }: BidPanelProps) {
   const myLastBid = user ? history.find((bid) => bid.bidderId === user.id) : undefined;
 
   const form = useForm<{ amount: number }>({ defaultValues: { amount: minimum } });
-  const { register, handleSubmit, setValue, formState } = form;
+  const { register, handleSubmit, setValue, setFocus, formState } = form;
+  // Why the last bid failed (GPW-76). It stays next to the form until the buyer changes the amount or bids again.
+  const [bidError, setBidError] = useState<string | null>(null);
 
   // Keep the suggested amount at the new minimum whenever someone else raises the price.
   useEffect(() => {
@@ -136,6 +135,7 @@ function BidPanel({ auction, history, user, now, onResult }: BidPanelProps) {
     // A retry sends the same variables, so the same key. Contract errors are final answers.
     retry: (failures, error) => failures < 1 && !isApiError(error),
     retryDelay: 1000,
+    onMutate: () => setBidError(null),
     onSuccess: (bid) => {
       attempt.current = null;
       onResult({ kind: 'ok', text: `Puja registrada. Eres el mejor postor con ${formatPrice(bid.amount)}.` });
@@ -143,7 +143,13 @@ function BidPanel({ auction, history, user, now, onResult }: BidPanelProps) {
     },
     onError: (error) => {
       if (isApiError(error)) attempt.current = null;
-      onResult({ kind: 'error', text: bidErrorText(error) });
+      const { text, minimum: serverMinimum } = describeBidError(error);
+      setBidError(text);
+      // The server knows the real minimum now: put it in the field so one click bids again.
+      if (serverMinimum !== null) {
+        setValue('amount', serverMinimum, { shouldValidate: false });
+        setFocus('amount');
+      }
       void client.invalidateQueries({ queryKey: keys.auction(auction.id) });
     },
   });
@@ -222,11 +228,12 @@ function BidPanel({ auction, history, user, now, onResult }: BidPanelProps) {
             step="1"
             min={minimum}
             aria-invalid={!!formState.errors.amount}
-            aria-describedby={formState.errors.amount ? 'bid-amount-error' : undefined}
+            aria-describedby={describedBy(!!formState.errors.amount, !!bidError)}
             {...register('amount', {
               valueAsNumber: true,
               required: 'Ingresa un monto.',
               min: { value: minimum, message: `La puja mínima es ${formatPrice(minimum)}.` },
+              onChange: () => setBidError(null),
             })}
           />
           <button className="btn btn-gold" type="submit" disabled={placeBid.isPending}>
@@ -235,6 +242,11 @@ function BidPanel({ auction, history, user, now, onResult }: BidPanelProps) {
           {formState.errors.amount && (
             <p id="bid-amount-error" className="field-error" role="alert">
               {formState.errors.amount.message}
+            </p>
+          )}
+          {bidError && (
+            <p id="bid-error" className="field-error" role="alert">
+              {bidError}
             </p>
           )}
           <p className="bid-note">
