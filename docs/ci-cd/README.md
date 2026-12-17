@@ -140,14 +140,15 @@ GPW-100, decision 3 of [the spec](../specs/GPW-100-catalog-api.md#decisions). Ev
 | Variable (repository) | Value | Used by |
 |---|---|---|
 | `VITE_API_MODE_QA` | `http` for the real API. Unset, empty or `mock`: sample data | QA web image, QA APK, QA Windows app |
-| `VITE_API_BASE_URL_QA` | `ApiGatewayUrl` of the QA stack, with its stage and no trailing `/`, for example `https://abc123.execute-api.us-east-1.amazonaws.com/qa` | QA APK and QA Windows app |
+| `VITE_API_BASE_URL_QA` | HTTPS address of the QA API, no trailing `/`: `https://d3c4b42o70et93.cloudfront.net` (CloudFront sends `/api/*` and `/ws*` to QA on Beanstalk, GPW-170). Not the fixed IP: it is plain HTTP, which the Android app blocks | QA APK and QA Windows app |
 | `VITE_API_MODE_PROD` | Same as QA | PROD web image, PROD APK, PROD Windows app |
-| `VITE_API_BASE_URL_PROD` | `ApiGatewayUrl` of the PROD stack, for example `https://abc123.execute-api.us-east-1.amazonaws.com/prod` | PROD APK and PROD Windows app |
+| `VITE_API_BASE_URL_PROD` | HTTPS address of the PROD API, once PROD has HTTPS (GPW-121); unset until then | PROD APK and PROD Windows app |
 
+- **QA (GPW-170):** `VITE_API_MODE_QA` is `http`. A repository admin creates `VITE_API_BASE_URL_QA` and `VITE_SENTRY_DSN_QA` (DSN of `live-auctions-web`); the next push to `test` builds the APK and the Windows app against the QA API, and the QA web image with Sentry on. Their origins (`https://localhost`, `app://web`) are already allowed by QA (GPW-196).
 - **Nothing set: every build stays in mock mode**, as in Sprint 1. Each build job writes the mode it used to its summary.
 - The browser build never gets an address: it calls `/api` and `/ws` on its own origin, and Nginx sends them to the API. So its Content-Security-Policy keeps `connect-src 'self'`, plus `https://*.sentry.io` for the error reports (GPW-142).
 - **Only the builds that deploy use `http`**: a push to `test` (QA) or `main` (PROD). Pull requests and `dev` always build with sample data, so the E2E tests, which run the web image without an API, keep their data. On a deployment build in `http` mode the E2E job skips the tests tagged `@mock-data` (list, search, detail and bid) and still runs the health, header, CSP and `/api` and `/ws` checks against the image that is pushed.
-- The apps need the address. In `http` mode without `VITE_API_BASE_URL_<env>`, an app build keeps the sample data and the job shows a warning, so the web app can use the real API before the API Gateway of that environment exists. A build fails if the address is not an `http(s)://` URL, and warns if it is not HTTPS (the Android app blocks mixed content). The CSP `<meta>` tag of ADR-0004 (GPW-126) reads the same variable, so the apps' `connect-src` allows that API origin.
+- The apps need the address. In `http` mode without `VITE_API_BASE_URL_<env>`, an app build keeps the sample data and the job shows a warning, so the web app can use the real API before the apps have an HTTPS address for that environment. A build fails if the address is not an `http(s)://` URL, and warns if it is not HTTPS (the Android app blocks mixed content). The CSP `<meta>` tag of ADR-0004 (GPW-126) reads the same variable, so the apps' `connect-src` allows that API origin.
 - Which values a run uses: the PROD ones for the web image on a push to `main`, for the PROD APK on every run, and for the Windows app on `main` and on pull requests into `main`; the QA ones everywhere else, including pull requests into `dev`.
 - They are **repository** variables, not variables of the `qa` and `production` environments, because GitHub gives environment variables only to jobs that deploy to that environment. `production` accepts only `main` and waits for a reviewer, and the PROD APK is built on every pull request, so the build jobs cannot use it.
 - Before turning `VITE_API_MODE_<env>` to `http`, the Beanstalk environment must be running the API, or the deployed web app gets `502` on `/api`. Running the E2E tests against the real API, so that the `@mock-data` tests also run on deployment builds, is a next step.
@@ -161,7 +162,7 @@ Errors of the web app (browser, Android and desktop) and of the API go to Sentry
 1. Create a Sentry organisation and two projects: `live-auctions-web` (platform *React*) and `live-auctions-api` (platform *Spring Boot*).
 2. In each project: *Settings > Client Keys (DSN)* gives the DSN. A DSN only lets someone send events to the project, but it is still kept in variables, never in the repository.
 3. Web: set the repository variables `VITE_SENTRY_DSN_QA` and `VITE_SENTRY_DSN_PROD` to the DSN of `live-auctions-web`. The next push to `test` or `main` builds it in.
-4. API: on each server, set `SENTRY_DSN` in `qa.env` or `prod.env` to the DSN of `live-auctions-api`, then restart the stack. `SENTRY_ENVIRONMENT` is already `qa` or `prod` in the Compose file.
+4. API: set the environment property `SENTRY_DSN` of the Beanstalk environment to the DSN of `live-auctions-api` (QA: GPW-171, by the account owner; see [infra/beanstalk](../../infra/beanstalk/README.md#payments-monitoring-and-api-docs-in-qa-gpw-170)). `SENTRY_ENVIRONMENT` defaults to `qa` in the Beanstalk bundle; any other environment that sets `SENTRY_DSN` sets it too. The lab Compose files (`qa.env`, `prod.env`) already set it to `qa` or `prod`.
 5. Alerts: in each project, *Alerts > Create Alert > Issues*, "A new issue is created", action "Send a notification to the team" by e-mail.
 
 **What is sent.**
@@ -172,7 +173,7 @@ Errors of the web app (browser, Android and desktop) and of the API go to Sentry
 
 **Check an environment.**
 1. Web: open the deployed app, open the browser console and run `setTimeout(() => { throw new Error('GPW-142 web check') })`.
-2. API: set `APP_MONITORING_STARTUP_CHECK=true` in `qa.env`, restart the API, then set it back to `false`. The API logs "Sentry check from live-auctions-api" at `ERROR`.
+2. API: set the environment property `APP_MONITORING_STARTUP_CHECK=true` (Beanstalk restarts the API), then set it back to `false`. The API logs "Sentry check from live-auctions-api" at `ERROR`.
 3. Both events appear in Sentry within a minute with environment `qa` (or `production` / `prod`), and the alert e-mail arrives.
 
 ## Run the same checks locally

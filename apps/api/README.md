@@ -85,9 +85,9 @@ sent again after that.
 
 ### QA
 
-Fill `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` in `qa.env` on the server (see
-`infra/qa.env.example`). The Stripe webhook endpoint is `<ApiGatewayUrl>/api/webhooks/stripe` with the
-events `payment_intent.succeeded` and `payment_intent.payment_failed`. PROD keeps payments off.
+`STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` are environment properties of the QA Beanstalk
+environment (GPW-170, see `infra/beanstalk/README.md`). The Stripe webhook endpoint is
+`https://d3c4b42o70et93.cloudfront.net/api/webhooks/stripe` with the events `payment_intent.succeeded` and `payment_intent.payment_failed`. PROD keeps payments off.
 
 ## Tests
 
