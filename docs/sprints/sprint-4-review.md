@@ -33,16 +33,16 @@ Rules:
 | Task | Owner | Result on 2026-12-16 | Evidence and what is missing |
 |---|---|---|---|
 | GPW-129 Accept the Sprint 3 stories | Steven | *Pending* | The proposals are in the Sprint 3 review (#141, #145). Missing: the final result of each story, after GPW-175. |
-| GPW-140 GitHub releases | Jhon | *Pending* | `v1.0.0` is published with the APK and the Windows app. Missing: `v1.1.0`, only after the checklist passes in QA and the instructor approves. |
+| GPW-140 GitHub releases | Jhon | *Pending* | `v1.0.0` is published with the APK and the Windows app. The rule for stable releases is documented (#165). Missing: `v1.1.0`, only after the checklist passes in QA and the instructor approves. |
 | GPW-169 As-built architecture | Jhon | *Pending* (ready for acceptance) | #146, merged on 2026-12-14: `docs/architecture/as-built.md` with 8 diagrams. |
-| GPW-170 Charging, Sentry, Swagger and the real API in QA | Julián | *Pending* | Spec merged (#152); its approval is in #163. Missing: the code and the checks in QA. |
+| GPW-170 Charging, Sentry, Swagger and the real API in QA | Julián | *Pending* | Spec merged (#152) and approved (#163, merged on 2026-12-16). Missing: the code and the checks in QA. |
 | GPW-171 QA properties | Jhon | *Pending* | Waits for the code of GPW-170 and for the private values. |
 | GPW-172 Scrum events and records | Julián | *Pending* | Sprint record in Confluence. Missing: the review and the retrospective. |
 | GPW-173 Release 1.0.0 in PROD | Joel | **Partially accepted** (decision 1) | Run `49017086597` is green, `v1.0.0` is published and PROD ran only approved code. Criterion 2 is not met: the web app does not show its version. Missing: the PROD screenshot and the merge of the record (#158). |
 | GPW-174 Tech Lead review | Joel | *Pending* (ready for acceptance) | Reviews and merges of 2026-12-15 and 2026-12-16; `dev` is protected. |
 | GPW-175 Release checklist in QA | Steven | *Pending* | Waits for GPW-170, GPW-171 and the promotion to `test`. |
-| GPW-176 Backlog, specs and this review | Jhon | *Pending* | Specs of GPW-170 and GPW-167 approved in #163. Missing: the order of the backlog and the final version of this document. |
-| GPW-196 QA and PROD with a fixed IP | Jhon | *Pending* | #157, merged on 2026-12-16. Both environments run with their own IP. Missing: the cost alert and the first run of the new deployment jobs. |
+| GPW-176 Backlog, specs and this review | Jhon | *Pending* | Specs of GPW-170 and GPW-167 approved (#163, merged on 2026-12-16). Missing: the order of the backlog and the final version of this document. |
+| GPW-196 QA and PROD with a fixed IP | Jhon | *Pending* | #157, merged on 2026-12-16. Both environments run with their own IP. A budget alert of USD 50 a month is set. Missing: the owner's e-mail check of the alert, the addresses in the instructor's workbook and the first run of the new deployment jobs. |
 
 ### Cloud platforms practice (GPW-177)
 
