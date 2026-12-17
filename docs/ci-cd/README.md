@@ -68,6 +68,8 @@ The Android `versionCode` is `MAJOR * 1000000 + MINOR * 1000 + PATCH` (1.2.3 -> 
 
 The `version` job summary shows the version and the list of changes, and the release notes are that same list. To see the version a branch would get, run `bash scripts/release-version.sh dev 0` in Git Bash (it needs the tags: `git fetch --tags`).
 
+**On screen (GPW-197).** The footer of the web, Android and Windows apps shows that same version, so anyone can tell which release is running: `Versión 1.1.0` in PROD, `Versión 1.1.0-qa.<run>` in QA. The `docker-image`, `android-apk`, `desktop-exe` and `deploy-qa-s3` jobs pass it to the web build as `VITE_APP_VERSION`. A build without it, such as a local one, says `Versión de desarrollo`.
+
 Releases before versioning (`qa-<commit>`, `prod-<commit>`) keep their old names.
 
 ### Rule for stable releases
