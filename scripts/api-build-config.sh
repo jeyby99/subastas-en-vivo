@@ -48,11 +48,11 @@ fi
 if [ "$target" = "web" ] || [ "$mode" = "mock" ]; then
   base_url=""
 elif [ -z "$base_url" ]; then
-  echo "::warning::VITE_API_MODE_$label is 'http' but VITE_API_BASE_URL_$label is not set, so the $label app keeps the sample data. Set it to the ApiGatewayUrl of the $label stack."
+  echo "::warning::VITE_API_MODE_$label is 'http' but VITE_API_BASE_URL_$label is not set, so the $label app keeps the sample data. Set it to the HTTPS address of the $label API (QA: https://d3c4b42o70et93.cloudfront.net, GPW-170)."
   mode="mock"
   reason="VITE_API_BASE_URL_$label is not set"
 elif ! [[ "$base_url" =~ ^https?://[^[:space:]]+$ ]]; then
-  echo "::error::VITE_API_BASE_URL_$label must be an absolute http(s) URL with no spaces, for example https://abc123.execute-api.us-east-1.amazonaws.com."
+  echo "::error::VITE_API_BASE_URL_$label must be an absolute http(s) URL with no spaces, for example https://d3c4b42o70et93.cloudfront.net."
   exit 1
 elif [[ "$base_url" != https://* ]]; then
   echo "::warning::VITE_API_BASE_URL_$label is not HTTPS. The Android app (origin https://localhost) blocks mixed content, so it cannot call it."

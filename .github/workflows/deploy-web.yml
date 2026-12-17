@@ -1,4 +1,5 @@
-# Reusable deployment job, called by ci-cd.yml for QA (branch test) and PROD (branch main).
+# Reusable deployment job for the AWS Academy lab servers (SSH). ci-cd.yml no longer calls it: since
+# GPW-196 QA and PROD run on Elastic Beanstalk (deploy-api-beanstalk.yml).
 # Each GitHub environment (qa, production) holds its own server secrets, and "production"
 # has required reviewers, so the PROD deployment waits for a manual approval.
 name: Deploy web

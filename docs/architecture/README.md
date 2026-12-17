@@ -1,6 +1,9 @@
 # Architecture
 
-Target architecture of Live Auctions, agreed at the end of Sprint 1 (Jira GPW-34). Decisions are recorded in [`adr/`](adr/). Detailed C4, UML and data-model diagrams are in PR #15 (GPW-31, GPW-32, GPW-33).
+Target architecture of Live Auctions, agreed at the end of Sprint 1 (Jira GPW-34).
+
+**What runs today:** [as-built.md](as-built.md) (GPW-169) has the high-level and low-level diagrams of the system and of its infrastructure at the end of Sprint 3: CloudFront, S3, Elastic Beanstalk, the AWS Academy servers, the CI/CD pipeline, the hexagonal API and the bid sequence. The diagrams below and in [`docs/diagrams/`](../diagrams/) are the Sprint 1 target.
+ Decisions are recorded in [`adr/`](adr/). Detailed C4, UML and data-model diagrams are in PR #15 (GPW-31, GPW-32, GPW-33).
 
 ## Containers
 

@@ -4,7 +4,7 @@ Containers and deployment definitions (Docker, AWS).
 
 | Path | Purpose |
 |---|---|
-| `deploy/deploy-web.sh` | Runs on the EC2 server over SSH: deploys a web image, checks `/health` and rolls back on failure. Called by the CI/CD pipeline ([docs/ci-cd](../docs/ci-cd/README.md)). |
+| `deploy/deploy-web.sh` | Runs on the EC2 server over SSH: deploys a web image, checks `/health` and rolls back on failure. For the lab servers only: since GPW-196 the pipeline deploys to [Elastic Beanstalk](beanstalk/README.md) |
 | [`../compose.yaml`](../compose.yaml) | Full stack built from the repository, for any team member's machine: PostgreSQL, the API and the web app |
 | `compose.local.yml` | PostgreSQL and the API of `../compose.yaml` only, for developers who run the web app with Vite (`npx turbo run dev`). PostgreSQL is published on `127.0.0.1:5432`. See [Run the full stack locally](../README.md#run-the-full-stack-locally) (GPW-115) |
 | `compose.qa.yml`, `compose.prod.yml` | Stack of each server: pulls the Docker Hub images of that environment and runs one API replica |
@@ -62,7 +62,7 @@ To run or roll back to a given release, set `IMAGE_TAG=sha-<commit>` in the `.en
 
 The API runs one replica until the STOMP broker is shared (Sprint 3). Each replica keeps its own in-memory broker, so with two replicas a bid accepted by one of them would not reach the screens connected to the other (GPW-98). The row lock of ADR-0002 keeps the bidding rules with one replica.
 
-The pipeline deploys with `deploy/deploy-web.sh` on port 8091 (QA) and 8092 (PROD). On a server that runs this Compose stack, it sets `IMAGE_TAG` to the new `sha-<commit>` tag and runs `up -d`, so the web app and the API move together; on a server without it, it runs the web image alone. Before starting the Compose stack on a server, stop that single container (`docker rm -f live-auctions-web-qa`), because both use the same port; the bootstrap script does it for you.
+On the lab servers, `deploy/deploy-web.sh` deploys on port 8091 (QA) and 8092 (PROD). On a server that runs this Compose stack, it sets `IMAGE_TAG` to the new `sha-<commit>` tag and runs `up -d`, so the web app and the API move together; on a server without it, it runs the web image alone. Before starting the Compose stack on a server, stop that single container (`docker rm -f live-auctions-web-qa`), because both use the same port; the bootstrap script does it for you.
 
 ## AWS environments
 
@@ -104,11 +104,12 @@ To stop paying for an environment, delete its stack in **CloudFormation > Stacks
 
 ## Roll back
 
-**Automatic.** A failed deployment leaves the previous version running. `deploy-web.sh` remembers the image that was running, starts the new one and checks `/health` for 30 seconds. If the new container does not start or never becomes healthy, the script starts the previous image again and the pipeline run fails, so the team sees it in red while users keep the last good version.
+This section is for the lab servers. For QA and PROD on Elastic Beanstalk, see [beanstalk/README.md](beanstalk/README.md#deploy).
 
-**By hand.** Every image pushed to Docker Hub keeps its commit tag (`sha-<7 characters>`), so any earlier release can come back. Choose one of these:
+**Automatic.** A failed deployment leaves the previous version running. `deploy-web.sh` remembers the image that was running, starts the new one and checks `/health` for 30 seconds. If the new container does not start or never becomes healthy, the script starts the previous image again and ends with an error, while users keep the last good version.
 
-- **From GitHub (preferred).** Open the last good run of the `CI/CD` workflow on `test` (QA) or `main` (PROD) in the Actions tab and choose *Re-run all jobs*. The pipeline builds and deploys that commit again.
+**By hand.** Every image pushed to Docker Hub keeps its commit tag (`sha-<7 characters>`), so any earlier release can come back:
+
 - **On the server.** Find the tag of the last good release, either in Docker Hub or in the GitHub release `vX.Y.Z-qa.<run>` or `vX.Y.Z` (older releases: `qa-<commit>` or `prod-<commit>`). Each image also has its version tag, for example `:1.2.0`. Then connect to the server and run the script with that tag:
 
   ```bash

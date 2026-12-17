@@ -63,7 +63,11 @@ to `test`, after the E2E and load tests. It does not depend on the SSH deploymen
 1. Builds `apps/web` in `qa` mode with the same data source as the QA image (`VITE_API_MODE_QA`).
 2. Gets temporary AWS credentials with **OpenID Connect**: GitHub issues a signed token for the run,
    and AWS trades it for credentials of `live-auctions-web-qa-deploy` that expire after the job.
-   The role only trusts `repo:jeyby99/subastas-en-vivo:environment:qa`.
+   The role only trusts the `qa` environment of this repository. The repository uses GitHub's
+   immutable subject format, so the trust policy accepts both forms of the claim:
+   `repo:jeyby99@342734892/subastas-en-vivo@1466133531:environment:qa` (the one GitHub sends) and
+   `repo:jeyby99/subastas-en-vivo:environment:qa`. With only the second one, the job fails with
+   *Not authorized to perform sts:AssumeRoleWithWebIdentity*.
 3. Uploads `assets/` with `Cache-Control: public, max-age=31536000, immutable` (the file names
    carry a hash) and the rest with `no-cache`, deleting files the new build no longer has.
 4. Uploads `manifest.webmanifest` again with `Content-Type: application/manifest+json`, because the
