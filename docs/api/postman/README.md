@@ -6,7 +6,7 @@ Integration tests of the contract in [`docs/api/openapi.yaml`](../openapi.yaml),
 |---|---|
 | `live-auctions.postman_collection.json` | The collection: five folders, 24 requests, each with tests |
 | `local.postman_environment.json` | `baseUrl` of the local stack (`http://localhost:8081`) |
-| `qa.postman_environment.json` | `baseUrl` of QA (`http://32.199.131.132:8091`), usable once QA runs the API |
+| `qa.postman_environment.json` | `baseUrl` of QA through CloudFront (`https://d3c4b42o70et93.cloudfront.net`), the same address the web app and the native apps use (GPW-196, GPW-170) |
 
 ## What it checks
 
@@ -42,7 +42,7 @@ Each member keeps the collection in a Postman workspace with the same name, **Li
    - `https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/docs/api/postman/qa.postman_environment.json`
 3. Check that the workspace shows the collection **Live Auctions API** (five folders, 24 requests) and the environments **Live Auctions local** and **Live Auctions QA**.
 4. Leave the **Initial value** of `testPassword` empty. If you want a fixed password, write it only in **Current value**, which stays on your computer.
-5. Run it as in the previous section. **Live Auctions QA** answers only while the AWS lab is running.
+5. Run it as in the previous section. **Live Auctions QA** answers while the QA environment runs on Elastic Beanstalk in the team AWS account (GPW-196). Every run creates test users and auctions in QA; never point it at PROD.
 
 The links point to `dev`, which always has the newest collection. To bring a change into your workspace, import the links again and replace the old items. To change the collection, follow [Keep it up to date](#keep-it-up-to-date); an edit that stays only in a workspace is never run by CI.
 
