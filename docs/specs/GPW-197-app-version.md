@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Jhon Ávila |
 | Reviewer | Joel Paredes |
-| Approved by (Product Owner) and date | Pending: Steven Morales (Jhon is the Product Owner of Sprint 4 and the owner of this task, so he does not approve his own spec) |
+| Approved by (Product Owner) and date | Steven Morales (pull request #166), 2026-12-16. Reviewed by Joel Paredes, 2026-12-16 (Jhon is the Product Owner of Sprint 4 and the owner of this task, so he does not approve his own spec) |
 | Jira | GPW-197; blocks GPW-140 (release v1.1.0); comes from GPW-173, criterion 2 |
 | Requirements | Course requirement on versioned releases (GPW-114, GPW-140) |
 
@@ -51,10 +51,10 @@ Not a domain change. It touches the layout of the web app and its build. No aggr
 
 ## Tasks
 
-- [ ] Spec approved by Steven, reviewed by Joel
-- [ ] `version.ts`, footer and unit tests
-- [ ] Dockerfile and workflows
-- [ ] `.env.example` and `docs/ci-cd/README.md`
+- [x] Spec approved by Steven, reviewed by Joel
+- [x] `version.ts`, footer and unit tests
+- [x] Dockerfile and workflows
+- [x] `.env.example` and `docs/ci-cd/README.md`
 - [ ] Check in QA on web, Android and Windows
 
 ## Test plan

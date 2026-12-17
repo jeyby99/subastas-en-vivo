@@ -234,7 +234,7 @@ jobs:
   # ---------------------------------------------------------------- 2. Build
   docker-image:
     name: Docker - build the web image
-    needs: [web-unit-tests, api-tests]
+    needs: [web-unit-tests, api-tests, version]
     runs-on: ubuntu-latest
     outputs:
       api-mode: ${{ steps.api.outputs.mode }}
@@ -271,6 +271,7 @@ jobs:
             VITE_API_MODE=${{ steps.api.outputs.mode }}
             VITE_SENTRY_DSN=${{ steps.api.outputs.sentry_dsn }}
             VITE_RELEASE=${{ github.sha }}
+            VITE_APP_VERSION=${{ needs.version.outputs.full }}
           tags: live-auctions-web:ci
           outputs: type=docker,dest=${{ runner.temp }}/web-image.tar
           cache-from: type=gha
@@ -434,6 +435,8 @@ jobs:
 
       - name: Build the web app for ${{ matrix.label }} and copy it into the Android project
         run: npm run sync:${{ matrix.env }} -w live-auctions-mobile
+        env:
+          VITE_APP_VERSION: ${{ needs.version.outputs.full }} # shown in the footer (GPW-197)
 
       # QA: debug APK, as before. PROD: release APK, signed (GPW-125, OWASP A08).
       # The release key reaches only pushes to test and main: pull requests and dev never see it.
@@ -552,6 +555,7 @@ jobs:
       - name: Build the web app and package it as a portable .exe
         env:
           APP_VERSION: ${{ needs.version.outputs.full }}
+          VITE_APP_VERSION: ${{ needs.version.outputs.full }} # shown in the footer (GPW-197)
           LABEL: ${{ steps.env.outputs.label }}
         run: |
           node -e "const f='apps/desktop/package.json', fs=require('fs'), p=JSON.parse(fs.readFileSync(f)); p.version=process.env.APP_VERSION; fs.writeFileSync(f, JSON.stringify(p, null, 2) + '\n')"
@@ -711,7 +715,7 @@ jobs:
   # It only needs the tested build, not the Beanstalk deployment below, so one can fail without the other.
   deploy-qa-s3:
     name: Deploy QA web to S3
-    needs: [e2e-tests, load-tests]
+    needs: [e2e-tests, load-tests, version]
     if: github.event_name == 'push' && github.ref_name == 'test'
     uses: ./.github/workflows/deploy-web-s3.yml
     permissions:
@@ -720,6 +724,7 @@ jobs:
     with:
       environment: qa
       vite-mode: qa
+      app-version: ${{ needs.version.outputs.full }}
       aws-role-arn: arn:aws:iam::876875539579:role/live-auctions-web-qa-deploy
       bucket: live-auctions-web-qa-jhon1209
       distribution-id: E1GDJOQNXKQWI5

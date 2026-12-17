@@ -188,7 +188,15 @@ main {
   width: 100%;
   max-width: 1240px;
   margin: 0 auto;
-  padding: var(--space-6) var(--space-4) 96px;
+  padding: var(--space-6) var(--space-4);
+}
+
+/* On phones the space below keeps the text above the fixed bottom navigation bar (.tabbar). */
+.app-footer {
+  padding: var(--space-2) var(--space-4) calc(80px + env(safe-area-inset-bottom));
+  font-size: 12px;
+  text-align: center;
+  color: var(--color-text-secondary);
 }
 
 .tabbar {
@@ -1189,7 +1197,11 @@ main {
 
 @media (min-width: 768px) {
   main {
-    padding: var(--space-8) var(--space-6) var(--space-12);
+    padding: var(--space-8) var(--space-6);
+  }
+
+  .app-footer {
+    padding: var(--space-2) var(--space-6) var(--space-6);
   }
 
   .navbar-inner {
