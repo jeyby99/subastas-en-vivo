@@ -784,7 +784,9 @@ main {
 }
 
 .bid-status.pending {
-  background: var(--color-bg-inverse-raised);
+  /* Dashed gold border: "waiting for the server", unlike the solid grey of a closed auction (GPW-77). */
+  border: 1px dashed var(--color-accent-gold);
+  background: transparent;
   color: var(--color-text-inverse);
 }
 
@@ -883,7 +885,8 @@ main {
   font-weight: 600;
 }
 
-.toast.error {
+.toast.error,
+.toast.outbid {
   border-color: var(--color-status-danger-border);
   background: var(--color-status-danger-subtle);
   color: var(--color-status-danger-text);

@@ -7,6 +7,7 @@ import { minimumBid } from '../api/mock/engine';
 import { Countdown, ProductThumb, StatusBadge } from '../components/AuctionCard';
 import { Icon } from '../components/Icon';
 import { describeBidError } from '../lib/bidError';
+import { bidStatusView } from '../lib/bidStatus';
 import { formatAgo, formatPrice, newIdempotencyKey } from '../lib/format';
 import { keys, useAuction, useBidHistory, useClosingFallback, useNow, useWatchAuction } from '../lib/queries';
 import { auctionResult } from '../lib/result';
@@ -20,7 +21,7 @@ export function AuctionRoom() {
   const { user } = useSession();
   const now = useNow();
   useClosingFallback(auction ? [auction] : undefined, now, keys.auction(id));
-  const [toast, setToast] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  const [toast, setToast] = useState<Toast | null>(null);
 
   useEffect(() => {
     if (!toast) return;
@@ -44,7 +45,7 @@ export function AuctionRoom() {
         <Icon name="arrowLeft" size={16} /> Todas las subastas
       </Link>
       {toast && (
-        <div className={toast.kind === 'ok' ? 'toast' : 'toast error'} role="status">
+        <div className={toast.kind === 'ok' ? 'toast' : `toast ${toast.kind}`} role={toast.kind === 'outbid' ? 'alert' : 'status'}>
           <Icon name={toast.kind === 'ok' ? 'check' : 'info'} />
           {toast.text}
         </div>
@@ -84,12 +85,18 @@ export function AuctionRoom() {
   );
 }
 
+/** A short notice at the top of the room. `outbid` is the in-app notification of GPW-77. */
+interface Toast {
+  kind: 'ok' | 'error' | 'outbid';
+  text: string;
+}
+
 interface BidPanelProps {
   auction: Auction;
   history: Bid[];
   user: User | null;
   now: number;
-  onResult(toast: { kind: 'ok' | 'error'; text: string }): void;
+  onResult(toast: Toast): void;
 }
 
 /** Ids of the messages that describe the amount field, or undefined when there is none. */
@@ -170,16 +177,23 @@ function BidPanel({ auction, history, user, now, onResult }: BidPanelProps) {
   });
   const canSimulatePayment = result.kind === 'closed' && !!auction.winner && auction.outcome === 'PENDING';
 
-  let status: { className: string; text: string } | null = null;
-  if (closed && result.panel) {
-    status = { className: result.tone, text: result.panel };
-  } else if (placeBid.isPending) {
-    status = { className: 'pending', text: 'Enviando tu puja…' };
-  } else if (leading) {
-    status = { className: 'leading', text: `Vas ganando con ${formatPrice(auction.currentPrice)}.` };
-  } else if (myLastBid) {
-    status = { className: 'outbid', text: `Te superaron con ${formatPrice(auction.currentPrice)}. Vuelve a pujar.` };
-  }
+  const status = bidStatusView({
+    closed: closed && result.panel ? { tone: result.tone, panel: result.panel } : null,
+    sending: placeBid.isPending,
+    leading,
+    hasBid: !!myLastBid,
+    currentPrice: auction.currentPrice,
+  });
+
+  // In-app notification when the buyer stops leading while the auction is open (GPW-77). Only a change
+  // seen in this room counts: opening a room where the buyer is already outbid shows the status, no notice.
+  const ledBefore = useRef(leading);
+  useEffect(() => {
+    if (ledBefore.current && !leading && !closed && user) {
+      onResult({ kind: 'outbid', text: `Te superaron: la puja actual es ${formatPrice(auction.currentPrice)}.` });
+    }
+    ledBefore.current = leading;
+  }, [leading, closed, user, auction.currentPrice, onResult]);
 
   return (
     <aside className="bid-panel" aria-label="Panel de pujas">
