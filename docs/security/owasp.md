@@ -16,9 +16,9 @@ Status values:
 | 2025 | 2021 | Risk | Status |
 |---|---|---|---|
 | A01 | A01 | Broken Access Control | Done (code checked on 2026-12-03) |
-| A02 | A05 | Security Misconfiguration | Partial (API CORS done; web CSP in review, HSTS missing) |
+| A02 | A05 | Security Misconfiguration | Done (headers, CSP, CORS; HSTS in GPW-121, PROD from the next release) |
 | A03 | A06 | Software Supply Chain Failures | Partial (CI scans done; Dependabot alerts off in settings) |
-| A04 | A02 | Cryptographic Failures | Partial (BCrypt and JWT done; no TLS yet) |
+| A04 | A02 | Cryptographic Failures | Done (BCrypt, JWT, and TLS on the HTTPS addresses, GPW-121); the fixed IPs stay on HTTP |
 | A05 | A03 | Injection | Done (code checked on 2026-12-03) |
 | A06 | A04 | Insecure Design | Partial (row lock and idempotency done; no bid rate limit) |
 | A07 | A07 | Authentication Failures | Partial (login limit per email and per client IP, tested; in memory per replica) |
@@ -77,8 +77,9 @@ SSRF, category A10 in 2021, is now part of A01. Live Auctions makes no server-si
     Android and desktop apps load the files without Nginx. Its `connect-src` also allows the API Gateway
     address of the apps. A unit test keeps it equal to the Nginx header.
   - Both policies allow `https://*.sentry.io` in `connect-src` for the error reports (GPW-142, ADR-0004 update).
-- To add:
-  - `Strict-Transport-Security` once QA and PROD serve HTTPS.
+- `Strict-Transport-Security: max-age=31536000` (GPW-121), sent only over HTTPS: in QA by the
+  CloudFront response headers policy, in PROD by the `edge` container on port 443. No
+  `includeSubDomains` or `preload`, because the parent domains belong to AWS.
 - API:
   - CORS allows only the web, mobile and desktop origins of each environment, read from configuration.
   - Only `/actuator/health` is exposed.
@@ -93,8 +94,11 @@ SSRF, category A10 in 2021, is now part of A01. Live Auctions makes no server-si
 - API CORS: done in `shared/web/CorsConfiguration` (`app.cors.allowed-origins`, set per environment with `APP_CORS_ALLOWED_ORIGINS`; no credentials; `GET`, `POST` and `OPTIONS` only). The STOMP endpoint `/ws` uses the same origins and refuses client `SEND` frames (`shared/realtime/WebSocketConfiguration`).
 - API headers: Spring Security's defaults (`nosniff`, `X-Frame-Options`, `Cache-Control`). Only `health` is exposed, with `show-details=never`. Errors never carry a stack trace (`ApiExceptionHandler`), so no `qa` or `prod` profile is needed for that.
 - Release checklist item 6.1 checks CORS.
+- HSTS: `infra/aws/cloudfront/security-headers.json` (QA) and `infra/beanstalk/edge/https.conf.template`
+  (PROD), done (GPW-121).
 
-**Status.** Partial. HSTS waits for HTTPS (QA serves plain `http://` on a public IP).
+**Status.** HSTS done (GPW-121): QA on CloudFront, PROD from the next release to `main`. The fixed IPs
+of the instructor's workbook answer over plain HTTP and therefore cannot send HSTS (recorded deviation).
 
 ## A03 Software Supply Chain Failures
 
@@ -150,7 +154,9 @@ Findings on 2026-12-02:
 **Control.**
 - BCrypt for passwords. The cost is 10 or more, and the password needs at least 8 characters (BCrypt uses only the first 72 bytes, as documented in the contract).
 - The JWT is signed with HS256, using a secret of at least 256 bits read from the `APP_JWT_SECRET` environment variable. The secret is different for QA and PROD, and access tokens are short-lived.
-- TLS from the client to the load balancer or API Gateway (GPW-113).
+- TLS from the browser to the server (GPW-121): QA at `https://d3c4b42o70et93.cloudfront.net` with a
+  certificate from AWS; PROD at `https://live-auctions-prod.us-east-1.elasticbeanstalk.com` with a
+  Let's Encrypt certificate that renews by itself. `http://` on those host names redirects to `https://`.
 - Card data never touches our servers. Stripe collects it, and we keep only `providerToken` (`PaymentCard` in the UML model).
 
 **Why this control.**
@@ -166,9 +172,13 @@ Findings on 2026-12-02:
   - `shared/security/SecurityConfiguration`: the key comes from `app.jwt.secret=${APP_JWT_SECRET}`, must decode to at least 32 bytes, and the API does not start without it.
 - Environments: `compose.yaml` carries a local-only key; `infra/compose.qa.yml` and `infra/compose.prod.yml` require `APP_JWT_SECRET` from each server's `.env`. `infra/aws/bootstrap-al2023.sh` generates the key on the server, like the database password, and never replaces it.
 
-**Status.** Partial. Passwords and tokens are done; TLS is missing.
+- TLS: `infra/aws/cloudfront/` (QA, GPW-138) and `infra/beanstalk/edge/` (PROD, GPW-121), done.
+
+**Status.** Done for the HTTPS addresses (GPW-121; PROD from the next release to `main`). Deviation: the
+fixed IPs of QA and PROD answer over plain HTTP, because no trusted certificate exists for a bare IP;
+on the PROD IP, Swagger UI (`/api/docs`) answers `404` so its login never travels in clear text
+(QA keeps Swagger on its IP, as before).
 - The SHA-256 password hash in `apps/web/src/api/mock/seed.ts` is demo-only. It must not reach the real API.
-- QA has no TLS yet.
 
 ## A05 Injection
 
@@ -338,7 +348,7 @@ Each risk has a Jira task for Sprint 3 (label `security`, created on 2026-12-02)
 | Jira | Risk | Category | Owner | Reviewer |
 |---|---|---|---|---|
 | GPW-120 | Implement and test the six Sprint 2 controls above in `apps/api` | A01, A04, A05, A07, A09 | Jhon | Joel |
-| GPW-121 | HTTPS on QA and PROD (load balancer or API Gateway with a certificate), then HSTS; related to GPW-113 | A02, A04 | Joel | Steven |
+| GPW-121 | HTTPS on QA (CloudFront) and PROD (Let's Encrypt on Beanstalk), then HSTS; related to GPW-138 and GPW-196 | A02, A04 | Joel | Steven |
 | GPW-122 | Content-Security-Policy in `apps/web/nginx.conf` | A02, A05 | Julian | Jhon |
 | GPW-123 | Dependabot, `npm audit` and a Trivy scan in CI | A03 | Joel | Steven |
 | GPW-124 | Branch protection with required checks and reviews on `test` and `main` | A08 | Joel | Steven |

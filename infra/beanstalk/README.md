@@ -7,6 +7,8 @@ the security group, the health monitoring, the logs and the switch to each new v
 
 Both environments run in the team AWS account (Jhon's), so they stay on when the lab session ends.
 Each one has a **fixed IP** (an Elastic IP) that serves the whole app: the web files, `/api` and `/ws`.
+Over HTTPS (GPW-121), QA is reached through CloudFront and PROD through its Beanstalk host name with a
+Let's Encrypt certificate ([HTTPS](#https-gpw-121)).
 
 ## What runs
 
@@ -14,16 +16,18 @@ Each one has a **fixed IP** (an Elastic IP) that serves the whole app: the web f
 flowchart LR
     U[Instructor and team<br/>browser] -->|"http://QA IP"| QA
     U -->|"http://PROD IP"| PR
+    H[Browser] -->|"HTTPS, PROD host name"| PR
     B[Browser] -->|HTTPS| CF[CloudFront<br/>d3c4b42o70et93.cloudfront.net]
     CF -->|"* (web app)"| S3[(S3 bucket)]
     CF -->|"/api/*, /ws* (HTTP 80)"| QA
     GT[GitHub Actions<br/>push to test] -->|new version| QA
     GM[GitHub Actions<br/>push to main, approved] -->|new version| PR
     subgraph QA[live-auctions-api-qa: one EC2 instance, Elastic IP]
-        W1[web Nginx :80] --> A1[api :8080] --> D1[(PostgreSQL 17)]
+        E1[edge Nginx :80] --> W1[web Nginx :8080] --> A1[api :8080] --> D1[(PostgreSQL 17)]
     end
     subgraph PR[live-auctions-prod: one EC2 instance, Elastic IP]
-        W2[web Nginx :80] --> A2[api :8080] --> D2[(PostgreSQL 17)]
+        E2[edge Nginx :80, :443] --> W2[web Nginx :8080] --> A2[api :8080] --> D2[(PostgreSQL 17)]
+        C2[certbot] -.->|certificate| E2
     end
 ```
 
@@ -34,7 +38,8 @@ flowchart LR
 | Images | Built from `test` (`sha-<commit>`, first version `qa`) | Built from `main` (`sha-<commit>`, first version `prod`) |
 | Deployed by | Job **Deploy QA to Beanstalk**, every push to `test` | Job **Deploy PROD to Beanstalk**, every push to `main`, after the reviewer of the `production` environment approves it |
 | GitHub environment and IAM role | `qa`, `live-auctions-web-qa-deploy` | `production`, `live-auctions-prod-deploy` |
-| Swagger UI | On (behind its own login, GPW-132) | Off until PROD has HTTPS (GPW-167) |
+| HTTPS (GPW-121) | `https://d3c4b42o70et93.cloudfront.net` (CloudFront, GPW-138) | `https://live-auctions-prod.us-east-1.elasticbeanstalk.com` (Let's Encrypt), from the next release to `main` |
+| Swagger UI | On (behind its own login, GPW-132) | Off until PROD has HTTPS (GPW-167); then only over HTTPS |
 | Also used by | The CloudFront web app (`/api/*` and `/ws*`) | Nothing else |
 
 Shared by both:
@@ -43,13 +48,14 @@ Shared by both:
 |---|---|---|
 | Application | `live-auctions` | Groups the versions and both environments |
 | Platform | Docker running on 64bit Amazon Linux 2023 | Runs [`docker-compose.yml`](docker-compose.yml) |
-| Instance | one per environment, single instance (no load balancer) | `t3.small` (2 GiB): PostgreSQL 256 MiB, API 512 MiB, web 64 MiB. QA used 90 % of the 1 GiB of `t3.micro` with only two containers |
+| Instance | one per environment, single instance (no load balancer) | `t3.small` (2 GiB): PostgreSQL 256 MiB, API 512 MiB, web 64 MiB, edge 64 MiB, certbot 128 MiB. QA used 90 % of the 1 GiB of `t3.micro` with only two containers |
 | Versions bucket | `elasticbeanstalk-us-east-1-876875539579` | One zip per deployed version |
 | Service role | `aws-elasticbeanstalk-service-role` | Lets Beanstalk read the health data |
 | Instance profile | `aws-elasticbeanstalk-ec2-role` | Lets the server send its logs |
 
-Only the web container publishes a port (80). The API and PostgreSQL are reached only inside the
-Compose network, and the security group that Beanstalk creates opens port 80 only.
+Only the edge container publishes ports (80, and 443 for HTTPS). The web app, the API and PostgreSQL
+are reached only inside the Compose network. The security group that Beanstalk creates opens port 80;
+`create-environment.sh prod` also opens port 443.
 
 ## Addresses
 
@@ -60,6 +66,45 @@ Compose network, and the security group that Beanstalk creates opens port 80 onl
 
 An Elastic IP stays while the environment exists, also across new versions and restarts. It changes
 only if the environment is terminated or rebuilt.
+
+## HTTPS (GPW-121)
+
+| Environment | HTTPS address | Certificate | HSTS sent by |
+|---|---|---|---|
+| QA | https://d3c4b42o70et93.cloudfront.net | AWS (`*.cloudfront.net`) | CloudFront response headers policy ([cloudfront/README.md](../aws/cloudfront/README.md)) |
+| PROD | https://live-auctions-prod.us-east-1.elasticbeanstalk.com | Let's Encrypt, for the Beanstalk host name | The `edge` container, port 443 |
+
+How PROD gets it ([`edge/`](edge)):
+
+- The environment property `TLS_DOMAIN` holds the Beanstalk host name. Without it, as in QA, the edge
+  serves HTTP only and certbot stays idle.
+- `certbot` asks Let's Encrypt for the certificate about 30 seconds after the first start, with the
+  HTTP-01 challenge on port 80, and renews it every 12 hours once less than 30 days are left. No
+  e-mail address is registered. The certificate lives in the `letsencrypt` volume, so new versions
+  keep it; a new instance gets a new one by itself.
+- `edge` turns port 443 and the redirect on within five minutes of the certificate appearing, and
+  reloads Nginx after each renewal. It adds `Strict-Transport-Security: max-age=31536000` only on 443.
+- **The fixed IPs stay on plain HTTP** (the instructor's workbook): no trusted certificate exists for
+  a bare IP. Where `TLS_DOMAIN` is set (PROD), `/api/docs` answers `404` over HTTP, so the Swagger
+  login never travels in clear text. QA keeps Swagger on its IP and through CloudFront, as before.
+
+Turn it on, once, after the release that carries `edge/` reaches PROD (Jhon or Joel, in CloudShell):
+
+```bash
+bash create-environment.sh prod   # opens port 443, sets TLS_DOMAIN and the HTTPS CORS origin
+```
+
+Check it:
+
+```bash
+H=live-auctions-prod.us-east-1.elasticbeanstalk.com
+curl -sI https://$H/ | grep -i strict-transport           # max-age=31536000
+curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" http://$H/   # 301 https://$H/
+curl -sI http://32.198.246.37/ | grep -ic strict-transport  # 0: never over HTTP
+curl -s -o /dev/null -w "%{http_code}\n" http://32.198.246.37/api/docs/index.html  # 404
+```
+
+Cost: nothing. Let's Encrypt is free and port 443 has no charge.
 
 ## Secrets
 

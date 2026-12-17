@@ -93,7 +93,9 @@ jobs:
             > "$RUNNER_TEMP/bundle/docker-compose.yml"
           grep -q "live-auctions-api:$API_TAG" "$RUNNER_TEMP/bundle/docker-compose.yml"
           grep -q "live-auctions-web:$WEB_TAG" "$RUNNER_TEMP/bundle/docker-compose.yml"
-          (cd "$RUNNER_TEMP/bundle" && zip -q "$RUNNER_TEMP/$label.zip" docker-compose.yml)
+          # The edge container (GPW-121) reads its Nginx configuration and scripts from edge/.
+          cp -r infra/beanstalk/edge "$RUNNER_TEMP/bundle/edge"
+          (cd "$RUNNER_TEMP/bundle" && zip -q -r "$RUNNER_TEMP/$label.zip" docker-compose.yml edge)
           echo "label=$label" >> "$GITHUB_OUTPUT"
           echo "Images: api \`$API_TAG\`, web \`$WEB_TAG\`" >> "$GITHUB_STEP_SUMMARY"
 
@@ -135,3 +137,28 @@ jobs:
           curl -fsS --retry 10 --retry-delay 6 --retry-all-errors -o /dev/null "http://$cname/health"
           curl -fsS --retry 10 --retry-delay 6 --retry-all-errors -o /dev/null "http://$cname/api/auctions"
           echo "App on Beanstalk: http://$cname (version \`$LABEL\`, health $health)" >> "$GITHUB_STEP_SUMMARY"
+
+      # Only where the environment property TLS_DOMAIN is set (PROD, GPW-121). certbot asks for the
+      # certificate about 30 seconds after the first start, and the edge turns HTTPS on within five
+      # minutes, so this waits up to about seven minutes.
+      - name: Check HTTPS and HSTS
+        run: |
+          domain=$(aws elasticbeanstalk describe-configuration-settings --application-name "$APPLICATION" \
+            --environment-name "$BEANSTALK_ENVIRONMENT" \
+            --query "ConfigurationSettings[0].OptionSettings[?OptionName=='TLS_DOMAIN'].Value | [0]" --output text)
+          if [ -z "$domain" ] || [ "$domain" = "None" ]; then
+            echo "TLS_DOMAIN is not set: HTTP only (QA is served over HTTPS by CloudFront, GPW-138)"
+            exit 0
+          fi
+          curl -fsS --retry 28 --retry-delay 15 --retry-all-errors -o /dev/null "https://$domain/health"
+          headers=$(curl -fsSI "https://$domain/")
+          if ! grep -qi '^strict-transport-security: max-age=31536000' <<< "$headers"; then
+            echo "::error::https://$domain/ does not send Strict-Transport-Security"
+            exit 1
+          fi
+          redirect=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "http://$domain/")
+          if [ "$redirect" != "301 https://$domain/" ]; then
+            echo "::error::http://$domain/ answers \"$redirect\" instead of a redirect to HTTPS"
+            exit 1
+          fi
+          echo "HTTPS: https://$domain (HSTS on, http:// redirects)" >> "$GITHUB_STEP_SUMMARY"
