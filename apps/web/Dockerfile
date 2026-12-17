@@ -22,7 +22,9 @@ ARG VITE_API_MODE=mock
 # only to deployment builds (scripts/api-build-config.sh).
 ARG VITE_SENTRY_DSN=
 ARG VITE_RELEASE=
-RUN VITE_API_MODE="$VITE_API_MODE" VITE_SENTRY_DSN="$VITE_SENTRY_DSN" VITE_RELEASE="$VITE_RELEASE" npm run build -w live-auctions-web -- --mode "$BUILD_MODE"
+# Release version shown in the footer (GPW-197). Empty = "Versión de desarrollo".
+ARG VITE_APP_VERSION=
+RUN VITE_API_MODE="$VITE_API_MODE" VITE_SENTRY_DSN="$VITE_SENTRY_DSN" VITE_RELEASE="$VITE_RELEASE" VITE_APP_VERSION="$VITE_APP_VERSION" npm run build -w live-auctions-web -- --mode "$BUILD_MODE"
 
 # Stage 2: serve the files with nginx running as a non-root user on port 8080.
 # The official unprivileged Nginx image is published on GitHub Container Registry; the
