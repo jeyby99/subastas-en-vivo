@@ -6,13 +6,13 @@ Architecture: hexagonal (ports and adapters), see [ADR-0003](../../docs/architec
 
 ## API documentation (Swagger UI)
 
-The API serves Swagger UI at `/api/docs` and the generated OpenAPI document at `/api/docs/openapi.json` (GPW-132). Both are behind their own HTTP Basic login, separate from the users' JWT. They are off unless the environment sets `APP_DOCS_ENABLED=true`; local, QA and PROD turn them on (GPW-167), each with its own password.
+The API serves Swagger UI at `/api/docs` and the generated OpenAPI document at `/api/docs/openapi.json` (GPW-132). Both are behind their own HTTP Basic login, separate from the users' JWT. They are off unless the environment sets `APP_DOCS_ENABLED=true`; local and QA turn them on, each with its own password. PROD keeps them off until it is served over HTTPS (GPW-121, GPW-167).
 
 | Environment | URL | Docs login |
 |---|---|---|
 | Local stack (`docker compose up`) | http://localhost:8081/api/docs | User `docs`, password `local-only-docs-password` (set in `compose.yaml`, local only) |
 | QA | `http://<load-balancer-dns>/api/docs` | User `docs`; the password is generated on the QA server. Read it there with `sudo grep APP_DOCS_ /opt/live-auctions/qa.env` |
-| PROD | `http://<load-balancer-dns>/api/docs` | User `docs`; its own password, generated on the PROD server. Read it there with `sudo grep APP_DOCS_ /opt/live-auctions/prod.env` |
+| PROD | Off (`404`) until HTTPS (GPW-121); then `https://<prod-domain>/api/docs` | User `docs`; its own password, generated on the PROD server. Read it there with `sudo grep APP_DOCS_ /opt/live-auctions/prod.env` |
 
 To call a protected endpoint from Swagger UI:
 
