@@ -2,8 +2,9 @@ import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { Link, Navigate, useNavigate } from 'react-router';
 import { api, isDemo } from '../api';
 import { Icon } from '../components/Icon';
-import { displayStatus, formatPrice, initials } from '../lib/format';
-import { keys, useAuctions, useNow } from '../lib/queries';
+import { formatPrice, initials } from '../lib/format';
+import { auctionResult } from '../lib/result';
+import { keys, useAuctions, useClosingFallback, useNow } from '../lib/queries';
 import { useSession } from '../lib/session';
 
 export function Account() {
@@ -12,6 +13,8 @@ export function Account() {
   const client = useQueryClient();
   const navigate = useNavigate();
   const now = useNow();
+  // This page watches no auction over STOMP, so it asks the server again for those stuck in "closing".
+  useClosingFallback(auctions, now, keys.auctions);
   const histories = useQueries({
     queries: auctions.map((auction) => ({ queryKey: keys.bids(auction.id), queryFn: () => api.bidHistory(auction.id) })),
   });
@@ -22,10 +25,9 @@ export function Account() {
   const mine = auctions.filter((auction) => auction.sellerId === user.id);
   const biddedOn = auctions.filter((_, index) => histories[index]?.data?.some((bid) => bid.bidderId === user.id));
 
-  const statusText = (leaderId: string | null, closed: boolean) => {
-    if (closed) return leaderId === user.id ? 'Ganada' : 'Perdida';
-    return leaderId === user.id ? 'Vas ganando' : 'Te superaron';
-  };
+  // Once closing, the status comes from the server result (GPW-134), not from the leader and the clock.
+  const statusText = (auction: (typeof auctions)[number]) =>
+    auctionResult(auction, now, user.id).account ?? (auction.leaderId === user.id ? 'Vas ganando' : 'Te superaron');
 
   const reset = async () => {
     await api.resetDemo();
@@ -56,7 +58,7 @@ export function Account() {
                 <Link to={`/subastas/${auction.id}`}>
                   <span>{auction.title}</span>
                   <span>
-                    {formatPrice(auction.currentPrice)} · {statusText(auction.leaderId, displayStatus(auction, now) === 'closed')}
+                    {formatPrice(auction.currentPrice)} · {statusText(auction)}
                   </span>
                 </Link>
               </li>
@@ -78,7 +80,8 @@ export function Account() {
                 <Link to={`/subastas/${auction.id}`}>
                   <span>{auction.title}</span>
                   <span>
-                    {formatPrice(auction.currentPrice)} · {auction.bidCount} pujas
+                    {auctionResult(auction, now, user.id).card ??
+                      `${formatPrice(auction.currentPrice)} · ${auction.bidCount} pujas`}
                   </span>
                 </Link>
               </li>

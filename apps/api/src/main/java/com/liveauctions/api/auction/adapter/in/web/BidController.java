@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /** Inbound MVC adapter for bids: HTTP in, use case call, JSON out. */
 @RestController
-@RequestMapping("/api/auctions/{auctionId}/bids")
+@RequestMapping("/api/auctions/{id}/bids")
 class BidController {
 
     private final PlaceBidUseCase placeBid;
@@ -31,7 +31,7 @@ class BidController {
     }
 
     @GetMapping
-    List<BidResponse> history(@PathVariable UUID auctionId) {
+    List<BidResponse> history(@PathVariable("id") UUID auctionId) {
         return bidHistory.history(auctionId).stream().map(BidResponse::from).toList();
     }
 
@@ -40,7 +40,7 @@ class BidController {
      * The header is optional for Spring so a missing key gets our 400 VALIDATION_ERROR, not a generic one.
      */
     @PostMapping
-    ResponseEntity<BidResponse> place(@PathVariable UUID auctionId,
+    ResponseEntity<BidResponse> place(@PathVariable("id") UUID auctionId,
                                       @AuthenticationPrincipal Jwt jwt,
                                       @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
                                       @RequestBody NewBidRequest request) {

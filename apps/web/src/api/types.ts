@@ -4,6 +4,10 @@
 export type Role = 'BUYER' | 'SELLER' | 'ADMIN';
 export type AuctionStatus = 'SCHEDULED' | 'OPEN' | 'CLOSED';
 export type BidStatus = 'ACCEPTED' | 'OUTBID' | 'WON' | 'LOST';
+/** `PENDING` while open and, with a winner, until the payment succeeds (GPW-130, GPW-133). */
+export type AuctionOutcome = 'PENDING' | 'SOLD' | 'CLOSED_WITHOUT_SALE';
+/** Status of the winner's latest payment attempt (GPW-133). */
+export type PaymentStatus = 'PENDING' | 'SUCCEEDED' | 'FAILED';
 export type Category = 'CAMERAS' | 'MUSIC' | 'BIKES' | 'HOME';
 
 export type ErrorCode =
@@ -27,7 +31,24 @@ export interface User {
   cardVerified: boolean;
 }
 
-export interface Auction {
+/** Public data of the winning bidder. Never carries the e-mail. */
+export interface Winner {
+  id: string;
+  displayName: string;
+}
+
+/** What the server decided when the auction closed. */
+export interface AuctionClosing {
+  outcome: AuctionOutcome;
+  /** Set only when the auction is CLOSED with a winner. */
+  winner: Winner | null;
+  /** Amount of the winning bid. Set only when the auction is CLOSED with a winner. */
+  finalPrice: number | null;
+  /** Absent until the API charges winners (GPW-133). */
+  paymentStatus?: PaymentStatus | null;
+}
+
+export interface Auction extends AuctionClosing {
   id: string;
   sellerId: string;
   sellerName: string;
@@ -94,7 +115,7 @@ export interface Registration {
 export type AuctionEvent =
   | { type: 'price'; auctionId: string; currentPrice: number; bidCount: number; leaderId: string | null; version: number }
   | { type: 'bid'; auctionId: string; bid: Bid; version: number }
-  | { type: 'status'; auctionId: string; status: AuctionStatus; winnerBidId: string | null; version: number }
+  | ({ type: 'status'; auctionId: string; status: AuctionStatus; winnerBidId: string | null; version: number } & AuctionClosing)
   | { type: 'created'; auctionId: string; version: number };
 
 export function isApiError(value: unknown): value is ApiError {

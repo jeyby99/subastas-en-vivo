@@ -1,0 +1,22 @@
+# Shared editor settings for every app of the monorepo (GPW-119).
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+indent_style = space
+indent_size = 2
+trim_trailing_whitespace = true
+
+# The Spring Boot API uses 4 spaces.
+[apps/api/**.{java,xml}]
+indent_size = 4
+
+# Markdown uses two trailing spaces for line breaks.
+[*.md]
+trim_trailing_whitespace = false
+
+# Windows scripts keep CRLF line endings.
+[*.{cmd,bat}]
+end_of_line = crlf

@@ -44,7 +44,8 @@ Option B. The token stays in `localStorage` on the three clients, and these cont
    apps load the files without Nginx and had no policy before this ADR. `script-src 'self'` with no
    `'unsafe-inline'` or `'unsafe-eval'` means an injected `<script>` or inline handler does not run.
    `connect-src` allows only the app's own origin and the API, so a script that did run could not send
-   the token to another server with `fetch` or a WebSocket. A unit test keeps the tag equal to the Nginx
+   the token to another server with `fetch` or a WebSocket. GPW-142 adds `https://*.sentry.io` for the
+   error reports (see the update below). A unit test keeps the tag equal to the Nginx
    header, and every E2E test fails on a CSP violation (`apps/web/e2e/fixtures.ts`).
 2. **No raw HTML.** React escapes what it renders. The app does not use `dangerouslySetInnerHTML`, and
    a review should reject a change that adds it with user data.
@@ -75,3 +76,12 @@ A first sign of XSS, or a new need to render HTML from users, also reopens this 
   are not framed by other sites.
 - Photos from other hosts (Sprint 3) need a decision on `img-src` in both places
   (`docs/security/owasp.md`, Sprint 2 code check).
+
+## Update 2026-12-09 (GPW-142)
+
+`connect-src` now also allows `https://*.sentry.io`, in the Nginx header and in the `<meta>` tag, so the
+web app can send its error reports to Sentry. It is a wider `connect-src`, reviewed in the GPW-142 pull
+request. What it opens: a script that already runs in the page could post data to a Sentry project of
+its own. It does not change the main barrier: `script-src 'self'` still stops injected scripts, and no
+other host is allowed. Sending the reports through the API instead (Sentry's `tunnel` option) would
+keep `connect-src` as it was; it was left for later because it needs a new endpoint.

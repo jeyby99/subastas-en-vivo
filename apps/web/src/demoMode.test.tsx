@@ -24,6 +24,9 @@ const apiAuction: Auction = {
   closesAt: '2099-01-01T00:00:00Z',
   leaderId: null,
   winnerBidId: null,
+  outcome: 'PENDING',
+  winner: null,
+  finalPrice: null,
   version: 1,
   createdAt: '2026-12-01T00:00:00Z',
 };
@@ -112,5 +115,15 @@ describe('http mode', () => {
 
     await waitFor(() => text().includes('Cámara desde la API'));
     expect(has('details.presenter')).toBe(false);
+  });
+});
+
+describe('version on screen (GPW-197)', () => {
+  it('shows the release version in the footer without a session', async () => {
+    vi.stubEnv('VITE_APP_VERSION', '1.1.0-qa.300');
+    await renderApp('http', '/ingresar');
+
+    await waitFor(() => has('main h1'));
+    expect(container.querySelector('footer')?.textContent).toBe('Versión 1.1.0-qa.300');
   });
 });

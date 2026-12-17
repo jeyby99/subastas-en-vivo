@@ -6,9 +6,11 @@ import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import com.liveauctions.api.auction.application.BiddingService;
+import com.liveauctions.api.auction.application.ClosingService;
 import com.liveauctions.api.auction.application.port.out.BidRepository;
 import com.liveauctions.api.auction.application.port.out.Transactions;
 import com.liveauctions.api.auction.application.port.out.AuctionEvents;
+import com.liveauctions.api.auction.application.port.out.WinnerPayments;
 
 /** Wires the framework-free application layer into Spring. */
 @Configuration
@@ -28,5 +30,12 @@ class AuctionConfiguration {
     BiddingService biddingService(AuctionRepository auctionRepository, BidRepository bidRepository,
                                   Transactions transactions, AuctionEvents events, Clock clock) {
         return new BiddingService(auctionRepository, bidRepository, transactions, events, clock);
+    }
+
+    @Bean
+    ClosingService closingService(AuctionRepository auctionRepository, BidRepository bidRepository,
+                                  Transactions transactions, AuctionEvents events, Clock clock,
+                                  WinnerPayments payments) {
+        return new ClosingService(auctionRepository, bidRepository, transactions, events, clock, payments);
     }
 }

@@ -85,5 +85,10 @@ class AuctionServiceTest {
             saved.add(auction);
             return auction;
         }
+
+        @Override
+        public List<UUID> findDueIds(Instant now, int limit) {
+            throw new UnsupportedOperationException();
+        }
     }
 }

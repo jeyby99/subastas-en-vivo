@@ -85,4 +85,14 @@ class AuctionPersistenceAdapterTest {
         assertThat(auctions.search(new AuctionFilter(null, null, tag + "%"))).isEmpty();
         assertThat(auctions.search(new AuctionFilter(null, null, "_" + tag.substring(1)))).isEmpty();
     }
+
+    /** GPW-120, OWASP A05: the search text is a bound parameter, never part of the SQL. */
+    @Test
+    void treatsSqlTypedByTheUserAsPlainText() {
+        publish("Vintage camera", Category.CAMERAS, 2);
+
+        assertThat(auctions.search(new AuctionFilter(null, null, "' or '1'='1"))).isEmpty();
+        assertThat(auctions.search(new AuctionFilter(null, null, "'; drop table auctions; --"))).isEmpty();
+        assertThat(auctions.search(new AuctionFilter(null, null, tag))).hasSize(1);
+    }
 }

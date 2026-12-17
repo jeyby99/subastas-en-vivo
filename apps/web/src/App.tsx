@@ -2,7 +2,6 @@ import { lazy, Suspense } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { Layout } from './components/Layout';
-import { SessionProvider } from './lib/session';
 
 const Account = lazy(() => import('./pages/Account').then((page) => ({ default: page.Account })));
 const HowItWorks = lazy(() => import('./pages/Account').then((page) => ({ default: page.HowItWorks })));
@@ -21,26 +20,24 @@ const queryClient = new QueryClient({
 export function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <SessionProvider>
-        <BrowserRouter>
-          <Suspense fallback={<p role="status">Cargando…</p>}>
-            <Routes>
-              <Route element={<Layout />}>
-                <Route index element={<Navigate to="/subastas" replace />} />
-                <Route path="subastas" element={<AuctionList />} />
-                <Route path="subastas/:id" element={<AuctionRoom />} />
-                <Route path="ingresar" element={<Login />} />
-                <Route path="crear-cuenta" element={<SignUp />} />
-                <Route path="vender" element={<Sell />} />
-                <Route path="vender/publicada/:id" element={<SellSuccess />} />
-                <Route path="cuenta" element={<Account />} />
-                <Route path="como-funciona" element={<HowItWorks />} />
-                <Route path="*" element={<NotFound />} />
-              </Route>
-            </Routes>
-          </Suspense>
-        </BrowserRouter>
-      </SessionProvider>
+      <BrowserRouter>
+        <Suspense fallback={<p role="status">Cargando…</p>}>
+          <Routes>
+            <Route element={<Layout />}>
+              <Route index element={<Navigate to="/subastas" replace />} />
+              <Route path="subastas" element={<AuctionList />} />
+              <Route path="subastas/:id" element={<AuctionRoom />} />
+              <Route path="ingresar" element={<Login />} />
+              <Route path="crear-cuenta" element={<SignUp />} />
+              <Route path="vender" element={<Sell />} />
+              <Route path="vender/publicada/:id" element={<SellSuccess />} />
+              <Route path="cuenta" element={<Account />} />
+              <Route path="como-funciona" element={<HowItWorks />} />
+              <Route path="*" element={<NotFound />} />
+            </Route>
+          </Routes>
+        </Suspense>
+      </BrowserRouter>
     </QueryClientProvider>
   );
 }

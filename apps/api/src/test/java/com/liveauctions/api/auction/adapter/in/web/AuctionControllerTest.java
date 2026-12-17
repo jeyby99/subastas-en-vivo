@@ -7,10 +7,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.liveauctions.api.TestcontainersConfiguration;
+import com.liveauctions.api.auction.application.port.in.CloseAuctionUseCase;
+import com.liveauctions.api.auction.application.port.in.PlaceBidUseCase;
 import com.liveauctions.api.auction.application.port.out.AuctionRepository;
 import com.liveauctions.api.auction.domain.Auction;
 import com.liveauctions.api.auction.domain.Category;
 import com.liveauctions.api.auction.domain.NewAuction;
+import com.liveauctions.api.auction.domain.NewBid;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -28,6 +31,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.hamcrest.Matchers.startsWith;
+import static org.assertj.core.api.Assertions.assertThat;
 
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
@@ -47,6 +51,12 @@ class AuctionControllerTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private PlaceBidUseCase bidding;
+
+    @Autowired
+    private CloseAuctionUseCase closing;
 
     private MockMvc mvc;
     private Auction auction;
@@ -76,6 +86,38 @@ class AuctionControllerTest {
                 .andExpect(jsonPath("$.minimumRaise").value(5.0))
                 .andExpect(jsonPath("$.watchers").value(0))
                 .andExpect(jsonPath("$.version").value(1));
+    }
+
+    @Test
+    void anOpenAuctionHasAPendingOutcomeAndNoWinnerYet() throws Exception {
+        mvc.perform(get("/api/auctions/{id}", auction.id()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.outcome").value("PENDING"))
+                .andExpect(jsonPath("$.winner").doesNotExist())
+                .andExpect(jsonPath("$.finalPrice").doesNotExist());
+    }
+
+    @Test
+    void aClosedAuctionShowsItsWinnerAndFinalPriceButNeverTheWinnersEmail() throws Exception {
+        UUID buyer = UUID.randomUUID();
+        jdbc.update("""
+                insert into users (id, email, password_hash, display_name, city)
+                values (?, ?, 'not-a-real-hash', 'Luis Buyer', 'Quito')
+                """, buyer, buyer + "@test.local");
+        bidding.place(auction.id(), buyer, new NewBid(new BigDecimal("135"), "key-1"));
+        jdbc.update("update auctions set closes_at = now() - interval '1 second' where id = ?", auction.id());
+        closing.closeDueAuctions();
+
+        String body = mvc.perform(get("/api/auctions/{id}", auction.id()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CLOSED"))
+                .andExpect(jsonPath("$.outcome").value("PENDING"))
+                .andExpect(jsonPath("$.winner.id").value(buyer.toString()))
+                .andExpect(jsonPath("$.winner.displayName").value("Luis Buyer"))
+                .andExpect(jsonPath("$.finalPrice").value(135.0))
+                .andExpect(jsonPath("$.winnerBidId").isNotEmpty())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(body).doesNotContain("@test.local").doesNotContain("email");
     }
 
     @Test

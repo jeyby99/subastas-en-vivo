@@ -27,6 +27,8 @@ export interface AuctionApi {
   simulateRivalBid(auctionId: string): Promise<Bid>;
   /** Prototype only: moves an auction's closing time to now and closes it. */
   closeNow(auctionId: string): Promise<void>;
+  /** Prototype only: plays the payment provider confirming the winner's payment (GPW-133 webhook). */
+  simulatePayment(auctionId: string): Promise<void>;
   /** Prototype only: closes due auctions (the real server runs this on a schedule). */
   closeDueAuctions(): Promise<void>;
   /** Prototype only: restores the sample data. */

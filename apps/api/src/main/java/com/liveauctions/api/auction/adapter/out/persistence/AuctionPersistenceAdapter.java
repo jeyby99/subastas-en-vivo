@@ -3,6 +3,7 @@ package com.liveauctions.api.auction.adapter.out.persistence;
 import com.liveauctions.api.auction.application.port.in.AuctionFilter;
 import com.liveauctions.api.auction.application.port.out.AuctionRepository;
 import com.liveauctions.api.auction.domain.Auction;
+import com.liveauctions.api.auction.domain.AuctionStatus;
 import com.liveauctions.api.auction.domain.NewAuction;
 import java.time.Clock;
 import java.time.Instant;
@@ -11,6 +12,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -52,6 +54,12 @@ class AuctionPersistenceAdapter implements AuctionRepository {
         Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         ItemEntity item = new ItemEntity(seller, newAuction, now);
         return auctions.save(AuctionEntity.open(item, newAuction, now)).toDomain();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<UUID> findDueIds(Instant now, int limit) {
+        return auctions.findDueIds(AuctionStatus.OPEN, now, Limit.of(limit));
     }
 
     /** Builds a case-insensitive LIKE pattern; %, _ and ! typed by the user are matched literally. */

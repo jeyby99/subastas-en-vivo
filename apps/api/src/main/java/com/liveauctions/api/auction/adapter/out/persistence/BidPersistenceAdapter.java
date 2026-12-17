@@ -53,6 +53,24 @@ class BidPersistenceAdapter implements BidRepository {
     }
 
     @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void close(Auction auction) {
+        UUID winningBidId = null;
+        for (BidEntity bid : bids.findByAuctionId(auction.id())) {
+            if (bid.isAccepted()) {
+                bid.win();
+                winningBidId = bid.getId();
+            } else {
+                bid.lose();
+            }
+        }
+        // Bids are written first: the winner_bid_id foreign key points at a bid of this auction.
+        bids.flush();
+        // The row locked by lockAuction is already managed; JPA writes the changes at commit.
+        auctions.getReferenceById(auction.id()).close(winningBidId, auction.outcomeWhenClosed());
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public List<Bid> history(UUID auctionId) {
         return bids.history(auctionId).stream().map(BidEntity::toDomain).toList();

@@ -43,6 +43,9 @@ export function minimumBid(
   return auction.bidCount === 0 ? auction.startingPrice : auction.currentPrice + auction.minimumRaise;
 }
 
+/** The closing fields of an auction that has not closed yet. */
+export const NO_RESULT = { outcome: 'PENDING', winner: null, finalPrice: null, paymentStatus: null } as const;
+
 export function isOpen(auction: Auction, now: number): boolean {
   return auction.status === 'OPEN' && Date.parse(auction.closesAt) > now;
 }
@@ -122,17 +125,42 @@ export function closeDueAuctions(state: State, now: number): Result<string[]> {
     }
     auction.status = 'CLOSED';
     auction.winnerBidId = winner?.id ?? null;
+    // GPW-130: with a winner the outcome stays PENDING until the payment (GPW-133); without bids, no sale.
+    auction.outcome = winner ? 'PENDING' : 'CLOSED_WITHOUT_SALE';
+    auction.winner = winner ? { id: winner.bidderId, displayName: winner.bidderName } : null;
+    auction.finalPrice = winner?.amount ?? null;
+    auction.paymentStatus = winner ? 'PENDING' : null;
     auction.version += 1;
     closed.push(auction.id);
-    events.push({
-      type: 'status',
-      auctionId: auction.id,
-      status: 'CLOSED',
-      winnerBidId: auction.winnerBidId,
-      version: auction.version,
-    });
+    events.push(statusEvent(auction));
   }
   return { value: closed, events };
+}
+
+/** Prototype only: plays the Stripe webhook of GPW-133 telling that the winner's payment succeeded. */
+export function simulatePayment(state: State, auctionId: string): Result<Auction> {
+  const auction = findAuction(state, auctionId);
+  if (auction.status !== 'CLOSED' || !auction.winner || auction.outcome !== 'PENDING') {
+    fail('VALIDATION_ERROR', 'Solo se puede pagar una subasta cerrada con ganador y pago pendiente.');
+  }
+  auction.outcome = 'SOLD';
+  auction.paymentStatus = 'SUCCEEDED';
+  auction.version += 1;
+  return { value: auction, events: [statusEvent(auction)] };
+}
+
+function statusEvent(auction: Auction): AuctionEvent {
+  return {
+    type: 'status',
+    auctionId: auction.id,
+    status: auction.status,
+    winnerBidId: auction.winnerBidId,
+    outcome: auction.outcome,
+    winner: auction.winner,
+    finalPrice: auction.finalPrice,
+    paymentStatus: auction.paymentStatus ?? null,
+    version: auction.version,
+  };
 }
 
 export function createAuction(state: State, seller: User, input: NewAuction, now: number): Result<Auction> {
@@ -163,6 +191,7 @@ export function createAuction(state: State, seller: User, input: NewAuction, now
     closesAt: new Date(closesAt).toISOString(),
     leaderId: null,
     winnerBidId: null,
+    ...NO_RESULT,
     version: 1,
     createdAt: new Date(now).toISOString(),
   };

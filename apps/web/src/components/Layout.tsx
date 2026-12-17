@@ -4,7 +4,9 @@ import { isDemo } from '../api';
 import { initials } from '../lib/format';
 import { useRealtime } from '../lib/queries';
 import { useSession } from '../lib/session';
+import { versionLabel } from '../lib/version';
 import { Icon } from './Icon';
+import { ThemeToggle } from './ThemeToggle';
 
 /** Organisms / Nav Bar (Mobile Top + Mobile Tabs, Tablet, Desktop). */
 export function Layout() {
@@ -36,7 +38,7 @@ export function Layout() {
   return (
     <div className="app">
       {isDemo && (
-        <div className="demo-bar" role="note">
+        <div className="demo-bar" role="region" aria-label="Aviso del prototipo">
           Prototipo Sprint 1: datos de ejemplo guardados en este navegador. Abre dos pestañas para ver las pujas en vivo.
         </div>
       )}
@@ -55,10 +57,20 @@ export function Layout() {
             <Link className="btn btn-gold btn-sm" to="/vender">
               Vender un artículo
             </Link>
-            <Link to={user ? '/cuenta' : '/ingresar'} aria-label={user ? 'Mi cuenta' : 'Ingresar'}>
-              {user ? <span className="avatar">{initials(user.displayName)}</span> : 'Ingresar'}
+            <Link to={user ? '/cuenta' : '/ingresar'}>
+              {user ? (
+                <>
+                  <span className="avatar" aria-hidden="true">
+                    {initials(user.displayName)}
+                  </span>
+                  <span className="sr-only">Mi cuenta</span>
+                </>
+              ) : (
+                'Ingresar'
+              )}
             </Link>
           </nav>
+          <ThemeToggle />
           <button
             className="navbar-icon"
             type="button"
@@ -75,6 +87,8 @@ export function Layout() {
       <main>
         <Outlet />
       </main>
+
+      <footer className="app-footer">{versionLabel()}</footer>
 
       <nav className="tabbar" aria-label="Navegación inferior">
         <NavLink to="/como-funciona">

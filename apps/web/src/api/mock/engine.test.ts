@@ -114,6 +114,50 @@ describe('closeDueAuctions', () => {
     engine.closeDueAuctions(state, NOW + 6 * 60_000);
     expect(engine.closeDueAuctions(state, NOW + 7 * 60_000).value).toEqual([]);
   });
+
+  it('records the winner, final price and a pending payment, and sends them in the status event', () => {
+    engine.placeBid(state, { auctionId: 'auc-1', bidder: buyer, amount: 105, idempotencyKey: 'k1', now: NOW });
+    const { events } = engine.closeDueAuctions(state, NOW + 6 * 60_000);
+    const closing = { outcome: 'PENDING', winner: { id: buyer.id, displayName: buyer.displayName }, finalPrice: 105, paymentStatus: 'PENDING' };
+    expect(engine.findAuction(state, 'auc-1')).toMatchObject(closing);
+    expect(events[0]).toMatchObject({ type: 'status', status: 'CLOSED', ...closing });
+  });
+
+  it('closes an auction with no bids without a sale', () => {
+    engine.findAuction(state, 'auc-2').closesAt = new Date(NOW - 1000).toISOString();
+    const { events } = engine.closeDueAuctions(state, NOW);
+    const closing = { outcome: 'CLOSED_WITHOUT_SALE', winner: null, finalPrice: null, paymentStatus: null };
+    expect(engine.findAuction(state, 'auc-2')).toMatchObject({ status: 'CLOSED', winnerBidId: null, ...closing });
+    expect(events.find((event) => event.auctionId === 'auc-2')).toMatchObject(closing);
+  });
+});
+
+describe('simulatePayment', () => {
+  it('marks a closed auction with a winner as sold and paid, with a new version and one status event', () => {
+    engine.placeBid(state, { auctionId: 'auc-1', bidder: buyer, amount: 105, idempotencyKey: 'k1', now: NOW });
+    engine.closeDueAuctions(state, NOW + 6 * 60_000);
+    const version = engine.findAuction(state, 'auc-1').version;
+    const { value, events } = engine.simulatePayment(state, 'auc-1');
+    expect(value).toMatchObject({ outcome: 'SOLD', paymentStatus: 'SUCCEEDED', version: version + 1 });
+    expect(events).toEqual([expect.objectContaining({ type: 'status', outcome: 'SOLD', paymentStatus: 'SUCCEEDED', version: version + 1 })]);
+  });
+
+  it('refuses an auction that is still open', () => {
+    expect(error(() => engine.simulatePayment(state, 'auc-1')).code).toBe('VALIDATION_ERROR');
+  });
+
+  it('refuses an auction that closed without a sale', () => {
+    engine.findAuction(state, 'auc-2').closesAt = new Date(NOW - 1000).toISOString();
+    engine.closeDueAuctions(state, NOW);
+    expect(error(() => engine.simulatePayment(state, 'auc-2')).code).toBe('VALIDATION_ERROR');
+  });
+});
+
+describe('seed and new auctions', () => {
+  it('start with no result', () => {
+    const empty = { outcome: 'PENDING', winner: null, finalPrice: null, paymentStatus: null };
+    expect(engine.findAuction(state, 'auc-1')).toMatchObject(empty);
+  });
 });
 
 describe('createAuction', () => {

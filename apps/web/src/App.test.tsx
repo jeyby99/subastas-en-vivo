@@ -1,9 +1,8 @@
-import { act, type ReactNode } from 'react';
+import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 
-vi.mock('./lib/session', () => ({ SessionProvider: ({ children }: { children: ReactNode }) => children }));
 vi.mock('./components/Layout', async () => {
   const { Outlet } = await import('react-router');
   return { Layout: () => <Outlet /> };

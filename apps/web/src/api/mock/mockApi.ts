@@ -14,7 +14,7 @@ import * as engine from './engine';
 import { createSeed, hashPassword } from './seed';
 
 // Bump the version when the sample data changes, so browsers with old data reseed.
-const STATE_KEY = 'live-auctions.mock.state.v2';
+const STATE_KEY = 'live-auctions.mock.state.v3';
 const SESSIONS_KEY = 'live-auctions.mock.sessions.v1';
 const LOCK_NAME = 'live-auctions.mock.write';
 const CHANNEL_NAME = 'live-auctions.mock.events';
@@ -202,6 +202,11 @@ export function createMockApi(options: MockOptions = {}): AuctionApi {
         engine.findAuction(state, auctionId).closesAt = new Date(current).toISOString();
         return engine.closeDueAuctions(state, current);
       });
+    },
+
+    async simulatePayment(auctionId) {
+      await delay(latency);
+      await transaction((state) => engine.simulatePayment(state, auctionId));
     },
 
     async closeDueAuctions() {

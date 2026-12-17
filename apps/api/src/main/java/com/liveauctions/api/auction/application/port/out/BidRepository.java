@@ -23,6 +23,13 @@ public interface BidRepository {
      */
     Bid accept(Auction auction, UUID bidderId, NewBid newBid, Instant now);
 
+    /**
+     * Closes the auction (GPW-130, GPW-131): the leading ACCEPTED bid becomes WON and is recorded as the
+     * winner, every other bid becomes LOST, and the status, outcome and version move. Must run inside the
+     * transaction that holds the lock.
+     */
+    void close(Auction auction);
+
     /** The bids of an auction, newest first. */
     List<Bid> history(UUID auctionId);
 }

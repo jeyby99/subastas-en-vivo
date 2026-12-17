@@ -31,6 +31,7 @@ export function createHttpApi(http: HttpClient, realtime: Realtime): AuctionApi 
     ...createHttpBiddingApi(http, realtime),
     simulateRivalBid: prototypeOnly,
     closeNow: prototypeOnly,
+    simulatePayment: prototypeOnly,
     // The real server closes auctions on its own schedule.
     closeDueAuctions: () => Promise.resolve(),
     resetDemo: prototypeOnly,

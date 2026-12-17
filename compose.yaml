@@ -32,6 +32,14 @@ services:
       APP_CORS_ALLOWED_ORIGINS: http://localhost:${WEB_PORT:-8080},http://localhost:5173,https://localhost,app://web
             # Local-only signing key (Base64 of "local-only-jwt-secret-for-live-auctions"); QA and PROD set their own secret.
       APP_JWT_SECRET: bG9jYWwtb25seS1qd3Qtc2VjcmV0LWZvci1saXZlLWF1Y3Rpb25z
+      # Swagger UI at http://localhost:8081/api/docs (GPW-132), with a local-only login; QA generates its own.
+      APP_DOCS_ENABLED: "true"
+      APP_DOCS_USER: docs
+      APP_DOCS_PASSWORD: local-only-docs-password
+      # Stripe in test mode (GPW-133), taken from your shell or a local .env file, never written here.
+      # Empty: auctions close without charging anybody. See apps/api/README.md.
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
     depends_on:
       db:
         condition: service_healthy

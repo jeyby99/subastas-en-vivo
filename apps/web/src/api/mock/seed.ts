@@ -3,7 +3,7 @@
 
 import type { Auction, Bid, Category } from '../types';
 import { sha256Hex } from '../../lib/webCrypto';
-import type { State, StoredUser } from './engine';
+import { NO_RESULT, type State, type StoredUser } from './engine';
 
 const MINUTE = 60_000;
 
@@ -230,6 +230,7 @@ export async function createSeed(now: number): Promise<State> {
       closesAt: new Date(now + item.closesInMinutes * MINUTE).toISOString(),
       leaderId: last ? last[0] : null,
       winnerBidId: null,
+      ...NO_RESULT,
       version: item.history.length + 1,
       createdAt: new Date(now - 3 * 60 * MINUTE).toISOString(),
     });

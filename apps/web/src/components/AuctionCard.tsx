@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import type { Auction } from '../api';
-import { categoryOf, displayStatus, formatPrice, formatRemaining } from '../lib/format';
+import { categoryOf, formatPrice, formatRemaining } from '../lib/format';
+import { auctionResult } from '../lib/result';
 import { Icon } from './Icon';
 
+/** Atoms / Badge: the auction state the server decided (GPW-134), the same for every viewer. */
 export function StatusBadge({ auction, now }: { auction: Auction; now: number }) {
-  const status = displayStatus(auction, now);
-  if (status === 'closed') return <span className="badge badge-closed">Cerrada</span>;
-  if (status === 'ending') return <span className="badge badge-ending">Termina pronto</span>;
-  return <span className="badge badge-live">En vivo</span>;
+  const result = auctionResult(auction, now, null);
+  return <span className={`badge badge-${result.kind}`}>{result.badge}</span>;
 }
 
 export function Countdown({ closesAt, now }: { closesAt: string; now: number }) {
@@ -55,6 +55,7 @@ export function ProductThumb({
 
 /** Organisms / Auction Card: "Row" on phones and "Tile" from tablet up (see app.css). */
 export function AuctionCard({ auction, now }: { auction: Auction; now: number }) {
+  const result = auctionResult(auction, now, null);
   const [flash, setFlash] = useState(false);
   const lastPrice = useRef(auction.currentPrice);
 
@@ -80,6 +81,7 @@ export function AuctionCard({ auction, now }: { auction: Auction; now: number })
           <strong className={flash ? 'price-md flash' : 'price-md'}>{formatPrice(auction.currentPrice)}</strong>
           <Countdown closesAt={auction.closesAt} now={now} />
         </div>
+        {result.card && <p className="card-result">{result.card}</p>}
       </div>
     </Link>
   );

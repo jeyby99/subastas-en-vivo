@@ -138,6 +138,11 @@ class BiddingServiceTest {
             published.add(bid);
             publishedInsideTransaction |= transactions.open;
         }
+
+        @Override
+        public void auctionClosed(Auction auction) {
+            throw new UnsupportedOperationException("bidding never closes an auction");
+        }
     }
 
     /** One fake for both ports, as both share the same database in the real app. */
@@ -158,6 +163,16 @@ class BiddingServiceTest {
 
         @Override
         public Auction create(UUID sellerId, NewAuction newAuction) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public List<UUID> findDueIds(Instant now, int limit) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void close(Auction auction) {
             throw new UnsupportedOperationException();
         }
 

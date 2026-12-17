@@ -2,10 +2,15 @@ package com.liveauctions.api.shared.web;
 
 import com.liveauctions.api.auction.domain.AuctionNotFoundException;
 import com.liveauctions.api.auction.domain.InvalidAuctionException;
+import jakarta.servlet.ServletException;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.ErrorResponse;
+import org.springframework.web.ErrorResponseException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -106,6 +111,25 @@ class ApiExceptionHandler {
     @ResponseStatus(HttpStatus.TOO_MANY_REQUESTS)
     ApiError tooManyLoginAttempts(TooManyLoginAttemptsException e) {
         return ApiError.of("TOO_MANY_ATTEMPTS", e.getMessage());
+    }
+
+    /**
+     * Requests Spring rejects before our code runs: no such path (also /ws/...), wrong method or
+     * content type. They are client errors with their own status, logged at WARN. Before GPW-142 they
+     * fell into the catch-all below as 500s; now every ERROR log is a Sentry event, so anyone could use
+     * up the monthly quota with them without signing in.
+     */
+    @ExceptionHandler({ServletException.class, ErrorResponseException.class})
+    ResponseEntity<ApiError> rejectedBySpring(Exception e) {
+        if (!(e instanceof ErrorResponse response) || response.getStatusCode().is5xxServerError()) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(unexpected(e));
+        }
+        HttpStatusCode status = response.getStatusCode();
+        log.warn("Request rejected with {}: {}", status.value(), e.getMessage());
+        ApiError error = status.value() == HttpStatus.NOT_FOUND.value()
+                ? ApiError.of("NOT_FOUND", "The resource does not exist.")
+                : ApiError.of("VALIDATION_ERROR", "The request is not valid for this endpoint.");
+        return ResponseEntity.status(status).headers(response.getHeaders()).body(error);
     }
 
     /** Anything unexpected: log it for us, and never send the stack trace to the client. */
