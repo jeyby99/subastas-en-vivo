@@ -2,7 +2,7 @@
 
 Sprint *Sprint 4 - Charging in QA and release readiness*, 2026-12-13 to 2026-12-17. Prepared by the Product Owner for GPW-176.
 
-**Status of this document: draft of 2026-12-17 at 13:15 (Ecuador time), before the review of 18:00.** It uses the pull requests and Jira as they were at that time. The results marked *Pending* are filled in at the review, with their evidence.
+**Status of this document: draft of 2026-12-17 at 14:00 (Ecuador time), before the review of 18:00.** It uses the pull requests and Jira as they were at that time. The results marked *Pending* are filled in at the review, with their evidence.
 
 Rules:
 - An item is accepted only with evidence for every criterion. No criterion is reduced without a dated decision of the Product Owner.
@@ -13,11 +13,11 @@ Rules:
 
 > In QA, when an auction closes with bids, the winner is charged through Stripe test mode and the result shows on web, Android and Windows against the real API; errors reach Sentry and Swagger UI answers with its own login. The release checklist has passed before the pull request to main, and Sprint 3 is closed with an explicit decision on every item.
 
-**On 2026-12-17 at 13:15 the goal is partly met.** QA runs `1.1.0-qa.365` since the promotion #170. See [Checks in QA](#checks-in-qa). Missing: the result of a sale seen on Android and Windows, one Sentry event from the API, Swagger UI opened with its own login, the release checklist (GPW-175) and the final decision on every Sprint 3 item (GPW-129).
+**On 2026-12-17 at 14:00 the goal is partly met.** QA runs `1.1.0-qa.371` since the promotions #170 and #171. See [Checks in QA](#checks-in-qa). Missing: the result of a sale seen on Android and Windows, one Sentry event from the API, Swagger UI opened with its own login, the release checklist (GPW-175) and the final decision on every Sprint 3 item (GPW-129).
 
 ## Checks in QA
 
-Made by Jhon on 2026-12-17 between 13:05 and 13:11, on `1.1.0-qa.365`, through the CloudFront address. They do not replace the release checklist of Steven (GPW-175).
+Made by Jhon on 2026-12-17 between 13:05 and 13:11, on `1.1.0-qa.365`, through the CloudFront address. After #171, which changes only the web app, these were repeated on `1.1.0-qa.371` at 13:53 and passed: health, auction list, Swagger login prompt, unsigned Stripe event, WebSocket handshake and version. They do not replace the release checklist of Steven (GPW-175).
 
 | Check | Result |
 |---|---|
@@ -30,13 +30,14 @@ Made by Jhon on 2026-12-17 between 13:05 and 13:11, on `1.1.0-qa.365`, through t
 | Postman collection, folders 1 to 4 | Passed: 57 of 57, with a wait of 70 seconds instead of 61 in folder 4 |
 | WebSocket handshake | Passed: 101 |
 | The web app shows its version | Passed: `Versión 1.1.0-qa.365` |
-| Android and Windows apps | Not checked. Both files are in the pre-release `v1.1.0-qa.365` |
+| Reason of a failed bid and bid status (GPW-76, GPW-77) | Deployed in `1.1.0-qa.371`. Their behavior with two buyers is not checked yet |
+| Android and Windows apps | Not checked. Both files are in the pre-release `v1.1.0-qa.371` |
 
 Auctions that closed with bids before this version stay `PENDING`: the API charges an auction when it closes, not afterwards.
 
 ## Stories
 
-| Story | Result on 2026-12-17, 13:15 | Evidence and what is missing |
+| Story | Result on 2026-12-17, 14:00 | Evidence and what is missing |
 |---|---|---|
 | GPW-59 US-01 Delivery pipeline | *Pending* | The missing criterion, AC2, is now on: `dev` needs one approval since 2026-12-15 (GPW-174). Missing: the result recorded in GPW-129 and the instructor's approval. |
 | GPW-60 US-02 Create an account | *Pending* | Proposed as Met in the [Sprint 3 review](sprint-3-review.md). Missing: the result recorded by Steven and the instructor's approval. |
@@ -49,7 +50,7 @@ Auctions that closed with bids before this version stay `PENDING`: the API charg
 
 ## Tasks
 
-| Task | Owner | Result on 2026-12-17, 13:15 | Evidence and what is missing |
+| Task | Owner | Result on 2026-12-17, 14:00 | Evidence and what is missing |
 |---|---|---|---|
 | GPW-129 Accept the Sprint 3 stories | Steven | *Pending* | The proposals are in the Sprint 3 review (#141, #145). Missing: the final result of each story, after GPW-175. |
 | GPW-140 GitHub releases | Jhon | *Pending* | `v1.0.0` is published with the APK and the Windows app. The rule for stable releases is documented (#165). Missing: `v1.1.0`, only after the checklist passes in QA and the instructor approves. |
@@ -74,7 +75,7 @@ The practice of the Cloud Computing course shares the sprint but not its goal. I
 | GPW-167 | Swagger UI stays off in PROD until HTTPS | #155, merged on 2026-12-16 |
 | GPW-162 | WhatsApp notice when a pull request to `main` is opened | #139, merged on 2026-12-16 |
 | GPW-121 | PROD over HTTPS with HSTS | #162, approved, with conflicts to resolve |
-| GPW-76, GPW-77 | Reason of a failed bid, and bid status | Specs approved by the Product Owner on 2026-12-17 (decision 5). #159 and #160 merged to `dev`; they reach QA with #171, in review |
+| GPW-76, GPW-77 | Reason of a failed bid, and bid status | Specs approved by the Product Owner on 2026-12-17 (decision 5). #159 and #160 are in QA since #171. Missing: the check with two buyers |
 | GPW-78 | Lost connection | #161, in review |
 | GPW-197 | Version on screen | #169, merged on 2026-12-17. Seen on the web app in QA; Android and Windows not checked |
 
