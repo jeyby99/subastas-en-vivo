@@ -13,7 +13,7 @@ Rules:
 
 > In QA, when an auction closes with bids, the winner is charged through Stripe test mode and the result shows on web, Android and Windows against the real API; errors reach Sentry and Swagger UI answers with its own login. The release checklist has passed before the pull request to main, and Sprint 3 is closed with an explicit decision on every item.
 
-**On 2026-12-17 at 14:00 the goal is partly met.** QA runs `1.1.0-qa.371` since the promotions #170 and #171. See [Checks in QA](#checks-in-qa). Missing: the result of a sale seen on Android and Windows, one Sentry event from the API, Swagger UI opened with its own login, the release checklist (GPW-175) and the final decision on every Sprint 3 item (GPW-129).
+**On 2026-12-17 at 14:00 the goal is partly met.** QA runs `1.1.0-qa.371` since the promotions #170 and #171. See [Checks in QA](#checks-in-qa). Missing: the result of a sale seen on Android and Windows, one Sentry event from the API, the release checklist (GPW-175) and the final decision on every Sprint 3 item (GPW-129).
 
 ## Checks in QA
 
@@ -24,7 +24,7 @@ Made by Jhon on 2026-12-17 between 13:05 and 13:11, on `1.1.0-qa.365`, through t
 | An auction with one bid closes and the winner is charged | Passed: auction `6342bb8d-23cc-4982-a417-118278487de9` went to `SOLD` for USD 60 in Stripe test mode. The web app shows it as *Vendida* |
 | A Stripe event without a signature | Passed: 400 `INVALID_SIGNATURE` |
 | Swagger UI without its login | Passed: 401 with `WWW-Authenticate: Basic`. An invalid bearer token gets 401 too |
-| Swagger UI with its login | Not checked |
+| Swagger UI with its login | Passed: Jhon opened it with the user and password of QA |
 | A web error reaches Sentry, and the alert e-mail arrives | Passed. The alert fired only after its two projects were selected by name |
 | An API error reaches Sentry | Not checked |
 | Postman collection, folders 1 to 4 | Passed: 57 of 57, with a wait of 70 seconds instead of 61 in folder 4 |
