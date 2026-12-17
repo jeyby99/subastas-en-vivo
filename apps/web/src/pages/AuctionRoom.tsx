@@ -6,6 +6,8 @@ import { api, isApiError, isDemo, type Auction, type Bid, type User } from '../a
 import { minimumBid } from '../api/mock/engine';
 import { Countdown, ProductThumb, StatusBadge } from '../components/AuctionCard';
 import { Icon } from '../components/Icon';
+import { describeBidError } from '../lib/bidError';
+import { bidStatusView } from '../lib/bidStatus';
 import { formatAgo, formatPrice, newIdempotencyKey } from '../lib/format';
 import { keys, useAuction, useBidHistory, useClosingFallback, useNow, useWatchAuction } from '../lib/queries';
 import { auctionResult } from '../lib/result';
@@ -19,7 +21,7 @@ export function AuctionRoom() {
   const { user } = useSession();
   const now = useNow();
   useClosingFallback(auction ? [auction] : undefined, now, keys.auction(id));
-  const [toast, setToast] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  const [toast, setToast] = useState<Toast | null>(null);
 
   useEffect(() => {
     if (!toast) return;
@@ -43,7 +45,7 @@ export function AuctionRoom() {
         <Icon name="arrowLeft" size={16} /> Todas las subastas
       </Link>
       {toast && (
-        <div className={toast.kind === 'ok' ? 'toast' : 'toast error'} role="status">
+        <div className={toast.kind === 'ok' ? 'toast' : `toast ${toast.kind}`} role={toast.kind === 'outbid' ? 'alert' : 'status'}>
           <Icon name={toast.kind === 'ok' ? 'check' : 'info'} />
           {toast.text}
         </div>
@@ -83,22 +85,24 @@ export function AuctionRoom() {
   );
 }
 
+/** A short notice at the top of the room. `outbid` is the in-app notification of GPW-77. */
+interface Toast {
+  kind: 'ok' | 'error' | 'outbid';
+  text: string;
+}
+
 interface BidPanelProps {
   auction: Auction;
   history: Bid[];
   user: User | null;
   now: number;
-  onResult(toast: { kind: 'ok' | 'error'; text: string }): void;
+  onResult(toast: Toast): void;
 }
 
-/** Text for a failed bid. For BID_TOO_LOW the server says which amount is the minimum now. */
-function bidErrorText(error: unknown): string {
-  if (!isApiError(error)) return 'No pudimos enviar tu puja. Intenta de nuevo.';
-  const minimum = Number(error.params?.minimum);
-  if (error.code === 'BID_TOO_LOW' && error.params?.minimum != null && Number.isFinite(minimum)) {
-    return `Tu puja es menor que la puja mínima de ${formatPrice(minimum)}.`;
-  }
-  return error.message;
+/** Ids of the messages that describe the amount field, or undefined when there is none. */
+function describedBy(invalidAmount: boolean, failedBid: boolean): string | undefined {
+  const ids = [invalidAmount && 'bid-amount-error', failedBid && 'bid-error'].filter(Boolean);
+  return ids.length > 0 ? ids.join(' ') : undefined;
 }
 
 /** Organisms / Bid Panel. States: Open, Pending, Leading, Outbid, Won, Closed. */
@@ -115,7 +119,9 @@ function BidPanel({ auction, history, user, now, onResult }: BidPanelProps) {
   const myLastBid = user ? history.find((bid) => bid.bidderId === user.id) : undefined;
 
   const form = useForm<{ amount: number }>({ defaultValues: { amount: minimum } });
-  const { register, handleSubmit, setValue, formState } = form;
+  const { register, handleSubmit, setValue, setFocus, formState } = form;
+  // Why the last bid failed (GPW-76). It stays next to the form until the buyer changes the amount or bids again.
+  const [bidError, setBidError] = useState<string | null>(null);
 
   // Keep the suggested amount at the new minimum whenever someone else raises the price.
   useEffect(() => {
@@ -136,6 +142,7 @@ function BidPanel({ auction, history, user, now, onResult }: BidPanelProps) {
     // A retry sends the same variables, so the same key. Contract errors are final answers.
     retry: (failures, error) => failures < 1 && !isApiError(error),
     retryDelay: 1000,
+    onMutate: () => setBidError(null),
     onSuccess: (bid) => {
       attempt.current = null;
       onResult({ kind: 'ok', text: `Puja registrada. Eres el mejor postor con ${formatPrice(bid.amount)}.` });
@@ -143,7 +150,13 @@ function BidPanel({ auction, history, user, now, onResult }: BidPanelProps) {
     },
     onError: (error) => {
       if (isApiError(error)) attempt.current = null;
-      onResult({ kind: 'error', text: bidErrorText(error) });
+      const { text, minimum: serverMinimum } = describeBidError(error);
+      setBidError(text);
+      // The server knows the real minimum now: put it in the field so one click bids again.
+      if (serverMinimum !== null) {
+        setValue('amount', serverMinimum, { shouldValidate: false });
+        setFocus('amount');
+      }
       void client.invalidateQueries({ queryKey: keys.auction(auction.id) });
     },
   });
@@ -164,16 +177,23 @@ function BidPanel({ auction, history, user, now, onResult }: BidPanelProps) {
   });
   const canSimulatePayment = result.kind === 'closed' && !!auction.winner && auction.outcome === 'PENDING';
 
-  let status: { className: string; text: string } | null = null;
-  if (closed && result.panel) {
-    status = { className: result.tone, text: result.panel };
-  } else if (placeBid.isPending) {
-    status = { className: 'pending', text: 'Enviando tu puja…' };
-  } else if (leading) {
-    status = { className: 'leading', text: `Vas ganando con ${formatPrice(auction.currentPrice)}.` };
-  } else if (myLastBid) {
-    status = { className: 'outbid', text: `Te superaron con ${formatPrice(auction.currentPrice)}. Vuelve a pujar.` };
-  }
+  const status = bidStatusView({
+    closed: closed && result.panel ? { tone: result.tone, panel: result.panel } : null,
+    sending: placeBid.isPending,
+    leading,
+    hasBid: !!myLastBid,
+    currentPrice: auction.currentPrice,
+  });
+
+  // In-app notification when the buyer stops leading while the auction is open (GPW-77). Only a change
+  // seen in this room counts: opening a room where the buyer is already outbid shows the status, no notice.
+  const ledBefore = useRef(leading);
+  useEffect(() => {
+    if (ledBefore.current && !leading && !closed && user) {
+      onResult({ kind: 'outbid', text: `Te superaron: la puja actual es ${formatPrice(auction.currentPrice)}.` });
+    }
+    ledBefore.current = leading;
+  }, [leading, closed, user, auction.currentPrice, onResult]);
 
   return (
     <aside className="bid-panel" aria-label="Panel de pujas">
@@ -222,11 +242,12 @@ function BidPanel({ auction, history, user, now, onResult }: BidPanelProps) {
             step="1"
             min={minimum}
             aria-invalid={!!formState.errors.amount}
-            aria-describedby={formState.errors.amount ? 'bid-amount-error' : undefined}
+            aria-describedby={describedBy(!!formState.errors.amount, !!bidError)}
             {...register('amount', {
               valueAsNumber: true,
               required: 'Ingresa un monto.',
               min: { value: minimum, message: `La puja mínima es ${formatPrice(minimum)}.` },
+              onChange: () => setBidError(null),
             })}
           />
           <button className="btn btn-gold" type="submit" disabled={placeBid.isPending}>
@@ -235,6 +256,11 @@ function BidPanel({ auction, history, user, now, onResult }: BidPanelProps) {
           {formState.errors.amount && (
             <p id="bid-amount-error" className="field-error" role="alert">
               {formState.errors.amount.message}
+            </p>
+          )}
+          {bidError && (
+            <p id="bid-error" className="field-error" role="alert">
+              {bidError}
             </p>
           )}
           <p className="bid-note">
