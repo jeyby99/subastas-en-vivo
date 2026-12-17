@@ -70,6 +70,12 @@ The `version` job summary shows the version and the list of changes, and the rel
 
 Releases before versioning (`qa-<commit>`, `prod-<commit>`) keep their old names.
 
+### Rule for stable releases
+
+- **One release per stable version, only from `main`.** The pipeline creates it after a successful PROD deployment; nobody creates it by hand. The `-qa.<run>` pre-releases are not stable versions.
+- **Never without the instructor's approval.** The pull request `test` -> `main` is opened only after the [release checklist](../release/checklist.md) passes in QA. Only the instructor approves and merges it.
+- **Notes.** The pipeline writes the list of changes. The owner of the release then adds the known issues and the link to the sprint review.
+
 ## Dependency and image scans
 
 OWASP A03, GPW-123. See [the OWASP mapping](../security/owasp.md#a03-software-supply-chain-failures) for the reasons.
