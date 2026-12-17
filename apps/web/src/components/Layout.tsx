@@ -4,6 +4,7 @@ import { isDemo } from '../api';
 import { initials } from '../lib/format';
 import { useRealtime } from '../lib/queries';
 import { useSession } from '../lib/session';
+import { versionLabel } from '../lib/version';
 import { Icon } from './Icon';
 import { ThemeToggle } from './ThemeToggle';
 
@@ -86,6 +87,8 @@ export function Layout() {
       <main>
         <Outlet />
       </main>
+
+      <footer className="app-footer">{versionLabel()}</footer>
 
       <nav className="tabbar" aria-label="Navegación inferior">
         <NavLink to="/como-funciona">
