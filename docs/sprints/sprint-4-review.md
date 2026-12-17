@@ -41,7 +41,7 @@ Rules:
 | GPW-173 Release 1.0.0 in PROD | Joel | **Partially accepted** (decision 1) | Run `49017086597` is green, `v1.0.0` is published and PROD ran only approved code. Criterion 2 is not met: the web app does not show its version. Missing: the PROD screenshot and the merge of the record (#158). |
 | GPW-174 Tech Lead review | Joel | *Pending* (ready for acceptance) | Reviews and merges of 2026-12-15 and 2026-12-16; `dev` is protected. |
 | GPW-175 Release checklist in QA | Steven | *Pending* | Waits for GPW-170, GPW-171 and the promotion to `test`. |
-| GPW-176 Backlog, specs and this review | Jhon | *Pending* | Specs of GPW-170 and GPW-167 approved (#163, merged on 2026-12-16). Missing: the order of the backlog and the final version of this document. |
+| GPW-176 Backlog, specs and this review | Jhon | *Pending* | Specs of GPW-170 and GPW-167 approved (#163, merged on 2026-12-16). The backlog is ordered (decision 4). Missing: the final version of this document. |
 | GPW-196 QA and PROD with a fixed IP | Jhon | *Pending* | #157, merged on 2026-12-16. Both environments run with their own IP. A budget alert of USD 50 a month is set. Missing: the owner's e-mail check of the alert, the addresses in the instructor's workbook and the first run of the new deployment jobs. |
 
 ### Cloud platforms practice (GPW-177)
@@ -62,6 +62,16 @@ The practice of the Cloud Computing course shares the sprint but not its goal. I
 1. **2026-12-16, GPW-173 criterion 2.** The web app of 1.0.0 does not show its version. The criterion is not dropped: the version has to be on screen in v1.1.0. Release 1.0.0 stays as it is, with the deviation in its record.
 2. **2026-12-16, GPW-170.** Spec approved. The GPW-133 integration test is enough for the failed-payment path of that task. The criteria of US-26 do not change.
 3. **2026-12-16, GPW-167.** Spec approved on the condition that Swagger UI stays off in PROD until it is served over HTTPS (GPW-121).
+4. **2026-12-16, GPW-176.** Order of the backlog, applied in Jira:
+
+| Order | Group | Items |
+|---|---|---|
+| 1 | Base of v1.1.0: HTTPS, version on screen, security scan that stops the deployment | GPW-121, GPW-197, GPW-168 |
+| 2 | Bidding experience: failed bid, bid status, lost connection | GPW-76, GPW-77, GPW-78 |
+| 3 | Being allowed to bid: payment card and ineligible bids | GPW-66, GPW-73 |
+| 4 | When the payment fails: notice, block, next bidder, no sale, penalty, record | GPW-85, GPW-86, GPW-88, GPW-89, GPW-87, GPW-90 |
+| 5 | Stories already started: sign-in, publish an item, live price, simultaneous bids | GPW-61, GPW-65, GPW-75, GPW-74 |
+| 6 | The rest, in the order it had: improvements, audit, backups and course requirements | GPW-67 and the following |
 
 ## Result of the review
 
