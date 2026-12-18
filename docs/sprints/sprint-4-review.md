@@ -104,33 +104,55 @@ The practice of the Cloud Computing course shares the sprint but not its goal. I
 
 ## Recommendations for Sprint 5
 
-Written by the Product Owner on 2026-12-17, after the instructor approved release 1.1.0 (#174).
+Written by the Product Owner on 2026-12-17, after the instructor approved release 1.1.0 (#174). They are for **Joel, Scrum Master of Sprint 5**, so that the sprint planning turns each point into a Jira task with an owner, a spec and acceptance criteria. Nothing below is built yet.
 
-### For the Tech Lead (Joel): create the task for an API Gateway and a load balancer
+### 1. Why: three mandatory requirements are not met
 
-The instructor's requirements mark three items as mandatory in QA and in PROD: **12 API Gateway**, **13 Load Balancer** and **17 High availability**. They were built in Sprint 2 on the lab accounts (GPW-113), but QA and PROD now run in the team AWS account as one Elastic Beanstalk instance each, with no load balancer and no API Gateway (GPW-196 left them out to save credits). Today none of the three is met in the environments the instructor uses.
+The instructor's requirements mark **12 API Gateway**, **13 Load Balancer** and **17 High availability** as mandatory in QA and in PROD. They were built in Sprint 2 on the lab accounts (GPW-113), but QA and PROD now run in the team AWS account as one Elastic Beanstalk instance each, with no load balancer and no API Gateway (GPW-196 left them out to save credits). The instructor asked us to add them following industry practice.
 
-Recommendation: Joel creates the Sprint 5 task, with its spec, to add in front of each environment:
+### 2. The domains of the instructor come first
 
-- **Amazon API Gateway** (the AWS service, HTTP API), as the single entry point of `/api` and `/ws`, with the rate limits of GPW-113.
-- **An Application Load Balancer**, by changing the Beanstalk environments from single instance to load balanced, with at least two instances in two Availability Zones. This also covers GPW-150 (two API replicas) and requirement 17. The database has to move out of the instance first (for example to Amazon RDS), or two instances would each have their own data.
+On 2026-12-17 the instructor's workbook gave us `grupo2prod.programacionwebuce.net` and `grupo2qa.programacionwebuce.net`, served through Cloudflare. Checked that day: both answer over HTTPS and reach the right environment (PROD serves the build of 1.1.0, QA the build of 1.1.0-qa.371).
 
-Points the spec must answer: the monthly cost against the credits (a load balancer is about USD 16 to 20 a month per environment, plus the second instance and the database), and whether QA and PROD both need it or PROD only.
+- **The domains stay when the infrastructure changes.** Today Cloudflare points them to the fixed IPs. With a load balancer, the instructor only changes the target of each record to the new address; nobody needs a new domain. The DNS is in the instructor's Cloudflare account, so each change is a request to him.
+- **Task: add each domain to the allowed origins of its environment** (`APP_CORS_ALLOWED_ORIGINS`, which also feeds the WebSocket endpoint). Until then the pages load, but sign-in and bids are rejected: a `POST` with the domain as origin gets `403` today. It restarts the API once; in PROD it needs the agreement of the team.
+- **Decide the official address** for the instructor, the README and the apps: the domains, not the IPs, because the IPs go away with the load balancer (point 5).
+- **Cloudflare SSL mode.** Our servers answer plain HTTP on port 80 without redirecting, which is why our domains work in mode *Flexible* while other groups get a redirect loop. Keep it that way until the load balancer has a certificate (point 4).
 
-### The Cloudflare domains of the instructor
+### 3. The WebSocket goes on its own domain
 
-On 2026-12-17 the instructor's workbook gave us `grupo2prod.programacionwebuce.net` and `grupo2qa.programacionwebuce.net`. Checked that day: both answer over HTTPS through Cloudflare and reach the right environment (PROD serves the build of 1.1.0, QA the build of 1.1.0-qa.371).
+The instructor recommends serving the real-time channel (`/ws`, STOMP) **separately, on a domain he gives us**. Amazon API Gateway HTTP APIs do not carry WebSockets, so `/ws` must not go through it.
 
-They help us:
+- Ask the instructor for the WebSocket domain of QA and of PROD.
+- Point it to the load balancer, which carries WebSockets, and add it to the allowed origins.
+- The web, Android and Windows apps must read the WebSocket address from their build settings, apart from the API address. Today they use the same origin, so this is a code change with its own spec.
 
-- **HTTPS for PROD without a certificate on the server.** That is what Swagger UI in PROD (GPW-167), the Stripe charge in PROD and the PROD Android and Windows apps were waiting for. It may replace the Let's Encrypt approach of #162.
-- **They solve the conflict between a fixed IP and a load balancer.** A load balancer has no fixed IP, but Cloudflare can point the domain to its DNS name, so the instructor keeps one address per environment.
+### 4. API Gateway and load balancer
 
-Before we use them:
+- **Amazon API Gateway** (the AWS service, HTTP API) as the single entry point of `/api`, with the rate limits of GPW-113, in front of the load balancer.
+- **An Application Load Balancer**, by changing each Beanstalk environment from single instance to load balanced, with **at least two instances in two Availability Zones** and auto scaling. This also covers GPW-150 (two API replicas) and requirement 17.
+- Health check on `/health` (public). `/api/actuator/health` needs authentication.
+- **No HTTP-to-HTTPS redirect on the load balancer while Cloudflare is in *Flexible* mode**, or we get the same redirect loop as other groups. The clean path is a certificate on the load balancer (AWS Certificate Manager) and Cloudflare in mode *Full (strict)*, so the traffic between Cloudflare and AWS is encrypted too.
+- PROD over HTTPS through the domain may replace the Let's Encrypt approach of #162; Joel and the team decide.
 
-- **Add each domain to the allowed origins of its environment** (`APP_CORS_ALLOWED_ORIGINS`). Until then the pages load but sign-in and bids are rejected: a `POST` with the domain as origin gets `403` today.
-- Cloudflare talks to our servers over plain HTTP on port 80 (SSL mode *Flexible*). The traffic between Cloudflare and AWS is not encrypted; with a load balancer and a certificate it can become *Full*.
-- Decide which address we give from now on: the domains, the fixed IPs or both.
+### 5. What breaks with two instances, found in the code
+
+These have to be solved **before** the second instance goes live:
+
+| Today | What breaks with two instances | What the spec has to decide |
+|---|---|---|
+| Each instance runs its own PostgreSQL container (`infra/beanstalk/docker-compose.yml`) | Each instance would have its own data: a user or a bid would exist on one and not on the other | Move the database out of the instances (Amazon RDS, or another managed PostgreSQL) and migrate the QA and PROD data |
+| The WebSocket uses Spring's in-memory broker (`enableSimpleBroker` in `WebSocketConfiguration`) | A bid placed on instance A is pushed only to buyers connected to A; buyers on B stop seeing the live price | A shared broker (for example Redis pub/sub or a STOMP relay), or sticky sessions as a stopgap |
+| The sign-in limits keep their counters in memory (`InMemoryLoginAttempts`, `SignInLimitPerClient`) | The limits of 5 failures per e-mail and 20 per IP become per instance, so an attacker gets twice as many tries | Keep the counters in a shared store (Redis also counts as the cache database of requirement 11) |
+| The closing and payment-retry jobs run on every instance (`ClosingScheduler`, `PaymentRetryScheduler`) | Both instances try to close the same auction and retry the same charge | Confirm with a test that the row locks (`SELECT ... FOR UPDATE`) already prevent a double close and a double charge, or add a job lock |
+| Each environment has an Elastic IP | The load balancer releases it; the IPs in the instructor's workbook stop working | Move everyone to the domains first (point 2) and tell the instructor |
+
+### 6. Cost, order and definition of done
+
+- **Cost against the credits**, in the spec: a load balancer is about USD 16 to 20 a month per environment, plus the second instance, the managed database and the shared broker. Decide whether QA needs two instances or only PROD (the requirements mark both).
+- **Order:** QA first. Only when QA passes the release checklist, repeat in PROD and then ask the instructor to change the records of `grupo2prod`.
+- **Update** `infra/beanstalk/README.md`, `docs/architecture/as-built.md` (diagram and cost), the Postman environments and the release checklist (item 2.3 stops being *n/a*).
+- **Done** means: the domain still answers, sign-in, bid, outbid notice, closing and charge pass in QA with two instances, and stopping one instance does not stop the app.
 
 ## Result of the review
 
