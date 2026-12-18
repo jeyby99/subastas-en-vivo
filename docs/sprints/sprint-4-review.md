@@ -110,6 +110,12 @@ Written by the Product Owner on 2026-12-17, after the instructor approved releas
 
 The instructor's requirements mark **12 API Gateway**, **13 Load Balancer** and **17 High availability** as mandatory in QA and in PROD. They were built in Sprint 2 on the lab accounts (GPW-113), but QA and PROD now run in the team AWS account as one Elastic Beanstalk instance each, with no load balancer and no API Gateway (GPW-196 left them out to save credits). The instructor asked us to add them following industry practice.
 
+### Instructor's decision: one AWS account is enough
+
+On 2026-12-17 Jhon asked the instructor whether QA and PROD can stay in the same AWS account, kept apart as they are today, instead of moving to two accounts. **The instructor said yes.** No task is needed for separate accounts or separate VPCs.
+
+Today QA and PROD share the account and its default VPC, and each one has its own instance, security group (only port 80 open, no rule between the two), database, secrets, fixed IP and deploy role. **The new resources of this section must keep that separation:** one load balancer, API Gateway stage, database and broker per environment, with security groups that do not let QA reach PROD.
+
 ### 2. The domains of the instructor come first
 
 On 2026-12-17 the instructor's workbook gave us `grupo2prod.programacionwebuce.net` and `grupo2qa.programacionwebuce.net`, served through Cloudflare. Checked that day: both answer over HTTPS and reach the right environment (PROD serves the build of 1.1.0, QA the build of 1.1.0-qa.371).
