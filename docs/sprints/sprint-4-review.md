@@ -102,6 +102,36 @@ The practice of the Cloud Computing course shares the sprint but not its goal. I
 
 5. **2026-12-17, GPW-76 and GPW-77.** Specs approved. Both enter QA in this sprint, ahead of the order above.
 
+## Recommendations for Sprint 5
+
+Written by the Product Owner on 2026-12-17, after the instructor approved release 1.1.0 (#174).
+
+### For the Tech Lead (Joel): create the task for an API Gateway and a load balancer
+
+The instructor's requirements mark three items as mandatory in QA and in PROD: **12 API Gateway**, **13 Load Balancer** and **17 High availability**. They were built in Sprint 2 on the lab accounts (GPW-113), but QA and PROD now run in the team AWS account as one Elastic Beanstalk instance each, with no load balancer and no API Gateway (GPW-196 left them out to save credits). Today none of the three is met in the environments the instructor uses.
+
+Recommendation: Joel creates the Sprint 5 task, with its spec, to add in front of each environment:
+
+- **Amazon API Gateway** (the AWS service, HTTP API), as the single entry point of `/api` and `/ws`, with the rate limits of GPW-113.
+- **An Application Load Balancer**, by changing the Beanstalk environments from single instance to load balanced, with at least two instances in two Availability Zones. This also covers GPW-150 (two API replicas) and requirement 17. The database has to move out of the instance first (for example to Amazon RDS), or two instances would each have their own data.
+
+Points the spec must answer: the monthly cost against the credits (a load balancer is about USD 16 to 20 a month per environment, plus the second instance and the database), and whether QA and PROD both need it or PROD only.
+
+### The Cloudflare domains of the instructor
+
+On 2026-12-17 the instructor's workbook gave us `grupo2prod.programacionwebuce.net` and `grupo2qa.programacionwebuce.net`. Checked that day: both answer over HTTPS through Cloudflare and reach the right environment (PROD serves the build of 1.1.0, QA the build of 1.1.0-qa.371).
+
+They help us:
+
+- **HTTPS for PROD without a certificate on the server.** That is what Swagger UI in PROD (GPW-167), the Stripe charge in PROD and the PROD Android and Windows apps were waiting for. It may replace the Let's Encrypt approach of #162.
+- **They solve the conflict between a fixed IP and a load balancer.** A load balancer has no fixed IP, but Cloudflare can point the domain to its DNS name, so the instructor keeps one address per environment.
+
+Before we use them:
+
+- **Add each domain to the allowed origins of its environment** (`APP_CORS_ALLOWED_ORIGINS`). Until then the pages load but sign-in and bids are rejected: a `POST` with the domain as origin gets `403` today.
+- Cloudflare talks to our servers over plain HTTP on port 80 (SSL mode *Flexible*). The traffic between Cloudflare and AWS is not encrypted; with a load balancer and a certificate it can become *Full*.
+- Decide which address we give from now on: the domains, the fixed IPs or both.
+
 ## Result of the review
 
 To be filled in on 2026-12-17: the final result of each item, who checked it, and the items that go to Sprint 5.
