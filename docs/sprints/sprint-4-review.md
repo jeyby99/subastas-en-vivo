@@ -125,13 +125,25 @@ On 2026-12-17 the instructor's workbook gave us `grupo2prod.programacionwebuce.n
 - **Decide the official address** for the instructor, the README and the apps: the domains, not the IPs, because the IPs go away with the load balancer (point 5).
 - **Cloudflare SSL mode.** Our servers answer plain HTTP on port 80 without redirecting, which is why our domains work in mode *Flexible* while other groups get a redirect loop. Keep it that way until the load balancer has a certificate (point 4).
 
-### 3. The WebSocket goes on its own domain
+### 3. The WebSocket stays apart from the API Gateway
 
-The instructor recommends serving the real-time channel (`/ws`, STOMP) **separately, on a domain he gives us**. Amazon API Gateway HTTP APIs do not carry WebSockets, so `/ws` must not go through it.
+The instructor recommends serving the real-time channel (`/ws`, STOMP) **separately**. Amazon API Gateway HTTP APIs do not carry WebSockets, and in Cloudflare each domain has **one** target, so `/api` and `/ws` cannot go to different places on the same domain. Today `/ws` works on our domains (checked: `101` on `grupo2qa.programacionwebuce.net/ws`) only because the whole domain still goes to one server.
 
-- Ask the instructor for the WebSocket domain of QA and of PROD.
-- Point it to the load balancer, which carries WebSockets, and add it to the allowed origins.
-- The web, Android and Windows apps must read the WebSocket address from their build settings, apart from the API address. Today they use the same origin, so this is a code change with its own spec.
+The spec chooses one of these two options:
+
+| | Option A (recommended): the AWS address of the API Gateway | Option B: one more subdomain per environment |
+|---|---|---|
+| Our domain points to | The load balancer: web and `/ws` | The API Gateway: web and `/api` |
+| `/api` goes to | The API Gateway, through its own free address (`https://<id>.execute-api.us-east-1.amazonaws.com/<stage>`) | The same domain |
+| `/ws` goes to | The same domain, through the load balancer | `grupo2qa-ws.programacionwebuce.net` and `grupo2prod-ws.programacionwebuce.net`, pointing to the load balancer |
+| New request to the instructor | None (only the change of target of point 2) | Two new subdomains |
+| Changes in the apps | The web calls the API on another origin: allow it in CORS and in the Content-Security-Policy. The apps already support a separate API address (`VITE_API_BASE_URL`, used in Sprint 2 by Android and Windows) | The apps need a separate WebSocket address in their build settings (a code change with its own spec) |
+
+For option B, name the subdomains `grupo2qa-ws` and not `ws.grupo2qa`: the free Cloudflare certificate covers one level only (`*.programacionwebuce.net`), so `ws.grupo2qa...` would fail over HTTPS.
+
+Message for the instructor if option B is chosen: *"Siguiendo su recomendación de separar el WebSocket, ¿podría crearnos dos subdominios más para el Grupo 2: grupo2qa-ws.programacionwebuce.net y grupo2prod-ws.programacionwebuce.net? Le pasaremos el destino de cada uno cuando tengamos el load balancer."*
+
+Not recommended: a Network Load Balancer with our current Elastic IPs in front of the Application Load Balancer would avoid even the change of target, but it costs about USD 16 more a month per environment.
 
 ### 4. API Gateway and load balancer
 
