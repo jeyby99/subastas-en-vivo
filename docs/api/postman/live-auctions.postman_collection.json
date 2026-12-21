@@ -91,6 +91,10 @@
     {
       "key": "closingAuctionId",
       "value": ""
+    },
+    {
+      "key": "healthPath",
+      "value": ""
     }
   ],
   "item": [
@@ -115,7 +119,7 @@
               }
             ],
             "url": "{{baseUrl}}/api/auth/register",
-            "description": "Creates the seller of this run. The e-mail is unique per run, so the collection can run again on the same database.",
+            "description": "**Create an account** (`register`)\n\n- **Access:** public\n- **Receives:** body `Registration`: `displayName`, `email`, `password`, `city`\n- **Returns:** `201` `Session`\n- **Errors:** `400` VALIDATION_ERROR; `409` EMAIL_TAKEN\n\nCreates the seller of this run. The e-mail is unique per run, so the collection can run again on the same database.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"displayName\": \"Postman Seller\",\n  \"email\": \"{{sellerEmail}}\",\n  \"password\": \"{{runPassword}}\",\n  \"city\": \"Quito\"\n}",
@@ -308,7 +312,7 @@
               }
             ],
             "url": "{{baseUrl}}/api/auth/login",
-            "description": "Saves the JWT in the collection variable buyerToken, used by every bid that follows.",
+            "description": "**Sign in and get a JWT** (`login`)\n\n- **Access:** public\n- **Receives:** body `Credentials`: `email`, `password`\n- **Returns:** `200` `Session`\n- **Errors:** `400` VALIDATION_ERROR; `401` INVALID_CREDENTIALS; `429` TOO_MANY_ATTEMPTS\n\nSaves the JWT in the collection variable buyerToken, used by every bid that follows.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"email\": \"{{buyerEmail}}\",\n  \"password\": \"{{runPassword}}\"\n}",
@@ -396,7 +400,8 @@
                 "value": "Bearer {{buyerToken}}"
               }
             ],
-            "url": "{{baseUrl}}/api/auth/me"
+            "url": "{{baseUrl}}/api/auth/me",
+            "description": "**Get the signed-in user** (`me`)\n\n- **Access:** JWT of any user\n- **Receives:** nothing\n- **Returns:** `200` `User`\n- **Errors:** `401` UNAUTHORIZED"
           },
           "event": [
             {
@@ -478,7 +483,8 @@
                   "language": "json"
                 }
               }
-            }
+            },
+            "description": "**Publish an item for auction** (`createAuction`)\n\n- **Access:** JWT with the role `SELLER`\n- **Receives:** body `NewAuction`: `title`, `description`, `category`, `startingPrice`, `closesAt`, `imageUrl` (optional)\n- **Returns:** `201` `Auction`\n- **Errors:** `400` VALIDATION_ERROR; `401` UNAUTHORIZED; `403` FORBIDDEN"
           },
           "event": [
             {
@@ -582,7 +588,8 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{baseUrl}}/api/auctions"
+            "url": "{{baseUrl}}/api/auctions",
+            "description": "**List live and recent auctions** (`listAuctions`)\n\n- **Access:** public\n- **Receives:** query `status` (optional); query `category` (optional); query `q` (optional)\n- **Returns:** `200` `Auction[]`\n- **Errors:** `400` VALIDATION_ERROR"
           },
           "event": [
             {
@@ -642,7 +649,8 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{baseUrl}}/api/auctions/{{auctionId}}"
+            "url": "{{baseUrl}}/api/auctions/{{auctionId}}",
+            "description": "**Get an auction's full details** (`getAuction`)\n\n- **Access:** public\n- **Receives:** path `id`\n- **Returns:** `200` `Auction`\n- **Errors:** `404` NOT_FOUND"
           },
           "event": [
             {
@@ -782,7 +790,8 @@
                   "language": "json"
                 }
               }
-            }
+            },
+            "description": "**Place a bid** (`placeBid`)\n\n- **Access:** JWT with the role `BUYER`\n- **Receives:** path `id`; header `Idempotency-Key`; body `NewBid`: `amount`\n- **Returns:** `201` `Bid` or `200` `Bid`\n- **Errors:** `400` VALIDATION_ERROR; `401` UNAUTHORIZED; `403` FORBIDDEN, SELLER_CANNOT_BID; `404` NOT_FOUND; `409` AUCTION_CLOSED, BID_TOO_LOW"
           },
           "event": [
             {
@@ -976,7 +985,8 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{baseUrl}}/api/auctions/{{auctionId}}/bids"
+            "url": "{{baseUrl}}/api/auctions/{{auctionId}}/bids",
+            "description": "**Get the bid history of an auction** (`bidHistory`)\n\n- **Access:** public\n- **Receives:** path `id`\n- **Returns:** `200` `Bid[]`\n- **Errors:** `404` NOT_FOUND"
           },
           "event": [
             {
@@ -1189,6 +1199,92 @@
                   "const xml = xml2Json(pm.response.text());",
                   "pm.test('The answer is a SOAP envelope', () => pm.expect(pm.response.text()).to.include('Envelope'));",
                   "pm.test('125 in words', () => pm.expect(JSON.stringify(xml).toLowerCase()).to.include('one hundred and twenty five'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "6. Payments webhook and health",
+      "item": [
+        {
+          "id": "e26977d5-2f31-5f48-9fcd-c653a5230d76",
+          "name": "Stripe webhook without a valid signature",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Stripe-Signature",
+                "value": "t=1,v1=not-a-valid-signature"
+              }
+            ],
+            "url": "{{baseUrl}}/api/webhooks/stripe",
+            "description": "**Receive a Stripe event (Stripe only)** (`receiveStripeEvent`)\n\n- **Access:** Stripe only: the `Stripe-Signature` header\n- **Receives:** header `Stripe-Signature`; body `object`\n- **Returns:** `200` `WebhookReceipt`\n- **Errors:** `400` INVALID_SIGNATURE\n\nOnly Stripe can call this endpoint with success, so the test checks that a false signature is rejected.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"evt_postman\",\n  \"type\": \"payment_intent.succeeded\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('The code is INVALID_SIGNATURE', () => pm.expect(pm.response.json().code).to.eql('INVALID_SIGNATURE'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "bb26c2a5-b24b-5c1d-a7e3-d20e9bdebf04",
+          "name": "Health check",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}{{healthPath}}",
+            "description": "**State of the server.** Public, receives nothing, returns `200` with `status` `UP`.\n\nThe API answers at `/actuator/health`. In QA and PROD, Nginx publishes `/health` instead and answers it by itself. The pre-request script chooses the path from `baseUrl`."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const direct = /localhost:|127\\.0\\.0\\.1:/.test(pm.variables.get('baseUrl'));",
+                  "pm.collectionVariables.set('healthPath', direct ? '/actuator/health' : '/health');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('The server is up', () => pm.expect(pm.response.json().status).to.eql('UP'));"
                 ]
               }
             }
