@@ -43,6 +43,7 @@ flowchart LR
 - [ADR-0003](adr/0003-hexagonal-api.md): the API is hexagonal and organized by feature; domain and application have no framework imports.
 - [ADR-0004](adr/0004-session-token-storage.md): the session token stays in `localStorage` on every client, behind the same Content-Security-Policy.
 - [ADR-0005](adr/0005-staff-sign-in-directory.md) (proposed): staff will sign in with Microsoft Entra ID through OpenID Connect when the admin features arrive; buyers and sellers keep local accounts.
+- [ADR-0006](adr/0006-high-availability.md) (proposed): QA and PROD become highly available with an Application Load Balancer, two instances, an API Gateway for `/api`, Amazon RDS and Valkey for the event fan-out and the sign-in counters.
 
 ## Front end structure (`apps/web`)
 
