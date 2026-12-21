@@ -166,6 +166,46 @@
                 ]
               }
             }
+          ],
+          "response": [
+            {
+              "id": "be3285d9-ebfa-5f31-8e17-8062ab05aa39",
+              "name": "201 Created",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/auth/register",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"displayName\": \"Postman Seller\",\n  \"email\": \"{{sellerEmail}}\",\n  \"password\": \"{{runPassword}}\",\n  \"city\": \"Quito\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"token\": \"<JWT>\",\n  \"user\": {\n    \"id\": \"cff339f1-450e-4c3d-922b-6d795bfaa165\",\n    \"email\": \"seller.mxxszh884rxi@example.test\",\n    \"displayName\": \"Postman Seller\",\n    \"city\": \"Quito\",\n    \"roles\": [\n      \"BUYER\",\n      \"SELLER\"\n    ],\n    \"cardVerified\": false\n  }\n}"
+            }
           ]
         },
         {
@@ -340,6 +380,46 @@
                 ]
               }
             }
+          ],
+          "response": [
+            {
+              "id": "1654fe17-a8a8-5124-a70f-62b5f3108168",
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/auth/login",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"{{buyerEmail}}\",\n  \"password\": \"{{runPassword}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"token\": \"<JWT>\",\n  \"user\": {\n    \"id\": \"8e02f080-1e45-43de-99ab-6e5ec9fdc9bc\",\n    \"email\": \"buyer.mxxszh884rxi@example.test\",\n    \"displayName\": \"Postman Buyer\",\n    \"city\": \"Cuenca\",\n    \"roles\": [\n      \"BUYER\",\n      \"SELLER\"\n    ],\n    \"cardVerified\": false\n  }\n}"
+            }
           ]
         },
         {
@@ -415,6 +495,37 @@
                   "pm.test('Is the buyer', () => pm.expect(body.email).to.eql(pm.collectionVariables.get('buyerEmail')));"
                 ]
               }
+            }
+          ],
+          "response": [
+            {
+              "id": "141b3eab-c5fc-5d6e-ae9d-d70902f4d096",
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{buyerToken}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/auth/me"
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"id\": \"8e02f080-1e45-43de-99ab-6e5ec9fdc9bc\",\n  \"email\": \"buyer.mxxszh884rxi@example.test\",\n  \"displayName\": \"Postman Buyer\",\n  \"city\": \"Cuenca\",\n  \"roles\": [\n    \"BUYER\",\n    \"SELLER\"\n  ],\n  \"cardVerified\": false\n}"
             }
           ]
         },
@@ -518,6 +629,50 @@
                 ]
               }
             }
+          ],
+          "response": [
+            {
+              "id": "4a75aa7b-a181-521c-9deb-c95244c240de",
+              "name": "201 Created",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{sellerToken}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/auctions",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"title\": \"Postman test camera {{runId}}\",\n  \"description\": \"Published by the GPW-136 integration tests.\",\n  \"category\": \"CAMERAS\",\n  \"startingPrice\": 120,\n  \"closesAt\": \"{{closesAt}}\",\n  \"imageUrl\": null\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"id\": \"1e8c442f-81fc-41ef-adf9-8c50f435fb51\",\n  \"sellerId\": \"cff339f1-450e-4c3d-922b-6d795bfaa165\",\n  \"sellerName\": \"Postman Seller\",\n  \"sellerCity\": \"Quito\",\n  \"title\": \"Postman test camera mxxszh884rxi\",\n  \"description\": \"Published by the GPW-136 integration tests.\",\n  \"category\": \"CAMERAS\",\n  \"imageUrl\": null,\n  \"startingPrice\": 120.0,\n  \"currentPrice\": 120.0,\n  \"minimumRaise\": 5.0,\n  \"bidCount\": 0,\n  \"watchers\": 0,\n  \"status\": \"OPEN\",\n  \"closesAt\": \"2026-12-21T22:14:57.348Z\",\n  \"leaderId\": null,\n  \"winnerBidId\": null,\n  \"outcome\": \"PENDING\",\n  \"winner\": null,\n  \"finalPrice\": null,\n  \"paymentStatus\": null,\n  \"version\": 1,\n  \"createdAt\": \"2026-12-21T21:44:57.387725Z\"\n}"
+            }
           ]
         },
         {
@@ -606,6 +761,33 @@
                 ]
               }
             }
+          ],
+          "response": [
+            {
+              "id": "2eb72354-0ee5-58f2-9522-4d129b2e937f",
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/auctions"
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "[\n  {\n    \"id\": \"16725810-eccd-4229-82e1-0e84e480fdd4\",\n    \"sellerId\": \"035150f6-3d48-4cb9-bc4c-4fc272d9d61a\",\n    \"sellerName\": \"Ana Torres\",\n    \"sellerCity\": \"Quito\",\n    \"title\": \"Canon AE-1 camera\",\n    \"description\": \"Film camera in good condition.\",\n    \"category\": \"CAMERAS\",\n    \"imageUrl\": null,\n    \"startingPrice\": 120.0,\n    \"currentPrice\": 120.0,\n    \"minimumRaise\": 5.0,\n    \"bidCount\": 1,\n    \"watchers\": 0,\n    \"status\": \"OPEN\",\n    \"closesAt\": \"2026-12-21T21:45:52.978Z\",\n    \"leaderId\": \"ed3e2c6a-2feb-4fa2-867c-1427304117aa\",\n    \"winnerBidId\": null,\n    \"outcome\": \"PENDING\",\n    \"winner\": null,\n    \"finalPrice\": null,\n    \"paymentStatus\": null,\n    \"version\": 2,\n    \"createdAt\": \"2026-12-21T21:44:51.112583Z\"\n  }\n]"
+            }
           ]
         },
         {
@@ -667,6 +849,33 @@
                   "});"
                 ]
               }
+            }
+          ],
+          "response": [
+            {
+              "id": "554c4382-7cd0-5bfa-942a-c40adabafbbf",
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/auctions/{{auctionId}}"
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"id\": \"1e8c442f-81fc-41ef-adf9-8c50f435fb51\",\n  \"sellerId\": \"cff339f1-450e-4c3d-922b-6d795bfaa165\",\n  \"sellerName\": \"Postman Seller\",\n  \"sellerCity\": \"Quito\",\n  \"title\": \"Postman test camera mxxszh884rxi\",\n  \"description\": \"Published by the GPW-136 integration tests.\",\n  \"category\": \"CAMERAS\",\n  \"imageUrl\": null,\n  \"startingPrice\": 120.0,\n  \"currentPrice\": 120.0,\n  \"minimumRaise\": 5.0,\n  \"bidCount\": 0,\n  \"watchers\": 0,\n  \"status\": \"OPEN\",\n  \"closesAt\": \"2026-12-21T22:14:57.348Z\",\n  \"leaderId\": null,\n  \"winnerBidId\": null,\n  \"outcome\": \"PENDING\",\n  \"winner\": null,\n  \"finalPrice\": null,\n  \"paymentStatus\": null,\n  \"version\": 1,\n  \"createdAt\": \"2026-12-21T21:44:57.387725Z\"\n}"
             }
           ]
         },
@@ -820,6 +1029,54 @@
                   "pm.collectionVariables.set('bidId', body.id);"
                 ]
               }
+            }
+          ],
+          "response": [
+            {
+              "id": "8b4a4a99-7971-5970-9b0d-a81658e1dee5",
+              "name": "201 Created",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{buyerToken}}"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{bidKey}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/auctions/{{auctionId}}/bids",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"amount\": 120\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"id\": \"639fae35-6aa0-4bf9-b690-b5c5ac4c8ee0\",\n  \"auctionId\": \"1e8c442f-81fc-41ef-adf9-8c50f435fb51\",\n  \"bidderId\": \"8e02f080-1e45-43de-99ab-6e5ec9fdc9bc\",\n  \"bidderName\": \"Postman Buyer\",\n  \"amount\": 120.0,\n  \"status\": \"ACCEPTED\",\n  \"idempotencyKey\": \"2155f961-27a4-4395-bd22-05a6659645a9\",\n  \"createdAt\": \"2026-12-21T21:44:58.259403Z\"\n}"
             }
           ]
         },
@@ -1003,6 +1260,33 @@
                   "});"
                 ]
               }
+            }
+          ],
+          "response": [
+            {
+              "id": "515f75de-d5bd-5523-a201-ca0b4a2fb888",
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/auctions/{{auctionId}}/bids"
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "[\n  {\n    \"id\": \"639fae35-6aa0-4bf9-b690-b5c5ac4c8ee0\",\n    \"auctionId\": \"1e8c442f-81fc-41ef-adf9-8c50f435fb51\",\n    \"bidderId\": \"8e02f080-1e45-43de-99ab-6e5ec9fdc9bc\",\n    \"bidderName\": \"Postman Buyer\",\n    \"amount\": 120.0,\n    \"status\": \"ACCEPTED\",\n    \"idempotencyKey\": \"2155f961-27a4-4395-bd22-05a6659645a9\",\n    \"createdAt\": \"2026-12-21T21:44:58.259403Z\"\n  }\n]"
             }
           ]
         },
@@ -1251,6 +1535,50 @@
                 ]
               }
             }
+          ],
+          "response": [
+            {
+              "id": "2984a13d-3b56-5c97-a78d-1020f92fb905",
+              "name": "200 OK (event signed by Stripe)",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Stripe-Signature",
+                    "value": "t=<timestamp>,v1=<HMAC-SHA256 made by Stripe>"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/webhooks/stripe",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"id\": \"evt_postman\",\n  \"type\": \"payment_intent.succeeded\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"received\": true,\n  \"result\": \"IGNORED\"\n}"
+            }
           ]
         },
         {
@@ -1287,6 +1615,33 @@
                   "pm.test('The server is up', () => pm.expect(pm.response.json().status).to.eql('UP'));"
                 ]
               }
+            }
+          ],
+          "response": [
+            {
+              "id": "1800ac41-0b22-5a6e-b431-967f858c20b4",
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}{{healthPath}}"
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"groups\": [\n    \"liveness\",\n    \"readiness\"\n  ],\n  \"status\": \"UP\"\n}"
             }
           ]
         }
