@@ -33,7 +33,7 @@ by sending one activation message from their own WhatsApp, and gets a personal A
 
    ```powershell
    $phone = Read-Host "Phone with country code"; $key = Read-Host "CallMeBot key"
-   $text = [uri]::EscapeDataString("Live Auctions (Grupo 4) - test of the WhatsApp notice (GPW-162)")
+   $text = [uri]::EscapeDataString("Live Auctions (Grupo 2) - test of the WhatsApp notice (GPW-162)")
    Invoke-WebRequest "https://api.callmebot.com/whatsapp.php?phone=$([uri]::EscapeDataString($phone))&text=$text&apikey=$key" -UseBasicParsing | Select-Object StatusCode
    ```
 

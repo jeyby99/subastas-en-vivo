@@ -49,7 +49,7 @@ Not applicable: this task adds a delivery notification, not domain behaviour.
 |---|---|
 | Trigger | `pull_request` with `types: [opened, reopened, ready_for_review]` and `branches: [main]`; `workflow_dispatch` for a manual test |
 | Draft pull requests | Skipped with `if: github.event.pull_request.draft == false` |
-| Message | Built in the job from the event: `Live Auctions (Grupo 4) · PR #<n> to main`, title, author, first 300 characters of the body, link |
+| Message | Built in the job from the event: `Live Auctions (Grupo 2) · PR #<n> to main`, title, author, first 300 characters of the body, link |
 | Secrets | Read only in the step that sends; passed as environment variables, never echoed |
 | Failure | The send step uses `continue-on-error: true` and writes `::warning::` plus a line in `$GITHUB_STEP_SUMMARY` |
 | Permissions | `permissions: {}`: the job does not need the repository token |
