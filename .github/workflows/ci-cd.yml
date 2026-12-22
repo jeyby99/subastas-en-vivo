@@ -609,6 +609,9 @@ jobs:
         env:
           APP_VERSION: ${{ needs.version.outputs.full }}
           VITE_APP_VERSION: ${{ needs.version.outputs.full }} # shown in the footer (GPW-197)
+          # electron-builder does not sign in pull requests, to protect certificates. There are none here,
+          # and without the ad-hoc signature the app does not start on Apple silicon.
+          CSC_FOR_PULL_REQUEST: 'true'
         run: |
           node -e "const f='apps/desktop/package.json', fs=require('fs'), p=JSON.parse(fs.readFileSync(f)); p.version=process.env.APP_VERSION; fs.writeFileSync(f, JSON.stringify(p, null, 2) + '\n')"
           npm run package:${{ steps.env.outputs.name }} -w live-auctions-desktop
