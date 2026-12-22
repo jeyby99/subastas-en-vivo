@@ -42,11 +42,7 @@ How the variables work:
 | 3. Bidding | Ana bids, Luis outbids her and repeats his bid with the same `Idempotency-Key`: it counts once |
 | 4. Closing, winner and payment | The server closes the auction, Luis wins at his price, a late bid is rejected, and the payment result is read |
 
-Import the file and run it from top to bottom with the same environments; no step is manual and it takes about 90 seconds. With payments off, as in the local stack without Stripe keys, the last step checks that nobody was charged. Every run creates three users and one auction: do not run it against PROD without the team's agreement.
-
-```bash
-npx newman run docs/api/postman/full-flow.postman_collection.json --environment docs/api/postman/local.postman_environment.json
-```
+Import the file and run it from top to bottom with the same environments; no step is manual and it takes about 90 seconds. With payments off, as in the local stack without Stripe keys, the last step checks that nobody was charged. Every run creates three users and one auction: do not run it against PROD without the team's agreement. With Newman: `npx newman run docs/api/postman/full-flow.postman_collection.json --environment docs/api/postman/local.postman_environment.json`.
 
 ## Team workspace
 
