@@ -52,6 +52,14 @@ jobs:
             --folder "1. Accounts" --folder "2. Catalog" --folder "3. Bidding" --folder "4. Closed auction" \
             --reporters cli,junit --reporter-junit-export newman/results.xml
 
+      # GPW-220: the business flow from sign-in to payment. It waits for an auction to close (90 seconds).
+      - name: Run the full flow with Newman
+        run: |
+          npx --yes newman@6 run docs/api/postman/full-flow.postman_collection.json \
+            --environment docs/api/postman/local.postman_environment.json \
+            --env-var baseUrl=http://localhost:8081 \
+            --reporters cli,junit --reporter-junit-export newman/full-flow.xml
+
       - name: Show the API logs
         if: failure()
         run: docker compose -f infra/compose.local.yml logs api
