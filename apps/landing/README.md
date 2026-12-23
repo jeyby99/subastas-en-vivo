@@ -57,7 +57,7 @@ apps/landing/
 | `Card.astro` | `title` | Text and links | Features and team |
 | `ButtonLink.astro` | `href`, `variant` | Label | Hero and call to action |
 | `Screenshot.astro` | `image`, `alt`, `sizes`, `caption`, `eager` | No | Hero and demo |
-| `Demo.astro` | None | No | Screenshot and the `DemoAuction` island |
+| `Demo.astro` | None | No | Two screenshots and the `DemoAuction` island |
 | `FeaturedAuctions.astro` | None | No | Auctions and the `AuctionExplorer` island |
 | `Footer.astro` | None | No | Project data, links and contact |
 
