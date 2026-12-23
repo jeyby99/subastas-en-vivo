@@ -33,9 +33,9 @@ How the variables work:
 
 ## Team workspace
 
-Each member keeps the collection in a Postman workspace with the same name, **Live Auctions (Grupo 4)**, on their own account. The free Postman plan cannot invite people to a workspace, so every member imports the files from this repository, and the repository stays the source of truth.
+Each member keeps the collection in a Postman workspace with the same name, **Live Auctions (Grupo 2)**, on their own account. The free Postman plan cannot invite people to a workspace, so every member imports the files from this repository, and the repository stays the source of truth.
 
-1. In Postman: **Workspaces → Create Workspace**, name `Live Auctions (Grupo 4)`, type **Internal**, **Blank workspace**.
+1. In Postman: **Workspaces → Create Workspace**, name `Live Auctions (Grupo 2)`, type **Internal**, **Blank workspace**.
 2. Inside it, **Import** (Ctrl+O) and paste these links one by one. No download is needed, because the repository is public:
    - `https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/docs/api/postman/live-auctions.postman_collection.json`
    - `https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/docs/api/postman/local.postman_environment.json`
