@@ -12,6 +12,7 @@ flowchart LR
         S[SonarCloud]
     end
     U --> S
+    S -->|on main, the gate must pass| P
     U --> B[2. Build<br/>Docker images +<br/>Trivy scan]
     A --> B
     B --> E[3. E2E / functional<br/>Playwright]
@@ -31,7 +32,7 @@ flowchart LR
 | 0 | `version` | Works out the release version `MAJOR.MINOR.PATCH` from the pull request titles merged since the last `vX.Y.Z` tag (see [Versioning](#versioning)) and keeps the release notes | every push and PR |
 | 1 | `web-unit-tests` | `npm ci`, then `npm audit` (fails on a high or critical advisory in the app dependencies; advisories in build tools go to the job summary as a warning), TypeScript check and Vitest unit tests with V8 coverage through Turborepo (`turbo run typecheck`, `turbo run test:coverage`) | every push and PR |
 | 1 | `api-tests` | `mvn verify` in `apps/api` (unit and Testcontainers integration tests). Skipped with a notice while `apps/api/pom.xml` does not exist | every push and PR |
-| 1 | `sonarcloud` | Static analysis, coverage and quality gate. The gate is reported but does not stop the pipeline. Skipped with a warning if SonarCloud is not configured | every push and same-repo PR |
+| 1 | `sonarcloud` | Static analysis, coverage and quality gate. On `main` a failed gate stops the publication and PROD (see [Quality gate before PROD](#quality-gate-before-prod)); elsewhere it is only reported. Skipped with a warning if SonarCloud is not configured, except on `main`, where it fails | every push and same-repo PR |
 | 2 | `docker-image` | Builds `apps/web/Dockerfile` once (Vite mode `qa`, or `production` on `main`; mock data or the API, see [API of each environment](#api-of-each-environment)), scans it with Trivy (report of high and critical findings in the job summary; fails on a critical finding that has a fix) and keeps it as a run artifact | every push and PR |
 | 2 | `api-image` | Builds `apps/api/Dockerfile` (multi-stage, non-root) once, scans it with Trivy like the web image and keeps it as a run artifact. Skipped with a notice while `apps/api/pom.xml` does not exist | every push and PR |
 | 2 | `android-apk` | Builds the web app in Vite mode `qa` or `production`, with the API of that environment (see [API of each environment](#api-of-each-environment)), copies it into `apps/mobile` with Capacitor and builds `LiveAuctions-QA-<version>.apk` (debug) and `LiveAuctions-PROD-<version>.apk` (release, signed, checked with `apksigner verify`), with the release version as `versionName` and `versionCode`. Download them from the run's artifacts. See [release signing](../../apps/mobile/README.md#release-signing) | every push and PR |
@@ -45,6 +46,20 @@ flowchart LR
 | 6 | `release-apps` | After a successful Beanstalk deployment of that environment, creates the GitHub release `vX.Y.Z` (PROD) or `vX.Y.Z-qa.<run>` (QA, pre-release) with the list of changes, and attaches the APK and the Windows app of that environment | push to `test` or `main` |
 
 Pull requests run stages 1 to 3: nothing is published or deployed from a PR. The existing `PR checks` workflow still validates PR titles and branch names (except on Dependabot PRs).
+
+## Quality gate before PROD
+
+On a push to `main`, `sonarcloud` waits for the quality gate and `publish-image` needs that job (GPW-168):
+
+| SonarCloud on `main` | Result |
+|---|---|
+| The gate passes | The images are published and PROD waits for its reviewer, as before |
+| The gate fails | The run fails: no image, no PROD deployment, no release. PROD keeps the version it had |
+| It does not answer, or its token or keys are missing | The same: the run fails with a message instead of deploying without the check |
+
+To continue after a failed gate, open the link in the `Scan` step, fix the finding in a pull request and release again. If SonarCloud was down, use **Re-run failed jobs**. On `test` a failed scan is a warning, so an outage does not stop QA.
+
+The gate also asks for 80% coverage on new code, not only for security, so check its result in the pull request to `main` before merging.
 
 ## Versioning
 
