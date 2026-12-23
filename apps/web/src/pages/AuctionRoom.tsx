@@ -15,7 +15,7 @@ import { useSession } from '../lib/session';
 
 export function AuctionRoom() {
   const { id = '' } = useParams();
-  const { data: auction, isPending, isError } = useAuction(id);
+  const { data: auction, isPending, error, refetch } = useAuction(id);
   const { data: history = [] } = useBidHistory(id);
   useWatchAuction(id);
   const { user } = useSession();
@@ -30,11 +30,22 @@ export function AuctionRoom() {
   }, [toast]);
 
   if (isPending) return <p className="muted">Cargando subasta…</p>;
-  if (isError || !auction) {
+  if (isApiError(error) && error.code === 'NOT_FOUND') {
     return (
       <div className="empty">
         <p>Esta subasta no existe.</p>
         <Link to="/subastas">Volver a las subastas</Link>
+      </div>
+    );
+  }
+  // A failed reload keeps the last data, so an open room (and the bid being sent in it) stays on screen.
+  if (!auction) {
+    return (
+      <div className="empty">
+        <p>No pudimos cargar la subasta.</p>
+        <button className="btn btn-secondary" type="button" onClick={() => void refetch()}>
+          Reintentar
+        </button>
       </div>
     );
   }
