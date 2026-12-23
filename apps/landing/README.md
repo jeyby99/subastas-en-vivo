@@ -33,16 +33,35 @@ apps/landing/
 ├── public/                 Files copied as they are: og-image.png (1200 × 630)
 └── src/
     ├── content.config.ts   The content collections, their loaders and their schemas
+    ├── assets/             Screenshots of the app
     ├── content/
     │   ├── auctions/       Sample auctions, shown when the API has none to show
+    │   ├── benefits/       One file per benefit, for buyers or for sellers
     │   ├── features/       One Markdown file per feature
+    │   ├── sections/       Texts of the about, problem and value proposition sections
     │   ├── team/           One file per member: name, role, GitHub user
     │   └── technologies/   One file per technology and its layer
     ├── components/         Astro components and React islands (DemoAuction.tsx, AuctionExplorer.tsx)
-    ├── lib/                auctions.ts: reads the auctions API
+    ├── lib/                auctions.ts: reads the auctions API; links.ts: public addresses
     ├── layouts/            BaseLayout.astro: <head>, SEO and Open Graph, global styles
     └── pages/              index.astro (/) and robots.txt.ts (/robots.txt)
 ```
+
+## Components
+
+| Component | Props | Slot | Used in |
+|---|---|---|---|
+| `Header.astro` | None | No | Logo, name and menu |
+| `Hero.astro` | `title`, `lead` | Buttons | First screen, with two screenshots |
+| `Section.astro` | `id`, `title`, `intro`, `tone`, `stacked` | Content of the section | Every section below the hero |
+| `Card.astro` | `title` | Text and links | Features and team |
+| `ButtonLink.astro` | `href`, `variant` | Label | Hero and call to action |
+| `Screenshot.astro` | `image`, `alt`, `sizes`, `caption`, `eager` | No | Hero and demo |
+| `Demo.astro` | None | No | Screenshot and the `DemoAuction` island |
+| `FeaturedAuctions.astro` | None | No | Auctions and the `AuctionExplorer` island |
+| `Footer.astro` | None | No | Project data, links and contact |
+
+The colors and the font are the ones of the auction app (`apps/web/src/styles/tokens.css`). The screenshots show the web app in Spanish with its sample data (`VITE_API_MODE=mock`).
 
 ## Jamstack
 
@@ -67,7 +86,7 @@ Astro does the work that is the same for every visitor, and React only what depe
 ## How it works
 
 - **Static generation (SSG).** `astro build` runs the frontmatter of every page once and writes plain HTML. The browser gets no framework code for the static parts.
-- **Content collections.** `src/content.config.ts` defines `features`, `team`, `technologies` and `sampleAuctions` with a `glob` loader, and `liveAuctions` with a loader that calls the API. Each one has a Zod schema. A missing or wrong field fails the build. `index.astro` reads them with `getCollection` and sorts them by `order`.
+- **Content collections.** `src/content.config.ts` defines `sections`, `benefits`, `features`, `team`, `technologies` and `sampleAuctions` with a `glob` loader, and `liveAuctions` with a loader that calls the API. Each one has a Zod schema. A missing or wrong field fails the build. `index.astro` reads them with `getCollection` and sorts them by `order`.
 - **React island.** `DemoAuction.tsx` is a React component with a countdown and a "place bid" button. The page renders it to HTML at build time and hydrates it with **`client:visible`**: its JavaScript (React and the component) is downloaded only when the demo scrolls into view, because it sits below the fold and nobody needs it before seeing it. `client:load` would send React with the first paint; `client:idle` would download it even if nobody scrolls. It is a demo: it calls no server and charges nothing.
 - **SEO.** `BaseLayout.astro` sets the title, description, canonical URL, Open Graph and Twitter card tags, with absolute URLs built from `site`. `@astrojs/sitemap` writes `sitemap-index.xml`; `robots.txt` is generated from the same `site`.
 
