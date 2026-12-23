@@ -143,9 +143,9 @@ GPW-100, decision 3 of [the spec](../specs/GPW-100-catalog-api.md#decisions). Ev
 | Variable (repository) | Value | Used by |
 |---|---|---|
 | `VITE_API_MODE_QA` | `http` for the real API. Unset, empty or `mock`: sample data | QA web image, QA APK, QA Windows app |
-| `VITE_API_BASE_URL_QA` | HTTPS address of the QA API, no trailing `/`: `https://d3c4b42o70et93.cloudfront.net` (CloudFront sends `/api/*` and `/ws*` to QA on Beanstalk, GPW-170). Not the fixed IP: it is plain HTTP, which the Android app blocks | QA APK and QA Windows app |
+| `VITE_API_BASE_URL_QA` | HTTPS address of the QA API, no trailing `/`: `https://grupo2qa.programacionwebuce.net` (GPW-202). The CloudFront address of GPW-170, `https://d3c4b42o70et93.cloudfront.net`, reaches the same API and also works. Not the fixed IP: it is plain HTTP, which the Android app blocks | QA APK and QA Windows app |
 | `VITE_API_MODE_PROD` | Same as QA | PROD web image, PROD APK, PROD Windows app |
-| `VITE_API_BASE_URL_PROD` | HTTPS address of the PROD API, once PROD has HTTPS (GPW-121); unset until then | PROD APK and PROD Windows app |
+| `VITE_API_BASE_URL_PROD` | HTTPS address of the PROD API, no trailing `/`: `https://grupo2prod.programacionwebuce.net` (GPW-202). While it is unset, the PROD apps keep the sample data | PROD APK and PROD Windows app |
 
 - **QA (GPW-170):** `VITE_API_MODE_QA` is `http`. A repository admin creates `VITE_API_BASE_URL_QA` and `VITE_SENTRY_DSN_QA` (DSN of `live-auctions-web`); the next push to `test` builds the APK and the Windows app against the QA API, and the QA web image with Sentry on. Their origins (`https://localhost`, `app://web`) are already allowed by QA (GPW-196).
 - **Nothing set: every build stays in mock mode**, as in Sprint 1. Each build job writes the mode it used to its summary.
