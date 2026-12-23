@@ -8,8 +8,8 @@ University Web Programming project: a real-time auction platform accessible from
 
 | Path | Purpose | Status |
 |---|---|---|
-| `apps/landing` | Informational landing page (Astro, Jamstack) | Jamstack demo (GPW-7) |
-| `apps/cms` | Headless CMS for the landing page (Strapi 5) | Local demo (GPW-8) |
+| `apps/landing` | Informational landing page (Astro, Jamstack) | Static site that reads the auctions API at build time (GPW-212, GPW-224) |
+| `apps/cms` | Headless CMS (Strapi 5) | Local demo (GPW-8); the landing page no longer uses it |
 | `apps/web` | Auction web app (React + Vite, [ADR-0001](docs/architecture/adr/0001-web-app-react-vite.md)) | Mock or HTTP + STOMP adapter to the API (GPW-34, GPW-99 to GPW-101) |
 | `apps/mobile` | Android app (Capacitor) that packages the `apps/web` build | QA and signed PROD APKs built in CI (GPW-116) |
 | `apps/desktop` | Windows app (Electron) that packages the `apps/web` build | Portable `.exe` for QA and PROD built in CI (GPW-117) |
@@ -37,7 +37,7 @@ Tasks run through [Turborepo](https://turborepo.com) (`turbo.json`), which cache
 | `npm run typecheck` | Type-checks every workspace |
 | `npx turbo run build --filter=live-auctions-web` | Builds a single app |
 
-Workspaces: `apps/web`, `apps/desktop` (Windows), `apps/mobile` (Android) and `apps/api` (Spring Boot; its `build` and `test` scripts run the Maven wrapper and need a JDK 17). `apps/landing` and `apps/cms` keep their own install, because the landing build needs the CMS running.
+Workspaces: `apps/web`, `apps/desktop` (Windows), `apps/mobile` (Android) and `apps/api` (Spring Boot; its `build` and `test` scripts run the Maven wrapper and need a JDK 17). `apps/landing` and `apps/cms` keep their own install, so they stay out of the root `npm ci`.
 
 ## Run the full stack locally
 
