@@ -210,7 +210,7 @@ curl -i -N --max-time 5 --http1.1 http://<IP>/ws -H "Origin: http://<IP>" \
   -H "Sec-WebSocket-Version: 13" -H "Sec-WebSocket-Key: $(openssl rand -base64 16)"
 ```
 
-Logs: environment page > **Logs > Request logs > Last 100 lines** (includes the container output).
+Logs: environment page > **Logs > Request logs > Last 100 lines** (includes the container output). The API writes one JSON object per line. Search for `SIGN_IN_FAILED`, `ACCESS_DENIED` or `RATE_LIMITED` to find security events, or for the `X-Request-Id` of an answer to find every line of that request (GPW-127).
 
 ## Cost
 
