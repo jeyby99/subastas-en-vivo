@@ -892,7 +892,8 @@ jobs:
           {
             echo
             echo "Apps of the $LABEL environment built from commit $GITHUB_SHA (branch $GITHUB_REF_NAME)."
-            echo "Android: install the APK (QA: debug build; PROD: signed release build). Windows: run the portable .exe, no installation needed."
+            echo "Android: install the APK (QA: debug build; PROD: signed release build). Windows: run the -setup.exe installer."
+            echo "macOS: open the -mac-arm64.dmg (Apple silicon) or -mac-x64.dmg (Intel) and drag the app to Applications. If the system blocks the app, see apps/desktop/README.md."
           } >> "$notes"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
