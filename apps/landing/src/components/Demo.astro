@@ -1,5 +1,6 @@
 ---
 import auctionList from '../assets/auction-list.webp';
+import auctionRoomBid from '../assets/auction-room-bid.webp';
 import DemoAuction from './DemoAuction';
 import Screenshot from './Screenshot.astro';
 import Section from './Section.astro';
@@ -7,12 +8,20 @@ import Section from './Section.astro';
 
 <Section id="demo" title="See it, then try it" intro="The app is in Spanish. These are real screens, with sample data." tone="surface" stacked>
   <div class="layout">
-    <Screenshot
-      image={auctionList}
-      alt="List of live auctions with a photo, the current bid and the time left of each item"
-      sizes="(min-width: 900px) 680px, 90vw"
-      caption="The list of live auctions, with the time left on each one."
-    />
+    <div class="screens">
+      <Screenshot
+        image={auctionList}
+        alt="List of live auctions with a photo, the current bid and the time left of each item"
+        sizes="(min-width: 900px) 680px, 90vw"
+        caption="The list of live auctions, with the time left on each one."
+      />
+      <Screenshot
+        image={auctionRoomBid}
+        alt="Auction room after an accepted bid: a message says the buyer is winning with 105 dollars, and the bid is first in the history"
+        sizes="(min-width: 900px) 680px, 90vw"
+        caption="The auction room after a bid is accepted: the buyer is winning."
+      />
+    </div>
     <div class="island">
       <DemoAuction client:visible title="Vintage film camera" startingPrice={50} minimumRaise={5} durationSeconds={90} />
     </div>
@@ -24,6 +33,11 @@ import Section from './Section.astro';
     display: grid;
     gap: 32px;
     align-items: start;
+  }
+
+  .screens {
+    display: grid;
+    gap: 32px;
   }
 
   .island :global(.demo-auction) {
@@ -75,6 +89,12 @@ import Section from './Section.astro';
   @media (min-width: 900px) {
     .layout {
       grid-template-columns: 2fr 1fr;
+    }
+
+    /* The demo stays in view next to the two screenshots. */
+    .island {
+      position: sticky;
+      top: 96px;
     }
   }
 </style>
