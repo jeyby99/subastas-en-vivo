@@ -28,8 +28,11 @@ Option B is real CQRS with a different read model, but it adds the most code and
 ## Consequences
 
 - The application layer has separate command and query services and ports; ArchUnit (GPW-228) checks that a command never uses the query port and the other way round.
-- Queries can be behind the primary for a moment. Commands answer with the state they wrote, the web keeps the higher `version`, and bids never read the replica, so no rule depends on the replica.
-- A second data source in the API, a replica container in the local stack, and one more RDS instance per environment (GPW-199).
+- Queries can be behind the primary for a moment. Commands answer with the state they wrote, the web keeps the higher `version`, and bids never read the replica, so no rule depends on the replica. Reads that follow a write (the confirmation of a new auction, the payment status event, a query during the few seconds after a change) go to the primary, so the delay is not visible.
+- The cache is cleared before the event is sent, and a short fresh mark keeps a change from being cached again from a replica that is still behind.
+- The replica and Valkey are left out of the health check: if either stops, the API keeps answering from the primary and the load balancer keeps the instances.
+- A second data source in the API, declared by hand with the primary as `@Primary`, a replica container in the local stack, and one more RDS instance per environment (GPW-199).
+- New auctions clear the cache through the call that GPW-229 adds (`AuctionEvents.auctionPublished`).
 - If the read model must change shape later (for example, a document per auction for the catalogue), option B can be added behind the same `AuctionQueries` port without touching the commands.
 
 ## Evidence
