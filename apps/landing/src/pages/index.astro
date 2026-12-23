@@ -1,216 +1,217 @@
 ---
 // Frontmatter: this code runs at build time, never in the browser.
-import { getCollection, render } from 'astro:content';
-import BaseLayout from '../layouts/BaseLayout.astro';
-import DemoAuction from '../components/DemoAuction';
+import { getCollection, getEntry, render } from 'astro:content';
+import ButtonLink from '../components/ButtonLink.astro';
+import Card from '../components/Card.astro';
+import Demo from '../components/Demo.astro';
 import FeaturedAuctions from '../components/FeaturedAuctions.astro';
+import Footer from '../components/Footer.astro';
+import Header from '../components/Header.astro';
+import Hero from '../components/Hero.astro';
+import Section from '../components/Section.astro';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { APP_URL, REPOSITORY_URL } from '../lib/links';
 
 const byOrder = <T extends { data: { order: number } }>(a: T, b: T) => a.data.order - b.data.order;
 
-const features = (await getCollection('features')).sort(byOrder);
+async function readSection(id: string) {
+  const entry = await getEntry('sections', id);
+  if (!entry) throw new Error(`Missing src/content/sections/${id}.md`);
+  return { title: entry.data.title, Content: (await render(entry)).Content };
+}
+
+const about = await readSection('about');
+const problem = await readSection('problem');
+const value = await readSection('value-proposition');
+
+const features = await Promise.all(
+  (await getCollection('features')).sort(byOrder).map(async (entry) => ({ title: entry.data.title, Content: (await render(entry)).Content })),
+);
+const benefits = await Promise.all(
+  (await getCollection('benefits')).sort(byOrder).map(async (entry) => ({ ...entry.data, Content: (await render(entry)).Content })),
+);
 const team = (await getCollection('team')).sort(byOrder);
-const technologies = (await getCollection('technologies')).sort(byOrder);
-const featureBodies = await Promise.all(features.map(async (feature) => (await render(feature)).Content));
+const technologies = Object.entries(Object.groupBy((await getCollection('technologies')).sort(byOrder), ({ data }) => data.layer));
 ---
 
 <BaseLayout
   title="Live Auctions: real-time auctions on web, Android and Windows"
   description="Bid live from the browser, an Android phone or a Windows computer. Auctions close on the server clock and the winner is charged automatically."
 >
-  <header class="topbar">
-    <span class="brand">Live Auctions</span>
-    <a class="topbar-link" href="#demo">Try the demo</a>
-  </header>
+  <Header />
 
-  <main>
-    <section class="hero">
-      <p class="kicker">Real-time bidding</p>
-      <h1>Bid live, from any screen</h1>
-      <p class="lead">Live Auctions is the final project of Group 2: one auction platform for the web, Android and Windows.</p>
-      <a class="cta" href="#demo">Try the demo auction</a>
-    </section>
+  <main id="main">
+    <Hero
+      title="Bid live, from any screen"
+      lead="Real-time auctions where everyone sees the same price, the same clock and the same winner."
+    >
+      <ButtonLink href="#demo">Try the demo auction</ButtonLink>
+      <ButtonLink href={APP_URL} variant="outline">Open the app</ButtonLink>
+    </Hero>
 
-    <section id="features" class="block">
-      <h2>Features</h2>
+    <Section id="about" title={about.title}>
+      <div class="prose large"><about.Content /></div>
+    </Section>
+
+    <Section id="problem" title={problem.title} tone="surface">
+      <div class="prose"><problem.Content /></div>
+    </Section>
+
+    <Section id="value" title={value.title} tone="navy">
+      <div class="prose"><value.Content /></div>
+    </Section>
+
+    <Section id="features" title="What the system does" stacked>
       <ul class="cards">
-        {features.map((feature, index) => {
-          const Body = featureBodies[index];
-          return (
-            <li class="card">
-              <h3>{feature.data.title}</h3>
-              <Body />
-            </li>
-          );
-        })}
+        {features.map(({ title, Content }) => <Card title={title}><Content /></Card>)}
       </ul>
-    </section>
+    </Section>
 
+    <Section id="benefits" title="What you gain" tone="surface" stacked>
+      <div class="audiences">
+        {(['Buyers', 'Sellers'] as const).map((audience) => (
+          <div>
+            <h3>{audience === 'Buyers' ? 'If you buy' : 'If you sell'}</h3>
+            <dl>
+              {benefits.filter((benefit) => benefit.audience === audience).map(({ title, Content }) => (
+                <div>
+                  <dt>{title}</dt>
+                  <dd><Content /></dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        ))}
+      </div>
+    </Section>
+
+    <Section id="technologies" title="What it is built with">
+      <dl class="stack">
+        {technologies.map(([layer, entries]) => (
+          <div>
+            <dt>{layer}</dt>
+            <dd>{entries?.map(({ data }) => data.name).join(', ')}</dd>
+          </div>
+        ))}
+      </dl>
+    </Section>
+
+    <Demo />
     <FeaturedAuctions />
 
-    <section id="demo" class="block">
-      <h2>Try a demo auction</h2>
-      <p>This box is a React island: it sends its JavaScript only when it scrolls into view.</p>
-      <DemoAuction client:visible title="Vintage film camera" startingPrice={50} minimumRaise={5} durationSeconds={90} />
-    </section>
-
-    <section id="technologies" class="block">
-      <h2>Technologies</h2>
-      <ul class="tags">
-        {technologies.map((technology) => (
-          <li><strong>{technology.data.name}</strong> · {technology.data.layer}</li>
-        ))}
-      </ul>
-    </section>
-
-    <section id="team" class="block">
-      <h2>Team</h2>
+    <Section id="team" title="Who builds it" tone="surface" stacked>
       <ul class="cards">
-        {team.map((member) => (
-          <li class="card">
-            <h3>{member.data.name}</h3>
-            <p>{member.data.role}</p>
-            <a href={`https://github.com/${member.data.github}`}>@{member.data.github}</a>
-          </li>
+        {team.map(({ data }) => (
+          <Card title={data.name}>
+            <p>{data.role}</p>
+            <a class="link" href={`https://github.com/${data.github}`}>@{data.github}</a>
+          </Card>
         ))}
       </ul>
-    </section>
+    </Section>
+
+    <Section id="start" title="Your next bid can be live" tone="navy">
+      <p class="closing">Create an account, enter a room and watch the price move. Payments run in test mode, so you can try everything without spending money.</p>
+      <div class="actions">
+        <ButtonLink href={APP_URL}>Open the app</ButtonLink>
+        <ButtonLink href={REPOSITORY_URL} variant="outline">See the code</ButtonLink>
+      </div>
+    </Section>
   </main>
 
-  <footer class="footer">Live Auctions · Group 2 · Universidad Central del Ecuador</footer>
+  <Footer />
 </BaseLayout>
 
 <style>
-  .topbar,
-  main,
-  .footer {
-    max-width: 1080px;
-    margin: 0 auto;
-    padding: 0 20px;
+  .prose {
+    max-width: 62ch;
   }
 
-  .topbar {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding-top: 20px;
-    padding-bottom: 20px;
-  }
-
-  .brand {
-    font-weight: 800;
-    font-size: 1.2rem;
-  }
-
-  .topbar-link {
-    color: var(--rust);
-    font-weight: 600;
-  }
-
-  .hero {
-    background: var(--ink);
-    color: var(--cream);
-    border-radius: 16px;
-    padding: 56px 28px;
-    margin: 8px 0 40px;
-  }
-
-  .kicker {
-    font-family: ui-monospace, Consolas, monospace;
-    color: var(--orange);
-    margin: 0 0 8px;
-  }
-
-  h1 {
-    font-size: clamp(2rem, 6vw, 3.4rem);
-    line-height: 1.1;
+  .prose :global(p) {
     margin: 0 0 16px;
   }
 
-  .lead {
+  .large {
+    font-size: 1.2rem;
+  }
+
+  .prose :global(ul) {
+    list-style: none;
+    padding: 0;
+    margin: 24px 0 0;
+  }
+
+  .prose :global(li) {
+    padding-block: 18px;
+    border-top: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  }
+
+  .prose :global(li strong) {
+    display: block;
     font-size: 1.15rem;
-    max-width: 60ch;
-    margin: 0 0 28px;
   }
 
-  .cta {
-    display: inline-block;
-    background: var(--orange);
-    color: var(--ink);
-    font-weight: 700;
-    text-decoration: none;
-    padding: 12px 22px;
-    border-radius: 10px;
-  }
-
-  .block {
-    margin-bottom: 40px;
-  }
-
-  h2 {
-    font-size: 1.6rem;
-    margin: 0 0 12px;
-  }
-
-  .cards,
-  .tags {
+  .cards {
     list-style: none;
     padding: 0;
     margin: 0;
     display: grid;
     gap: 16px;
-    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
   }
 
-  .card {
-    background: var(--card);
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    padding: 20px;
+  .audiences {
+    display: grid;
+    gap: 40px 64px;
+    grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
   }
 
-  .card h3 {
-    margin: 0 0 6px;
+  .audiences h3 {
+    margin: 0;
+    padding-bottom: 12px;
+    border-bottom: 3px solid var(--gold);
+    font-size: 1.3rem;
   }
 
-  .card :global(p) {
-    margin: 0 0 6px;
-    color: var(--muted);
-  }
-
-  .card a {
-    color: var(--rust);
-  }
-
-  .block :global(.demo-auction) {
-    background: var(--card);
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    padding: 20px;
-    max-width: 420px;
-  }
-
-  .block :global(.demo-label) {
-    font-family: ui-monospace, Consolas, monospace;
-    color: var(--rust);
+  dl {
     margin: 0;
   }
 
-  .block :global(.demo-auction button) {
-    background: var(--orange);
-    color: var(--ink);
-    font: inherit;
-    font-weight: 700;
-    border: 0;
-    border-radius: 10px;
-    padding: 10px 18px;
-    cursor: pointer;
+  dl > div {
+    padding-block: 18px;
+    border-bottom: 1px solid var(--line);
   }
 
-  .footer {
+  dt {
+    font-weight: 700;
+  }
+
+  dd,
+  dd :global(p) {
+    margin: 0;
     color: var(--muted);
-    font-size: 0.9rem;
-    padding-top: 24px;
-    padding-bottom: 32px;
-    border-top: 1px solid var(--line);
+  }
+
+  .link {
+    color: var(--blue);
+  }
+
+  .closing {
+    margin: 0 0 24px;
+    font-size: 1.15rem;
+    color: var(--on-navy-muted);
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  @media (min-width: 600px) {
+    .stack > div {
+      display: grid;
+      grid-template-columns: 200px 1fr;
+    }
   }
 </style>
