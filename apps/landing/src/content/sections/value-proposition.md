@@ -1,8 +1,4 @@
 ---
-title: The server is the auctioneer
+title: What makes it different
 ---
-Live Auctions moves those decisions to one place that treats everyone the same way.
-
-- **One order for every bid.** The server accepts bids one at a time, so there is always one price and one leader.
-- **One clock.** An auction closes at its time on the server, even when nobody has the page open.
-- **One winner, one charge.** The final price is charged only to the winner, and only when the auction closes.
+In Live Auctions the server is the only referee. It checks every bid against the current price, handles the bids of an auction one at a time so that two buyers can never hold the same winning offer, and closes on its own clock even if nobody has the page open. Everyone in the room sees each accepted bid without reloading, and the winner is charged automatically, with no messages back and forth. Buyers get the same rules and the same live price in the browser, on an Android phone or on a Windows computer.
