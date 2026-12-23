@@ -4,7 +4,7 @@ Integration tests of the contract in [`docs/api/openapi.yaml`](../openapi.yaml),
 
 | File | Content |
 |---|---|
-| `live-auctions.postman_collection.json` | The collection: five folders, 24 requests, each with tests |
+| `live-auctions.postman_collection.json` | The collection: six folders, 26 requests, each with tests |
 | `local.postman_environment.json` | `baseUrl` of the local stack (`http://localhost:8081`) |
 | `qa.postman_environment.json` | `baseUrl` of QA (`http://32.199.131.132:8091`), usable once QA runs the API |
 
@@ -17,6 +17,7 @@ Integration tests of the contract in [`docs/api/openapi.yaml`](../openapi.yaml),
 | 3. Bidding | Seller bids, first bid, retry with the same key, bid too low, missing `Idempotency-Key`, history, new price | `SELLER_CANNOT_BID`, `201` then `200` with the same bid, `BID_TOO_LOW` with `params.minimum`, one bid in the history, `version = 2` |
 | 4. Closed auction | Publish an auction that closes in 61 seconds, then bid after it closes | `AUCTION_CLOSED`. Slow on purpose: it waits about one minute |
 | 5. SOAP example | `NumberToWords` of a public SOAP service | XML envelope answer. Not run in CI; see the [SOAP vs REST study](../../training/soap-vs-rest/README.md) |
+| 6. Payments webhook and health | Stripe webhook with a false signature, health check | `INVALID_SIGNATURE`; `200` with `status` `UP`. Every endpoint of the contract has at least one request |
 
 How the variables work:
 
@@ -46,14 +47,14 @@ Import the file and run it from top to bottom with the same environments; no ste
 
 ## Team workspace
 
-Each member keeps the collection in a Postman workspace with the same name, **Live Auctions (Grupo 4)**, on their own account. The free Postman plan cannot invite people to a workspace, so every member imports the files from this repository, and the repository stays the source of truth.
+Each member keeps the collection in a Postman workspace with the same name, **Live Auctions (Grupo 2)**, on their own account. The free Postman plan cannot invite people to a workspace, so every member imports the files from this repository, and the repository stays the source of truth.
 
-1. In Postman: **Workspaces → Create Workspace**, name `Live Auctions (Grupo 4)`, type **Internal**, **Blank workspace**.
+1. In Postman: **Workspaces → Create Workspace**, name `Live Auctions (Grupo 2)`, type **Internal**, **Blank workspace**.
 2. Inside it, **Import** (Ctrl+O) and paste these links one by one. No download is needed, because the repository is public:
    - `https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/docs/api/postman/live-auctions.postman_collection.json`
    - `https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/docs/api/postman/local.postman_environment.json`
    - `https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/docs/api/postman/qa.postman_environment.json`
-3. Check that the workspace shows the collection **Live Auctions API** (five folders, 24 requests) and the environments **Live Auctions local** and **Live Auctions QA**.
+3. Check that the workspace shows the collection **Live Auctions API** (six folders, 26 requests) and the environments **Live Auctions local** and **Live Auctions QA**.
 4. Leave the **Initial value** of `testPassword` empty. If you want a fixed password, write it only in **Current value**, which stays on your computer.
 5. Run it as in the previous section. **Live Auctions QA** answers only while the AWS lab is running.
 
@@ -66,15 +67,15 @@ From the repository root, with the API running:
 ```bash
 npx newman run docs/api/postman/live-auctions.postman_collection.json \
   --environment docs/api/postman/local.postman_environment.json \
-  --folder "1. Accounts" --folder "2. Catalog" --folder "3. Bidding" --folder "4. Closed auction"
+  --folder "1. Accounts" --folder "2. Catalog" --folder "3. Bidding" --folder "4. Closed auction" --folder "6. Payments webhook and health"
 ```
 
 Against QA, use `--environment docs/api/postman/qa.postman_environment.json`.
 
 ## In CI
 
-The workflow [`.github/workflows/api-integration.yml`](../../../.github/workflows/api-integration.yml) runs on every pull request that changes `apps/api`, this folder or the Compose files: it starts PostgreSQL and the API with Docker Compose, runs folders 1 to 4 with Newman and keeps the JUnit report as the artifact `newman-report`. A failing test fails the pull request.
+The workflow [`.github/workflows/api-integration.yml`](../../../.github/workflows/api-integration.yml) runs on every pull request that changes `apps/api`, this folder or the Compose files: it starts PostgreSQL and the API with Docker Compose, runs folders 1 to 4 and 6 with Newman and keeps the JUnit report as the artifact `newman-report`. A failing test fails the pull request.
 
 ## Keep it up to date
 
-When the contract changes in `docs/api/openapi.yaml`, change the collection in the same pull request: edit it in Postman and export it as *Collection v2.1* over this file, or edit the JSON directly. Keep the request names in English and one test per checked rule.
+When the contract changes in `docs/api/openapi.yaml`, change the collection in the same pull request: edit it in Postman and export it as *Collection v2.1* over this file, or edit the JSON directly. Keep the request names in English and one test per checked rule. One request of each endpoint describes what it receives and returns and has a saved example, a real answer with the JWT removed: update both when the contract changes.

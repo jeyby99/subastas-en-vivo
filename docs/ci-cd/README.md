@@ -92,6 +92,7 @@ To read the findings, open the run and then the job's **Summary**.
 
 - A failing `npm audit`: run `npm audit` locally, then `npm audit fix` (never `--force` without reading what it changes), or wait for the Dependabot PR.
 - A failing Trivy gate: rebuild on a newer base image (the Dependabot Docker PR), or update the package named in the report.
+- The Actions cache (10 GB for the whole repository): pull requests do not store Docker layers or Trivy databases, they reuse those of their base branch. The layers are stored from `dev`, `test` and `main`, and the Trivy databases once a week from `dev`. To empty it: `gh cache delete --all`; the next runs create it again.
 - Dependabot alerts and security updates are turned on in **Settings > Code security** by a repository admin.
 
 ## One-time setup (repository admin)

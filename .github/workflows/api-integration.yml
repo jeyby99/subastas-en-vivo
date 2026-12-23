@@ -49,7 +49,7 @@ jobs:
           npx --yes newman@6 run docs/api/postman/live-auctions.postman_collection.json \
             --environment docs/api/postman/local.postman_environment.json \
             --env-var baseUrl=http://localhost:8081 \
-            --folder "1. Accounts" --folder "2. Catalog" --folder "3. Bidding" --folder "4. Closed auction" \
+            --folder "1. Accounts" --folder "2. Catalog" --folder "3. Bidding" --folder "4. Closed auction" --folder "6. Payments webhook and health" \
             --reporters cli,junit --reporter-junit-export newman/results.xml
 
       # GPW-220: the business flow from sign-in to payment. It waits for an auction to close (90 seconds).

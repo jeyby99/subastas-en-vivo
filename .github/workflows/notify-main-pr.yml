@@ -16,7 +16,7 @@ on:
       text:
         description: Test text to send (goes to the number in the WHATSAPP_PHONE secret)
         required: true
-        default: Live Auctions (Grupo 4) - test of the WhatsApp notice (GPW-162)
+        default: Live Auctions (Grupo 2) - test of the WhatsApp notice (GPW-162)
 
 # The job does not read or write the repository.
 permissions: {}
@@ -48,7 +48,7 @@ jobs:
           else
             # First 300 characters of the description, without Markdown comments or blank lines.
             summary=$(printf '%s' "$BODY" | sed '/<!--/,/-->/d' | grep -v '^[[:space:]]*$' | tr '\n' ' ' | cut -c1-300)
-            text=$(printf 'Live Auctions (Grupo 4) - Programacion Web, UCE\nNew pull request to main: #%s\n%s\nAuthor: %s\n%s\n%s' \
+            text=$(printf 'Live Auctions (Grupo 2) - Programacion Web, UCE\nNew pull request to main: #%s\n%s\nAuthor: %s\n%s\n%s' \
               "$NUMBER" "$TITLE" "$AUTHOR" "$summary" "$URL")
           fi
           # A random delimiter, so no PR title or body can end the output early.
