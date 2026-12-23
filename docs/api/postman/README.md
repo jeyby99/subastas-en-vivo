@@ -32,6 +32,19 @@ How the variables work:
 3. Choose the environment **Live Auctions local** in the top-right corner.
 4. Open the collection, choose **Run**, keep the folders in their order (leave out *5. SOAP example* if you are offline) and start the run. Every test must be green.
 
+## Full flow, from sign-in to payment
+
+`full-flow.postman_collection.json` tells the whole story in order (GPW-220), for the demo and for CI. The other collection checks each endpoint and its errors.
+
+| Folder | What happens |
+|---|---|
+| 1. Accounts and sign-in | A seller and two buyers, Ana and Luis, register and sign in |
+| 2. Publish the auction | The seller publishes an auction that closes in 75 seconds; the buyers find it |
+| 3. Bidding | Ana bids, Luis outbids her and repeats his bid with the same `Idempotency-Key`: it counts once |
+| 4. Closing, winner and payment | The server closes the auction, Luis wins at his price, a late bid is rejected, and the payment result is read |
+
+Import the file and run it from top to bottom with the same environments; no step is manual and it takes about 90 seconds. With payments off, as in the local stack without Stripe keys, the last step checks that nobody was charged. Every run creates three users and one auction: do not run it against PROD without the team's agreement. With Newman: `npx newman run docs/api/postman/full-flow.postman_collection.json --environment docs/api/postman/local.postman_environment.json`.
+
 ## Team workspace
 
 Each member keeps the collection in a Postman workspace with the same name, **Live Auctions (Grupo 2)**, on their own account. The free Postman plan cannot invite people to a workspace, so every member imports the files from this repository, and the repository stays the source of truth.
