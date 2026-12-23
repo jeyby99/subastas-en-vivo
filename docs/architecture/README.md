@@ -40,7 +40,7 @@ flowchart LR
 
 - [ADR-0001](adr/0001-web-app-react-vite.md): `apps/web` is a React + Vite SPA; public content stays in Astro.
 - [ADR-0002](adr/0002-bid-concurrency.md): bids and closing are serialized on the auction row; idempotency keys per bidder; events after commit.
-- [ADR-0003](adr/0003-hexagonal-api.md): the API is hexagonal and organized by feature; domain and application have no framework imports.
+- [ADR-0003](adr/0003-hexagonal-api.md): the API is hexagonal and organized by feature; domain and application have no framework imports. `HexagonalArchitectureTest` checks it on every build, and [hexagonal-ports.md](hexagonal-ports.md) shows the real ports and adapters of each module (GPW-228).
 - [ADR-0004](adr/0004-session-token-storage.md): the session token stays in `localStorage` on every client, behind the same Content-Security-Policy.
 - [ADR-0005](adr/0005-staff-sign-in-directory.md) (proposed): staff will sign in with Microsoft Entra ID through OpenID Connect when the admin features arrive; buyers and sellers keep local accounts.
 
