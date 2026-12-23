@@ -17,70 +17,78 @@ Every request of the API reads and writes the same PostgreSQL database through t
 
 ## Domain model (DDD)
 
-- **Bounded contexts:** Catalog and Bidding. Payments and Accounts only write, so they stay on the primary.
+- **Bounded contexts:** Catalog and Bidding. Payments and Accounts stay on the primary: they write, and their reads (`GET /api/auth/me`, the payment status) must see the state they just wrote.
 - **Commands** (change state, primary only): register, sign in, publish an auction, place a bid, close an auction, charge the winner, confirm a payment.
 - **Queries** (no change, replica and cache): list auctions, get one auction, bid history.
 - **Invariants this task must protect:** the rules of a bid always read the primary under the row lock (ADR-0002), never the replica or the cache; a command answers with the state it wrote; a client never replaces what it shows with an older `version`; with the replica stopped, the commands keep working.
-- **Domain events:** `AuctionPublished`, `BidAccepted`, `AuctionClosed` and the payment status change already go out after commit (STOMP). The same events clear the cache.
+- **Domain events:** `BidAccepted`, `AuctionClosed` and the payment status change go out after commit (STOMP). There is no event for a new auction today: GPW-229 adds `AuctionEvents.auctionPublished`, called after the commit of a first publish, without a STOMP message. All four clear the cache, so this task depends on GPW-229 for new auctions.
 - **New terms:** *command side*, *query side*, *read replica*, *replication lag*, *read source* (where a query was answered: cache, replica or primary).
 
 ## Decisions
 
 1. **Ports per side (ADR-0003 stays).** The application layer gets separate input ports and services for commands and queries, and separate output ports: `AuctionRepository` and `BidRepository` keep only what the commands need; a new `AuctionQueries` port (search, find by id, bid history) is the only thing the query services use. The domain does not change.
-2. **Two data sources.** The primary data source is the one of today. A second, read-only data source (`app.read-datasource.url`) feeds the adapter of `AuctionQueries`. Without that property, the adapter uses the primary, so a local run with one database still works.
-3. **Fallback.** If the replica does not answer within 2 seconds, the query adapter answers from the primary and tries the replica again after 30 seconds, with a warning in the log. Commands never touch the replica.
-4. **Cache (GPW-148, Julián).** Spring Cache with Valkey in front of `AuctionQueries`: the list per filter and the auction per id, with a time to live of 30 seconds. The listener that publishes the STOMP events after commit also clears the entries of that auction and the lists. If Valkey does not answer, the query goes to the replica.
-5. **Replication lag.** RDS replicas usually lag less than a second, but the API cannot promise it. So: commands answer with the state they wrote (as today); the web keeps the auction with the higher `version` when a query brings an older one (the rule `apps/web/src/lib/queries.ts` already applies to STOMP events, GPW-135); and the rules of a bid read the primary under the lock. A buyer therefore sees their own bid at once, from the command's answer.
-6. **Read source.** Every query answer carries the header `X-Read-Source: cache | replica | primary`, and the API counts them in a log line per minute. That is what the demo and acceptance criterion 1 show.
-7. **Local stack.** `infra/compose.yaml` adds `db-replica`: PostgreSQL 17 started from a base backup of `db` with streaming replication. The API of the local stack reads from it. Everyone can stop it to show criterion 3.
-8. **AWS.** One RDS read replica `db.t4g.micro` per environment, from the primary of GPW-199, turned on in QA when this code is in QA and in PROD on 02/01. Cost and dates are in GPW-199, point 10. Until the replica exists, the environment runs without `app.read-datasource.url`, on the primary.
+2. **Two data sources, declared by hand.** Spring Boot creates its own `DataSource` and `JdbcTemplate` only when the application defines none, so both sides are declared in `ReadDataSourceConfiguration`: the primary `DataSource` and its `JdbcTemplate` marked `@Primary` (JPA and `JdbcPaymentStore` keep using them), and a read-only `DataSource` with its own `JdbcTemplate` (`app.read-datasource.url`) for the adapter of `AuctionQueries` only. A test checks that a payment is written to the primary. Without that property, the query adapter uses the primary, so a local run with one database still works. The read pool does not fail at start (`initializationFailTimeout = -1`), so the API starts while the replica is down.
+3. **Fallback.** If the replica does not answer within 2 seconds, the query adapter answers from the primary and tries the replica again after 30 seconds, with a warning in the log. Commands never touch the replica. **Not found on the replica:** before answering `404`, the adapter asks the primary, because an auction published a moment ago may not have reached the replica. Without this, the confirmation page after publishing (`/vender/publicada/{id}`, which reads with `retry: false`) would stay on "Cargando…".
+4. **Reads that follow a write stay on the primary.** `AuctionStatusNotifier` reads the auction right after the payment commits, to send the status event; it uses a primary-only read of the command side, not the query service, so the event never carries an old `paymentStatus` or `version`. The same rule applies to any read inside a command.
+5. **Cache (GPW-148, Julián).** Spring Cache with Valkey in front of `AuctionQueries`: the list per filter, the auction per id and the bid history per auction, with a time to live of 30 seconds. After a commit, the listener clears the entries of that auction and the lists **before** it sends the STOMP event, because the event makes some screens read again. If Valkey does not answer, the query goes to the replica.
+6. **A fresh mark after each change.** Clearing the cache is not enough: a `GET` that reaches the replica before the change would read the old price and save it again for 30 seconds. So the listener also writes a short mark in Valkey (5 seconds) for that auction and for the lists. While the mark exists, those queries read the primary and are not cached. This also covers the bid history, which has no `version`: after a bid, the web reads the history again and gets it from the primary.
+7. **Replication lag.** RDS replicas usually lag less than a second, but the API cannot promise it. So: commands answer with the state they wrote (as today); the web keeps the auction with the higher `version` when a query brings an older one (the rule `apps/web/src/lib/queries.ts` already applies to STOMP events, GPW-135); and the rules of a bid read the primary under the lock. A buyer therefore sees their own bid at once, from the command's answer, and the history read right after it comes from the primary (decision 6).
+8. **Read source.** Every query answer carries the header `X-Read-Source: cache | replica | primary`, and the API counts them in a log line per minute. That is what the demo and acceptance criterion 1 show.
+9. **Local stack.** `infra/compose.yaml` adds `db-replica`: PostgreSQL 17 started from a base backup of `db` with streaming replication. The API of the local stack reads from it. Everyone can stop it to show criterion 3.
+10. **Health check.** Spring Boot adds every data source and every Redis connection to `/actuator/health`, so a stopped replica or Valkey would turn it `DOWN` and take the instances out of the load balancer. The replica and Valkey are left out of it (`management.health.redis.enabled=false`, and the read data source is not registered as a health contributor); `/health/api` of GPW-199 uses only the primary. Their state is in the log and in `X-Read-Source`.
+11. **AWS.** One RDS read replica `db.t4g.micro` per environment, from the primary of GPW-199, turned on in QA when this code is in QA and in PROD on 02/01. Cost and dates are in GPW-199, point 10. Until the replica exists, the environment runs without `app.read-datasource.url`, on the primary.
 
 ## Acceptance criteria
 
-1. **Given** a `GET` of the catalogue, an auction or its bids, **then** the answer has `X-Read-Source`, and the same request within 30 seconds says `cache`.
+1. **Given** a `GET` of the catalogue, an auction or its bids, **then** the answer has `X-Read-Source`, and the same request within 30 seconds (and after the fresh mark) says `cache`.
 2. **Given** a `POST` that publishes or bids, **then** it used the primary, its answer shows the new state, and a `GET` from the replica shows the change within 2 seconds.
 3. **Given** the replica stopped, **then** bids, publishing and closing still work, and queries answer with `X-Read-Source: primary`.
-4. **Given** a bid accepted, **when** the catalogue is read again, **then** the cache does not return the old price.
-5. **Given** a query that returns an older `version` than the one the web shows, **then** the web keeps the newer one.
-6. **Given** the code, **then** no command service uses `AuctionQueries` and no query service uses `AuctionRepository` or `BidRepository` (checked by the ArchUnit rules of GPW-228).
-7. **Given** k6 with 20 virtual users on the catalogue and the room, **then** the report compares p95 and requests per second before and after, on the same machine.
+4. **Given** a bid accepted while the replica is behind, **when** the catalogue, the auction or its bids are read again, **then** no answer shows the old price or misses the new bid, and the cache does not keep an old value.
+5. **Given** an auction just published and not yet on the replica, **then** its confirmation page loads it (the query asks the primary before `404`).
+6. **Given** a payment confirmed, **then** the status event carries the new `paymentStatus` and `version`.
+7. **Given** the replica or Valkey stopped, **then** the API starts and `/actuator/health` answers `UP`.
+8. **Given** a query that returns an older `version` than the one the web shows, **then** the web keeps the newer one.
+9. **Given** the code, **then** no command service uses `AuctionQueries` and no query service uses `AuctionRepository` or `BidRepository` (checked by the ArchUnit rules of GPW-228).
+10. **Given** k6 with 20 virtual users on the API (catalogue, one auction and its bids), **then** the report compares p95 and requests per second before and after, on the same machine.
 
 ## Contract
 
 | Interface | Change |
 |---|---|
 | `docs/api/openapi.yaml` | Header `X-Read-Source` on the three queries; a "CQRS" paragraph in the description |
-| `apps/web` | The rule of decision 5 for query answers, with a test |
-| Configuration | `app.read-datasource.url`, `.username`, `.password`; the Valkey address of GPW-199 |
+| `apps/web` | The rule of decision 7 for query answers, with a test |
+| Configuration | `app.read-datasource.url`, `.username`, `.password`; the Valkey address of GPW-199; `management.health.redis.enabled=false` |
 
 ## Plan
 
 - `auction/application/port/out/AuctionQueries.java`; `AuctionService` splits into `AuctionCommandService` (publish) and `AuctionQueryService` (list, get, history); `BiddingService` loses the history.
-- `auction/adapter/out/persistence/AuctionQueryAdapter.java` on the read data source, with the fallback; `ReadDataSourceConfiguration` in `shared`.
-- Cache configuration and eviction in `auction/adapter/out/cache` (with Julián, GPW-148).
+- `auction/adapter/out/persistence/AuctionQueryAdapter.java` on the read data source, with the fallback and the primary lookup before `404`; `ReadDataSourceConfiguration` in `shared`, with both data sources and both `JdbcTemplate` declared by hand.
+- Cache configuration, eviction before the event and the fresh mark in `auction/adapter/out/cache` (with Julián, GPW-148).
+- New `apps/api/load/k6-api-reads.js` that calls the three queries; the request limit of GPW-226 is off during the run.
 - `infra/compose.yaml` and `infra/compose.local.yml`: the replica; `infra/beanstalk/docker-compose.yml`: the new properties, empty by default.
 - Pull requests of at most 400 lines each: ports and services; query adapter and replica; cache; web rule and k6.
-- Risk: a second data source makes Spring Boot stop configuring JPA on its own. The primary stays `@Primary`, and the read side uses `JdbcTemplate` only, so JPA is untouched.
+- Risk: a second data source makes Spring Boot stop configuring the defaults. Both sides are declared by hand, the primary is `@Primary`, and a test proves that JPA and the payments write to the primary.
 
 ## Tasks
 
 - [ ] Split the ports and services; tests keep passing
-- [ ] Query adapter, read data source, fallback and `X-Read-Source`
+- [ ] Query adapter, both data sources, fallback, primary lookup before `404`, `X-Read-Source` and the health check
 - [ ] Replica in the Compose stacks and an integration test with two databases
-- [ ] Cache and eviction (GPW-148)
+- [ ] Cache, eviction and the fresh mark (GPW-148)
 - [ ] Web rule for older versions
-- [ ] k6 before and after, in the pull request and the review
+- [ ] New k6 script of the API, before and after, in the pull request and the review
 
 ## Test plan
 
 | Criterion | How it is verified | Type |
 |---|---|---|
-| 1, 4 | Integration test with Valkey (Testcontainers): second `GET` from the cache, eviction after a bid | Integration |
-| 2 | Integration test with a primary and a replica (Testcontainers) | Integration |
-| 3 | Test with the replica stopped; manual check in the local stack with `docker compose stop db-replica` | Integration, manual |
-| 5 | Unit test of the web query cache | Unit |
-| 6 | ArchUnit rule (GPW-228) | Unit |
-| 7 | k6 run of `apps/web/load/k6-smoke.js` before and after, on the same computer | Load |
+| 1, 4 | Integration test with Valkey (Testcontainers): second `GET` from the cache; after a bid with the replica paused, no old price or missing bid is read or cached | Integration |
+| 2, 5 | Integration test with a primary and a replica (Testcontainers), including an auction read before it reaches the replica | Integration |
+| 3, 7 | Test with the replica and Valkey stopped: commands work, the API starts, health is `UP`; manual check with `docker compose stop db-replica` | Integration, manual |
+| 6 | Test of `AuctionStatusNotifier` with the replica behind | Integration |
+| 8 | Unit test of the web query cache | Unit |
+| 9 | ArchUnit rule (GPW-228) | Unit |
+| 10 | `apps/api/load/k6-api-reads.js` before and after, on the same computer, with the request limit off | Load |
 
 ## Out of scope
 
