@@ -19,6 +19,12 @@ public record NewAuction(
     /** Every bid must beat the current price by at least this amount (same value as the prototype). */
     public static final BigDecimal MINIMUM_RAISE = new BigDecimal("5.00");
 
+    /**
+     * The most that Stripe charges in one payment in USD: a higher price could never be paid. Check it
+     * before setScale, which writes a number such as 1e50000000 in full and blocks a processor.
+     */
+    public static final BigDecimal MAXIMUM_AMOUNT = new BigDecimal("999999.99");
+
     /** The closing time must be at least this far in the future. */
     public static final Duration MINIMUM_DURATION = Duration.ofMinutes(1);
 
@@ -39,6 +45,9 @@ public record NewAuction(
 
         if (startingPrice == null || startingPrice.compareTo(BigDecimal.ONE) < 0 || startingPrice.scale() > 2) {
             throw new InvalidAuctionException("startingPrice", "The starting price must be at least 1.00 with at most two decimals.");
+        }
+        if (startingPrice.compareTo(MAXIMUM_AMOUNT) > 0) {
+            throw new InvalidAuctionException("startingPrice", "The starting price can be at most 999999.99.");
         }
         startingPrice = startingPrice.setScale(2);
 
