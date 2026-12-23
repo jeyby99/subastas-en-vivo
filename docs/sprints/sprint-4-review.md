@@ -101,6 +101,7 @@ The practice of the Cloud Computing course shares the sprint but not its goal. I
 | 6 | The rest, in the order it had: improvements, audit, backups and course requirements | GPW-67 and the following |
 
 5. **2026-12-17, GPW-76 and GPW-77.** Specs approved. Both enter QA in this sprint, ahead of the order above.
+6. **2026-12-22, GPW-171.** Accepted with two deviations from its definition of done. The properties were set on Thursday 2026-12-17 at 11:50 instead of Wednesday at 14:00, and there is no screenshot with the property names, because that AWS page also shows the values in plain text. The review by Julián is the evidence that the properties work in QA.
 
 ## Recommendations for Sprint 5
 
@@ -199,7 +200,7 @@ The review took place on 2026-12-17 at 18:00. The instructor approved and merged
 | GPW-140 GitHub releases | Jhon | **Done** | `v1.1.0` published on 2026-12-17 with the PROD APK and Windows app, after the instructor's approval |
 | GPW-169 As-built architecture | Jhon | **Accepted** | #146 |
 | GPW-170 Charging, Sentry, Swagger and the real API in QA | Julián | **Done in QA; pending: review of the evidence by Joel** | Criteria 1 to 6 are met (GPW-170, comment of 2026-12-17 at 16:37). Only the last item of the definition of done is open |
-| GPW-171 QA properties | Jhon | **Reviewed by Julián; two items for the Product Owner to decide** | The three criteria are met by their effect in QA (GPW-171, comment of 2026-12-17 at 16:39). Open in the definition of done: the screenshot with the property names only is not attached, and the properties were set on Thursday 2026-12-17 at 11:50, after the deadline of Wednesday at 14:00 |
+| GPW-171 QA properties | Jhon | **Accepted with two deviations** (decision 6) | The three criteria are met by their effect in QA (GPW-171, comment of 2026-12-17 at 16:39). |
 | GPW-172 Scrum events and records | Julián | **Pending: retrospective** | Julián runs the retrospective, records it in Confluence and closes the sprint in Jira |
 | GPW-173 Release 1.0.0 in PROD | Joel | **Partially accepted** (decision 1) | The version is on screen since 1.1.0. Missing: the changes requested in #158 |
 | GPW-174 Tech Lead review | Joel | **Accepted** | Reviews and merges of the sprint; `dev` is protected |
