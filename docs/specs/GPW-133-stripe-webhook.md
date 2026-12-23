@@ -107,6 +107,10 @@ US-26 asks that the winner be charged automatically when the auction closes. Thi
   payment was declined because of a platform error.
 - **Webhook answer.** `200` carries `{ "received": true, "result": "APPLIED" | "DUPLICATE" | "IGNORED" }`
   (schema `WebhookReceipt`), which Stripe ignores and the tests and the Stripe CLI log use.
+- **Unreadable payment event.** A verified `payment_intent.succeeded` or `payment_intent.payment_failed`
+  whose payment cannot be read gets `500` and its id is not stored in `provider_events`, so Stripe sends it
+  again. Before, it was stored and answered with `200`: every later delivery was a duplicate and the payment
+  stayed `PENDING`.
 
 ## Test plan
 

@@ -273,7 +273,8 @@ paths:
         body with the webhook secret, is the authentication, and a timestamp older than 5 minutes is rejected.
         Handles `payment_intent.succeeded` and `payment_intent.payment_failed`. Every verified event gets
         `200`, also a repeated one (applied once) and one the platform does not know (logged), so Stripe
-        stops resending it.
+        stops resending it. The exception is a payment event the API cannot read: it answers `500` without
+        recording the event, so Stripe sends it again.
       security: []
       parameters:
         - name: Stripe-Signature

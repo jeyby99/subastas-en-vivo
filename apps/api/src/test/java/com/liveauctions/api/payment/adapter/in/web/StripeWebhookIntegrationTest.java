@@ -300,6 +300,35 @@ class StripeWebhookIntegrationTest {
     }
 
     @Test
+    void anUnreadablePaymentIsNotRecordedSoStripeCanSendItAgain() throws Exception {
+        Auction auction = publish();
+        BidPlacement winning = closeWithWinner(auction);
+        Map<String, Object> attempt = attemptOf(winning.bid().id());
+        String eventId = "evt_" + UUID.randomUUID();
+        String payload = event(eventId, "payment_intent.succeeded", (String) attempt.get("provider_reference"),
+                attempt.get("id"), 12_550L);
+
+        deliver(payload.replace("12550", "\"not a number\"")).andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.code").value("INTERNAL_ERROR"));
+
+        assertThat(jdbc.queryForObject("select count(*) from provider_events where event_id = ?", Integer.class,
+                eventId)).isZero();
+        assertThat(attemptOf(winning.bid().id())).containsEntry("status", "PENDING");
+
+        deliver(payload).andExpect(status().isOk()).andExpect(jsonPath("$.result").value("APPLIED"));
+        assertThat(auctionRow(auction.id())).containsEntry("outcome", "SOLD");
+    }
+
+    @Test
+    void anUnreadableEventOfATypeThePlatformDoesNotHandleIsStillAcknowledged() throws Exception {
+        String payload = event("evt_" + UUID.randomUUID(), "payment_intent.created", "pi_unknown", UUID.randomUUID(),
+                12_550L);
+
+        deliver(payload.replace("12550", "\"not a number\"")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.result").value("IGNORED"));
+    }
+
+    @Test
     void anEventForAPaymentThePlatformDidNotCreateIsAcknowledgedAndChangesNothing() throws Exception {
         deliver(event("evt_" + UUID.randomUUID(), "payment_intent.succeeded", "pi_unknown", UUID.randomUUID(),
                 12_550L))
