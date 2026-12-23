@@ -1,0 +1,80 @@
+---
+import auctionList from '../assets/auction-list.webp';
+import DemoAuction from './DemoAuction';
+import Screenshot from './Screenshot.astro';
+import Section from './Section.astro';
+---
+
+<Section id="demo" title="See it, then try it" intro="The app is in Spanish. These are real screens, with sample data." tone="surface" stacked>
+  <div class="layout">
+    <Screenshot
+      image={auctionList}
+      alt="List of live auctions with a photo, the current bid and the time left of each item"
+      sizes="(min-width: 900px) 680px, 90vw"
+      caption="The list of live auctions, with the time left on each one."
+    />
+    <div class="island">
+      <DemoAuction client:visible title="Vintage film camera" startingPrice={50} minimumRaise={5} durationSeconds={90} />
+    </div>
+  </div>
+</Section>
+
+<style>
+  .layout {
+    display: grid;
+    gap: 32px;
+    align-items: start;
+  }
+
+  .island :global(.demo-auction) {
+    --focus: var(--gold);
+    background: var(--navy);
+    color: var(--on-navy);
+    border-radius: 16px;
+    padding: 28px;
+  }
+
+  .island :global(.demo-label) {
+    margin: 0;
+    color: var(--gold);
+    font-weight: 600;
+  }
+
+  .island :global(.demo-price strong::before) {
+    content: '\A';
+    white-space: pre;
+  }
+
+  .island :global(.demo-price strong) {
+    font-size: 2.8rem;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .island :global(h3) {
+    font-size: 1.3rem;
+    margin: 8px 0;
+  }
+
+  .island :global(button) {
+    width: 100%;
+    background: var(--gold);
+    color: var(--navy);
+    font: inherit;
+    font-weight: 700;
+    border: 0;
+    border-radius: 10px;
+    padding: 14px 18px;
+    cursor: pointer;
+  }
+
+  .island :global(button:hover) {
+    background: var(--gold-dark);
+  }
+
+  @media (min-width: 900px) {
+    .layout {
+      grid-template-columns: 2fr 1fr;
+    }
+  }
+</style>

@@ -1,0 +1,99 @@
+---
+import roomDesktop from '../assets/auction-room.webp';
+import roomPhone from '../assets/auction-room-phone.webp';
+import Screenshot from './Screenshot.astro';
+
+interface Props {
+  title: string;
+  lead: string;
+}
+
+const { title, lead } = Astro.props;
+---
+
+<section>
+  <div class="wrap">
+    <div class="text">
+      <h1>{title}</h1>
+      <p>{lead}</p>
+      <div class="actions"><slot /></div>
+    </div>
+    <div class="screens">
+      <Screenshot
+        image={roomDesktop}
+        alt="Auction room on a computer: a film camera with the current bid, the time left and the bid history"
+        sizes="(min-width: 900px) 620px, 90vw"
+        eager
+      />
+      <div class="phone">
+        <Screenshot image={roomPhone} alt="The same auction room on a phone" sizes="(min-width: 700px) 160px, 25vw" eager />
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  section {
+    /* The screens hang over the edge of the navy band; the text always stays on it. */
+    --focus: var(--gold);
+    background: linear-gradient(to top, var(--page) 96px, var(--navy) 96px);
+    color: var(--on-navy);
+    overflow-x: clip;
+  }
+
+  .wrap {
+    display: grid;
+    gap: 40px;
+    padding-block: clamp(32px, 6vw, 72px) 24px;
+  }
+
+  h1 {
+    font-size: clamp(2.5rem, 6.2vw, 4.4rem);
+    line-height: 1.02;
+    letter-spacing: -0.035em;
+    margin: 0 0 20px;
+    text-wrap: balance;
+  }
+
+  p {
+    font-size: 1.15rem;
+    max-width: 48ch;
+    margin: 0 0 28px;
+    color: var(--on-navy-muted);
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .screens {
+    position: relative;
+    padding-bottom: 32px;
+  }
+
+  .phone {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 26%;
+    max-width: 160px;
+    filter: drop-shadow(0 12px 24px rgb(11 21 48 / 35%));
+  }
+
+  @media (min-width: 900px) {
+    .wrap {
+      grid-template-columns: 5fr 7fr;
+      align-items: center;
+    }
+
+    .text {
+      padding-bottom: 80px;
+    }
+
+    .phone {
+      right: -16px;
+    }
+  }
+</style>
