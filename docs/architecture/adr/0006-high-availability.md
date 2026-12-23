@@ -1,8 +1,8 @@
 # ADR-0006: High availability with a load balancer, API Gateway, RDS and Valkey
 
 - **Jira:** GPW-199 (spec: [`GPW-199-high-availability.md`](../../specs/GPW-199-high-availability.md)), story GPW-150
-- **Status:** Proposed. Second version after the review of 2026-12-22; waiting for the review of Joel and the approval of the Product Owner.
-- **Date:** 2026-12-21, revised 2026-12-22
+- **Status:** Proposed. Third version after Joel's review of 2026-12-22; waiting for the review of Joel and the approval of the Product Owner.
+- **Date:** 2026-12-21, revised 2026-12-22 and 2026-12-23
 
 ## Context
 
@@ -49,17 +49,25 @@ Public HTTP integration (the first version; passwords and tokens in clear betwee
 
 Amazon RDS for PostgreSQL `db.t4g.micro` with a read replica (chosen; Multi-AZ primary in PROD during the grading if the credits allow it), RDS Multi-AZ everywhere (twice the price of the primary), or one instance keeping the database container (the second instance would have no data).
 
+### How each environment becomes load balanced
+
+Change the current environment in place (the load balancer type can only be chosen when an environment is created and defaults to `classic`, and the database volume on the instance's disk is lost if Beanstalk replaces the instance), or create a new load balanced environment with an Application Load Balancer next to the current one, move the domain after its checks, and terminate the old one after the checklist (chosen: going back is pointing the domain to the old environment).
+
+### Health check of the load balancer
+
+The default `/actuator/health` (includes Valkey and the read replica, so one of them down marks both instances unhealthy and stops deployments), or a health group with only `ping` and the primary database (chosen).
+
 ### After the grading
 
 Leave the environments with min 1 (about USD 67 a month each for a load balancer, RDS and Valkey nobody uses), or go back to one instance with the data restored and delete the managed services (chosen).
 
 ## Decision
 
-1. **Load balanced Beanstalk environments:** an Application Load Balancer and two `t3.small` instances in two Availability Zones per environment; health check on `/health/api`, which reaches the API; rolling deployments one instance at a time; idle timeout 120 seconds with STOMP heartbeats.
+1. **New load balanced Beanstalk environments** (`live-auctions-qa-ha`, `live-auctions-prod-ha`) next to the current ones: an Application Load Balancer and two `t3.small` instances in two Availability Zones per environment; health check on `/health/api`, which reaches a health group of the API with only the primary database; rolling deployments one instance at a time; idle timeout 120 seconds with STOMP heartbeats.
 2. **Amazon API Gateway HTTP API per environment** in front of `/api/*`, throttling 50/100, through a VPC link to the load balancer's HTTPS listener. The gateway writes `X-Client-Ip` and the secret `X-Origin-Verify` header; the load balancer answers `403` to `/api/*` without it.
 3. **Option A for `/ws`:** the domain points to the load balancer; the web on the domain and the apps call the gateway for `/api`, and the apps call the domain for `/ws` (GPW-205). The QA CloudFront distribution sends `/api/*` to the gateway and `/ws*` to the domain.
 4. **HTTPS end to end:** an ACM certificate on the load balancer per domain, Cloudflare *Full (strict)* for our two hostnames through a Configuration Rule, HTTP to HTTPS redirect after it, HSTS.
-5. **Amazon RDS for PostgreSQL** per environment, primary and read replica, reachable only from the instances of the same environment. The shared bundle keeps the local database behind a Compose profile, so PROD keeps its data until its own migration; every change starts with a checked backup.
+5. **Amazon RDS for PostgreSQL** per environment, primary and read replica, reachable only from the instances of the same environment. The shared bundle keeps the local database behind a Compose profile, so the current QA and PROD environments keep their data until their migration; every change starts with a checked backup from the GPW-92 job. Migrations must also work with the previous version of the API, because rolling deployments share one database.
 6. **Amazon ElastiCache for Valkey** per environment for the event fan-out, the sign-in and request counters and the read cache.
 7. **Jobs:** the closing job keeps its row lock; the payment-retry job stays as it is, proven by a test with two retry jobs.
 8. **Order and lifetime:** QA first; PROD only after the QA checklist of 31/12 passes, otherwise PROD stays as it is. Both go back to one instance after the instructor's grading, with a script that keeps the data, because two environments cost about USD 201 a month against USD 180 of credits.
@@ -68,9 +76,9 @@ Leave the environments with min 1 (about USD 67 a month each for a load balancer
 
 - Requirements 12, 13 and 17 are met in QA and PROD; requirement 11 gets its cache and read database, and still needs the document database of GPW-149. Item 2.3 of the release checklist applies. GPW-121 is closed by the load balancer's HTTPS.
 - The Elastic IPs are released after the CloudFront origins, the deploy checks and the app builds have moved. The domains become the only address; the instructor gets one request per environment (validation record, new target, SSL rule).
-- New code in `apps/api`: Valkey client (Spring Data Redis), event publisher and listener, counters, client IP rule, broker heartbeats. In `apps/web`: two build variables, `apiBaseUrl()`, `brokerUrl()`, CSP, and the `/health/api` route in Nginx. In `infra/beanstalk`: Compose profiles, rolling options, deploy checks with the new addresses, and the scale-down script.
+- New code in `apps/api`: Valkey client (Spring Data Redis), event publisher and listener, counters, client IP rule, broker heartbeats. In `apps/web`: two build variables (also as `ARG`s of the Dockerfile), `apiBaseUrl()`, `brokerUrl()`, both Content-Security-Policies (the Nginx header and the `<meta>` tag of `csp.ts`), and the `/health/api` route in Nginx. In the API: the `lb` health group, public in `SecurityConfiguration`. In `infra/beanstalk` and CI: Compose profiles, rolling options, the new environment names in the deploy jobs and roles, deploy checks with the new addresses, and the scale-down script.
 - New environment properties: datasource URLs of the primary and the replica, Valkey address, gateway secret, `COMPOSE_PROFILES`. `infra/beanstalk/README.md`, `infra/aws/cloudfront/README.md`, `docs/architecture/as-built.md`, the Postman environments and the release checklist must be updated.
-- Four more managed services per environment to watch, and a data migration with a short maintenance window in each environment.
+- Four more managed services per environment to watch, and a data migration with a short maintenance window in each environment. For about two days per environment the old and the new environment run together.
 - Single points of failure that remain: one Valkey node, and RDS Single-AZ in QA (and in PROD if the credits do not allow Multi-AZ). Losing Valkey stops the live fan-out between instances (each instance still pushes its own events) and the counters fall back to memory; losing the primary stops the app. Both are accepted for the course.
 
 ## Evidence
@@ -78,6 +86,7 @@ Leave the environments with min 1 (about USD 67 a month each for a load balancer
 - [Sprint 4 review, Recommendations for Sprint 5](../../sprints/sprint-4-review.md#recommendations-for-sprint-5); review of the first version on pull request 183 (2026-12-22).
 - Code: `shared/realtime/WebSocketConfiguration.java`, `user/adapter/out/security/InMemoryLoginAttempts.java`, `user/adapter/in/web/SignInLimitPerClient.java`, `auction/application/ClosingService.java`, `payment/adapter/out/stripe/StripePaymentProvider.java`, `apps/web/src/api/http/httpClient.ts`, `apps/web/src/api/http/realtime.ts`, `apps/web/nginx.conf`, `infra/beanstalk/docker-compose.yml`, `.github/workflows/deploy-api-beanstalk.yml`, `infra/aws/cloudfront/README.md`.
 - Amazon Web Services. (n.d.). *Create private integrations for HTTP APIs in API Gateway*. https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-develop-integrations-private.html
+- Amazon Web Services. (n.d.). *Configuring an Application Load Balancer*. https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/environments-cfg-alb.html
 - Amazon Web Services. (n.d.). *Elastic Load Balancing pricing*. https://aws.amazon.com/elasticloadbalancing/pricing/
 - Amazon Web Services. (n.d.). *Amazon RDS for PostgreSQL pricing*. https://aws.amazon.com/rds/postgresql/pricing/
 - Amazon Web Services. (n.d.). *Amazon ElastiCache pricing*. https://aws.amazon.com/elasticache/pricing/
