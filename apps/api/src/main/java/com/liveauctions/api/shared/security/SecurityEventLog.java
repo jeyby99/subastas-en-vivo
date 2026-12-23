@@ -10,9 +10,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.slf4j.spi.LoggingEventBuilder;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
@@ -32,7 +35,9 @@ class SecurityEventLog extends OncePerRequestFilter {
     static final String REQUEST_ID_HEADER = "X-Request-Id";
 
     private static final String REQUEST_ID = "requestId";
-    private static final String SIGN_IN_PATH = "/api/auth/login";
+    /** Decodes the path like the controllers do: {@code /api/auth/%6Cogin} is also a sign-in. */
+    private static final RequestMatcher SIGN_IN =
+            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/auth/login");
     private static final Logger log = LoggerFactory.getLogger(SecurityEventLog.class);
 
     @Override
@@ -53,7 +58,7 @@ class SecurityEventLog extends OncePerRequestFilter {
     private static String eventOf(HttpServletRequest request, int status) {
         return switch (status) {
             case HttpServletResponse.SC_UNAUTHORIZED ->
-                    SIGN_IN_PATH.equals(request.getRequestURI()) ? "SIGN_IN_FAILED" : null;
+                    SIGN_IN.matches(request) ? "SIGN_IN_FAILED" : null;
             case HttpServletResponse.SC_FORBIDDEN -> "ACCESS_DENIED";
             case 429 -> "RATE_LIMITED";
             default -> null;
