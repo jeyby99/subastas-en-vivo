@@ -33,6 +33,7 @@ The instructor asked for a limit of 10 requests a minute per host. Today the API
 - **Fixed window of one minute.** Each counter is a key with the group, the host or user and the minute, increased with `INCR` and given a 60-second expiry on its first use. A sliding window would be smoother, but a fixed window is exactly "10 a minute", needs one command and is easy to explain. Accepted consequence: a client can send 10 at the end of one minute and 10 at the start of the next.
 - **Answer:** `429` with the header `Retry-After` (seconds until the window ends) and the body `{ "code": "TOO_MANY_REQUESTS", "message": "...", "params": { "retryAfterSeconds": n } }`. The failed sign-in limits stay as they are and keep answering `TOO_MANY_ATTEMPTS`.
 - **Host:** one shared component, `ClientAddress`, gives the client IP for this limit and for `SignInLimitPerClient`: the address of the connection, or the gateway's `X-Client-Ip` only when the request carries the valid gateway header (GPW-199, point 4).
+- **Host behind Cloudflare and CloudFront (found on 22/12).** Since GPW-202 the official addresses go through Cloudflare, and the QA web app through CloudFront. The API sees the address that Nginx passes in `X-Forwarded-For`, and Tomcat trusts only private proxies, so the "host" is the Cloudflare or CloudFront server that forwarded the request, not the user. Many users share a few of those servers, so they would share the 10 writes. The same happens today to `SignInLimitPerClient` (20 failed sign-ins per address). The fix goes in the Nginx of the web container, the first server of ours: `set_real_ip_from` with the published address ranges of Cloudflare and CloudFront, and `real_ip_header` set to `CF-Connecting-IP` (Cloudflare) or `CloudFront-Viewer-Address` (CloudFront, added by an origin request policy). A client that calls the fixed IP directly cannot fake those headers, because Nginx trusts them only from those ranges. Without this fix the limit must stay off in QA and PROD.
 - **Counters:** a port `RequestCounter` with two adapters. In memory by default (local runs and tests); in Valkey when the environment has its address (GPW-199), so two instances share the count. If Valkey does not answer, the API counts in memory and logs a warning instead of rejecting every request. QA and PROD must use the Valkey adapter **before** they run two instances, or each instance would allow 10.
 - **Configuration:** `app.rate-limit.writes-per-host`, `app.rate-limit.bids-per-user`, `app.rate-limit.reads-per-host` and `app.rate-limit.enabled`, with the values above as defaults. CI raises them for the Newman runs, which send more than 10 writes in a minute from one address.
 - **A classroom behind one IP.** Every student of the lab goes out through the same public address, so 10 writes a minute is shared by the whole room. For the demo the team sets `APP_RATE_LIMIT_WRITES_PER_HOST` higher in QA for the session and back to 10 after it, and records it in the release checklist. The instructor's own computer is one host and sees the limit as asked.
@@ -49,6 +50,7 @@ The instructor asked for a limit of 10 requests a minute per host. Today the API
 6. **Given** Valkey is down, **then** the API keeps answering and counts per instance.
 7. **Given** a `429`, **then** the web shows how many seconds to wait, and a log line records the rejection.
 8. **Given** `docs/api/openapi.yaml`, **then** every limited operation lists `429`, the error code and the `Retry-After` header, and Postman documents it.
+9. **Given** two users who reach QA through the course domain from two different addresses, **then** each one has their own 10 writes, even when Cloudflare forwards both through the same server.
 
 ## Contract
 
@@ -68,6 +70,7 @@ The instructor asked for a limit of 10 requests a minute per host. Today the API
 
 ## Tasks
 
+- [ ] Nginx: the real client address from Cloudflare and CloudFront, with a test of the configuration
 - [ ] `ClientAddress` and its use in `SignInLimitPerClient`, with tests
 - [ ] `RequestCounter` port, in-memory adapter and `RequestLimitFilter`, with tests of criteria 1 to 4
 - [ ] Contract, `OpenApiConfiguration`, Postman example and CI properties
@@ -83,6 +86,7 @@ The instructor asked for a limit of 10 requests a minute per host. Today the API
 | 6 | Valkey adapter test with the server stopped | Integration |
 | 7 | Web unit test of the message; the log line checked in the filter test | Unit |
 | 8 | `OpenApiContractTest`; Postman example | Integration |
+| 9 | Request to QA through the domain from two networks (phone data and Wi-Fi); the log lines show two different hosts | Manual |
 
 ## Out of scope
 
