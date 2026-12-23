@@ -1,8 +1,4 @@
 ---
-title: Auctions run by chat are hard to trust
+title: The problem
 ---
-When people auction something through comments or chat messages, the rules depend on whoever is reading.
-
-- **Nobody is sure of the current price.** Bids arrive out of order, and two people can offer the same amount.
-- **The closing time is open to argument.** Each phone shows a different clock, and late bids still appear.
-- **Winning does not mean paying.** The seller has to chase the winner, or start again.
+Many small sellers run auctions in chat groups and social network comments, where nobody is sure which offer is the highest. Messages arrive late or out of order, two people can offer the same amount, and the seller decides by hand when the auction ends. Buyers have to keep reloading the page to follow the price, and after the closing the seller still has to look for the winner and ask for the payment. The result is an auction that is hard to follow and hard to trust.
