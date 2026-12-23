@@ -3,6 +3,7 @@
 import { getCollection, render } from 'astro:content';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import DemoAuction from '../components/DemoAuction';
+import FeaturedAuctions from '../components/FeaturedAuctions.astro';
 
 const byOrder = <T extends { data: { order: number } }>(a: T, b: T) => a.data.order - b.data.order;
 
@@ -44,9 +45,11 @@ const featureBodies = await Promise.all(features.map(async (feature) => (await r
       </ul>
     </section>
 
+    <FeaturedAuctions />
+
     <section id="demo" class="block">
       <h2>Try a demo auction</h2>
-      <p>This box is a React island: the only part of the page that sends JavaScript, and only when it scrolls into view.</p>
+      <p>This box is a React island: it sends its JavaScript only when it scrolls into view.</p>
       <DemoAuction client:visible title="Vintage film camera" startingPrice={50} minimumRaise={5} durationSeconds={90} />
     </section>
 
