@@ -196,7 +196,14 @@ The teammate changes the one-time password on the first sign-in and must turn on
 else works. The MFA device must have the same name as the IAM user: each user can manage only that one. The group can see both environments, read their logs and restart the app, read the web
 bucket and invalidate the CloudFront cache. It cannot change or terminate an environment, touch IAM or
 see billing. CloudTrail records every action under the teammate's name. Changes to the app go through
-the pipeline, and environment properties stay with the account owner.
+the pipeline.
+
+**The group cannot read the environment properties**, because they hold the database password and the
+JWT and Stripe keys. AWS's `AWSElasticBeanstalkReadOnly` policy does show them, so the script denies
+the calls that return them, or that may keep a copy: the environment settings, the CloudFormation
+stacks, the CloudTrail history and the saved configurations. The **Configuration** page of the
+console therefore gives an error to the group; the account owner reads and changes it. A group
+created before this rule gets it when the account owner runs `bash team-access.sh` again.
 
 ## Check them
 
