@@ -1,22 +1,27 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Auction, User } from '../api';
+import type { Auction, Bid, User } from '../api';
 import { keys } from '../lib/queries';
 import { useSessionStore } from '../stores/session';
 import { AuctionRoom } from './AuctionRoom';
 
 // Loading and reloading the room with the real queries: only the API is replaced.
-const { getAuction, placeBid, me } = vi.hoisted(() => ({ getAuction: vi.fn(), placeBid: vi.fn(), me: vi.fn() }));
+const { getAuction, bidHistory, placeBid, me } = vi.hoisted(() => ({
+  getAuction: vi.fn(),
+  bidHistory: vi.fn(),
+  placeBid: vi.fn(),
+  me: vi.fn(),
+}));
 
 vi.mock('../api', async (original) => {
   const actual = await original<typeof import('../api')>();
   return {
     ...actual,
     isDemo: false,
-    api: { ...actual.api, getAuction, placeBid, me, bidHistory: () => Promise.resolve([]), watchAuction: () => () => undefined },
+    api: { ...actual.api, getAuction, bidHistory, placeBid, me, watchAuction: () => () => undefined },
   };
 });
 
@@ -29,17 +34,23 @@ const auction: Auction = {
 const buyer: User = {
   id: 'buyer', email: 'buyer@example.com', displayName: 'Buyer', city: 'Quito', roles: ['BUYER'], cardVerified: true,
 };
+const firstBid: Bid = {
+  id: 'bid-1', auctionId: 'auc-1', bidderId: 'rival', bidderName: 'Rival', amount: 180, status: 'ACCEPTED',
+  idempotencyKey: 'key-1', createdAt: '2026-01-01T00:00:00.000Z',
+};
 const badGateway = new Error('GET /api/auctions/auc-1 failed with HTTP 502');
 const notFound = { code: 'NOT_FOUND', message: 'La subasta no existe o ya no está disponible.' };
 
-describe('AuctionRoom when the auction cannot be loaded', () => {
+describe('AuctionRoom loading its data', () => {
   let root: Root;
   let container: HTMLDivElement;
   let client: QueryClient;
+  let router: ReturnType<typeof createMemoryRouter>;
 
   beforeEach(() => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     getAuction.mockReset().mockResolvedValue(auction);
+    bidHistory.mockReset().mockResolvedValue([]);
     placeBid.mockReset();
     me.mockResolvedValue(buyer);
     useSessionStore.getState().setToken('test-token');
@@ -60,12 +71,13 @@ describe('AuctionRoom when the auction cannot be loaded', () => {
   const settle = (ms = 50) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 
   async function openRoom() {
+    router = createMemoryRouter([{ path: '/subastas/:id', element: <AuctionRoom /> }], {
+      initialEntries: ['/subastas/auc-1'],
+    });
     await act(async () =>
       root.render(
         <QueryClientProvider client={client}>
-          <MemoryRouter initialEntries={['/subastas/auc-1']}>
-            <Routes><Route path="/subastas/:id" element={<AuctionRoom />} /></Routes>
-          </MemoryRouter>
+          <RouterProvider router={router} />
         </QueryClientProvider>,
       ),
     );
@@ -77,6 +89,13 @@ describe('AuctionRoom when the auction cannot be loaded', () => {
     await act(async () => client.invalidateQueries({ queryKey: keys.auction('auc-1') }));
     await settle();
   }
+
+  async function goToRoom(id: string) {
+    await act(async () => router.navigate(`/subastas/${id}`));
+    await settle();
+  }
+
+  const history = () => container.querySelector('.history')!;
 
   async function submitBid() {
     await act(async () => {
@@ -129,5 +148,43 @@ describe('AuctionRoom when the auction cannot be loaded', () => {
 
     expect(container.textContent).toContain('Esta subasta no existe.');
     expect(container.querySelector('.empty button')).toBeNull();
+  });
+
+  it('does not say that there are no bids while the history loads', async () => {
+    bidHistory.mockReturnValue(new Promise(() => undefined));
+
+    await openRoom();
+
+    expect(history().textContent).toContain('Cargando pujas…');
+    expect(history().textContent).not.toContain('Aún no hay pujas');
+  });
+
+  it('offers to load the bid history again when it fails', async () => {
+    bidHistory.mockRejectedValue(badGateway);
+    await openRoom();
+    // TanStack Query retries three times (1, 2 and 4 s later) before it reports the error.
+    await settle(10_000);
+    expect(history().textContent).toContain('No pudimos cargar las pujas.');
+    expect(history().textContent).not.toContain('Aún no hay pujas');
+
+    bidHistory.mockResolvedValue([firstBid]);
+    await act(async () => history().querySelector('button')!.click());
+    await settle();
+
+    expect(history().textContent).toContain('Rival');
+  });
+
+  it('does not carry the notice of one room into another', async () => {
+    getAuction.mockImplementation((id: string) =>
+      Promise.resolve({ ...auction, id, title: id, bidCount: 1, leaderId: id === 'auc-2' ? buyer.id : 'rival' }),
+    );
+    await openRoom();
+    await goToRoom('auc-2');
+
+    // Both rooms are in the cache now, so React would reuse the same bid panel.
+    await goToRoom('auc-1');
+
+    expect(container.querySelector('h1')?.textContent).toBe('auc-1');
+    expect(container.querySelector('.toast')).toBeNull();
   });
 });
