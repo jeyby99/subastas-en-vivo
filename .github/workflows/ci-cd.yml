@@ -185,6 +185,10 @@ jobs:
       - name: Check the Compose file of QA and PROD
         run: bash scripts/check-beanstalk-bundle.sh
 
+      # GPW-92: the daily backup and its restore, with a temporary database and without AWS.
+      - name: Check the database backup and its restore
+        run: bash scripts/check-database-backup.sh
+
   sonarcloud:
     name: SonarCloud analysis
     needs: web-unit-tests

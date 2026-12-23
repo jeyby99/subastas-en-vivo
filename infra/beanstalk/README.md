@@ -168,6 +168,28 @@ on Docker Hub:
 **Roll back:** Elastic Beanstalk > Applications > live-auctions > Application versions, select an
 earlier version, **Actions > Deploy** to the environment. The database volume is kept.
 
+## Database backups (GPW-92)
+
+Every day at 03:00 (Ecuador) the server copies its database with `pg_dump` to a private S3 bucket,
+which deletes each copy after 7 days ([spec](../../docs/specs/GPW-92-database-backups.md)). It is off
+until the account owner turns it on, once per environment, in CloudShell:
+
+```bash
+for f in enable-backups restore-backup; do
+  curl -fsSLO https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/infra/beanstalk/$f.sh
+done
+bash enable-backups.sh qa    # or prod; the app restarts, so agree on the time first
+bash restore-backup.sh qa    # the next day, and at least once per sprint
+```
+
+`restore-backup.sh` restores the newest copy into a temporary database, prints the rows of each table
+and the time it took, and fails if the copy is older than 25 hours. QA and PROD do not change.
+
+- **The copies have personal data** (e-mails and password hashes): only the account owner reads them.
+  The servers can add copies, not read or delete them.
+- **If a copy is missing:** read the log of the server (**Logs > Request logs**, or
+  `journalctl -u backup-database` on the server).
+
 ## Team access
 
 Nobody signs in with the owner's account. A teammate who needs the console gets an IAM user of their
