@@ -2,7 +2,7 @@
 
 Sprint *Sprint 4 - Charging in QA and release readiness*, 2026-12-13 to 2026-12-17. Prepared by the Product Owner for GPW-176.
 
-**Status of this document: final, 2026-12-17.** The tables below keep the state at 15:30 (Ecuador time), before the review of 18:00. The final result of each item is in [Result of the review](#result-of-the-review).
+**Status of this document: final, 2026-12-17, corrected on 2026-12-22 after the review of Julián.** The tables below keep the state at 15:30 (Ecuador time), before the review of 18:00. The final result of each item is in [Result of the review](#result-of-the-review).
 
 Rules:
 - An item is accepted only with evidence for every criterion. No criterion is reduced without a dated decision of the Product Owner.
@@ -71,7 +71,7 @@ Auctions that closed with bids before this version stay `PENDING`: the API charg
 
 ### Cloud platforms practice (GPW-177)
 
-The practice of the Cloud Computing course shares the sprint but not its goal. Its evidence is in the repository `UCE-Cloud-Lab-2026/cloud-platforms-practice`. GPW-182 to GPW-187, GPW-189, GPW-194 and GPW-195 are *Listo* in Jira. GPW-178 to GPW-181, GPW-188 and GPW-190 to GPW-193 are *En curso*. Jhon confirmed the submission of the report to uvirtual (GPW-191). Heroku (GPW-190) was only built and run on a computer: it has no public QA or PROD, so its criteria are not met.
+The practice of the Cloud Computing course shares the sprint but not its goal. Its evidence is in the repository `UCE-Cloud-Lab-2026/cloud-platforms-practice`. On 2026-12-22, GPW-178 to GPW-189, GPW-194 and GPW-195 are *Listo* in Jira, and GPW-190 to GPW-193 are *En curso*. Jhon confirmed the submission of the report to uvirtual (GPW-191). Heroku (GPW-190) was only built and run on a computer: it has no public QA or PROD, so its criteria are not met.
 
 ## Work outside the sprint plan
 
@@ -176,14 +176,14 @@ These have to be solved **before** the second instance goes live:
 
 The review took place on 2026-12-17 at 18:00. The instructor approved and merged the pull request `test` → `main` (#174) at 18:37 (Ecuador time). The PROD deployment ran at 18:47 and release [`v1.1.0`](https://github.com/jeyby99/subastas-en-vivo/releases/tag/v1.1.0) was published with the Android and Windows apps. Checked in PROD the same evening, read-only: the web app shows *Versión 1.1.0* and uses the real API, `/health` answers `200`, `/api/auth/me` without a session `401`, an unsigned Stripe event `400`, Swagger UI is off (`404`) and the WebSocket connects. Sentry and the Stripe charge stay off in PROD, as #174 states.
 
-**Sprint goal: met in QA, except two points.** A sale seen on Android and a Sentry event from the API were not checked; the second goes to Sprint 5 with GPW-170.
+**Sprint goal: met in QA.** The two points that were open at 15:30 were checked by Julián the same day: the Android and Windows apps of `v1.1.0-qa.371` show an auction as sold, and an event of the API reached the Sentry project `live-auctions-api` with the environment `qa` (GPW-170, comment of 2026-12-17 at 16:37).
 
 ### Stories
 
 | Story | Final result | Reason |
 |---|---|---|
 | GPW-59 US-01 Delivery pipeline | **Accepted** | Every criterion has evidence, AC2 since 2026-12-15, and the instructor approved #174 |
-| GPW-60 US-02 Create an account | **Pending: acceptance by Steven** (GPW-129) | Approved by the instructor in #174. Jhon owns it, so he does not accept it |
+| GPW-60 US-02 Create an account | **Pending: acceptance by Steven** (GPW-129) | Approved by the instructor in #174. Jhon owns it, so Steven decides |
 | GPW-62 US-04 Validate the token | **Pending: acceptance by Steven** (GPW-129) | As GPW-60; AC2 passed in the checklist (#172) |
 | GPW-72 US-14 Place a bid | **Pending: acceptance by Steven** (GPW-129) | As GPW-60; AC1 passed in the checklist (#172) |
 | GPW-81 US-23 Automatic closing | **Accepted** | AC1 passed in the checklist (#172) and the instructor approved #174 |
@@ -195,15 +195,15 @@ The review took place on 2026-12-17 at 18:00. The instructor approved and merged
 
 | Task | Owner | Final result | Reason or what is left |
 |---|---|---|---|
-| GPW-129 Accept the Sprint 3 stories | Steven | **Done when #173 is merged** | The final result of each story is in #173, waiting for a review |
+| GPW-129 Accept the Sprint 3 stories | Steven | **Done when #173 is merged** | The final result of each story is in #173, approved by Julián |
 | GPW-140 GitHub releases | Jhon | **Done** | `v1.1.0` published on 2026-12-17 with the PROD APK and Windows app, after the instructor's approval |
 | GPW-169 As-built architecture | Jhon | **Accepted** | #146 |
-| GPW-170 Charging, Sentry, Swagger and the real API in QA | Julián | **Partially done; continues in Sprint 5** | Everything checked in QA except a Sentry event from the API |
-| GPW-171 QA properties | Jhon | **Pending: review by Julián** | The properties work in QA (charge, webhook, Swagger login) |
+| GPW-170 Charging, Sentry, Swagger and the real API in QA | Julián | **Done in QA; pending: review of the evidence by Joel** | Criteria 1 to 6 are met (GPW-170, comment of 2026-12-17 at 16:37). Only the last item of the definition of done is open |
+| GPW-171 QA properties | Jhon | **Reviewed by Julián; two items for the Product Owner to decide** | The three criteria are met by their effect in QA (GPW-171, comment of 2026-12-17 at 16:39). Open in the definition of done: the screenshot with the property names only is not attached, and the properties were set on Thursday 2026-12-17 at 11:50, after the deadline of Wednesday at 14:00 |
 | GPW-172 Scrum events and records | Julián | **Pending: retrospective** | Julián runs the retrospective, records it in Confluence and closes the sprint in Jira |
 | GPW-173 Release 1.0.0 in PROD | Joel | **Partially accepted** (decision 1) | The version is on screen since 1.1.0. Missing: the changes requested in #158 |
 | GPW-174 Tech Lead review | Joel | **Accepted** | Reviews and merges of the sprint; `dev` is protected |
-| GPW-175 Release checklist in QA | Steven | **Done when #172 is merged** | Run on 2026-12-17. #172 must be opened again from a branch whose name passes the check (no dots) |
+| GPW-175 Release checklist in QA | Steven | **Done when #175 is merged** | Run on 2026-12-17. #175 replaces #172, whose branch name did not pass the check |
 | GPW-176 Backlog, specs and this review | Jhon | **Done with the merge of this document** | Reviewer: Julián |
 | GPW-196 QA and PROD with a fixed IP | Jhon | **Accepted** | First PROD deployment from the pipeline on 2026-12-17 (release 1.1.0). The read-only IAM user of the Tech Lead exists with MFA required |
 
@@ -212,7 +212,7 @@ The review took place on 2026-12-17 at 18:00. The instructor approved and merged
 To be moved in Jira when Sprint 5 is created on 2026-12-18:
 
 - **GPW-84 US-26:** the process for a declined charge (AC4), with GPW-85 to GPW-90 of the backlog.
-- **GPW-170:** a Sentry event from the API in QA.
+- **GPW-170:** only the review of the evidence by Joel.
 - **The domains of the instructor:** add them to the allowed origins of each environment (see [Recommendations for Sprint 5](#recommendations-for-sprint-5), point 2).
 - **API Gateway, load balancer and high availability** (requirements 12, 13 and 17): the task that Joel creates from the recommendations, with GPW-150.
 - Not finished from this sprint, outside the plan: #162 (GPW-121, conflicts) and #161 (GPW-78, in review).
