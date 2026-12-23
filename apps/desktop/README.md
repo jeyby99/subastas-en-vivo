@@ -34,7 +34,7 @@ QA is called "Subastas en vivo QA" and has a red QA mark on its icon. It can be 
 
 They use sample data unless `VITE_API_MODE` and `VITE_API_BASE_URL` are set (see below). In CI the version is the one of the release (see [Versioning](../../docs/ci-cd/README.md#versioning)); local builds keep the version of `apps/desktop/package.json`. A `.dmg` can only be built on macOS.
 
-The data source and the API address are set when `apps/web` is built (GPW-100). CI takes them from the QA or PROD Actions variables ([API of each environment](../../docs/ci-cd/README.md#api-of-each-environment)); there are no `.env.qa` or `.env.production` files. To build against an API yourself, set `$env:VITE_API_MODE = 'http'` and `$env:VITE_API_BASE_URL` (the HTTPS address of that environment's API; QA: `https://d3c4b42o70et93.cloudfront.net`) first.
+The data source and the API address are set when `apps/web` is built (GPW-100). CI takes them from the QA or PROD Actions variables ([API of each environment](../../docs/ci-cd/README.md#api-of-each-environment)); there are no `.env.qa` or `.env.production` files. To build against an API yourself, set `$env:VITE_API_MODE = 'http'` and `$env:VITE_API_BASE_URL` (the HTTPS address of that environment's API; QA: `https://grupo2qa.programacionwebuce.net`, PROD: `https://grupo2prod.programacionwebuce.net`) first.
 
 ## Security
 

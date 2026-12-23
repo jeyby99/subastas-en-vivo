@@ -1,80 +1,104 @@
 # apps/landing
 
-Informational landing page for Live Auctions, built with **Astro** (Jamstack). Its content comes from the Strapi CMS in [`apps/cms`](../cms/) (GPW-8). Jira task: **GPW-7**.
+Landing page of Live Auctions, built with **Astro** for the instructor's Astro group task (GPW-210 to GPW-213). The first version (GPW-7) read its content from the Strapi CMS in [`apps/cms`](../cms/); since GPW-212 the content lives in Markdown content collections, and since GPW-224 the featured auctions come from the Live Auctions API at build time. The site deploys as plain static files with no server or CMS running. `apps/cms` stays in the repository.
 
 ## Run locally
 
-You need Node.js 22.23 or later (the team uses Node 24) and two terminals. Start the CMS first, because the landing page reads from it.
-
-**Terminal 1: CMS**
-
-```powershell
-cd apps/cms
-npm.cmd ci
-npm.cmd run setup
-npm.cmd run develop
-```
-
-Wait for `Strapi started successfully`. The CMS answers on http://127.0.0.1:1337.
-
-**Terminal 2: landing page**
+You need Node.js 22.23 or later (the team uses Node 24).
 
 ```powershell
 cd apps/landing
-copy .env.example .env
 npm.cmd ci
 npm.cmd run dev
 ```
 
 Open http://127.0.0.1:4321.
 
-Other commands:
-
 | Command | What it does |
 |---|---|
-| `npm.cmd run build` | Generates the static site in `dist/` (the CMS must be running) |
+| `npm.cmd run build` | Generates the static site in `dist/` |
 | `npm.cmd run preview` | Serves the generated `dist/` folder |
-| `npm.cmd run check` | Type-checks the `.astro` and `.ts` files |
+| `npm.cmd run check` | Type-checks the `.astro`, `.ts` and `.tsx` files |
+| `npm.cmd test` | Tests how the page reads the auctions API |
 
-## How the content reaches the page
+The public address goes in the `SITE_URL` environment variable of the hosting service (for example `https://live-auctions.pages.dev`). Astro uses it for the canonical URL, the Open Graph tags, `sitemap-index.xml` and `robots.txt`. Without it a build uses `http://localhost:4321`.
+
+`AUCTIONS_API_URL` (optional) is the address of the Live Auctions API that the build reads. The default is the QA environment. The endpoint is public, so no token is needed.
+
+## Project structure
 
 ```
-Strapi (apps/cms)  --JSON over HTTP-->  Astro build (apps/landing)  --HTML-->  browser
+apps/landing/
+├── astro.config.mjs        Static output, site URL, React and sitemap integrations
+├── public/                 Files copied as they are: og-image.png (1200 × 630)
+└── src/
+    ├── content.config.ts   The content collections, their loaders and their schemas
+    ├── assets/             Screenshots of the app
+    ├── content/
+    │   ├── auctions/       Sample auctions, shown when the API has none to show
+    │   ├── benefits/       One file per benefit, for buyers or for sellers
+    │   ├── features/       One Markdown file per feature
+    │   ├── sections/       Texts of the about, problem and value proposition sections
+    │   ├── team/           One file per member: name, role, GitHub user
+    │   └── technologies/   One file per technology and its layer
+    ├── components/         Astro components and React islands (DemoAuction.tsx, AuctionExplorer.tsx)
+    ├── lib/                auctions.ts: reads the auctions API; links.ts: public addresses
+    ├── layouts/            BaseLayout.astro: <head>, SEO and Open Graph, global styles
+    └── pages/              index.astro (/) and robots.txt.ts (/robots.txt)
 ```
 
-1. Editors write and publish entries in the Strapi admin.
-2. When Astro builds the page, `src/lib/cms.ts` calls the public REST endpoints:
-   - `GET /api/landing-sections?sort=position:asc`
-   - `GET /api/featured-auctions?sort=position:asc`
-3. Astro turns the JSON into plain HTML. The browser receives a static page with **no JavaScript**, and it never talks to the CMS.
+## Components
 
-In `astro dev` the page is rendered on every request, so a published change shows up after a reload. For the static build, run `npm.cmd run build` again after publishing.
+| Component | Props | Slot | Used in |
+|---|---|---|---|
+| `Header.astro` | None | No | Logo, name and menu |
+| `Hero.astro` | `title`, `lead` | Buttons | First screen, with two screenshots |
+| `Section.astro` | `id`, `title`, `intro`, `tone`, `stacked` | Content of the section | Every section below the hero |
+| `Card.astro` | `title` | Text and links | Features and team |
+| `ButtonLink.astro` | `href`, `variant` | Label | Hero and call to action |
+| `Screenshot.astro` | `image`, `alt`, `sizes`, `caption`, `eager` | No | Hero and demo |
+| `Demo.astro` | None | No | Two screenshots and the `DemoAuction` island |
+| `FeaturedAuctions.astro` | None | No | Auctions and the `AuctionExplorer` island |
+| `Footer.astro` | None | No | Project data, links and contact |
 
-## Code tour
+The colors and the font are the ones of the auction app (`apps/web/src/styles/tokens.css`). The screenshots show the web app in Spanish with its sample data (`VITE_API_MODE=mock`).
 
-| File | Role |
+## Jamstack
+
+| Part | In this page |
 |---|---|
-| `src/lib/cms.ts` | Fetches a Strapi collection, checks the HTTP status and returns the `data` array with TypeScript types |
-| `src/pages/index.astro` | The page. The frontmatter (between `---`) loads both collections in parallel; the template renders them |
-| `src/layouts/BaseLayout.astro` | HTML shell (`<head>`, metadata) and global colors; pages fill it through `<slot />` |
-| `src/env.d.ts` | Declares the `CMS_URL` variable for TypeScript |
-| `astro.config.mjs` | Static output and the dev server address |
-| `.env.example` | `CMS_URL`, the CMS base URL. Copy it to `.env` |
+| **J**avaScript | Two React islands, downloaded only when they scroll into view |
+| **A**PI | `GET /api/auctions` of Live Auctions, read once while the site builds |
+| **M**arkup | HTML that Astro generates before anyone visits the page |
 
-Astro syntax used here:
+`src/lib/auctions.ts` reads the API and keeps up to six auctions, the newest first, whose photo is served by our own site. Sellers type the photo address, so other hosts are skipped. If the API does not answer, or has no auction with a photo, the build still finishes and the page shows the samples of `src/content/auctions/`. The visitor's browser never calls the API, so the published page keeps working when the API is down. New auctions appear in the next build.
 
-- **Frontmatter** (`---` block): server-side JavaScript/TypeScript. It runs at build time, so API calls stay out of the browser.
-- **`{expression}`** in the template prints a value, for example `{hero.title}`.
-- **`{list.map((item) => (<li>...</li>))}`** renders one element per entry.
-- **`{condition && (<section>...</section>)}`** renders a block only when the condition is true.
-- **`<style>`** in a `.astro` file is scoped to that component; `<style is:global>` applies to the whole page.
+## React and Astro together
 
-## Errors
+`FeaturedAuctions.astro` runs at build time: it reads the auctions and converts the photos to WebP. It passes the result as props to `AuctionExplorer.tsx`, a React component that filters them by category in the browser:
 
-If the CMS is not running, the build stops with a clear message: `The CMS is not reachable at http://127.0.0.1:1337`. Start `apps/cms` and run the command again.
+```astro
+<AuctionExplorer client:visible auctions={auctions} />
+```
+
+Astro does the work that is the same for every visitor, and React only what depends on what the visitor clicks.
+
+## How it works
+
+- **Static generation (SSG).** `astro build` runs the frontmatter of every page once and writes plain HTML. The browser gets no framework code for the static parts.
+- **Content collections.** `src/content.config.ts` defines `sections`, `benefits`, `features`, `team`, `technologies` and `sampleAuctions` with a `glob` loader, and `liveAuctions` with a loader that calls the API. Each one has a Zod schema. A missing or wrong field fails the build. `index.astro` reads them with `getCollection` and sorts them by `order`.
+- **React island.** `DemoAuction.tsx` is a React component with a countdown and a "place bid" button. The page renders it to HTML at build time and hydrates it with **`client:visible`**: its JavaScript (React and the component) is downloaded only when the demo scrolls into view, because it sits below the fold and nobody needs it before seeing it. `client:load` would send React with the first paint; `client:idle` would download it even if nobody scrolls. It is a demo: it calls no server and charges nothing.
+- **SEO.** `BaseLayout.astro` sets the title, description, canonical URL, Open Graph and Twitter card tags, with absolute URLs built from `site`. `@astrojs/sitemap` writes `sitemap-index.xml`; `robots.txt` is generated from the same `site`.
+
+Check that only the islands send JavaScript: after `npm.cmd run build`, the `.js` files in `dist/_astro/` are the islands, React and its runtime, and the browser downloads none of them until an island is visible.
+
+## Photo credits
+
+The photos of the sample auctions come from [Unsplash](https://unsplash.com), under the [Unsplash License](https://unsplash.com/license). The source of each one is in the [credits of the web app](../web/public/images/auctions/CREDITS.md).
 
 ## References
 
-- Astro data fetching: https://docs.astro.build/en/guides/data-fetching/
-- Astro environment variables: https://docs.astro.build/en/guides/environment-variables/
-- Strapi 5 REST API: https://docs.strapi.io/cms/api/rest
+- Astro. (n.d.). *Islands architecture*. https://docs.astro.build/en/concepts/islands/
+- Astro. (n.d.). *Content collections*. https://docs.astro.build/en/guides/content-collections/
+- Astro. (n.d.). *@astrojs/react*. https://docs.astro.build/en/guides/integrations-guide/react/
+- Astro. (n.d.). *@astrojs/sitemap*. https://docs.astro.build/en/guides/integrations-guide/sitemap/

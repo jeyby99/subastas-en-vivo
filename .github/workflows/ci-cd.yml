@@ -275,7 +275,9 @@ jobs:
           tags: live-auctions-web:ci
           outputs: type=docker,dest=${{ runner.temp }}/web-image.tar
           cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # Pull requests read the layers of their base branch but do not store a copy of their own:
+          # the copies filled the 10 GB of Actions cache that the repository has.
+          cache-to: ${{ github.event_name != 'pull_request' && 'type=gha,mode=max' || '' }}
 
       # OWASP A03 (GPW-123): scan the image file before any job tests or pushes it.
       # The report lists every high and critical finding; the gate fails on critical
@@ -288,6 +290,7 @@ jobs:
           format: table
           output: ${{ runner.temp }}/trivy-web.txt
           exit-code: '0'
+          cache: 'false'
 
       - name: Add the Trivy report to the job summary
         run: |
@@ -307,6 +310,7 @@ jobs:
           format: table
           exit-code: '1'
           skip-setup-trivy: true
+          cache: 'false'
 
       # The same file is tested in stage 3 and pushed in stage 4:
       # what reaches Docker Hub is exactly what passed the tests.
@@ -347,7 +351,24 @@ jobs:
           tags: live-auctions-api:ci
           outputs: type=docker,dest=${{ runner.temp }}/api-image.tar
           cache-from: type=gha,scope=api-image
-          cache-to: type=gha,mode=max,scope=api-image
+          cache-to: ${{ github.event_name != 'pull_request' && 'type=gha,mode=max,scope=api-image' || '' }}
+
+      # The Trivy databases (about 1.1 GB with the Java one) are stored once a week and only from dev;
+      # pull requests to dev reuse them. Trivy replaces a database that is out of date before it
+      # scans, so an older copy does not hide a new vulnerability.
+      - name: Week of the Trivy database cache
+        id: week
+        if: steps.api.outputs.present == 'true'
+        run: echo "value=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+
+      - name: Reuse the Trivy databases
+        id: trivy-db
+        if: steps.api.outputs.present == 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: .cache/trivy
+          key: trivy-db-${{ steps.week.outputs.value }}
+          restore-keys: trivy-db-
 
       # OWASP A03 (GPW-123): scan the image file before any job tests or pushes it.
       # The report lists every high and critical finding; the gate fails on critical
@@ -361,6 +382,16 @@ jobs:
           format: table
           output: ${{ runner.temp }}/trivy-api.txt
           exit-code: '0'
+          cache: 'false'
+
+      - name: Store the Trivy databases (dev only)
+        if: >-
+          steps.api.outputs.present == 'true' && github.event_name == 'push' &&
+          github.ref_name == 'dev' && steps.trivy-db.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .cache/trivy
+          key: trivy-db-${{ steps.week.outputs.value }}
 
       - name: Add the Trivy report to the job summary
         if: steps.api.outputs.present == 'true'
@@ -382,6 +413,7 @@ jobs:
           format: table
           exit-code: '1'
           skip-setup-trivy: true
+          cache: 'false'
 
       - name: Keep the image for the push
         if: steps.api.outputs.present == 'true'
