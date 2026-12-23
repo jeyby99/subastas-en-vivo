@@ -4,6 +4,7 @@ import io.swagger.v3.core.converter.ModelConverters;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.Operation;
+import io.swagger.v3.oas.models.examples.Example;
 import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.media.Content;
 import io.swagger.v3.oas.models.media.MediaType;
@@ -13,6 +14,7 @@ import io.swagger.v3.oas.models.responses.ApiResponses;
 import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
 import io.swagger.v3.oas.models.servers.Server;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.springdoc.core.customizers.OpenApiCustomizer;
@@ -38,28 +40,61 @@ class OpenApiConfiguration {
     /** Swagger UI page; springdoc serves its files under /api/docs/swagger-ui/ (application.properties). */
     static final String SWAGGER_UI = "/api/docs/swagger-ui/index.html";
 
-    /** What docs/api/openapi.yaml says about one operation. OpenApiContractTest keeps both in step. */
-    record ContractOperation(String tag, boolean isPublic, List<String> statuses) {
+    /**
+     * What docs/api/openapi.yaml says about one operation: its tag, whether it needs no token, its status
+     * codes and the error codes it can answer. OpenApiContractTest keeps both in step.
+     */
+    record ContractOperation(String tag, boolean isPublic, List<String> statuses, List<String> errors) {
     }
+
+    /** One error answer as Swagger UI shows it. */
+    record ErrorExample(String status, String message, Map<String, Object> params) {
+    }
+
+    /** Every error code of the contract, with its status and an example. Same text as docs/api/openapi.yaml. */
+    static final Map<String, ErrorExample> ERRORS = Map.ofEntries(
+            Map.entry("VALIDATION_ERROR", new ErrorExample("400", "The title must have at least 3 characters.",
+                    Map.of("field", "title"))),
+            Map.entry("INVALID_SIGNATURE", new ErrorExample("400", "The request is not a valid signed Stripe event.",
+                    Map.of())),
+            Map.entry("UNAUTHORIZED", new ErrorExample("401", "Sign in to continue.", Map.of())),
+            Map.entry("INVALID_CREDENTIALS", new ErrorExample("401", "Wrong email or password.", Map.of())),
+            Map.entry("FORBIDDEN", new ErrorExample("403", "You do not have permission to do this.", Map.of())),
+            Map.entry("SELLER_CANNOT_BID", new ErrorExample("403", "You cannot bid on your own auction.", Map.of())),
+            Map.entry("NOT_FOUND", new ErrorExample("404", "The auction does not exist.", Map.of())),
+            Map.entry("EMAIL_TAKEN", new ErrorExample("409", "An account with that email already exists.", Map.of())),
+            Map.entry("AUCTION_CLOSED", new ErrorExample("409", "The auction is already closed.", Map.of())),
+            Map.entry("BID_TOO_LOW", new ErrorExample("409", "The minimum bid is 125.00.", Map.of("minimum", 125.00))),
+            Map.entry("TOO_MANY_ATTEMPTS", new ErrorExample("429",
+                    "Too many failed sign-ins. Try again in 15 minutes.", Map.of())));
 
     /** Key: "METHOD path", as in docs/api/openapi.yaml. */
     static final Map<String, ContractOperation> CONTRACT = Map.of(
-            "POST /api/auth/register", new ContractOperation("Auth", true, List.of("201", "400", "409")),
-            "POST /api/auth/login", new ContractOperation("Auth", true, List.of("200", "400", "401", "429")),
-            "GET /api/auth/me", new ContractOperation("Auth", false, List.of("200", "401")),
-            "GET /api/auctions", new ContractOperation("Auctions", true, List.of("200", "400")),
-            "POST /api/auctions", new ContractOperation("Auctions", false, List.of("201", "400", "401", "403")),
-            "GET /api/auctions/{id}", new ContractOperation("Auctions", true, List.of("200", "404")),
-            "GET /api/auctions/{id}/bids", new ContractOperation("Bids", true, List.of("200", "404")),
+            "POST /api/auth/register", new ContractOperation("Auth", true, List.of("201", "400", "409"),
+                    List.of("VALIDATION_ERROR", "EMAIL_TAKEN")),
+            "POST /api/auth/login", new ContractOperation("Auth", true, List.of("200", "400", "401", "429"),
+                    List.of("VALIDATION_ERROR", "INVALID_CREDENTIALS", "TOO_MANY_ATTEMPTS")),
+            "GET /api/auth/me", new ContractOperation("Auth", false, List.of("200", "401"), List.of("UNAUTHORIZED")),
+            "GET /api/auctions", new ContractOperation("Auctions", true, List.of("200", "400"),
+                    List.of("VALIDATION_ERROR")),
+            "POST /api/auctions", new ContractOperation("Auctions", false, List.of("201", "400", "401", "403"),
+                    List.of("VALIDATION_ERROR", "UNAUTHORIZED", "FORBIDDEN")),
+            "GET /api/auctions/{id}", new ContractOperation("Auctions", true, List.of("200", "404"),
+                    List.of("NOT_FOUND")),
+            "GET /api/auctions/{id}/bids", new ContractOperation("Bids", true, List.of("200", "404"),
+                    List.of("NOT_FOUND")),
             "POST /api/auctions/{id}/bids", new ContractOperation("Bids", false,
-                    List.of("201", "200", "400", "401", "403", "404", "409")),
+                    List.of("201", "200", "400", "401", "403", "404", "409"),
+                    List.of("VALIDATION_ERROR", "UNAUTHORIZED", "FORBIDDEN", "SELLER_CANNOT_BID", "NOT_FOUND",
+                            "AUCTION_CLOSED", "BID_TOO_LOW")),
             // Called by Stripe, not by the apps; its Stripe-Signature replaces the JWT (GPW-133).
-            "POST /api/webhooks/stripe", new ContractOperation("Payments", true, List.of("200", "400")));
+            "POST /api/webhooks/stripe", new ContractOperation("Payments", true, List.of("200", "400"),
+                    List.of("INVALID_SIGNATURE")));
 
     private static final Map<String, String> DESCRIPTIONS = Map.of(
             "200", "OK",
             "201", "Created",
-            "400", "The request is not valid (VALIDATION_ERROR)",
+            "400", "The request is not valid (VALIDATION_ERROR), or the Stripe signature is not (INVALID_SIGNATURE)",
             "401", "No valid token, or wrong e-mail or password",
             "403", "The user's role cannot do this",
             "404", "The auction does not exist",
@@ -75,7 +110,10 @@ class OpenApiConfiguration {
                         .title("Live Auctions API")
                         .version(version)
                         .description("REST contract of the auction platform (docs/api/openapi.yaml). Sign in with "
-                                + "POST /api/auth/login, then use \"Authorize\" with the returned token."))
+                                + "POST /api/auth/login, then use \"Authorize\" with the returned token. Each error "
+                                + "status lists its codes as examples; any operation can also answer 500 "
+                                + "INTERNAL_ERROR. Health check: GET /actuator/health, outside /api. Realtime: "
+                                + "STOMP at /ws, described in docs/api/asyncapi.yaml."))
                 // Relative server: "Try it out" calls the API on the same origin as the page, through the
                 // same load balancer or Nginx, whatever host name and scheme they use.
                 .servers(List.of(new Server().url("/")))
@@ -118,17 +156,32 @@ class OpenApiConfiguration {
                 .filter(content -> content != null && !content.isEmpty())
                 .findFirst()
                 .orElse(null);
-        Content error = new Content().addMediaType("application/json",
-                new MediaType().schema(new Schema<>().$ref("#/components/schemas/ApiError")));
-
         ApiResponses responses = new ApiResponses();
         for (String status : contract.statuses()) {
             boolean isSuccess = status.startsWith("2");
             responses.addApiResponse(status, new ApiResponse()
                     .description(DESCRIPTIONS.get(status))
-                    .content(isSuccess ? success : error));
+                    .content(isSuccess ? success : errorContent(contract, status)));
         }
         operation.setResponses(responses);
+    }
+
+    /** The ApiError schema, with one example for each error code of the operation that has this status. */
+    private static Content errorContent(ContractOperation contract, String status) {
+        MediaType json = new MediaType().schema(new Schema<>().$ref("#/components/schemas/ApiError"));
+        for (String code : contract.errors()) {
+            ErrorExample error = ERRORS.get(code);
+            if (error.status().equals(status)) {
+                Map<String, Object> value = new LinkedHashMap<>();
+                value.put("code", code);
+                value.put("message", error.message());
+                if (!error.params().isEmpty()) {
+                    value.put("params", error.params());
+                }
+                json.addExamples(code, new Example().value(value));
+            }
+        }
+        return new Content().addMediaType("application/json", json);
     }
 
     /** The documented URL, /api/docs, opens Swagger UI. Only registered while the docs are on. */
