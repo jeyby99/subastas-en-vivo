@@ -127,6 +127,16 @@ class BidControllerTest {
     }
 
     @Test
+    void anAmountThatCouldNeverBeChargedIsAValidationError() throws Exception {
+        for (String amount : new String[] {"1000000", "10000000000", "1e10000000"}) {
+            bid(buyer, "ROLE_BUYER", "key-1", amount)
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                    .andExpect(jsonPath("$.params.field").value("amount"));
+        }
+    }
+
+    @Test
     void aMissingIdempotencyKeyIsAValidationError() throws Exception {
         bid(buyer, "ROLE_BUYER", null, "120")
                 .andExpect(status().isBadRequest())
