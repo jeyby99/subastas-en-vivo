@@ -166,6 +166,34 @@ describe('createRealtime', () => {
     expect(listener.mock.calls.map(([up]) => up)).toEqual([true, false, true]);
   });
 
+  it('reports a first connection that never opens, and the one after a close on purpose (GPW-78)', () => {
+    const { fake, realtime } = setup();
+    const listener = vi.fn();
+    realtime.watchConnection(listener);
+    const stopWatching = realtime.watchAuction('a1', () => undefined);
+
+    fake.drop();
+    expect(listener.mock.calls.map(([up]) => up)).toEqual([false]);
+
+    fake.connect();
+    stopWatching();
+    realtime.watchAuction('a1', () => undefined);
+    fake.drop();
+    expect(listener.mock.calls.map(([up]) => up)).toEqual([false, true, false]);
+  });
+
+  it('tells a room that opens while the connection is down (GPW-78)', () => {
+    const { fake, realtime } = setup();
+    realtime.watchAuction('a1', () => undefined);
+    fake.connect();
+    fake.drop();
+    const listener = vi.fn();
+
+    realtime.watchConnection(listener);
+
+    expect(listener.mock.calls.map(([up]) => up)).toEqual([false]);
+  });
+
   it('does not report a drop when it closes the connection because nobody watches', () => {
     const { fake, realtime } = setup();
     const listener = vi.fn();

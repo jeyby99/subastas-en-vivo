@@ -44,7 +44,7 @@ No change to `docs/api/openapi.yaml`.
 | Interface | Change |
 |---|---|
 | `AuctionApi.watchConnection(listener)` | New. Tells `listener` when the realtime connection drops (`false`) and comes back (`true`). The mock never calls it |
-| `Realtime.watchConnection(listener)` | New, from the STOMP `onConnect` and `onWebSocketClose`. Closing the connection because no room watches is not a drop |
+| `Realtime.watchConnection(listener)` | New, from the STOMP `onConnect` and `onWebSocketClose`. A first connection that cannot open counts as a drop, and a room that opens during a drop is told at once. Closing the connection because no room watches is not a drop |
 | STOMP `reconnectDelay` | 5 s → 3 s, so a reconnect starts within 3 s of the network and finishes well within 10 s |
 | `useOnline()` in `src/lib/connection.ts` | New hook: browser `online`/`offline` events and the realtime connection |
 
@@ -60,9 +60,9 @@ No change to `docs/api/openapi.yaml`.
 
 ## Tasks
 
-- [ ] `watchConnection` in the realtime client and the API adapters, with tests.
-- [ ] `useOnline` with tests.
-- [ ] Offline alert, blocked bidding and reload in the room, with tests.
+- [x] `watchConnection` in the realtime client and the API adapters, with tests.
+- [x] `useOnline` with tests.
+- [x] Offline alert, blocked bidding and reload in the room, with tests.
 
 ## Test plan
 

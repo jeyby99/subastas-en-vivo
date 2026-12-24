@@ -16,8 +16,9 @@ export interface Realtime {
    */
   watchAuction(auctionId: string, onResync: () => void): () => void;
   /**
-   * Tells `listener` when the connection of the watched auctions drops (false) and comes back (true), so
-   * the room can warn the buyer (GPW-78). Closing it because no room watches anymore is not a drop.
+   * Tells `listener` when the connection of the watched auctions drops or cannot open (false) and when
+   * it is up (true), so the room can warn the buyer (GPW-78). Closing it because no room watches anymore
+   * is not a drop.
    */
   watchConnection(listener: (up: boolean) => void): () => void;
 }
@@ -77,7 +78,8 @@ export function createRealtime(url: string, connect: (url: string) => StompConne
   const subscriptions = new Map<string, Array<{ unsubscribe(): void }>>();
   const connectionListeners = new Set<(up: boolean) => void>();
   let connection: StompConnection | null = null;
-  let up = false;
+  /** Null until the connection in use opens or fails for the first time. */
+  let up: boolean | null = null;
 
   function setUp(value: boolean) {
     if (up === value) return;
@@ -144,8 +146,8 @@ export function createRealtime(url: string, connect: (url: string) => StompConne
           const closing = connection;
           connection = null;
           subscriptions.clear();
-          // A close on purpose, not a drop: nobody is told, and the next connection starts from "down".
-          up = false;
+          // A close on purpose, not a drop: nobody is told, and the state of the next one is unknown.
+          up = null;
           void closing.deactivate();
         }
       };
@@ -153,6 +155,8 @@ export function createRealtime(url: string, connect: (url: string) => StompConne
 
     watchConnection(listener) {
       connectionListeners.add(listener);
+      // A room that opens during a drop must know: the next change may be long after.
+      if (up === false) listener(false);
       return () => {
         connectionListeners.delete(listener);
       };
