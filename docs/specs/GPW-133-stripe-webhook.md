@@ -105,6 +105,15 @@ US-26 asks that the winner be charged automatically when the auction closes. Thi
   `payment_attempts.send_error` (`V3__payment_send_errors.sql`), logged once, and the attempt is not
   sent again until the column is cleared. The attempt stays `PENDING`, so the winner is not told that a
   payment was declined because of a platform error.
+- **A winner is never left without a charge (GPW-84, 2026-12-22).** The close and the attempt are saved
+  in two transactions, so an API that stopped between them left a winner with no attempt, and the retry
+  did not see it. The retry now also charges the auctions that closed between 30 seconds and 24 hours ago
+  with a winner and no attempt. The 24-hour limit keeps auctions that closed while payments were off from
+  being charged when an environment turns them on. The attempt is still unique per bid, so nobody pays
+  twice.
+- **The charge does not hold the closing run (GPW-84, 2026-12-22).** It was called inside the loop that
+  closes the due auctions, so a Stripe that did not answer delayed the others. `ChargeWinnerOnClose` now
+  runs it on its own threads.
 - **Webhook answer.** `200` carries `{ "received": true, "result": "APPLIED" | "DUPLICATE" | "IGNORED" }`
   (schema `WebhookReceipt`), which Stripe ignores and the tests and the Stripe CLI log use.
 

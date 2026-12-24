@@ -96,6 +96,22 @@ class JdbcPaymentStore implements PaymentAttempts, ProviderEvents, AuctionSettle
     }
 
     @Override
+    public List<UUID> findWithoutAttempt(Instant closedAfter, Instant closedBefore, int limit) {
+        return jdbc.query("""
+                        select a.id
+                        from auctions a
+                        join bids b on b.id = a.winner_bid_id and b.auction_id = a.id
+                        where a.status = 'CLOSED' and a.outcome = 'PENDING' and b.status = 'WON'
+                          and a.closes_at > ? and a.closes_at < ?
+                          and not exists (select 1 from payment_attempts p where p.bid_id = b.id)
+                        order by a.closes_at
+                        limit ?
+                        """,
+                (rs, row) -> rs.getObject("id", UUID.class), Timestamp.from(closedAfter),
+                Timestamp.from(closedBefore), limit);
+    }
+
+    @Override
     public Optional<PaymentAttempt> findById(UUID attemptId) {
         return jdbc.query(SELECT_ATTEMPT + "where p.id = ?", JdbcPaymentStore::attempt, attemptId).stream().findFirst();
     }
