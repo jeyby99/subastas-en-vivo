@@ -1,32 +1,32 @@
-# As-built architecture (end of Sprint 3)
+# As-built architecture (Sprint 5, beta)
 
-Jira GPW-169. The architecture that runs on 2026-12-10, from the infrastructure down to the code. The
-diagrams in [`docs/diagrams/`](../diagrams/) (GPW-31, GPW-32, GPW-33) are the target agreed in
-Sprint 1: they still show the Nginx gateway as the only entry point.
+Jira GPW-169, updated by GPW-204. The architecture that runs on 2026-12-22, from the infrastructure down
+to the code and the database. The diagrams in [`docs/diagrams/`](../diagrams/) (GPW-31, GPW-32, GPW-33)
+are the target agreed in Sprint 1; this page is what was built. The next step, two instances behind a
+load balancer, is the plan of [ADR-0006](adr/0006-high-availability.md) (GPW-199), not yet built.
 
 The page goes from the widest view to the most detailed one:
 
 | Level | Infrastructure (where it runs) | Software (how it is built) |
 |---|---|---|
 | High | [1. Infrastructure, high level](#1-infrastructure-high-level) | [4. Software, high level](#4-software-high-level) |
-| Low | [2. Infrastructure, low level](#2-infrastructure-low-level) and [3. CI/CD pipeline](#3-cicd-pipeline) | [5. Software, low level](#5-software-low-level) and [6. Placing a bid](#6-placing-a-bid-sequence) |
+| Low | [2. Infrastructure, low level](#2-infrastructure-low-level) and [3. CI/CD pipeline](#3-cicd-pipeline) | [5. Software, low level](#5-software-low-level), [6. Placing a bid](#6-placing-a-bid-sequence) and [7. Data model](#7-data-model-as-built) |
 
 ## 1. Infrastructure, high level
 
-Three providers: GitHub keeps the code and runs the pipeline, Docker Hub keeps the images, and AWS
-runs them. The team AWS account keeps QA and PROD, always on, each with a fixed IP (GPW-196). The
-servers of GPW-113 in the AWS Academy lab stop when the lab session ends, and the pipeline no longer
-deploys to them.
+GitHub keeps the code and runs the pipeline, Docker Hub keeps the images, and the team AWS account runs
+QA and PROD, always on (GPW-196). Users reach them through the course domains, which the instructor's
+Cloudflare sends to the fixed IP of each environment (GPW-202). The landing page is on Cloudflare
+Pages (GPW-213). The servers of the AWS Academy lab (GPW-113) are no longer used: see
+[2.2](#22-retired-aws-academy-lab).
 
 ```mermaid
 flowchart LR
     Internet(("Internet<br/>users"))
 
     subgraph GitHub["GitHub"]
-        subgraph Owner["Account jeyby99"]
-            subgraph Repo["Repository subastas-en-vivo<br/>branches dev, test, main"]
-                GA["GitHub Actions<br/>CI/CD"]
-            end
+        subgraph Repo["Repository jeyby99/subastas-en-vivo<br/>branches dev, test, main"]
+            GA["GitHub Actions<br/>CI/CD"]
         end
     end
 
@@ -34,33 +34,36 @@ flowchart LR
         Img["Repositories<br/>live-auctions-web<br/>live-auctions-api"]
     end
 
-    subgraph Team["AWS, team account · Region us-east-1 (N. Virginia) · QA and PROD, always on"]
+    subgraph CFlare["Cloudflare"]
+        DNS["Course domains (instructor's zone)<br/>grupo2qa and grupo2prod<br/>.programacionwebuce.net"]
+        Pages["Cloudflare Pages<br/>live-auctions.pages.dev<br/>landing page (Astro)"]
+    end
+
+    subgraph Team["AWS, team account · us-east-1 · always on"]
         CF["CloudFront"]
-        S3["S3<br/>web app files"]
-        EB["Elastic Beanstalk, QA and PROD<br/>web + API + PostgreSQL"]
+        S3["S3<br/>web app files (QA)"]
+        EB["Elastic Beanstalk<br/>QA and PROD, one instance each<br/>web + API + PostgreSQL"]
         IAM["IAM<br/>OIDC provider + one deploy<br/>role per environment"]
     end
 
-    subgraph Lab["AWS Academy lab · Region us-east-1 · QA and PROD (GPW-113)"]
-        EC2["EC2 servers<br/>web + API + PostgreSQL"]
-        ALB["Application Load Balancer<br/>and API Gateway"]
-    end
+    Stripe["Stripe<br/>test mode (QA)"]
+    Sentry["Sentry<br/>errors of web and API"]
 
-    Stripe["Stripe<br/>test mode"]
-
-    Internet -->|"HTTPS (QA)"| CF
-    Internet -->|"HTTP, fixed IP of QA or PROD"| EB
-    Internet -->|"HTTP (while the lab runs)"| ALB
+    Internet -->|"HTTPS"| DNS
+    Internet -->|"HTTPS (QA web app)"| CF
+    Internet -->|"HTTPS"| Pages
+    DNS -->|"HTTP 80, fixed IP"| EB
     GA -->|"docker push"| Img
     GA -->|"OIDC, temporary credentials"| IAM
     GA -->|"upload the build"| S3
     GA -->|"new version"| EB
+    Repo -->|"each commit on dev"| Pages
     Img -->|"docker pull"| EB
-    Img -->|"docker pull"| EC2
     CF --> S3
     CF --> EB
-    ALB --> EC2
+    Pages -.->|"reads the auctions at build time"| EB
     EB <-->|"charge, signed webhook"| Stripe
+    EB -.-> Sentry
 ```
 
 | Element | Role | Environment |
@@ -68,24 +71,32 @@ flowchart LR
 | GitHub repository | Code, pull requests, branch rules: `dev` (integration), `test` (QA), `main` (PROD) | all |
 | GitHub Actions | Tests, builds the images and the apps, deploys | all |
 | Docker Hub | Registry of the tested images, tagged `qa`, `prod` and `sha-<commit>` | all |
-| CloudFront + S3 | The web app of QA over HTTPS | QA (team account) |
-| Elastic Beanstalk | The whole app of each environment on its fixed IP; QA is also the API of CloudFront | QA and PROD (team account) |
-| EC2 servers of the lab | The QA and PROD servers of GPW-113, one Docker Compose per server | QA and PROD (lab) |
-| Stripe | Charges the winner in test mode; confirms with a signed webhook | QA |
+| Cloudflare (course domains) | `grupo2qa` and `grupo2prod.programacionwebuce.net`, HTTPS up to Cloudflare and HTTP to the fixed IP (*Flexible* mode until GPW-121) | QA and PROD |
+| Elastic Beanstalk | The whole app of each environment on its fixed IP: QA `184.196.224.172`, PROD `32.198.246.37` | QA and PROD |
+| CloudFront + S3 | The web app of QA over HTTPS; `/api/*` and `/ws*` go to QA on Beanstalk | QA |
+| Cloudflare Pages | The landing page, rebuilt from `dev` on each commit | public |
+| Stripe | Charges the winner in test mode; confirms with a signed webhook | QA (PROD has no keys) |
+| Sentry | Error alerts of the web app and the API (GPW-142), on where a DSN is set | QA |
 
 ## 2. Infrastructure, low level
 
-### 2.1 Team account: CloudFront, S3 and Elastic Beanstalk
+### 2.1 Team account: Elastic Beanstalk, CloudFront and S3
 
-CloudFront and S3 are regional or global services that live outside any VPC. The only server is the
-Beanstalk instance, inside the default VPC.
+QA and PROD are built the same way by [`create-environment.sh`](../../infra/beanstalk/create-environment.sh):
+one Beanstalk environment of type *SingleInstance* with its Elastic IP, running the Docker Compose file
+[`infra/beanstalk/docker-compose.yml`](../../infra/beanstalk/docker-compose.yml). CloudFront and S3
+are global or regional services outside any VPC; the only servers are the two Beanstalk instances.
 
 ```mermaid
 flowchart LR
-    U(("Browser"))
+    U(("Browser,<br/>Android and<br/>Windows apps"))
 
-    subgraph Edge["CloudFront edge locations (global)"]
-        CF["Distribution E1GDJOQNXKQWI5<br/>d3c4b42o70et93.cloudfront.net<br/>HTTP to HTTPS (301)<br/>headers policy live-auctions-web-security-headers"]
+    subgraph CFlare["Cloudflare (instructor's zone)"]
+        D["grupo2qa / grupo2prod<br/>.programacionwebuce.net"]
+    end
+
+    subgraph Edge["CloudFront (global), QA only"]
+        CF["Distribution E1GDJOQNXKQWI5<br/>d3c4b42o70et93.cloudfront.net<br/>headers policy live-auctions-web-security-headers"]
         B1["Behavior *<br/>CachingOptimized<br/>function live-auctions-spa-rewrite"]
         B2["Behaviors /api/* and /ws*<br/>CachingDisabled<br/>function live-auctions-api-same-origin"]
         CF --> B1
@@ -93,86 +104,50 @@ flowchart LR
     end
 
     subgraph Region["Region us-east-1"]
-        S3["S3 bucket live-auctions-web-qa-jhon1209<br/>private, Block Public Access, SSE-S3<br/>policy: only this distribution"]
-        IGW["Internet Gateway"]
-        subgraph VPC["Default VPC"]
-            subgraph AZ["One Availability Zone"]
-                subgraph Subnet["Public subnet"]
-                    subgraph SG["Security group created by Beanstalk<br/>inbound TCP 80 only"]
-                        subgraph EC2["EC2 t3.micro · Amazon Linux 2023 · Docker"]
-                            API["Container api<br/>host port 80 to 8080<br/>512 MiB"]
-                            DB[("Container db<br/>PostgreSQL 17<br/>no published port<br/>256 MiB")]
-                            Vol[["Docker volume db-data"]]
-                            API -->|"JDBC db:5432"| DB
-                            DB --- Vol
-                        end
-                    end
+        S3["S3 bucket live-auctions-web-qa-jhon1209<br/>private, SSE-S3<br/>policy: only this distribution"]
+        subgraph VPC["Default VPC · one Availability Zone · public subnet"]
+            subgraph SG["Security group created by Beanstalk<br/>inbound TCP 80 only"]
+                subgraph EC2["EC2 t3.small · Amazon Linux 2023 · Docker · Elastic IP<br/>(one per environment: live-auctions-api-qa, live-auctions-prod)"]
+                    Web["Container web: Nginx<br/>host port 80 to 8080, 64 MiB<br/>app files, /api and /ws to the API"]
+                    API["Container api: Spring Boot<br/>port 8080, not published, 512 MiB"]
+                    DB[("Container db: PostgreSQL 17<br/>not published, 256 MiB")]
+                    Vol[["Docker volume db-data"]]
+                    Web -->|"api:8080"| API
+                    API -->|"JDBC db:5432"| DB
+                    DB --- Vol
                 end
             end
         end
         Bundles["S3 bucket elasticbeanstalk-us-east-1-...<br/>application versions"]
     end
 
-    U -->|HTTPS| CF
-    B1 -->|"Origin access control (signed requests)"| S3
-    B2 -->|"HTTP port 80<br/>origin beanstalk-api"| IGW
-    IGW --> API
+    U -->|HTTPS| D
+    D -->|"HTTP 80"| Web
+    U -->|"HTTPS (QA)"| CF
+    B1 -->|"Origin access control"| S3
+    B2 -->|"HTTP 80, origin beanstalk-api"| Web
     Bundles -.->|"Beanstalk deploys a version"| EC2
 ```
 
-- **One instance, no load balancer**: there is nothing to balance with one instance, and a load
-  balancer costs about USD 16 a month. Beanstalk gives the instance a public address and opens only
-  port 80.
-- **PostgreSQL runs next to the API** and publishes no port: only the `api` container reaches it. The
-  volume survives restarts and new versions; it is lost only when the environment is terminated.
-- **The origin `qa-server`** (the lab server, port 8091) stays in the distribution, so the `/api/*`
-  and `/ws*` behaviors can point back to it.
-- Details: [`infra/aws/cloudfront/README.md`](../../infra/aws/cloudfront/README.md) and
-  [`infra/beanstalk/README.md`](../../infra/beanstalk/README.md).
+- **One instance per environment, no load balancer.** Nothing to balance with one instance; ADR-0006
+  adds the load balancer, a second instance and RDS when the app runs two copies.
+- **Only Nginx publishes a port.** The API and PostgreSQL are reachable only inside the Compose
+  network. The database volume survives restarts and new versions; it is lost only if the environment
+  is terminated.
+- **QA and PROD differ only in their properties:** QA has Swagger UI, Stripe test keys and Sentry;
+  PROD has none of them. Sign-in through the course domains needs them in `APP_CORS_ALLOWED_ORIGINS`
+  (GPW-202, applied by running `create-environment.sh` again).
+- Details: [`infra/beanstalk/README.md`](../../infra/beanstalk/README.md) and
+  [`infra/aws/cloudfront/README.md`](../../infra/aws/cloudfront/README.md).
 
-### 2.2 AWS Academy lab: QA and PROD servers
+### 2.2 Retired: AWS Academy lab
 
-One CloudFormation stack per environment, from
-[`infra/aws/live-auctions-environment.yaml`](../../infra/aws/live-auctions-environment.yaml). The
-load balancer needs two public subnets in different Availability Zones; the server goes in the first one.
-The **AWS environment** workflow creates the load balancer and API Gateway only while they are needed.
-
-```mermaid
-flowchart LR
-    Br(("Browser"))
-    Apps(("Android and<br/>desktop apps"))
-    Team(("Team IPs"))
-
-    subgraph Region["Region us-east-1"]
-        APIGW["API Gateway HTTP API<br/>stage qa or prod<br/>50 requests/s, burst 100"]
-        IGW["Internet Gateway"]
-        subgraph VPC["Default VPC"]
-            subgraph AZ1["Availability Zone A · public subnet"]
-                subgraph SGALB["SG live-auctions-env-alb<br/>TCP 80 from anywhere"]
-                    ALB["Application Load Balancer<br/>/api/*, /ws, /actuator/health to the API<br/>everything else to the web"]
-                end
-                subgraph SGSRV["SG live-auctions-env-server<br/>web and API ports only from the ALB SG<br/>TCP 22 only from team IPs"]
-                    subgraph EC2["EC2 t3.medium · Amazon Linux 2023 · Elastic IP"]
-                        Web["web: Nginx<br/>QA 8091, PROD 8092"]
-                        Api["api: Spring Boot<br/>QA 8181, PROD 8281"]
-                        Pg[("db: PostgreSQL<br/>not published")]
-                        Api --> Pg
-                    end
-                end
-            end
-            AZ2["Availability Zone B · public subnet<br/>second subnet of the load balancer"]
-        end
-    end
-
-    Br -->|HTTP| IGW
-    Apps -->|"HTTPS /qa/api/*"| APIGW
-    APIGW --> IGW
-    IGW --> ALB
-    ALB --> Web
-    ALB --> Api
-    Team -->|"SSH 22"| EC2
-    ALB -.- AZ2
-```
+Until Sprint 3, QA and PROD also ran on EC2 servers of the AWS Academy lab, with a load balancer and
+API Gateway (GPW-113). Those servers stop when a lab session ends, so GPW-196 moved both environments
+to the team account and the pipeline stopped deploying to the lab. The template
+[`infra/aws/live-auctions-environment.yaml`](../../infra/aws/live-auctions-environment.yaml) and the
+**AWS environment** workflow stay in the repository as a reference for ADR-0006; no lab stack is part
+of the running system.
 
 ### What the infrastructure does not use, and why
 
@@ -180,11 +155,12 @@ flowchart LR
 |---|---|---|
 | AWS Amplify | S3 + CloudFront does the same for a static app, with more control over the headers and the routing of `/api` | A team that wants hosting and CI in one console |
 | AWS WAF | About USD 5 a month plus rules; QA has the API checks, the bucket is private and the sign-in is rate limited | PROD with real traffic |
-| A load balancer on Beanstalk | One instance; about USD 16 a month | Two or more instances in different Availability Zones |
-| Amazon RDS | Cost; QA keeps PostgreSQL in a Docker volume | PROD: automatic backups and Multi-AZ (proposed for Sprint 4) |
+| A load balancer on Beanstalk | One instance per environment; about USD 24 a month each | Two instances in two Availability Zones: ADR-0006 (GPW-199) |
+| Amazon RDS | Cost; each environment keeps PostgreSQL in a Docker volume | Shared database of two instances, backups: ADR-0006 |
+| Valkey (Redis) | One instance needs no shared broker or counters | Two instances: STOMP fan-out and shared counters (ADR-0006, GPW-226) |
 
-Single points of failure in QA: the one Beanstalk instance and its database. The PROD design would add
-a load balancer, two instances in two Availability Zones and RDS Multi-AZ.
+Single points of failure in QA and PROD: the one Beanstalk instance and its database. ADR-0006 removes
+them with a load balancer, two instances in two Availability Zones and RDS.
 
 ## 3. CI/CD pipeline
 
@@ -224,9 +200,10 @@ flowchart LR
 ```
 
 Other workflows: `pr-checks.yml` (title and branch name of each pull request), `api-integration.yml`
-(the Postman collection with Newman), `aws-environment.yml` (creates or deletes the lab stack), and the
-reusable `deploy-web-s3.yml` and `deploy-api-beanstalk.yml`. `deploy-web.yml` (SSH to the lab) is no longer
-called.
+(the Postman collection with Newman), `notify-main-pr.yml` (a WhatsApp notice for pull requests to
+`main`), and the reusable `deploy-web-s3.yml` and `deploy-api-beanstalk.yml`. `aws-environment.yml` and
+`deploy-web.yml` belong to the retired lab and are no longer called. The landing page is not built by
+Actions: Cloudflare Pages builds `apps/landing` on each commit to `dev`.
 
 ## 4. Software, high level
 
@@ -243,17 +220,19 @@ flowchart LR
 
     Net(("Internet<br/>HTTPS"))
 
-    subgraph Server["Server · Docker"]
-        API["Container 1 · API<br/>Spring Boot, Java 17<br/>REST /api + STOMP over WebSocket /ws<br/>hexagonal"]
-        DB[("Container 2 · PostgreSQL<br/>port 5432, internal<br/>Flyway migrations")]
+    subgraph Server["Server · Docker Compose"]
+        NG["Container 1 · Nginx<br/>web app files<br/>proxy of /api and /ws"]
+        API["Container 2 · API<br/>Spring Boot, Java 17<br/>REST /api + STOMP over WebSocket /ws<br/>hexagonal"]
+        DB[("Container 3 · PostgreSQL<br/>port 5432, internal<br/>Flyway migrations")]
+        NG --> API
         API -->|SQL| DB
     end
 
     Stripe["Stripe"]
 
     Web & Android & Desktop --> Net
-    Net -->|"REST + JSON, JWT"| API
-    Net <-->|"WebSocket, STOMP topics"| API
+    Net -->|"REST + JSON, JWT"| NG
+    Net <-->|"WebSocket, STOMP topics"| NG
     API -->|"charge the winner"| Stripe
     Stripe -.->|"signed webhook"| API
 ```
@@ -262,10 +241,13 @@ flowchart LR
 |---|---|---|---|
 | Front end (F) | React 19, Vite, TanStack Query, Zustand | `apps/web` | Screens, client state, calls to the API, live updates |
 | Back end (B) | Spring Boot, Spring Security (JWT), STOMP | `apps/api` | Users, auctions, bids, closing, payments, realtime events |
-| Database (D) | PostgreSQL 17, Flyway | `apps/api/src/main/resources/db/migration` | Tables `users`, `user_roles`, `items`, `auctions`, `bids`, `payment_attempts`, `provider_events` |
+| Database (D) | PostgreSQL 17, Flyway | `apps/api/src/main/resources/db/migration` | Tables `users`, `user_roles`, `items`, `auctions`, `bids`, `payment_attempts`, `provider_events` ([7. Data model](#7-data-model-as-built)) |
 
 The contract between F and B is [`docs/api/openapi.yaml`](../api/openapi.yaml). `OpenApiContractTest`
 fails if the controllers and the contract stop matching.
+
+The landing page (`apps/landing`, Astro) is a separate static site: it reads `GET /api/auctions` of QA
+when Cloudflare Pages builds it, and runs no server.
 
 ## 5. Software, low level
 
@@ -288,7 +270,7 @@ flowchart LR
     end
 
     subgraph App["application"]
-        PIn["port/in<br/>PlaceBidUseCase, PublishAuctionUseCase,<br/>ListAuctionsUseCase, CloseAuctionUseCase,<br/>LoginUseCase, RegisterUseCase,<br/>ChargeWinnerUseCase, ConfirmPaymentUseCase"]
+        PIn["port/in<br/>PlaceBidUseCase, PublishAuctionUseCase,<br/>ListAuctionsUseCase, GetAuctionUseCase,<br/>BidHistoryUseCase, CloseAuctionUseCase,<br/>LoginUseCase, RegisterUseCase, CurrentUserUseCase,<br/>ChargeWinnerUseCase, ConfirmPaymentUseCase"]
         Svc["Services<br/>AuctionService, BiddingService, ClosingService,<br/>UserService, ChargeWinnerService, ConfirmPaymentService"]
         POut["port/out<br/>AuctionRepository, BidRepository, Transactions,<br/>AuctionEvents, WinnerPayments, UserAccounts,<br/>PasswordHasher, TokenIssuer, LoginAttempts,<br/>PaymentProvider, PaymentAttempts"]
         PIn --> Svc --> POut
@@ -319,7 +301,8 @@ flowchart LR
     STR --> StripeAPI
 ```
 
-Cross-cutting pieces in `shared/`: `SecurityConfiguration` (which routes need a JWT),
+The ports of each module and the calls between modules are drawn in
+[`hexagonal-ports.md`](hexagonal-ports.md). Cross-cutting pieces in `shared/`: `SecurityConfiguration` (which routes need a JWT),
 `DocsSecurityConfiguration` (Swagger behind its own sign-in), `WebSocketConfiguration` (`/ws`, broker
 `/topic`), `CorsConfiguration`, `ApiExceptionHandler`, `OpenApiConfiguration`.
 
@@ -357,7 +340,7 @@ The whole path of one request: security, concurrency, database and realtime
 sequenceDiagram
     autonumber
     actor Buyer as Buyer (browser)
-    participant CF as CloudFront
+    participant NG as Cloudflare and Nginx
     participant Sec as Spring Security
     participant BC as BidController
     participant BS as BiddingService
@@ -365,8 +348,8 @@ sequenceDiagram
     participant ST as StompAuctionEvents
     actor Others as Other browsers in the room
 
-    Buyer->>CF: POST /api/auctions/{id}/bids<br/>Authorization: Bearer JWT, Idempotency-Key
-    CF->>Sec: behavior /api/*, no cache
+    Buyer->>NG: POST /api/auctions/{id}/bids<br/>Authorization: Bearer JWT, Idempotency-Key
+    NG->>Sec: course domain, then Nginx proxies /api to the API
     Sec->>Sec: validate the JWT (401 if missing or invalid)
     Sec->>BC: authenticated request
     BC->>BS: place(auctionId, bidderId, newBid)
@@ -378,13 +361,111 @@ sequenceDiagram
     BC-->>Buyer: 201 Created (200 on a retry with the same key,<br/>403 SELLER_CANNOT_BID, 409 AUCTION_CLOSED or BID_TOO_LOW)
 ```
 
+## 7. Data model (as built)
+
+The tables that Flyway creates in `V1` to `V3`. The model of GPW-33
+([`gpw-33-relational-model.md`](../diagrams/gpw-33-relational-model.md)) is the Sprint 1 target: its
+`payment_cards` and `withdrawals` tables are not built yet (card verification and withdrawals, GPW-85
+and GPW-87), and the card is a flag on `users` for now.
+
+```mermaid
+erDiagram
+  USERS ||--|{ USER_ROLES : has
+  USERS ||--o{ ITEMS : sells
+  ITEMS ||--|| AUCTIONS : "is listed in"
+  USERS ||--o{ BIDS : places
+  AUCTIONS ||--o{ BIDS : receives
+  USERS |o--o{ AUCTIONS : leads
+  BIDS |o--o| AUCTIONS : wins
+  BIDS ||--o{ PAYMENT_ATTEMPTS : "charged through"
+  USERS {
+    uuid id PK
+    varchar email UK "lower case"
+    varchar password_hash "BCrypt"
+    varchar display_name
+    varchar city
+    boolean card_verified
+    timestamptz created_at
+  }
+  USER_ROLES {
+    uuid user_id PK,FK
+    varchar role PK "BUYER, SELLER, ADMIN"
+  }
+  ITEMS {
+    uuid id PK
+    uuid seller_id FK
+    varchar title
+    varchar description
+    varchar category "CAMERAS, MUSIC, BIKES, HOME"
+    varchar image_url
+    numeric starting_price
+    timestamptz created_at
+  }
+  AUCTIONS {
+    uuid id PK
+    uuid item_id FK,UK
+    varchar status "SCHEDULED, OPEN, CLOSED"
+    varchar outcome "PENDING, SOLD, CLOSED_WITHOUT_SALE"
+    numeric current_price
+    numeric minimum_raise
+    int bid_count
+    uuid leader_id FK
+    uuid winner_bid_id FK
+    timestamptz closes_at
+    bigint version
+    timestamptz created_at
+  }
+  BIDS {
+    uuid id PK
+    uuid auction_id FK
+    uuid user_id FK
+    numeric amount
+    varchar status "ACCEPTED, OUTBID, WON, LOST"
+    varchar idempotency_key
+    timestamptz created_at
+  }
+  PAYMENT_ATTEMPTS {
+    uuid id PK
+    uuid bid_id FK
+    int attempt_number
+    varchar status "PENDING, SUCCEEDED, FAILED"
+    numeric amount
+    varchar currency
+    varchar provider_reference UK "Stripe PaymentIntent"
+    varchar send_error
+    timestamptz recovery_deadline
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  PROVIDER_EVENTS {
+    varchar event_id PK "Stripe event id"
+    varchar type
+    timestamptz received_at
+  }
+```
+
+| Rule | Where |
+|---|---|
+| A retry of the same bid by the same bidder finds the first one; two bidders never collide | `UNIQUE (auction_id, user_id, idempotency_key)` on `bids` (ADR-0002) |
+| The winning bid belongs to the same auction | `FOREIGN KEY (id, winner_bid_id) REFERENCES bids (auction_id, id)` |
+| One item is listed in one auction | `UNIQUE (item_id)` on `auctions` |
+| A winning bid has one first charge, however many times the closing runs | `UNIQUE (bid_id, attempt_number)` on `payment_attempts` |
+| Each Stripe event is applied once | `provider_events.event_id` as primary key |
+| Prices are positive, with two decimals | `CHECK` constraints and `NUMERIC(12, 2)` |
+
+Indexes: open auctions by closing time `(status, closes_at)`, bid history `(auction_id, created_at)`,
+bids of a user `(user_id, created_at)`, items of a seller `(seller_id)`, and the payment attempts that
+never reached Stripe (`created_at`, partial). `provider_events` has no link to the other tables on
+purpose: it only remembers which events were already applied.
+
 ## Sources
 
 | Diagram | Checked against |
 |---|---|
-| 1, 2.1 | `infra/aws/cloudfront/README.md`, `infra/beanstalk/README.md`, `infra/beanstalk/docker-compose.yml` |
-| 2.2 | `infra/aws/README.md`, `infra/aws/live-auctions-environment.yaml`, `infra/compose.qa.yml` |
-| 3 | `.github/workflows/ci-cd.yml` |
+| 1, 2.1 | `infra/aws/cloudfront/README.md`, `infra/beanstalk/README.md`, `infra/beanstalk/docker-compose.yml`, `infra/beanstalk/create-environment.sh`, `apps/landing/README.md` |
+| 2.2 | `infra/aws/README.md`, `.github/workflows/ci-cd.yml` (no lab deploy job) |
+| 3 | `.github/workflows/` |
 | 4, 5.1 | `apps/api/src/main/java/com/liveauctions/api/`, `db/migration/V1` to `V3` |
 | 5.2 | `apps/web/src/` |
-| 6 | `BidController`, `BiddingService`, `BidRepository.lockAuction`, `StompAuctionEvents` |
+| 6 | `BidController`, `BiddingService`, `BidRepository.lockAuction`, `StompAuctionEvents`, `apps/web/nginx.conf` |
+| 7 | `apps/api/src/main/resources/db/migration/V1` to `V3` |
