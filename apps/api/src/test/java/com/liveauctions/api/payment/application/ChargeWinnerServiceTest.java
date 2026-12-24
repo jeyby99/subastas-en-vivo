@@ -8,6 +8,7 @@ import com.liveauctions.api.payment.domain.PaymentStatus;
 import com.liveauctions.api.payment.domain.WinningBid;
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.UUID;
@@ -118,6 +119,34 @@ class ChargeWinnerServiceTest {
         store.makeOlder(refused.id(), NOW.minus(ChargeWinnerService.RETRY_AFTER).minusSeconds(1));
         assertThat(service.retryUnsentAttempts()).isZero();
         assertThat(provider.requests).hasSize(1);
+    }
+
+    @Test
+    void anAttemptOlderThanTheMemoryOfTheProviderIsNeverSentAgain() {
+        // Stripe may have charged it and lost the answer; after 24 h it no longer recognises the key.
+        WinningBid winningBid = closedWithWinner("120.00");
+        provider.failuresLeft = 1;
+        service.chargeWinner(winningBid.auctionId());
+        PaymentAttempt unsent = store.only();
+        store.makeOlder(unsent.id(), NOW.minus(Duration.ofHours(24)));
+
+        assertThat(service.retryUnsentAttempts()).isZero();
+        service.chargeWinner(winningBid.auctionId());
+
+        assertThat(provider.requests).hasSize(1);
+        assertThat(store.only().status()).isEqualTo(PaymentStatus.PENDING);
+        assertThat(store.sendErrors.get(unsent.id())).contains("check it in the provider");
+    }
+
+    @Test
+    void anAttemptTheProviderStillRemembersIsSentAgain() {
+        WinningBid winningBid = closedWithWinner("120.00");
+        provider.failuresLeft = 1;
+        service.chargeWinner(winningBid.auctionId());
+        store.makeOlder(store.only().id(), NOW.minus(Duration.ofHours(22)));
+
+        assertThat(service.retryUnsentAttempts()).isEqualTo(1);
+        assertThat(store.sendErrors).isEmpty();
     }
 
     @Test

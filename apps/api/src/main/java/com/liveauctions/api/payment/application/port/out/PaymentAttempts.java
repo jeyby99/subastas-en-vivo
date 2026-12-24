@@ -20,7 +20,7 @@ public interface PaymentAttempts {
     /** Records the provider's id of an attempt that has none yet. */
     void recordProviderReference(UUID attemptId, String providerReference, Instant now);
 
-    /** Stops retrying an attempt the provider refused for good, and keeps why. */
+    /** Stops retrying an attempt that the provider refused for good or that is too old, and keeps why. */
     void recordSendError(UUID attemptId, String reason, Instant now);
 
     /**
