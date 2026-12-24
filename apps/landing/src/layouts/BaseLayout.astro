@@ -1,10 +1,19 @@
 ---
+import '@fontsource-variable/plus-jakarta-sans/wght.css';
+import font from '@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2?url';
+
 interface Props {
   title: string;
   description: string;
+  /** Path of the share image inside public/, 1200 × 630 px. */
+  image?: string;
 }
 
-const { title, description } = Astro.props;
+const { title, description, image = '/og-image.png' } = Astro.props;
+
+// Absolute URLs built from `site` in astro.config.mjs: crawlers and social networks need them.
+const canonical = new URL(Astro.url.pathname, Astro.site);
+const imageUrl = new URL(image, Astro.site);
 ---
 
 <!doctype html>
@@ -12,26 +21,53 @@ const { title, description } = Astro.props;
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content={description} />
     <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="preload" href={font} as="font" type="font/woff2" crossorigin />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="canonical" href={canonical} />
+    <link rel="sitemap" href="/sitemap-index.xml" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Live Auctions" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={imageUrl} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Live Auctions: real-time auctions on web, Android and Windows" />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={imageUrl} />
   </head>
-  <body>
+  <body id="top">
+    <a class="skip" href="#main">Skip to the content</a>
     <slot />
   </body>
 </html>
 
 <style is:global>
+  /* The colors and the font of the auction app (apps/web/src/styles/tokens.css). */
   :root {
-    --ink: #1b1c20;
-    --muted: #5a606a;
-    --cream: #f1ede6;
-    --card: #f9f8f4;
-    --line: #ddd6cb;
-    --orange: #ff7a45;
-    --rust: #b9430f;
-    font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --navy: #0b1530;
+    --navy-light: #24325e;
+    --on-navy: #ffffff;
+    --on-navy-muted: #dde2ec;
+    --gold: #ffb020;
+    --gold-dark: #e89a0c;
+    --blue: #1f45d6;
+    --ink: #101828;
+    --muted: #475467;
+    --page: #f5f7fb;
+    --surface: #ffffff;
+    --line: #dde2ec;
+    --focus: var(--blue);
+    font-family: 'Plus Jakarta Sans Variable', 'Segoe UI', system-ui, sans-serif;
     color: var(--ink);
-    background: var(--cream);
+    background: var(--page);
   }
 
   * {
@@ -45,5 +81,28 @@ const { title, description } = Astro.props;
 
   a {
     color: inherit;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 3px;
+  }
+
+  .wrap {
+    width: min(1120px, 100% - 40px);
+    margin-inline: auto;
+  }
+
+  .skip {
+    position: absolute;
+    left: -999px;
+  }
+
+  .skip:focus {
+    left: 16px;
+    top: 16px;
+    z-index: 2;
+    background: var(--surface);
+    padding: 12px;
   }
 </style>

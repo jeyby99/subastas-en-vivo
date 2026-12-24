@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
  * Inbound adapter for Stripe's webhook (GPW-133). Public for Spring Security: the signature is its
  * authentication. The body is taken as raw text, because the signature covers the exact bytes Stripe
  * sent. Every verified event gets 200, also a duplicate or an ignored one, so Stripe stops resending it.
+ * The exception is a payment event that cannot be read: it gets 500, so Stripe does send it again.
  */
 @RestController
 class StripeWebhookController {

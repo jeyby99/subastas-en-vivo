@@ -8,8 +8,9 @@
 # A teammate signs in with their own IAM user, sets their own password on the first sign-in and must
 # turn on MFA before anything else works. They can check health and logs and restart the app of the
 # two environments, read the web bucket and invalidate the CloudFront cache. They cannot change or
-# terminate an environment, touch IAM or see billing: environment properties stay with the account
-# owner, and new versions arrive through the pipeline. CloudTrail records every action under their name.
+# terminate an environment, touch IAM or see billing. They cannot read the environment properties
+# either (database password, JWT and Stripe keys): those stay with the account owner. New versions
+# arrive through the pipeline. CloudTrail records every action under their name.
 set -euo pipefail
 
 GROUP=live-auctions-devops
@@ -23,7 +24,8 @@ envs="\"arn:aws:elasticbeanstalk:$REGION:$account:environment/live-auctions/live
 
 echo "1/3 Group $GROUP"
 aws iam get-group --group-name "$GROUP" > /dev/null 2>&1 || aws iam create-group --group-name "$GROUP" > /dev/null
-# Read-only view of Beanstalk and what the console shows with it (instances, stacks, logs).
+# Read-only view of Beanstalk and what the console shows with it (instances, events, logs). On its own
+# it also shows the environment properties in plain text, so HideTheEnvironmentProperties denies that.
 aws iam attach-group-policy --group-name "$GROUP" --policy-arn arn:aws:iam::aws:policy/AWSElasticBeanstalkReadOnly
 
 echo "2/3 What the group may change"
@@ -45,7 +47,14 @@ aws iam put-group-policy --group-name "$GROUP" --policy-name operate-live-auctio
      \"Action\": [\"cloudfront:ListDistributions\", \"s3:ListAllMyBuckets\"], \"Resource\": \"*\"},
     {\"Sid\": \"NoChangeOrTerminate\", \"Effect\": \"Deny\",
      \"Action\": [\"elasticbeanstalk:UpdateEnvironment\", \"elasticbeanstalk:TerminateEnvironment\",
-       \"elasticbeanstalk:DeleteApplication\", \"elasticbeanstalk:RebuildEnvironment\"], \"Resource\": \"*\"}
+       \"elasticbeanstalk:DeleteApplication\", \"elasticbeanstalk:RebuildEnvironment\"], \"Resource\": \"*\"},
+    {\"Sid\": \"HideTheEnvironmentProperties\", \"Effect\": \"Deny\",
+     \"Action\": [\"elasticbeanstalk:DescribeConfigurationSettings\", \"cloudformation:GetTemplate\",
+       \"cloudformation:DescribeStacks\", \"cloudformation:DescribeStackResource\", \"cloudtrail:LookupEvents\"],
+     \"Resource\": \"*\"},
+    {\"Sid\": \"HideTheSavedConfigurations\", \"Effect\": \"Deny\",
+     \"Action\": [\"s3:GetObject\", \"s3:GetObjectVersion\"],
+     \"Resource\": \"arn:aws:s3:::elasticbeanstalk-*/resources/templates/*\"}
   ]
 }"
 
