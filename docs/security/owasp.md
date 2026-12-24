@@ -70,8 +70,8 @@ SSRF, category A10 in 2021, is now part of A01. Live Auctions makes no server-si
   - Has `server_tokens off`.
   - Runs as a non-root user on port 8080 (`ghcr.io/nginx/nginx-unprivileged`).
   - Sends a `Content-Security-Policy` (GPW-122). Scripts load only from the app's own origin, with no
-    inline or `eval` code. `/api` and `/ws` are on that same origin. Only the Google Fonts origins
-    and `data:` images are added. Plugins are blocked and no other site can frame the app.
+    inline or `eval` code. `/api` and `/ws` are on that same origin. The font is part of
+    the build (GPW-233); only `data:` images are added. Plugins are blocked and no other site can frame the app.
     Every E2E test fails if a page reports a violation (`apps/web/e2e/fixtures.ts`).
   - The build adds the same policy as a `<meta>` tag (`apps/web/src/csp.ts`, ADR-0004), because the
     Android and desktop apps load the files without Nginx. Its `connect-src` also allows the API Gateway
