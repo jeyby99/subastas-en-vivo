@@ -136,7 +136,7 @@ On the server, the first boot log is `/var/log/live-auctions-bootstrap.log`, and
 
 ## Use a server that already exists
 
-To keep the current QA server (the one the pipeline deploys to today), set `ExistingInstanceId` to its instance ID. The stack then creates everything except the server and the Elastic IP, and two steps stay manual (the **AWS environment** workflow does both):
+To keep the current QA server (the first server of the lab), set `ExistingInstanceId` to its instance ID. The stack then creates everything except the server and the Elastic IP, and two steps stay manual (the **AWS environment** workflow does both):
 
 1. **EC2 > Instances > the server > Actions > Security > Change security groups**: add the `InstanceSecurityGroup` output (`live-auctions-qa-server`). Then remove the old rules that open the web port to the internet, so only the load balancer reaches the containers.
 2. Connect to the server and run the bootstrap script with the `CorsOrigins` output:
@@ -148,11 +148,9 @@ To keep the current QA server (the one the pipeline deploys to today), set `Exis
 
    The script replaces the single web container `live-auctions-web-qa` of the first pipeline with the Compose stack, on the same port. A server with less than 4 GiB of memory gets a 2 GiB swap file.
 
-## Connect the pipeline
+## Deploy a release to the server
 
-The CD pipeline ([docs/ci-cd](../../docs/ci-cd/README.md)) reaches the server over SSH. After creating a new server, a repository admin updates the GitHub environment (`qa` or `production`): secret `EC2_HOST` = `InstancePublicIp` output, variable `PUBLIC_URL` = `LoadBalancerUrl` output. `APP_PORT` stays 8091 (QA) or 8092 (PROD).
-
-GitHub-hosted runners do not have fixed IPs, so SSH limited to the team IPs blocks the deploy job. Until the pipeline deploys another way (for example by opening port 22 to the runner's IP for the duration of the job with the AWS keys in GitHub secrets, or with Systems Manager), add a temporary SSH rule in the server's security group before a deployment and remove it afterwards.
+Since GPW-196 the CI/CD pipeline deploys QA and PROD to [Elastic Beanstalk](../beanstalk/README.md), not to these servers. To put a release here, connect over SSH and run [`deploy-web.sh`](../deploy/deploy-web.sh) as shown in [infra/README.md](../README.md#roll-back).
 
 Once the server runs the Compose stack, `deploy-web.sh` deploys through it: it sets `IMAGE_TAG` in `/opt/live-auctions/<env>.env` to the new `sha-<commit>` tag, so the web app and the API move to the same release, checks `/health` and `/api/auctions`, and goes back to the previous tag if the check fails. On a server without the stack it still runs the web image alone.
 

@@ -1,0 +1,85 @@
+---
+// Astro and React together: Astro reads the auctions and optimizes the photos at build time, then
+// passes them as props to the React island, which filters them in the browser.
+import { getImage } from 'astro:assets';
+import { getCollection } from 'astro:content';
+import AuctionExplorer from './AuctionExplorer';
+import Section from './Section.astro';
+
+const live = await getCollection('liveAuctions');
+const isLive = live.length > 0;
+const entries = isLive
+  ? live.map(({ id, data }) => ({ id, ...data, photo: data.imageUrl }))
+  : (await getCollection('sampleAuctions')).map(({ id, data }) => ({ id, ...data }));
+
+const auctions = await Promise.all(
+  entries.map(async ({ id, title, category, startingPrice, photo }) => {
+    const image = await getImage({ src: photo, width: 600, height: 450, format: 'webp' });
+    return { id, title, category, startingPrice, photo: image.src };
+  }),
+);
+---
+
+<Section
+  id="auctions"
+  title={isLive ? 'From our auctions' : 'What you can bid on'}
+  intro={isLive
+    ? 'Items published on Live Auctions, read from our API when this page was built.'
+    : 'Sample items that show how auctions look on Live Auctions.'}
+  stacked
+>
+  <div class="explorer">
+    <AuctionExplorer client:visible auctions={auctions} />
+  </div>
+</Section>
+
+<style>
+  .explorer :global(.auction-filters) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+
+  .explorer :global(.auction-filters button) {
+    background: var(--surface);
+    color: var(--ink);
+    font: inherit;
+    border: 1px solid var(--muted);
+    border-radius: 999px;
+    padding: 8px 16px;
+    cursor: pointer;
+  }
+
+  .explorer :global(.auction-filters button[aria-pressed='true']) {
+    background: var(--navy);
+    color: var(--on-navy);
+  }
+
+  .explorer :global(.auction-list) {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: 16px;
+    grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+  }
+
+  .explorer :global(.auction-list li) {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    overflow: hidden;
+  }
+
+  .explorer :global(.auction-list img) {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .explorer :global(.auction-list h3),
+  .explorer :global(.auction-list p) {
+    margin: 12px 16px;
+  }
+</style>

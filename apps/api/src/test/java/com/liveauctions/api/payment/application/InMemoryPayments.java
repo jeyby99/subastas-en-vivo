@@ -31,6 +31,8 @@ final class InMemoryPayments implements PaymentAttempts, ProviderEvents, Auction
 
     /** Auction id → its WON bid; auctions not here are open, without a winner, or already paid. */
     final Map<UUID, WinningBid> winningBids = new HashMap<>();
+    /** Auction id → its closing time, for the auctions that closed with a winner. */
+    final Map<UUID, Instant> closedAt = new HashMap<>();
     final Map<UUID, PaymentAttempt> attempts = new LinkedHashMap<>();
     final Set<String> events = new HashSet<>();
     final Map<UUID, Long> auctionVersions = new HashMap<>();
@@ -82,6 +84,17 @@ final class InMemoryPayments implements PaymentAttempts, ProviderEvents, Auction
         return attempts.values().stream()
                 .filter(a -> a.status() == PaymentStatus.PENDING && !a.isSent() && !sendErrors.containsKey(a.id())
                         && a.createdAt().isBefore(createdBefore))
+                .limit(limit)
+                .toList();
+    }
+
+    @Override
+    public List<UUID> findWithoutAttempt(Instant closedAfter, Instant closedBefore, int limit) {
+        return winningBids.values().stream()
+                .filter(bid -> closedAt.get(bid.auctionId()).isAfter(closedAfter)
+                        && closedAt.get(bid.auctionId()).isBefore(closedBefore)
+                        && attempts.values().stream().noneMatch(a -> a.bidId().equals(bid.bidId())))
+                .map(WinningBid::auctionId)
                 .limit(limit)
                 .toList();
     }

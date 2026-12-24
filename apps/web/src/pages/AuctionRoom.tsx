@@ -14,10 +14,15 @@ import { keys, useAuction, useBidHistory, useClosingFallback, useNow, useWatchAu
 import { auctionResult } from '../lib/result';
 import { useSession } from '../lib/session';
 
+/** One room per auction: the key drops the notices and the bid attempt of the previous room. */
 export function AuctionRoom() {
   const { id = '' } = useParams();
-  const { data: auction, isPending, isError } = useAuction(id);
-  const { data: history = [] } = useBidHistory(id);
+  return <Room key={id} id={id} />;
+}
+
+function Room({ id }: { id: string }) {
+  const { data: auction, isPending, error, refetch } = useAuction(id);
+  const { data: history } = useBidHistory(id);
   useWatchAuction(id);
   const { user } = useSession();
   const now = useNow();
@@ -44,11 +49,22 @@ export function AuctionRoom() {
   }, [toast]);
 
   if (isPending) return <p className="muted">Cargando subasta…</p>;
-  if (isError || !auction) {
+  if (isApiError(error) && error.code === 'NOT_FOUND') {
     return (
       <div className="empty">
         <p>Esta subasta no existe.</p>
         <Link to="/subastas">Volver a las subastas</Link>
+      </div>
+    );
+  }
+  // A failed reload keeps the last data, so an open room (and the bid being sent in it) stays on screen.
+  if (!auction) {
+    return (
+      <div className="empty">
+        <p>No pudimos cargar la subasta.</p>
+        <button className="btn btn-secondary" type="button" onClick={() => void refetch()}>
+          Reintentar
+        </button>
       </div>
     );
   }
@@ -113,7 +129,8 @@ interface Toast {
 
 interface BidPanelProps {
   auction: Auction;
-  history: Bid[];
+  /** Undefined until it loads: only an empty list means that there are no bids. */
+  history: Bid[] | undefined;
   user: User | null;
   now: number;
   /** False while the room may show a stale price: bidding waits until the connection is back (GPW-78). */
@@ -127,6 +144,20 @@ function describedBy(invalidAmount: boolean, failedBid: boolean): string | undef
   return ids.length > 0 ? ids.join(' ') : undefined;
 }
 
+/** Shown instead of the bid history while it loads or when it could not be loaded. */
+function HistoryPending({ auctionId }: { auctionId: string }) {
+  const { isError, refetch } = useBidHistory(auctionId);
+  if (!isError) return <p className="bid-note">Cargando pujas…</p>;
+  return (
+    <div className="history-error">
+      <p className="bid-note">No pudimos cargar las pujas.</p>
+      <button className="btn btn-secondary btn-sm" type="button" onClick={() => void refetch()}>
+        Reintentar
+      </button>
+    </div>
+  );
+}
+
 /** Organisms / Bid Panel. States: Open, Pending, Leading, Outbid, Won, Closed. */
 function BidPanel({ auction, history, user, now, online, onResult }: BidPanelProps) {
   const { token } = useSession();
@@ -138,7 +169,7 @@ function BidPanel({ auction, history, user, now, online, onResult }: BidPanelPro
   const closed = result.kind !== 'live' && result.kind !== 'ending';
   const isSeller = user?.id === auction.sellerId;
   const leading = !!user && auction.leaderId === user.id;
-  const myLastBid = user ? history.find((bid) => bid.bidderId === user.id) : undefined;
+  const myLastBid = user ? history?.find((bid) => bid.bidderId === user.id) : undefined;
 
   const form = useForm<{ amount: number }>({ defaultValues: { amount: minimum } });
   const { register, handleSubmit, setValue, setFocus, formState } = form;
@@ -295,7 +326,9 @@ function BidPanel({ auction, history, user, now, online, onResult }: BidPanelPro
 
       <section className="history">
         <h2>Historial de pujas</h2>
-        {history.length === 0 ? (
+        {!history ? (
+          <HistoryPending auctionId={auction.id} />
+        ) : history.length === 0 ? (
           <p className="bid-note">Aún no hay pujas. ¡Sé el primero!</p>
         ) : (
           <ol>

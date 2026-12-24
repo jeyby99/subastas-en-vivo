@@ -39,9 +39,22 @@ jobs:
         with:
           node-version: 22
 
+      - uses: docker/setup-buildx-action@v4
+
+      # Reuses the layers that ci-cd.yml stores from dev, Maven and the dependencies included. Without
+      # them every run downloads everything again, and Maven Central answers 429 (too many requests).
+      # The tag is the name that Compose gives to the api service of infra/compose.local.yml.
+      - name: Build the API image
+        uses: docker/build-push-action@v7
+        with:
+          context: apps/api
+          tags: live-auctions-local-api
+          load: true
+          cache-from: type=gha,scope=api-image
+
       - name: Start PostgreSQL and the API (Docker Compose)
         # --wait returns when the database and the API report healthy (/actuator/health).
-        run: docker compose -f infra/compose.local.yml up --build --detach --wait --wait-timeout 300
+        run: docker compose -f infra/compose.local.yml up --no-build --detach --wait --wait-timeout 300
 
       - name: Run the collection with Newman
         run: |
@@ -49,8 +62,16 @@ jobs:
           npx --yes newman@6 run docs/api/postman/live-auctions.postman_collection.json \
             --environment docs/api/postman/local.postman_environment.json \
             --env-var baseUrl=http://localhost:8081 \
-            --folder "1. Accounts" --folder "2. Catalog" --folder "3. Bidding" --folder "4. Closed auction" \
+            --folder "1. Accounts" --folder "2. Catalog" --folder "3. Bidding" --folder "4. Closed auction" --folder "6. Payments webhook and health" \
             --reporters cli,junit --reporter-junit-export newman/results.xml
+
+      # GPW-220: the business flow from sign-in to payment. It waits for an auction to close (90 seconds).
+      - name: Run the full flow with Newman
+        run: |
+          npx --yes newman@6 run docs/api/postman/full-flow.postman_collection.json \
+            --environment docs/api/postman/local.postman_environment.json \
+            --env-var baseUrl=http://localhost:8081 \
+            --reporters cli,junit --reporter-junit-export newman/full-flow.xml
 
       - name: Show the API logs
         if: failure()

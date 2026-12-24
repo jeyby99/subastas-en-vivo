@@ -117,3 +117,13 @@ describe('http mode', () => {
     expect(has('details.presenter')).toBe(false);
   });
 });
+
+describe('version on screen (GPW-197)', () => {
+  it('shows the release version in the footer without a session', async () => {
+    vi.stubEnv('VITE_APP_VERSION', '1.1.0-qa.300');
+    await renderApp('http', '/ingresar');
+
+    await waitFor(() => has('main h1'));
+    expect(container.querySelector('footer')?.textContent).toBe('Versión 1.1.0-qa.300');
+  });
+});

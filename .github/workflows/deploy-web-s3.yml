@@ -31,6 +31,10 @@ on:
         description: Vite mode of the build (qa or production)
         required: true
         type: string
+      app-version:
+        description: Release version shown in the footer of the app (GPW-197)
+        required: true
+        type: string
       public-url:
         description: HTTPS address of the distribution, checked after the upload
         required: true
@@ -80,9 +84,10 @@ jobs:
         run: npm run build -w live-auctions-web -- --mode ${{ inputs.vite-mode }}
         env:
           VITE_RELEASE: ${{ github.sha }}
+          VITE_APP_VERSION: ${{ inputs.app-version }}
 
       - name: Get temporary AWS credentials (OIDC)
-        uses: aws-actions/configure-aws-credentials@v5
+        uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ inputs.aws-role-arn }}
           role-session-name: gh-${{ github.run_id }}

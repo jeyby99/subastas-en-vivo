@@ -1,0 +1,378 @@
+{
+  "info": {
+    "_postman_id": "40c44cfa-3128-5b9f-a59d-85b70812b9d1",
+    "name": "Live Auctions - Full flow",
+    "description": "The whole business flow in order, from sign-in to payment (GPW-220): two buyers bid on the auction of a seller, the auction closes and the winner is charged. Run it from top to bottom; each step takes its data from the step before. It takes about 90 seconds.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {"name": "1. Accounts and sign-in", "item": [
+      {
+        "id": "b13baa2b-f3ab-5877-952e-66d3aa12d5db",
+        "name": "Register the seller",
+        "request": {
+          "method": "POST",
+          "header": [{"key": "Accept", "value": "application/json"}, {"key": "Content-Type", "value": "application/json"}],
+          "url": "{{baseUrl}}/api/auth/register",
+          "description": "Creates the seller of this run. Later steps use the id of this answer.",
+          "body": {"mode": "raw", "raw": "{\n  \"displayName\": \"Flow Seller\",\n  \"email\": \"seller.{{runId}}@example.test\",\n  \"password\": \"{{runPassword}}\",\n  \"city\": \"Quito\"\n}", "options": {"raw": {"language": "json"}}}
+        },
+        "event": [
+          {"listen": "prerequest", "script": {"type": "text/javascript", "exec": [
+            "// A new run starts here: new users, so the flow can run again on the same database.",
+            "const runId = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);",
+            "pm.collectionVariables.set('runId', runId);",
+            "pm.collectionVariables.set('runPassword', pm.environment.get('testPassword') || 'Pm-' + pm.variables.replaceIn('{{$guid}}'));"
+          ]}},
+          {"listen": "test", "script": {"type": "text/javascript", "exec": [
+            "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+            "const body = pm.response.json();",
+            "pm.test('Returns the new user', () => pm.expect(body.user.email).to.eql(`seller.${pm.collectionVariables.get('runId')}@example.test`));",
+            "pm.collectionVariables.set('sellerId', body.user.id);"
+          ]}}
+        ]
+      },
+      {
+        "id": "d6619b8b-de73-5de5-bd9e-edae5a22f28c",
+        "name": "Register the first buyer, Ana",
+        "request": {
+          "method": "POST",
+          "header": [{"key": "Accept", "value": "application/json"}, {"key": "Content-Type", "value": "application/json"}],
+          "url": "{{baseUrl}}/api/auth/register",
+          "description": "Creates Ana, the first buyer of this run. Later steps use the id of this answer.",
+          "body": {"mode": "raw", "raw": "{\n  \"displayName\": \"Flow Ana\",\n  \"email\": \"ana.{{runId}}@example.test\",\n  \"password\": \"{{runPassword}}\",\n  \"city\": \"Quito\"\n}", "options": {"raw": {"language": "json"}}}
+        },
+        "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": [
+          "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+          "const body = pm.response.json();",
+          "pm.test('Returns the new user', () => pm.expect(body.user.email).to.eql(`ana.${pm.collectionVariables.get('runId')}@example.test`));",
+          "pm.collectionVariables.set('anaId', body.user.id);"
+        ]}}]
+      },
+      {
+        "id": "0c2df4ab-d114-53fb-bb15-1df75b0bc7b9",
+        "name": "Register the second buyer, Luis",
+        "request": {
+          "method": "POST",
+          "header": [{"key": "Accept", "value": "application/json"}, {"key": "Content-Type", "value": "application/json"}],
+          "url": "{{baseUrl}}/api/auth/register",
+          "description": "Creates Luis, the second buyer of this run. Later steps use the id of this answer.",
+          "body": {"mode": "raw", "raw": "{\n  \"displayName\": \"Flow Luis\",\n  \"email\": \"luis.{{runId}}@example.test\",\n  \"password\": \"{{runPassword}}\",\n  \"city\": \"Quito\"\n}", "options": {"raw": {"language": "json"}}}
+        },
+        "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": [
+          "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+          "const body = pm.response.json();",
+          "pm.test('Returns the new user', () => pm.expect(body.user.email).to.eql(`luis.${pm.collectionVariables.get('runId')}@example.test`));",
+          "pm.collectionVariables.set('luisId', body.user.id);"
+        ]}}]
+      },
+      {
+        "id": "e5ae0806-855f-59ce-9c43-af886a83976d",
+        "name": "Sign in as the seller",
+        "request": {
+          "method": "POST",
+          "header": [{"key": "Accept", "value": "application/json"}, {"key": "Content-Type", "value": "application/json"}],
+          "url": "{{baseUrl}}/api/auth/login",
+          "description": "Saves the JWT of the seller. The next steps send it as `Authorization: Bearer`.",
+          "body": {"mode": "raw", "raw": "{\n  \"email\": \"seller.{{runId}}@example.test\",\n  \"password\": \"{{runPassword}}\"\n}", "options": {"raw": {"language": "json"}}}
+        },
+        "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": [
+          "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+          "const body = pm.response.json();",
+          "pm.test('Returns the token of the same user', () => {",
+          "    pm.expect(body.token).to.be.a('string').and.not.empty;",
+          "    pm.expect(body.user.id).to.eql(pm.collectionVariables.get('sellerId'));",
+          "});",
+          "pm.collectionVariables.set('sellerToken', body.token);"
+        ]}}]
+      },
+      {
+        "id": "55531300-cfb8-5f9f-9f29-fb38b07d2f3a",
+        "name": "Sign in as Ana",
+        "request": {
+          "method": "POST",
+          "header": [{"key": "Accept", "value": "application/json"}, {"key": "Content-Type", "value": "application/json"}],
+          "url": "{{baseUrl}}/api/auth/login",
+          "description": "Saves the JWT of Ana. The next steps send it as `Authorization: Bearer`.",
+          "body": {"mode": "raw", "raw": "{\n  \"email\": \"ana.{{runId}}@example.test\",\n  \"password\": \"{{runPassword}}\"\n}", "options": {"raw": {"language": "json"}}}
+        },
+        "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": [
+          "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+          "const body = pm.response.json();",
+          "pm.test('Returns the token of the same user', () => {",
+          "    pm.expect(body.token).to.be.a('string').and.not.empty;",
+          "    pm.expect(body.user.id).to.eql(pm.collectionVariables.get('anaId'));",
+          "});",
+          "pm.collectionVariables.set('anaToken', body.token);"
+        ]}}]
+      },
+      {
+        "id": "09a6aaea-f650-54bf-bff5-f27ff9acd1d4",
+        "name": "Sign in as Luis",
+        "request": {
+          "method": "POST",
+          "header": [{"key": "Accept", "value": "application/json"}, {"key": "Content-Type", "value": "application/json"}],
+          "url": "{{baseUrl}}/api/auth/login",
+          "description": "Saves the JWT of Luis. The next steps send it as `Authorization: Bearer`.",
+          "body": {"mode": "raw", "raw": "{\n  \"email\": \"luis.{{runId}}@example.test\",\n  \"password\": \"{{runPassword}}\"\n}", "options": {"raw": {"language": "json"}}}
+        },
+        "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": [
+          "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+          "const body = pm.response.json();",
+          "pm.test('Returns the token of the same user', () => {",
+          "    pm.expect(body.token).to.be.a('string').and.not.empty;",
+          "    pm.expect(body.user.id).to.eql(pm.collectionVariables.get('luisId'));",
+          "});",
+          "pm.collectionVariables.set('luisToken', body.token);"
+        ]}}]
+      }
+    ]},
+    {"name": "2. Publish the auction", "item": [
+      {
+        "id": "fa1aec4c-72da-51ef-8227-20fbaf5fff3a",
+        "name": "The seller publishes an auction",
+        "request": {
+          "method": "POST",
+          "header": [{"key": "Accept", "value": "application/json"}, {"key": "Content-Type", "value": "application/json"}, {"key": "Authorization", "value": "Bearer {{sellerToken}}"}],
+          "url": "{{baseUrl}}/api/auctions",
+          "description": "The auction closes 75 seconds later, so the flow can show the closing. The minimum the API accepts is one minute.",
+          "body": {
+            "mode": "raw",
+            "raw": "{\n  \"title\": \"Flow camera {{runId}}\",\n  \"description\": \"Published by the full flow of GPW-220.\",\n  \"category\": \"CAMERAS\",\n  \"startingPrice\": 120,\n  \"closesAt\": \"{{closesAt}}\",\n  \"imageUrl\": null\n}",
+            "options": {"raw": {"language": "json"}}
+          }
+        },
+        "event": [
+          {"listen": "prerequest", "script": {
+            "type": "text/javascript",
+            "exec": ["pm.collectionVariables.set('closesAt', new Date(Date.now() + 75 * 1000).toISOString());"]
+          }},
+          {"listen": "test", "script": {"type": "text/javascript", "exec": [
+            "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+            "const body = pm.response.json();",
+            "pm.test('Opens at the starting price, with no bids', () => {",
+            "    pm.expect(body.status).to.eql('OPEN');",
+            "    pm.expect(Number(body.currentPrice)).to.eql(120);",
+            "    pm.expect(body.bidCount).to.eql(0);",
+            "    pm.expect(body.sellerId).to.eql(pm.collectionVariables.get('sellerId'));",
+            "});",
+            "pm.collectionVariables.set('auctionId', body.id);"
+          ]}}
+        ]
+      },
+      {
+        "id": "955b8043-febf-5a48-928e-b42f47ee2c55",
+        "name": "The buyers find it in the catalog",
+        "request": {"method": "GET", "header": [{"key": "Accept", "value": "application/json"}], "url": "{{baseUrl}}/api/auctions?status=OPEN&q={{runId}}", "description": "Public search, with no token."},
+        "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": [
+          "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+          "const body = pm.response.json();",
+          "pm.test('Finds only the auction of this run', () => pm.expect(body.map((a) => a.id)).to.eql([pm.collectionVariables.get('auctionId')]));"
+        ]}}]
+      }
+    ]},
+    {"name": "3. Bidding", "item": [
+      {
+        "id": "94972a77-4092-5208-aa10-34893eaea1eb",
+        "name": "Ana places the first bid",
+        "request": {
+          "method": "POST",
+          "header": [{"key": "Accept", "value": "application/json"}, {"key": "Content-Type", "value": "application/json"}, {"key": "Authorization", "value": "Bearer {{anaToken}}"}, {"key": "Idempotency-Key", "value": "{{anaBidKey}}"}],
+          "url": "{{baseUrl}}/api/auctions/{{auctionId}}/bids",
+          "description": "The first bid may equal the starting price.",
+          "body": {"mode": "raw", "raw": "{\n  \"amount\": 120\n}", "options": {"raw": {"language": "json"}}}
+        },
+        "event": [
+          {"listen": "prerequest", "script": {
+            "type": "text/javascript",
+            "exec": ["pm.collectionVariables.set('anaBidKey', pm.variables.replaceIn('{{$guid}}'));"]
+          }},
+          {"listen": "test", "script": {"type": "text/javascript", "exec": [
+            "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+            "const body = pm.response.json();",
+            "pm.test('Ana leads with 120', () => {",
+            "    pm.expect(body.status).to.eql('ACCEPTED');",
+            "    pm.expect(Number(body.amount)).to.eql(120);",
+            "    pm.expect(body.bidderId).to.eql(pm.collectionVariables.get('anaId'));",
+            "});",
+            "pm.collectionVariables.set('anaBidId', body.id);"
+          ]}}
+        ]
+      },
+      {
+        "id": "3f021ed8-c2d0-5abb-b5c7-f8756d70f199",
+        "name": "Luis reads the price before bidding",
+        "request": {"method": "GET", "header": [{"key": "Accept", "value": "application/json"}], "url": "{{baseUrl}}/api/auctions/{{auctionId}}", "description": "The next bid is `currentPrice + minimumRaise`; the flow takes both from this answer."},
+        "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": [
+          "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+          "const body = pm.response.json();",
+          "pm.test('Shows the bid of Ana', () => {",
+          "    pm.expect(Number(body.currentPrice)).to.eql(120);",
+          "    pm.expect(body.leaderId).to.eql(pm.collectionVariables.get('anaId'));",
+          "});",
+          "pm.collectionVariables.set('luisAmount', Number(body.currentPrice) + Number(body.minimumRaise));"
+        ]}}]
+      },
+      {
+        "id": "76d77b29-fc2a-5c0d-a4fb-f073ac899882",
+        "name": "Luis outbids Ana",
+        "request": {
+          "method": "POST",
+          "header": [{"key": "Accept", "value": "application/json"}, {"key": "Content-Type", "value": "application/json"}, {"key": "Authorization", "value": "Bearer {{luisToken}}"}, {"key": "Idempotency-Key", "value": "{{luisBidKey}}"}],
+          "url": "{{baseUrl}}/api/auctions/{{auctionId}}/bids",
+          "description": "Uses the amount calculated in the step before.",
+          "body": {"mode": "raw", "raw": "{\n  \"amount\": {{luisAmount}}\n}", "options": {"raw": {"language": "json"}}}
+        },
+        "event": [
+          {"listen": "prerequest", "script": {
+            "type": "text/javascript",
+            "exec": ["pm.collectionVariables.set('luisBidKey', pm.variables.replaceIn('{{$guid}}'));"]
+          }},
+          {"listen": "test", "script": {"type": "text/javascript", "exec": [
+            "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+            "const body = pm.response.json();",
+            "pm.test('Luis leads with the new amount', () => {",
+            "    pm.expect(Number(body.amount)).to.eql(Number(pm.collectionVariables.get('luisAmount')));",
+            "    pm.expect(body.bidderId).to.eql(pm.collectionVariables.get('luisId'));",
+            "});",
+            "pm.collectionVariables.set('luisBidId', body.id);"
+          ]}}
+        ]
+      },
+      {
+        "id": "7f901060-595a-56ff-8fdc-3d530e786a81",
+        "name": "Luis repeats the same bid (idempotency)",
+        "request": {
+          "method": "POST",
+          "header": [{"key": "Accept", "value": "application/json"}, {"key": "Content-Type", "value": "application/json"}, {"key": "Authorization", "value": "Bearer {{luisToken}}"}, {"key": "Idempotency-Key", "value": "{{luisBidKey}}"}],
+          "url": "{{baseUrl}}/api/auctions/{{auctionId}}/bids",
+          "description": "Same `Idempotency-Key`, as when the network fails and the app sends the bid again. The API answers `200` with the first bid and creates nothing (ADR-0002).",
+          "body": {"mode": "raw", "raw": "{\n  \"amount\": {{luisAmount}}\n}", "options": {"raw": {"language": "json"}}}
+        },
+        "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": [
+          "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+          "pm.test('Returns the same bid', () => pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get('luisBidId')));"
+        ]}}]
+      },
+      {
+        "id": "7215c14b-b51a-5e1d-ba20-4c8a25061cb4",
+        "name": "The auction shows two bids and Luis in front",
+        "request": {"method": "GET", "header": [{"key": "Accept", "value": "application/json"}], "url": "{{baseUrl}}/api/auctions/{{auctionId}}", "description": "The repeated bid was not counted."},
+        "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": [
+          "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+          "const body = pm.response.json();",
+          "pm.test('Two bids, Luis leads', () => {",
+          "    pm.expect(body.bidCount).to.eql(2);",
+          "    pm.expect(body.leaderId).to.eql(pm.collectionVariables.get('luisId'));",
+          "    pm.expect(Number(body.currentPrice)).to.eql(Number(pm.collectionVariables.get('luisAmount')));",
+          "});"
+        ]}}]
+      }
+    ]},
+    {"name": "4. Closing, winner and payment", "item": [
+      {
+        "id": "69a666b3-462d-52cd-82f4-f751b8fb3701",
+        "name": "The auction closes and Luis wins",
+        "request": {
+          "method": "GET",
+          "header": [{"key": "Accept", "value": "application/json"}],
+          "url": "{{baseUrl}}/api/auctions/{{auctionId}}",
+          "description": "Waits until the closing time plus 4 seconds. The server closes the auction by itself (GPW-130); no client asks for it."
+        },
+        "event": [
+          {"listen": "prerequest", "script": {"type": "text/javascript", "exec": [
+            "const wait = new Date(pm.collectionVariables.get('closesAt')).getTime() - Date.now() + 4000;",
+            "setTimeout(() => {}, Math.max(wait, 0));"
+          ]}},
+          {"listen": "test", "script": {"type": "text/javascript", "exec": [
+            "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+            "const body = pm.response.json();",
+            "pm.test('Is closed and Luis is the winner', () => {",
+            "    pm.expect(body.status).to.eql('CLOSED');",
+            "    pm.expect(body.winner.id).to.eql(pm.collectionVariables.get('luisId'));",
+            "    pm.expect(body.winnerBidId).to.eql(pm.collectionVariables.get('luisBidId'));",
+            "});",
+            "pm.test('The final price is the winning bid', () => pm.expect(Number(body.finalPrice)).to.eql(Number(pm.collectionVariables.get('luisAmount'))));"
+          ]}}
+        ]
+      },
+      {
+        "id": "caa14a66-46fc-5c1a-873d-0f697dbdf17e",
+        "name": "The bids are won and lost",
+        "request": {"method": "GET", "header": [{"key": "Accept", "value": "application/json"}], "url": "{{baseUrl}}/api/auctions/{{auctionId}}/bids", "description": "The leading bid becomes `WON` and the other one `LOST`."},
+        "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": [
+          "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+          "const status = Object.fromEntries(pm.response.json().map((b) => [b.id, b.status]));",
+          "pm.test('Luis WON and Ana LOST', () => pm.expect(status).to.eql({",
+          "    [pm.collectionVariables.get('luisBidId')]: 'WON',",
+          "    [pm.collectionVariables.get('anaBidId')]: 'LOST',",
+          "}));"
+        ]}}]
+      },
+      {
+        "id": "2705051a-f2db-5dc1-972e-e0f7186062db",
+        "name": "A late bid is rejected",
+        "request": {
+          "method": "POST",
+          "header": [{"key": "Accept", "value": "application/json"}, {"key": "Content-Type", "value": "application/json"}, {"key": "Authorization", "value": "Bearer {{anaToken}}"}, {"key": "Idempotency-Key", "value": "{{lateBidKey}}"}],
+          "url": "{{baseUrl}}/api/auctions/{{auctionId}}/bids",
+          "description": "The server clock decides, not the clock of the client.",
+          "body": {"mode": "raw", "raw": "{\n  \"amount\": 999\n}", "options": {"raw": {"language": "json"}}}
+        },
+        "event": [
+          {"listen": "prerequest", "script": {
+            "type": "text/javascript",
+            "exec": ["pm.collectionVariables.set('lateBidKey', pm.variables.replaceIn('{{$guid}}'));"]
+          }},
+          {"listen": "test", "script": {"type": "text/javascript", "exec": [
+            "pm.test('Status is 409', () => pm.response.to.have.status(409));",
+            "pm.test('Error code is AUCTION_CLOSED', () => pm.expect(pm.response.json().code).to.eql('AUCTION_CLOSED'));"
+          ]}}
+        ]
+      },
+      {
+        "id": "37f839fc-8a7a-591f-bff8-84629118b99f",
+        "name": "Payment result",
+        "request": {
+          "method": "GET",
+          "header": [{"key": "Accept", "value": "application/json"}],
+          "url": "{{baseUrl}}/api/auctions/{{auctionId}}",
+          "description": "The server charges the winner with Stripe in test mode; no client calls a payment endpoint. With payments off (the local stack without Stripe keys, and CI) `paymentStatus` stays `null`. With payments on, this step waits 8 seconds for Stripe's answer."
+        },
+        "event": [
+          {"listen": "prerequest", "script": {
+            "type": "text/javascript",
+            "exec": ["setTimeout(() => {}, 8000);"]
+          }},
+          {"listen": "test", "script": {"type": "text/javascript", "exec": [
+            "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+            "const body = pm.response.json();",
+            "const outcome = { SUCCEEDED: 'SOLD' }[body.paymentStatus] || 'PENDING';",
+            "pm.test(`Payment is ${body.paymentStatus || 'off in this environment'}, outcome ${outcome}`, () => {",
+            "    pm.expect(body.paymentStatus).to.be.oneOf([null, 'PENDING', 'SUCCEEDED', 'FAILED']);",
+            "    pm.expect(body.outcome).to.eql(outcome);",
+            "});"
+          ]}}
+        ]
+      }
+    ]}
+  ],
+  "variable": [
+    {"key": "runId", "value": ""},
+    {"key": "runPassword", "value": ""},
+    {"key": "sellerId", "value": ""},
+    {"key": "anaId", "value": ""},
+    {"key": "luisId", "value": ""},
+    {"key": "sellerToken", "value": ""},
+    {"key": "anaToken", "value": ""},
+    {"key": "luisToken", "value": ""},
+    {"key": "auctionId", "value": ""},
+    {"key": "closesAt", "value": ""},
+    {"key": "anaBidKey", "value": ""},
+    {"key": "anaBidId", "value": ""},
+    {"key": "luisAmount", "value": ""},
+    {"key": "luisBidKey", "value": ""},
+    {"key": "luisBidId", "value": ""},
+    {"key": "lateBidKey", "value": ""}
+  ]
+}

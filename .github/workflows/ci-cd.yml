@@ -2,6 +2,7 @@
 #
 #   0. Version:                MAJOR.MINOR.PATCH from the pull request titles (scripts/release-version.sh)
 #   1. Quality (in parallel):  web unit tests + coverage + npm audit | API tests (Maven) | SonarCloud
+#                              | Beanstalk bundle: safe defaults for QA and PROD (GPW-170)
 #   2. Build:                  Docker images of apps/web and apps/api, built once, scanned with Trivy
 #                              and reused below
 #                              | Android APKs: QA debug, PROD release signed and verified (apps/mobile, run artifacts)
@@ -9,6 +10,7 @@
 #   3. Tests on the image:     E2E/functional (Playwright) | load (k6)
 #   4. Publish:                push the tested images to Docker Hub    (push to test or main only)
 #   5. Deploy:                 test -> QA automatically, main -> PROD after manual approval
+#                              (Elastic Beanstalk in the team AWS account, GPW-196)
 #                              | test -> the QA web app on S3 + CloudFront (GPW-138)
 #   6. Release:                GitHub release vX.Y.Z (PROD) or vX.Y.Z-qa.<run> (QA) with the APK and the
 #                              Windows app of that environment
@@ -171,6 +173,18 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # GPW-170: the Beanstalk bundle serves QA and PROD. Checks, without starting anything, that with no
+  # environment property every optional feature (Swagger UI, Stripe, Sentry) stays off, and that each
+  # value set reaches only the api container. Both Beanstalk deployments wait for it.
+  beanstalk-bundle:
+    name: Beanstalk bundle - safe defaults
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check the Compose file of QA and PROD
+        run: bash scripts/check-beanstalk-bundle.sh
+
   sonarcloud:
     name: SonarCloud analysis
     needs: web-unit-tests
@@ -220,7 +234,7 @@ jobs:
   # ---------------------------------------------------------------- 2. Build
   docker-image:
     name: Docker - build the web image
-    needs: [web-unit-tests, api-tests]
+    needs: [web-unit-tests, api-tests, version]
     runs-on: ubuntu-latest
     outputs:
       api-mode: ${{ steps.api.outputs.mode }}
@@ -257,10 +271,13 @@ jobs:
             VITE_API_MODE=${{ steps.api.outputs.mode }}
             VITE_SENTRY_DSN=${{ steps.api.outputs.sentry_dsn }}
             VITE_RELEASE=${{ github.sha }}
+            VITE_APP_VERSION=${{ needs.version.outputs.full }}
           tags: live-auctions-web:ci
           outputs: type=docker,dest=${{ runner.temp }}/web-image.tar
           cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # Pull requests read the layers of their base branch but do not store a copy of their own:
+          # the copies filled the 10 GB of Actions cache that the repository has.
+          cache-to: ${{ github.event_name != 'pull_request' && 'type=gha,mode=max' || '' }}
 
       # OWASP A03 (GPW-123): scan the image file before any job tests or pushes it.
       # The report lists every high and critical finding; the gate fails on critical
@@ -273,6 +290,7 @@ jobs:
           format: table
           output: ${{ runner.temp }}/trivy-web.txt
           exit-code: '0'
+          cache: 'false'
 
       - name: Add the Trivy report to the job summary
         run: |
@@ -292,6 +310,7 @@ jobs:
           format: table
           exit-code: '1'
           skip-setup-trivy: true
+          cache: 'false'
 
       # The same file is tested in stage 3 and pushed in stage 4:
       # what reaches Docker Hub is exactly what passed the tests.
@@ -332,7 +351,24 @@ jobs:
           tags: live-auctions-api:ci
           outputs: type=docker,dest=${{ runner.temp }}/api-image.tar
           cache-from: type=gha,scope=api-image
-          cache-to: type=gha,mode=max,scope=api-image
+          cache-to: ${{ github.event_name != 'pull_request' && 'type=gha,mode=max,scope=api-image' || '' }}
+
+      # The Trivy databases (about 1.1 GB with the Java one) are stored once a week and only from dev;
+      # pull requests to dev reuse them. Trivy replaces a database that is out of date before it
+      # scans, so an older copy does not hide a new vulnerability.
+      - name: Week of the Trivy database cache
+        id: week
+        if: steps.api.outputs.present == 'true'
+        run: echo "value=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+
+      - name: Reuse the Trivy databases
+        id: trivy-db
+        if: steps.api.outputs.present == 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: .cache/trivy
+          key: trivy-db-${{ steps.week.outputs.value }}
+          restore-keys: trivy-db-
 
       # OWASP A03 (GPW-123): scan the image file before any job tests or pushes it.
       # The report lists every high and critical finding; the gate fails on critical
@@ -346,6 +382,16 @@ jobs:
           format: table
           output: ${{ runner.temp }}/trivy-api.txt
           exit-code: '0'
+          cache: 'false'
+
+      - name: Store the Trivy databases (dev only)
+        if: >-
+          steps.api.outputs.present == 'true' && github.event_name == 'push' &&
+          github.ref_name == 'dev' && steps.trivy-db.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .cache/trivy
+          key: trivy-db-${{ steps.week.outputs.value }}
 
       - name: Add the Trivy report to the job summary
         if: steps.api.outputs.present == 'true'
@@ -367,6 +413,7 @@ jobs:
           format: table
           exit-code: '1'
           skip-setup-trivy: true
+          cache: 'false'
 
       - name: Keep the image for the push
         if: steps.api.outputs.present == 'true'
@@ -420,6 +467,8 @@ jobs:
 
       - name: Build the web app for ${{ matrix.label }} and copy it into the Android project
         run: npm run sync:${{ matrix.env }} -w live-auctions-mobile
+        env:
+          VITE_APP_VERSION: ${{ needs.version.outputs.full }} # shown in the footer (GPW-197)
 
       # QA: debug APK, as before. PROD: release APK, signed (GPW-125, OWASP A08).
       # The release key reaches only pushes to test and main: pull requests and dev never see it.
@@ -538,6 +587,7 @@ jobs:
       - name: Build the web app and package it as a portable .exe
         env:
           APP_VERSION: ${{ needs.version.outputs.full }}
+          VITE_APP_VERSION: ${{ needs.version.outputs.full }} # shown in the footer (GPW-197)
           LABEL: ${{ steps.env.outputs.label }}
         run: |
           node -e "const f='apps/desktop/package.json', fs=require('fs'), p=JSON.parse(fs.readFileSync(f)); p.version=process.env.APP_VERSION; fs.writeFileSync(f, JSON.stringify(p, null, 2) + '\n')"
@@ -693,22 +743,11 @@ jobs:
           echo "Pushed \`$REPOSITORY:$environment_tag\`, \`$REPOSITORY:$commit_tag\` and \`$REPOSITORY:$VERSION_TAG\`" >> "$GITHUB_STEP_SUMMARY"
 
   # ---------------------------------------------------------------- 5. Deploy
-  deploy-qa:
-    name: Deploy QA
-    needs: publish-image
-    if: github.ref_name == 'test'
-    uses: ./.github/workflows/deploy-web.yml
-    with:
-      environment: qa
-      image: ${{ needs.publish-image.outputs.image }}
-      container-name: live-auctions-web-qa
-    secrets: inherit
-
   # GPW-138: the same release of the web app, served from S3 through CloudFront over HTTPS.
-  # It only needs the tested build, not the SSH deployment above, so one can fail without the other.
+  # It only needs the tested build, not the Beanstalk deployment below, so one can fail without the other.
   deploy-qa-s3:
     name: Deploy QA web to S3
-    needs: [e2e-tests, load-tests]
+    needs: [e2e-tests, load-tests, version]
     if: github.event_name == 'push' && github.ref_name == 'test'
     uses: ./.github/workflows/deploy-web-s3.yml
     permissions:
@@ -717,17 +756,19 @@ jobs:
     with:
       environment: qa
       vite-mode: qa
+      app-version: ${{ needs.version.outputs.full }}
       aws-role-arn: arn:aws:iam::876875539579:role/live-auctions-web-qa-deploy
       bucket: live-auctions-web-qa-jhon1209
       distribution-id: E1GDJOQNXKQWI5
       public-url: https://d3c4b42o70et93.cloudfront.net
 
-  # GPW-139: the API image just pushed to Docker Hub, deployed on Elastic Beanstalk (PaaS). It does
-  # not depend on the lab server, so the CloudFront web app keeps an API when the lab is stopped.
+  # GPW-139, GPW-196: the images just pushed to Docker Hub, deployed on Elastic Beanstalk (PaaS) in
+  # the team AWS account. QA serves the whole app on its Elastic IP and is also the API of the
+  # CloudFront web app. Since GPW-196 the pipeline no longer deploys to the AWS Academy lab.
   deploy-api-beanstalk:
-    name: Deploy QA API to Beanstalk
-    needs: publish-image
-    if: github.event_name == 'push' && github.ref_name == 'test' && needs.publish-image.outputs.api-image != ''
+    name: Deploy QA to Beanstalk
+    needs: [publish-image, beanstalk-bundle]
+    if: github.event_name == 'push' && github.ref_name == 'test' && needs.publish-image.outputs.image != ''
     uses: ./.github/workflows/deploy-api-beanstalk.yml
     permissions:
       contents: read
@@ -736,31 +777,43 @@ jobs:
       environment: qa
       aws-role-arn: arn:aws:iam::876875539579:role/live-auctions-web-qa-deploy
       image: ${{ needs.publish-image.outputs.api-image }}
+      web-image: ${{ needs.publish-image.outputs.image }}
+      image-tag: qa
       application: live-auctions
       beanstalk-environment: live-auctions-api-qa
       bucket: elasticbeanstalk-us-east-1-876875539579
 
-  deploy-prod:
-    name: Deploy PROD
-    needs: publish-image
-    if: github.ref_name == 'main'
-    uses: ./.github/workflows/deploy-web.yml
+  # GPW-196: PROD on Beanstalk in the team AWS account, with the images built from main. The
+  # "production" environment makes the job wait for its reviewer, and its IAM role trusts only that
+  # environment, so no other branch can deploy PROD.
+  deploy-prod-beanstalk:
+    name: Deploy PROD to Beanstalk
+    needs: [publish-image, beanstalk-bundle]
+    if: github.event_name == 'push' && github.ref_name == 'main' && needs.publish-image.outputs.image != ''
+    uses: ./.github/workflows/deploy-api-beanstalk.yml
+    permissions:
+      contents: read
+      id-token: write
     with:
       environment: production
-      image: ${{ needs.publish-image.outputs.image }}
-      container-name: live-auctions-web-prod
-    secrets: inherit
+      aws-role-arn: arn:aws:iam::876875539579:role/live-auctions-prod-deploy
+      image: ${{ needs.publish-image.outputs.api-image }}
+      web-image: ${{ needs.publish-image.outputs.image }}
+      image-tag: prod
+      application: live-auctions
+      beanstalk-environment: live-auctions-prod
+      bucket: elasticbeanstalk-us-east-1-876875539579
 
   # ---------------------------------------------------------------- 6. Release
   # After a successful deployment, the APK and the Windows app of the same environment are
   # attached to a GitHub release, so testers download the build that matches QA or PROD.
   release-apps:
     name: GitHub release - attach the APK and the Windows app
-    needs: [version, android-apk, desktop-exe, deploy-qa, deploy-prod]
+    needs: [version, android-apk, desktop-exe, deploy-api-beanstalk, deploy-prod-beanstalk]
     if: >-
       always() && github.event_name == 'push' &&
       needs.android-apk.result == 'success' && needs.desktop-exe.result == 'success' &&
-      (needs.deploy-qa.result == 'success' || needs.deploy-prod.result == 'success')
+      (needs.deploy-api-beanstalk.result == 'success' || needs.deploy-prod-beanstalk.result == 'success')
     runs-on: ubuntu-latest
     permissions:
       contents: write
