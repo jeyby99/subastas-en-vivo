@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Checks the Elastic Beanstalk bundle (infra/beanstalk/docker-compose.yml) without starting it (GPW-170).
+#
+#   bash scripts/check-beanstalk-bundle.sh
+#
+# The same bundle runs QA and PROD, and each environment gives it only the environment properties it
+# has. So the bundle must be safe with nothing set:
+#
+# 1. No property set (as in PROD): the file is valid, Swagger UI is off, Stripe and Sentry are empty.
+# 2. Dummy values set (as in QA after GPW-171): each one reaches the api container, and no other.
+#
+# Needs Docker Compose and Node.js; it never contacts Docker Hub or AWS. The dummy values are not secrets.
+set -euo pipefail
+
+bundle="$(dirname "$0")/../infra/beanstalk/docker-compose.yml"
+names=(APP_DOCS_ENABLED APP_DOCS_USER APP_DOCS_PASSWORD STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET
+  SENTRY_DSN SENTRY_ENVIRONMENT APP_MONITORING_STARTUP_CHECK)
+# The properties every environment already has; their values do not matter here.
+base=(POSTGRES_DB=check POSTGRES_USER=check POSTGRES_PASSWORD=check APP_JWT_SECRET=check
+  APP_CORS_ALLOWED_ORIGINS=http://check)
+
+render() {
+  # A clean set of the GPW-170 names, so a value from the calling shell cannot hide a missing default.
+  local unset_args=()
+  for name in "${names[@]}"; do unset_args+=(-u "$name"); done
+  env "${unset_args[@]}" "${base[@]}" "$@" docker compose -f "$bundle" config --format json
+}
+
+# Compares the environment of each service with the expected values. Prints one line per mismatch.
+check() {
+  local label="$1" expected="$2"
+  EXPECTED="$expected" LABEL="$label" node -e '
+    const config = JSON.parse(require("fs").readFileSync(0, "utf8"));
+    const expected = JSON.parse(process.env.EXPECTED);
+    const names = Object.keys(expected);
+    let failed = 0;
+    for (const [service, definition] of Object.entries(config.services)) {
+      const env = definition.environment || {};
+      for (const name of names) {
+        if (service === "api") {
+          const value = env[name] ?? "<missing>";
+          if (value !== expected[name]) {
+            console.log(`::error::${process.env.LABEL}: api ${name} is "${value}", expected "${expected[name]}"`);
+            failed++;
+          }
+        } else if (name in env) {
+          console.log(`::error::${process.env.LABEL}: ${name} must reach only the api container, not ${service}`);
+          failed++;
+        }
+      }
+    }
+    if (failed) process.exit(1);
+    console.log(`${process.env.LABEL}: ok`);
+  '
+}
+
+render | check "No property set (PROD)" '{
+  "APP_DOCS_ENABLED": "false", "APP_DOCS_USER": "", "APP_DOCS_PASSWORD": "",
+  "STRIPE_SECRET_KEY": "", "STRIPE_WEBHOOK_SECRET": "",
+  "SENTRY_DSN": "", "SENTRY_ENVIRONMENT": "qa", "APP_MONITORING_STARTUP_CHECK": "false"
+}'
+
+render APP_DOCS_ENABLED=true APP_DOCS_USER=dummy-user APP_DOCS_PASSWORD=dummy-password \
+  STRIPE_SECRET_KEY=dummy-key STRIPE_WEBHOOK_SECRET=dummy-webhook \
+  SENTRY_DSN=dummy-dsn SENTRY_ENVIRONMENT=dummy-env APP_MONITORING_STARTUP_CHECK=true \
+  | check "Every property set (QA)" '{
+  "APP_DOCS_ENABLED": "true", "APP_DOCS_USER": "dummy-user", "APP_DOCS_PASSWORD": "dummy-password",
+  "STRIPE_SECRET_KEY": "dummy-key", "STRIPE_WEBHOOK_SECRET": "dummy-webhook",
+  "SENTRY_DSN": "dummy-dsn", "SENTRY_ENVIRONMENT": "dummy-env", "APP_MONITORING_STARTUP_CHECK": "true"
+}'

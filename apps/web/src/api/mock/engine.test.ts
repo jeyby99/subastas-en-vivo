@@ -46,6 +46,23 @@ describe('placeBid', () => {
     expect(failure.params).toEqual({ minimum: 105 });
   });
 
+  it.each([128.02, 128.05, 2065.93, 2621.43])('accepts %d, a valid amount with cents', (amount) => {
+    const { value } = engine.placeBid(state, { auctionId: 'auc-1', bidder: buyer, amount, idempotencyKey: 'k1', now: NOW });
+    expect(value.amount).toBe(amount);
+  });
+
+  it.each([105.001, 105.999])('rejects %d, which has more than two decimals', (amount) => {
+    const failure = error(() =>
+      engine.placeBid(state, { auctionId: 'auc-1', bidder: buyer, amount, idempotencyKey: 'k1', now: NOW }),
+    );
+    expect(failure.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('adds the minimum raise in exact cents', () => {
+    const auction = { bidCount: 1, startingPrice: 1, currentPrice: 1.06, minimumRaise: 5 };
+    expect(engine.minimumBid(auction)).toBe(6.06);
+  });
+
   it('lets the first bid match the starting price', () => {
     const { value } = engine.placeBid(state, {
       auctionId: 'auc-2',

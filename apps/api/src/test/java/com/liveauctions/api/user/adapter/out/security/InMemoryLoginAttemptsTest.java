@@ -7,7 +7,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /** The 15-minute window, with a clock the test moves by hand. */
 class InMemoryLoginAttemptsTest {
@@ -59,6 +61,24 @@ class InMemoryLoginAttemptsTest {
         now = now.plus(Duration.ofMinutes(16));
 
         assertThat(attempts.isBlocked("ana@mail.com")).isFalse();
+    }
+
+    /** Emails that never sign in are not reset, so without a cleanup they would stay until a restart. */
+    @Test
+    void dropsExpiredEmailsOnceItTracksTooMany() {
+        for (int i = 0; i <= InMemoryLoginAttempts.CLEANUP_THRESHOLD; i++) {
+            attempts.recordFailure("nobody-" + i + "@mail.com");
+        }
+        now = now.plus(Duration.ofMinutes(10));
+        failFiveTimes("ana@mail.com");
+        now = now.plus(Duration.ofMinutes(6));
+
+        attempts.recordFailure("luis@mail.com");
+
+        Map<?, ?> tracked = (Map<?, ?>) ReflectionTestUtils.getField(attempts, "failures");
+        assertThat(tracked.keySet()).extracting(Object::toString)
+                .containsExactlyInAnyOrder("ana@mail.com", "luis@mail.com");
+        assertThat(attempts.isBlocked("ana@mail.com")).isTrue();
     }
 
     @Test

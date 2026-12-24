@@ -188,7 +188,15 @@ main {
   width: 100%;
   max-width: 1240px;
   margin: 0 auto;
-  padding: var(--space-6) var(--space-4) 96px;
+  padding: var(--space-6) var(--space-4);
+}
+
+/* On phones the space below keeps the text above the fixed bottom navigation bar (.tabbar). */
+.app-footer {
+  padding: var(--space-2) var(--space-4) calc(80px + env(safe-area-inset-bottom));
+  font-size: 12px;
+  text-align: center;
+  color: var(--color-text-secondary);
 }
 
 .tabbar {
@@ -776,7 +784,9 @@ main {
 }
 
 .bid-status.pending {
-  background: var(--color-bg-inverse-raised);
+  /* Dashed gold border: "waiting for the server", unlike the solid grey of a closed auction (GPW-77). */
+  border: 1px dashed var(--color-accent-gold);
+  background: transparent;
   color: var(--color-text-inverse);
 }
 
@@ -810,6 +820,13 @@ main {
 .history h2 {
   font-size: 15px;
   margin-bottom: var(--space-2);
+}
+
+.history-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .history ol {
@@ -875,7 +892,8 @@ main {
   font-weight: 600;
 }
 
-.toast.error {
+.toast.error,
+.toast.outbid {
   border-color: var(--color-status-danger-border);
   background: var(--color-status-danger-subtle);
   color: var(--color-status-danger-text);
@@ -1189,7 +1207,11 @@ main {
 
 @media (min-width: 768px) {
   main {
-    padding: var(--space-8) var(--space-6) var(--space-12);
+    padding: var(--space-8) var(--space-6);
+  }
+
+  .app-footer {
+    padding: var(--space-2) var(--space-6) var(--space-6);
   }
 
   .navbar-inner {

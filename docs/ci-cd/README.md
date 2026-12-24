@@ -1,6 +1,6 @@
 # CI/CD with GitHub Actions
 
-Jira: GPW-103 (story US-01, GPW-59). Workflows: [`.github/workflows/ci-cd.yml`](../../.github/workflows/ci-cd.yml) and [`.github/workflows/deploy-web.yml`](../../.github/workflows/deploy-web.yml). The load balancer and API Gateway of each environment are created and deleted by hand with [`.github/workflows/aws-environment.yml`](../../.github/workflows/aws-environment.yml) (GPW-113, see [infra/aws](../../infra/aws/README.md#create-and-delete-with-github-actions)).
+Jira: GPW-103 (story US-01, GPW-59). Workflows: [`.github/workflows/ci-cd.yml`](../../.github/workflows/ci-cd.yml) and the reusable [`deploy-api-beanstalk.yml`](../../.github/workflows/deploy-api-beanstalk.yml) and [`deploy-web-s3.yml`](../../.github/workflows/deploy-web-s3.yml). QA and PROD run on Elastic Beanstalk in the team AWS account (GPW-196, see [infra/beanstalk](../../infra/beanstalk/README.md)); the pipeline no longer deploys to the AWS Academy lab. The load balancer and API Gateway of the lab are created and deleted by hand with [`.github/workflows/aws-environment.yml`](../../.github/workflows/aws-environment.yml) (GPW-113, see [infra/aws](../../infra/aws/README.md#create-and-delete-with-github-actions)).
 
 ## Pipeline
 
@@ -18,8 +18,12 @@ flowchart LR
     B --> L[3. Load test<br/>k6]
     E --> P[4. Push to<br/>Docker Hub]
     L --> P
-    P -->|branch test| QA[5. Deploy QA]
-    P -->|branch main| AP{{Manual approval}} --> PROD[5. Deploy PROD]
+    P -->|branch test| QA[5. Deploy QA<br/>Beanstalk]
+    P -->|branch main| AP{{Manual approval}} --> PROD[5. Deploy PROD<br/>Beanstalk]
+    E -->|branch test| S3[5. Deploy QA web<br/>S3 + CloudFront]
+    L --> S3
+    QA --> R[6. GitHub release<br/>APK + Windows app]
+    PROD --> R
 ```
 
 | Stage | Job | What it does | Runs on |
@@ -35,9 +39,10 @@ flowchart LR
 | 3 | `e2e-tests` | Starts that image and runs Playwright on desktop and mobile viewports: health, browse, search, deep link, sign-in and bid rules | every push and PR |
 | 3 | `load-tests` | Starts that image and runs k6 with 20 virtual users. Fails if more than 1% of requests fail or p95 > 500 ms | every push and PR |
 | 4 | `publish-image` | Pushes **the same tested images** to Docker Hub as `live-auctions-web` and `live-auctions-api`, each tagged `:qa` or `:prod`, `:sha-<commit>` and the release version (`:1.2.0` on `main`, `:1.2.0-qa.<run>` on `test`) | push to `test` or `main` |
-| 5 | `deploy-qa` | SSH to the QA server and deploy the release: through the Compose stack when the server has it (web app and API, checks `/health` and `/api/auctions`), otherwise the web container alone (checks `/health`). Rolls back to the previous release if the check fails | push to `test` |
-| 5 | `deploy-prod` | Same as QA, but the `production` environment waits for a reviewer to approve | push to `main` |
-| 6 | `release-apps` | After a successful deployment, creates the GitHub release `vX.Y.Z` (PROD) or `vX.Y.Z-qa.<run>` (QA, pre-release) with the list of changes, and attaches the APK and the Windows app of that environment | push to `test` or `main` |
+| 5 | `deploy-api-beanstalk` | Writes the `sha-<commit>` tags of the web and API images into the Beanstalk bundle, deploys it to `live-auctions-api-qa` and checks the running version, `/health` and `/api/auctions` on its fixed IP | push to `test` |
+| 5 | `deploy-qa-s3` | Builds the web app for QA, uploads it to S3 and refreshes CloudFront (HTTPS address of QA, GPW-138) | push to `test` |
+| 5 | `deploy-prod-beanstalk` | Same as `deploy-api-beanstalk`, on `live-auctions-prod`. The `production` environment waits for a reviewer to approve | push to `main` |
+| 6 | `release-apps` | After a successful Beanstalk deployment of that environment, creates the GitHub release `vX.Y.Z` (PROD) or `vX.Y.Z-qa.<run>` (QA, pre-release) with the list of changes, and attaches the APK and the Windows app of that environment | push to `test` or `main` |
 
 Pull requests run stages 1 to 3: nothing is published or deployed from a PR. The existing `PR checks` workflow still validates PR titles and branch names (except on Dependabot PRs).
 
@@ -63,7 +68,15 @@ The Android `versionCode` is `MAJOR * 1000000 + MINOR * 1000 + PATCH` (1.2.3 -> 
 
 The `version` job summary shows the version and the list of changes, and the release notes are that same list. To see the version a branch would get, run `bash scripts/release-version.sh dev 0` in Git Bash (it needs the tags: `git fetch --tags`).
 
+**On screen (GPW-197).** The footer of the web, Android and Windows apps shows that same version, so anyone can tell which release is running: `Versión 1.1.0` in PROD, `Versión 1.1.0-qa.<run>` in QA. The `docker-image`, `android-apk`, `desktop-exe` and `deploy-qa-s3` jobs pass it to the web build as `VITE_APP_VERSION`. A build without it, such as a local one, says `Versión de desarrollo`.
+
 Releases before versioning (`qa-<commit>`, `prod-<commit>`) keep their old names.
+
+### Rule for stable releases
+
+- **One release per stable version, only from `main`.** The pipeline creates it after a successful PROD deployment; nobody creates it by hand. The `-qa.<run>` pre-releases are not stable versions.
+- **Never without the instructor's approval.** The pull request `test` -> `main` is opened only after the [release checklist](../release/checklist.md) passes in QA. Only the instructor approves and merges it.
+- **Notes.** The pipeline writes the list of changes. The owner of the release then adds the known issues and the link to the sprint review.
 
 ## Dependency and image scans
 
@@ -79,6 +92,7 @@ To read the findings, open the run and then the job's **Summary**.
 
 - A failing `npm audit`: run `npm audit` locally, then `npm audit fix` (never `--force` without reading what it changes), or wait for the Dependabot PR.
 - A failing Trivy gate: rebuild on a newer base image (the Dependabot Docker PR), or update the package named in the report.
+- The Actions cache (10 GB for the whole repository): pull requests do not store Docker layers or Trivy databases, they reuse those of their base branch. The layers are stored from `dev`, `test` and `main`, and the Trivy databases once a week from `dev`. To empty it: `gh cache delete --all`; the next runs create it again.
 - Dependabot alerts and security updates are turned on in **Settings > Code security** by a repository admin.
 
 ## One-time setup (repository admin)
@@ -111,16 +125,14 @@ In SonarCloud, turn off *Automatic Analysis* for the project (Administration > A
 
 Create two environments in **Settings > Environments**:
 
-| Environment | Protection | Secrets | Variables |
-|---|---|---|---|
-| `qa` | Deployment branches: `test` only | `EC2_HOST`, `EC2_USER`, `EC2_SSH_KEY`; for the AWS environment workflow also `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` | `APP_PORT`, `PUBLIC_URL`; optional `AWS_REGION`, `AWS_INSTANCE_ID` |
-| `production` | Required reviewers (for example the instructor or the Tech Lead); deployment branches: `main` only | the same as `qa` | the same as `qa` |
+| Environment | Protection | Secrets and variables |
+|---|---|---|
+| `qa` | Deployment branches: `test` only | None for the pipeline |
+| `production` | Required reviewers (for example the instructor or the Tech Lead); deployment branches: `main` only | None for the pipeline |
 
-- `EC2_HOST`: public IP or DNS name of the server. `EC2_USER`: `ec2-user` (Amazon Linux) or `ubuntu`.
-- `EC2_SSH_KEY`: the full content of the private key (`.pem`) of that server.
-- `APP_PORT`: host port of the container, for example `8091` for QA and `8092` for PROD. Open it in the security group.
-- `PUBLIC_URL`: for example `http://<public-ip>:8091`, or the `LoadBalancerUrl` once the load balancer exists. Optional; when set, the pipeline also checks `/health` from outside.
-- `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`: the lab credentials from **AWS Details**. They expire with each AWS Academy lab session, so they are updated before each run of the AWS environment workflow.
+The deployments need no secrets in these environments. Each job gets temporary AWS credentials through OIDC, from an IAM role that trusts only its own GitHub environment: `live-auctions-web-qa-deploy` for `qa` and `live-auctions-prod-deploy` for `production`. The role, the Beanstalk environment and the bucket are inputs in `ci-cd.yml`; the database password and the JWT key are environment properties of Beanstalk.
+
+**Lab only.** The pipeline no longer uses `EC2_HOST`, `EC2_USER`, `EC2_SSH_KEY`, `APP_PORT` and `PUBLIC_URL`. Only the **AWS environment** workflow, run by hand, still reads the three `EC2_*` secrets, with `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN` (from **AWS Details**, they expire with each lab session) and the optional `AWS_REGION` and `AWS_INSTANCE_ID`. See [infra/aws](../../infra/aws/README.md#create-and-delete-with-github-actions). When the lab is closed for good, a repository admin can delete all of them.
 
 Required reviewers on a private repository need a paid GitHub plan; on a public repository they are free.
 
@@ -131,30 +143,19 @@ GPW-100, decision 3 of [the spec](../specs/GPW-100-catalog-api.md#decisions). Ev
 | Variable (repository) | Value | Used by |
 |---|---|---|
 | `VITE_API_MODE_QA` | `http` for the real API. Unset, empty or `mock`: sample data | QA web image, QA APK, QA Windows app |
-| `VITE_API_BASE_URL_QA` | `ApiGatewayUrl` of the QA stack, with its stage and no trailing `/`, for example `https://abc123.execute-api.us-east-1.amazonaws.com/qa` | QA APK and QA Windows app |
+| `VITE_API_BASE_URL_QA` | HTTPS address of the QA API, no trailing `/`: `https://grupo2qa.programacionwebuce.net` (GPW-202). The CloudFront address of GPW-170, `https://d3c4b42o70et93.cloudfront.net`, reaches the same API and also works. Not the fixed IP: it is plain HTTP, which the Android app blocks | QA APK and QA Windows app |
 | `VITE_API_MODE_PROD` | Same as QA | PROD web image, PROD APK, PROD Windows app |
-| `VITE_API_BASE_URL_PROD` | `ApiGatewayUrl` of the PROD stack, for example `https://abc123.execute-api.us-east-1.amazonaws.com/prod` | PROD APK and PROD Windows app |
+| `VITE_API_BASE_URL_PROD` | HTTPS address of the PROD API, no trailing `/`: `https://grupo2prod.programacionwebuce.net` (GPW-202). While it is unset, the PROD apps keep the sample data | PROD APK and PROD Windows app |
 
+- **QA (GPW-170):** `VITE_API_MODE_QA` is `http`. A repository admin creates `VITE_API_BASE_URL_QA` and `VITE_SENTRY_DSN_QA` (DSN of `live-auctions-web`); the next push to `test` builds the APK and the Windows app against the QA API, and the QA web image with Sentry on. Their origins (`https://localhost`, `app://web`) are already allowed by QA (GPW-196).
 - **Nothing set: every build stays in mock mode**, as in Sprint 1. Each build job writes the mode it used to its summary.
 - The browser build never gets an address: it calls `/api` and `/ws` on its own origin, and Nginx sends them to the API. So its Content-Security-Policy keeps `connect-src 'self'`, plus `https://*.sentry.io` for the error reports (GPW-142).
 - **Only the builds that deploy use `http`**: a push to `test` (QA) or `main` (PROD). Pull requests and `dev` always build with sample data, so the E2E tests, which run the web image without an API, keep their data. On a deployment build in `http` mode the E2E job skips the tests tagged `@mock-data` (list, search, detail and bid) and still runs the health, header, CSP and `/api` and `/ws` checks against the image that is pushed.
-- The apps need the address. In `http` mode without `VITE_API_BASE_URL_<env>`, an app build keeps the sample data and the job shows a warning, so the web app can use the real API before the API Gateway of that environment exists. A build fails if the address is not an `http(s)://` URL, and warns if it is not HTTPS (the Android app blocks mixed content). The CSP `<meta>` tag of ADR-0004 (GPW-126) reads the same variable, so the apps' `connect-src` allows that API origin.
+- The apps need the address. In `http` mode without `VITE_API_BASE_URL_<env>`, an app build keeps the sample data and the job shows a warning, so the web app can use the real API before the apps have an HTTPS address for that environment. A build fails if the address is not an `http(s)://` URL, and warns if it is not HTTPS (the Android app blocks mixed content). The CSP `<meta>` tag of ADR-0004 (GPW-126) reads the same variable, so the apps' `connect-src` allows that API origin.
 - Which values a run uses: the PROD ones for the web image on a push to `main`, for the PROD APK on every run, and for the Windows app on `main` and on pull requests into `main`; the QA ones everywhere else, including pull requests into `dev`.
 - They are **repository** variables, not variables of the `qa` and `production` environments, because GitHub gives environment variables only to jobs that deploy to that environment. `production` accepts only `main` and waits for a reviewer, and the PROD APK is built on every pull request, so the build jobs cannot use it.
-- Before turning `VITE_API_MODE_<env>` to `http`, the server of that environment must run the API (the Compose stack of `infra/compose.<env>.yml`), or the deployed web app gets `502` on `/api`. Running the E2E tests against the real API, so that the `@mock-data` tests also run on deployment builds, is a next step.
+- Before turning `VITE_API_MODE_<env>` to `http`, the Beanstalk environment must be running the API, or the deployed web app gets `502` on `/api`. Running the E2E tests against the real API, so that the `@mock-data` tests also run on deployment builds, is a next step.
 - The logic is in [`scripts/api-build-config.sh`](../../scripts/api-build-config.sh). To build locally with the real API, see [`apps/web/.env.example`](../../apps/web/.env.example).
-
-### Server
-
-The server needs Docker, `curl`, and the SSH user in the `docker` group. Amazon Linux 2023:
-
-```bash
-sudo dnf install -y docker
-sudo systemctl enable --now docker
-sudo usermod -aG docker ec2-user   # sign out and in again
-```
-
-The image on Docker Hub must be public, or the server must run `docker login` once.
 
 ## Monitoring (Sentry)
 
@@ -164,7 +165,7 @@ Errors of the web app (browser, Android and desktop) and of the API go to Sentry
 1. Create a Sentry organisation and two projects: `live-auctions-web` (platform *React*) and `live-auctions-api` (platform *Spring Boot*).
 2. In each project: *Settings > Client Keys (DSN)* gives the DSN. A DSN only lets someone send events to the project, but it is still kept in variables, never in the repository.
 3. Web: set the repository variables `VITE_SENTRY_DSN_QA` and `VITE_SENTRY_DSN_PROD` to the DSN of `live-auctions-web`. The next push to `test` or `main` builds it in.
-4. API: on each server, set `SENTRY_DSN` in `qa.env` or `prod.env` to the DSN of `live-auctions-api`, then restart the stack. `SENTRY_ENVIRONMENT` is already `qa` or `prod` in the Compose file.
+4. API: set the environment property `SENTRY_DSN` of the Beanstalk environment to the DSN of `live-auctions-api` (QA: GPW-171, by the account owner; see [infra/beanstalk](../../infra/beanstalk/README.md#payments-monitoring-and-api-docs-in-qa-gpw-170)). `SENTRY_ENVIRONMENT` defaults to `qa` in the Beanstalk bundle; any other environment that sets `SENTRY_DSN` sets it too. The lab Compose files (`qa.env`, `prod.env`) already set it to `qa` or `prod`.
 5. Alerts: in each project, *Alerts > Create Alert > Issues*, "A new issue is created", action "Send a notification to the team" by e-mail.
 
 **What is sent.**
@@ -175,7 +176,7 @@ Errors of the web app (browser, Android and desktop) and of the API go to Sentry
 
 **Check an environment.**
 1. Web: open the deployed app, open the browser console and run `setTimeout(() => { throw new Error('GPW-142 web check') })`.
-2. API: set `APP_MONITORING_STARTUP_CHECK=true` in `qa.env`, restart the API, then set it back to `false`. The API logs "Sentry check from live-auctions-api" at `ERROR`.
+2. API: set the environment property `APP_MONITORING_STARTUP_CHECK=true` (Beanstalk restarts the API), then set it back to `false`. The API logs "Sentry check from live-auctions-api" at `ERROR`.
 3. Both events appear in Sentry within a minute with environment `qa` (or `production` / `prod`), and the alert e-mail arrives.
 
 ## Run the same checks locally
@@ -195,9 +196,9 @@ k6 run apps/web/load/k6-smoke.js
 
 ## Rollback
 
-`infra/deploy/deploy-web.sh` remembers the release that was running, starts the new one and checks its health (`/health` for 30 seconds; with the Compose stack also `/api/auctions` for up to 2 more minutes). If the new release does not start or never becomes healthy, it starts the previous one again and the job fails, so the run shows red even though users still get the last good version.
+If a new version does not start, Beanstalk goes back to the previous one by itself. The job then sees that the running version is not the new one and fails, so the run shows red and no GitHub release is created. If the version runs but `/health` or `/api/auctions` does not answer, the job also fails, but the new version stays: roll it back by hand.
 
-To roll back by hand to any earlier commit, see [infra/README.md](../../infra/README.md#roll-back).
+By hand, to any earlier version: see **Roll back** in [infra/beanstalk](../../infra/beanstalk/README.md#deploy).
 
 ## Next steps
 

@@ -12,6 +12,9 @@ public record NewBid(BigDecimal amount, String idempotencyKey) {
         if (amount == null || amount.signum() <= 0) {
             throw new InvalidAuctionException("amount", "The amount must be greater than zero.");
         }
+        if (amount.compareTo(NewAuction.MAXIMUM_AMOUNT) > 0) {
+            throw new InvalidAuctionException("amount", "The amount can be at most 999999.99.");
+        }
         if (amount.stripTrailingZeros().scale() > 2) {
             throw new InvalidAuctionException("amount", "The amount can have at most two decimals.");
         }

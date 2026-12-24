@@ -29,6 +29,12 @@ public interface PaymentAttempts {
      */
     List<PaymentAttempt> findUnsent(Instant createdBefore, int limit);
 
+    /**
+     * Auctions with a WON bid to charge and no attempt at all, whose closing time is in the given range,
+     * oldest first: the API stopped or failed after the close and before it saved the attempt.
+     */
+    List<UUID> findWithoutAttempt(Instant closedAfter, Instant closedBefore, int limit);
+
     Optional<PaymentAttempt> findById(UUID attemptId);
 
     Optional<PaymentAttempt> findByProviderReference(String providerReference);

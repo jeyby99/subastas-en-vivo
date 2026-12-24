@@ -17,6 +17,8 @@ class InMemoryLoginAttempts implements LoginAttempts {
 
     static final int MAXIMUM_FAILURES = 5;
     static final Duration WINDOW = Duration.ofMinutes(15);
+    /** Above this many tracked emails, expired entries are dropped so the map cannot grow forever. */
+    static final int CLEANUP_THRESHOLD = 10_000;
 
     private record Failures(int count, Instant since) {
     }
@@ -36,6 +38,9 @@ class InMemoryLoginAttempts implements LoginAttempts {
 
     @Override
     public void recordFailure(String email) {
+        if (failures.size() > CLEANUP_THRESHOLD) {
+            failures.values().removeIf(this::expired);
+        }
         failures.compute(email, (key, current) -> current == null || expired(current)
                 ? new Failures(1, clock.instant())
                 : new Failures(current.count() + 1, current.since()));

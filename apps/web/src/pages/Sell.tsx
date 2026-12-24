@@ -208,9 +208,24 @@ export function Sell() {
 
 export function SellSuccess() {
   const { id = '' } = useParams();
-  const { data: auction } = useAuction(id);
+  const { data: auction, isPending, error, refetch } = useAuction(id);
   const now = useNow();
-  if (!auction) return <p className="muted">Cargando…</p>;
+  if (isPending) return <p className="muted">Cargando…</p>;
+  if (!auction) {
+    return isApiError(error) && error.code === 'NOT_FOUND' ? (
+      <div className="empty">
+        <p>Esta subasta no existe.</p>
+        <Link to="/subastas">Volver a las subastas</Link>
+      </div>
+    ) : (
+      <div className="empty" role="alert">
+        <p>No pudimos cargar la subasta. Si la acabas de publicar, ya está guardada.</p>
+        <button className="btn btn-secondary" type="button" onClick={() => void refetch()}>
+          Reintentar
+        </button>
+      </div>
+    );
+  }
   return (
     <section className="success">
       <div className="success-icon">

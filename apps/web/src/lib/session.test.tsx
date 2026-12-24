@@ -64,13 +64,13 @@ describe('useSession (GPW-135)', () => {
     expect(container.textContent).toBe('Ana jwt-1');
   });
 
-  it('keeps the user in TanStack Query and only the token in Zustand', async () => {
+  it('keeps the user in TanStack Query and only the token and its state in Zustand', async () => {
     me.mockResolvedValue({ displayName: 'Ana' });
 
     await start();
 
     expect(client.getQueryData(['me', 'jwt-1'])).toEqual({ displayName: 'Ana' });
-    expect(Object.keys(useSessionStore.getState()).filter((key) => typeof useSessionStore.getState()[key as 'token'] !== 'function')).toEqual(['token']);
+    expect(Object.keys(useSessionStore.getState()).filter((key) => typeof useSessionStore.getState()[key as 'token'] !== 'function')).toEqual(['token', 'expired']);
   });
 
   it('drops the token when the API rejects it', async () => {

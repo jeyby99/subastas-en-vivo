@@ -20,6 +20,6 @@
   },
   "packageManager": "npm@10.9.9",
   "devDependencies": {
-    "turbo": "2.11.13"
+    "turbo": "2.11.14"
   }
 }

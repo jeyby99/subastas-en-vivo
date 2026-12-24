@@ -1,113 +1,269 @@
-# The QA API on AWS Elastic Beanstalk (GPW-139)
+# QA and PROD on AWS Elastic Beanstalk (GPW-139, GPW-196)
 
-The QA server of GPW-113 is IaaS: the team installs Docker, writes the Compose file, opens the ports
-and updates the machine. Elastic Beanstalk is a PaaS: it receives an application bundle (here a
-Docker Compose file) and takes care of the server, the security group, the health monitoring, the
-logs and the switch to each new version.
+The lab servers of GPW-113 are IaaS: the team installs Docker, writes the Compose file, opens the ports
+and updates the machine, and they answer only while an AWS Academy lab session runs. Elastic Beanstalk
+is a PaaS: it receives an application bundle (here a Docker Compose file) and takes care of the server,
+the security group, the health monitoring, the logs and the switch to each new version.
 
-It runs in Jhon's own AWS account, not in the AWS Academy lab, so the CloudFront web app of GPW-138
-still has an API when the lab session ends.
+Both environments run in the team AWS account (Jhon's), so they stay on when the lab session ends.
+Each one has a **course domain** that serves the whole app: the web files, `/api` and `/ws`. Behind the
+domain, Cloudflare sends the traffic to the fixed IP (an Elastic IP) of the environment.
 
 ## What runs
 
 ```mermaid
 flowchart LR
+    U[Instructor and team<br/>browser] -->|HTTPS| DNS[Cloudflare<br/>grupo2qa and grupo2prod<br/>.programacionwebuce.net]
+    DNS -->|"QA fixed IP (HTTP 80)"| QA
+    DNS -->|"PROD fixed IP (HTTP 80)"| PR
     B[Browser] -->|HTTPS| CF[CloudFront<br/>d3c4b42o70et93.cloudfront.net]
     CF -->|"* (web app)"| S3[(S3 bucket)]
-    CF -->|"/api/*, /ws* (HTTP 80)"| EB
-    GH[GitHub Actions<br/>push to test] -->|new application version| EB
-    subgraph EB[Beanstalk environment live-auctions-api-qa<br/>one t3.micro EC2 instance]
-        A[api :80] --> D[(PostgreSQL 17<br/>Docker volume)]
+    CF -->|"/api/*, /ws* (HTTP 80)"| QA
+    GT[GitHub Actions<br/>push to test] -->|new version| QA
+    GM[GitHub Actions<br/>push to main, approved] -->|new version| PR
+    subgraph QA[live-auctions-api-qa: one EC2 instance, Elastic IP]
+        W1[web Nginx :80] --> A1[api :8080] --> D1[(PostgreSQL 17)]
+    end
+    subgraph PR[live-auctions-prod: one EC2 instance, Elastic IP]
+        W2[web Nginx :80] --> A2[api :8080] --> D2[(PostgreSQL 17)]
     end
 ```
 
+| | QA | PROD |
+|---|---|---|
+| Environment | `live-auctions-api-qa` | `live-auctions-prod` |
+| Address | `grupo2qa.programacionwebuce.net` | `grupo2prod.programacionwebuce.net` |
+| Fixed IP (behind the domain) | `184.196.224.172` | `32.198.246.37` |
+| Images | Built from `test` (`sha-<commit>`, first version `qa`) | Built from `main` (`sha-<commit>`, first version `prod`) |
+| Deployed by | Job **Deploy QA to Beanstalk**, every push to `test` | Job **Deploy PROD to Beanstalk**, every push to `main`, after the reviewer of the `production` environment approves it |
+| GitHub environment and IAM role | `qa`, `live-auctions-web-qa-deploy` | `production`, `live-auctions-prod-deploy` |
+| Swagger UI | On once its login is set (GPW-132, [GPW-170](#payments-monitoring-and-api-docs-in-qa-gpw-170)) | Off until PROD has HTTPS (GPW-167) |
+| Stripe charge (test mode) and Sentry | On once their properties are set (GPW-170) | Off: no property set |
+| Also used by | The CloudFront web app (`/api/*` and `/ws*`) | Nothing else |
+
+Shared by both:
+
 | Resource | Name | Purpose |
 |---|---|---|
-| Application | `live-auctions` | Groups the versions and the environment |
-| Environment | `live-auctions-api-qa` | URL `http://live-auctions-api-qa.us-east-1.elasticbeanstalk.com` |
+| Application | `live-auctions` | Groups the versions and both environments |
 | Platform | Docker running on 64bit Amazon Linux 2023 | Runs [`docker-compose.yml`](docker-compose.yml) |
-| Instance | one `t3.micro`, single instance (no load balancer) | 1 GiB of memory: 256 MiB PostgreSQL, 512 MiB API |
+| Instance | one per environment, single instance (no load balancer) | `t3.small` (2 GiB): PostgreSQL 256 MiB, API 512 MiB, web 64 MiB. QA used 90 % of the 1 GiB of `t3.micro` with only two containers |
 | Versions bucket | `elasticbeanstalk-us-east-1-876875539579` | One zip per deployed version |
 | Service role | `aws-elasticbeanstalk-service-role` | Lets Beanstalk read the health data |
 | Instance profile | `aws-elasticbeanstalk-ec2-role` | Lets the server send its logs |
-| Deploy permissions | `AdministratorAccess-AWSElasticBeanstalk` on `live-auctions-web-qa-deploy` | The GitHub OIDC role of GPW-138, which only trusts the `qa` environment of this repository |
 
-PostgreSQL publishes no port: only the API container reaches it. The security group that Beanstalk
-creates opens port 80 only.
+Only the web container publishes a port (80). The API and PostgreSQL are reached only inside the
+Compose network, and the security group that Beanstalk creates opens port 80 only.
+
+## Addresses
+
+| Environment | Address | Check |
+|---|---|---|
+| QA | https://grupo2qa.programacionwebuce.net | `curl -i https://grupo2qa.programacionwebuce.net/api/auctions` |
+| PROD | https://grupo2prod.programacionwebuce.net | `curl -i https://grupo2prod.programacionwebuce.net/api/auctions` |
+
+These are the official addresses since GPW-202: share these, not an IP. The instructor owns the domain
+and its Cloudflare zone.
+
+- **Allowed origins.** Sign-in and bids work on `https://` only if `APP_CORS_ALLOWED_ORIGINS` has the
+  domain; without it, every `POST` from the page answers `403`. `create-environment.sh` adds it: run it
+  again on an existing environment. The API restarts once, so agree on the moment for PROD.
+- **Cloudflare stays in *Flexible* mode** while there is no certificate on the AWS side: the traffic is
+  encrypted up to Cloudflare, and plain HTTP from there to the fixed IP. Do not redirect HTTP to HTTPS
+  on the server in this mode, because it loops. GPW-200 and GPW-121 close this gap.
+
+The fixed IPs still answer, for checks without Cloudflare. They go away with the load balancer of
+GPW-200. An Elastic IP stays while the environment exists, also across new versions and restarts. It changes
+only if the environment is terminated or rebuilt.
 
 ## Secrets
 
 `POSTGRES_PASSWORD` and `APP_JWT_SECRET` are generated by [`create-environment.sh`](create-environment.sh)
-with `openssl` inside CloudShell and stored only as **environment properties** of the environment.
-Beanstalk gives them to Docker Compose in a `.env` file on the server. They are not in Git, in GitHub
-or in any log. The CI job only changes the version, so it never sees them.
+with `openssl` inside CloudShell and stored only as **environment properties**, different in each
+environment. Beanstalk gives them to Docker Compose in a `.env` file on the server. They are not in
+Git, in GitHub or in any log. The CI jobs only change the version, so they never see them.
 
-To read or change them: **Elastic Beanstalk > Environments > live-auctions-api-qa > Configuration >
+To read or change them: **Elastic Beanstalk > Environments > (environment) > Configuration >
 Updates, monitoring, and logging > Environment properties**.
 
-## Create it (once)
+## Payments, monitoring and API docs in QA (GPW-170)
+
+The bundle passes eight more properties to the api container ([spec](../../docs/specs/GPW-170-qa-integrations.md)).
+Each default turns its feature **off**, so an environment that does not set the property runs as
+before. Only QA sets them (GPW-171, by the account owner); **PROD sets none of them**: payments stay
+off and Swagger UI stays off until PROD has HTTPS (GPW-167, GPW-121).
+[`scripts/check-beanstalk-bundle.sh`](../../scripts/check-beanstalk-bundle.sh) checks these defaults
+in CI, and both deployments wait for it.
+
+| Property | Default in the bundle | Secret | QA value comes from |
+|---|---|---|---|
+| `STRIPE_SECRET_KEY` | empty: auctions close without a charge | Yes | Stripe Dashboard, **test mode**, Developers > API keys. Only `sk_test_…`: the API refuses to start with any other key |
+| `STRIPE_WEBHOOK_SECRET` | empty: every webhook answers `400` | Yes | Signing secret (`whsec_…`) of the QA endpoint below |
+| `SENTRY_DSN` | empty: nothing is sent | Not a password, kept out of Git | Sentry project `live-auctions-api`, Settings > Client Keys (DSN) |
+| `SENTRY_ENVIRONMENT` | `qa` | No | Default. An environment that sets `SENTRY_DSN` and is not QA must set it too (PROD: `prod`) |
+| `APP_DOCS_ENABLED` | `false`: `/api/docs` answers `404` | No | `true` (already set by `create-environment.sh qa`) |
+| `APP_DOCS_USER` | empty | No | A user name chosen by the account owner |
+| `APP_DOCS_PASSWORD` | empty | Yes | `openssl rand -base64 24`, run in CloudShell, so it never leaves the account |
+| `APP_MONITORING_STARTUP_CHECK` | `false` | No | `true` for one restart during the Sentry check, then `false` |
+
+> [!IMPORTANT]
+> **Order in QA.** `create-environment.sh qa` already sets `APP_DOCS_ENABLED=true`, and with docs on
+> the API refuses to start without `APP_DOCS_USER` and `APP_DOCS_PASSWORD`. Set both (GPW-171)
+> **before** the first version of this bundle reaches QA, or the API of QA does not start and the
+> deployment job fails. To go back: deploy the previous version, or set `APP_DOCS_ENABLED=false`.
+
+Where each piece lives:
+
+```mermaid
+flowchart LR
+    S[Stripe Dashboard<br/>test mode] -->|"sk_test_, whsec_<br/>private channel"| P
+    Y[Sentry projects] -->|"API DSN<br/>private channel"| P
+    P[Beanstalk environment properties<br/>QA only, set by the account owner] -->|".env on the server"| C[docker-compose.yml<br/>api service]
+    C --> A[Spring Boot API]
+    G[GitHub repository variables<br/>VITE_API_BASE_URL_QA, VITE_SENTRY_DSN_QA] -->|build time| W[QA web, APK, Windows app]
+    A -->|errors| Y
+    S -->|"signed webhook, HTTPS<br/>CloudFront /api/webhooks/stripe"| A
+```
+
+- **Stripe webhook endpoint (test mode):** `https://d3c4b42o70et93.cloudfront.net/api/webhooks/stripe`,
+  events `payment_intent.succeeded` and `payment_intent.payment_failed`. Stripe needs HTTPS, so it
+  uses the CloudFront address, never the fixed IP.
+- **Allowed origins:** QA already accepts the Android (`https://localhost`) and Windows (`app://web`)
+  apps (GPW-196); nothing to change for GPW-170.
+- **Use the CloudFront address for the docs login.** The fixed IP is plain HTTP, so HTTP Basic would
+  travel unencrypted there.
+- The values go from whoever creates them to the account owner through a private channel only, never
+  in the team chat, Jira, Confluence, Git or screenshots. The deployment jobs never read them.
+
+Checks in QA, after the properties and the promotion to `test`:
+
+```bash
+QA=https://d3c4b42o70et93.cloudfront.net
+curl -i "$QA/api/docs"                                      # 401 and WWW-Authenticate: Basic
+curl -i -u "<docs user>" "$QA/api/docs/index.html"          # 200 (curl asks for the password)
+curl -i -H "Authorization: Bearer <JWT>" "$QA/api/docs"     # 401: a user token does not open the docs
+curl -i -X POST "$QA/api/webhooks/stripe" -d '{}'           # 400: no Stripe-Signature, nothing changes
+```
+
+The end-to-end checks (a paid auction, Sentry events, the apps) are in the test plan of the spec.
+To turn one feature off in QA without a new version, clear its property: empty `STRIPE_SECRET_KEY`,
+`APP_DOCS_ENABLED=false` or empty `SENTRY_DSN`.
+
+## Create them (once each)
 
 1. Sign in to the AWS console of the account, region **us-east-1**, and open **CloudShell**.
-2. Run:
+2. Run, for the environment you need:
 
    ```bash
    curl -fsSLO https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/infra/beanstalk/create-environment.sh
-   bash create-environment.sh
+   bash create-environment.sh qa     # or: bash create-environment.sh prod
    ```
 
-3. Wait until **Health** is **Green** (5 to 10 minutes). The first version runs the image tagged `qa`.
+3. Wait until **Health** is **Green** (5 to 10 minutes). The script prints the fixed IP. It also adds
+   that IP, the course domain and the origins of the Android (`https://localhost`) and Windows (`app://web`) apps to the
+   allowed origins of the API, and creates the GitHub deploy role of the environment,
+   which can only deploy that environment.
+
+Running it again on an existing environment only refreshes the allowed origins and the deploy role.
 
 ## Deploy
 
-Every push to `test` runs the job **Deploy QA API to Beanstalk** in `ci-cd.yml`, through
-[`deploy-api-beanstalk.yml`](../../.github/workflows/deploy-api-beanstalk.yml), after the API image is
+[`deploy-api-beanstalk.yml`](../../.github/workflows/deploy-api-beanstalk.yml) runs after the images are
 on Docker Hub:
 
-1. Writes the tag `sha-<commit>` into `docker-compose.yml` and zips it.
-2. Gets temporary AWS credentials through OIDC (no AWS keys in GitHub), with the same role as
-   the S3 deployment. Its trust policy must accept GitHub's immutable subject; see
-   [Deployment (CI)](../aws/cloudfront/README.md#deployment-ci) in the CloudFront README.
+1. Writes the tags `sha-<commit>` of the web and API images into `docker-compose.yml` and zips it. If
+   the push changed nothing in the API, the API keeps the environment tag (`qa` or `prod`).
+2. Gets temporary AWS credentials through OIDC (no AWS keys in GitHub). The trust policy of each role
+   accepts GitHub's immutable subject; see [Deployment (CI)](../aws/cloudfront/README.md#deployment-ci).
 3. Uploads the zip, creates the application version and switches the environment to it.
-4. Fails if Beanstalk rolled back to the previous version, then checks `/actuator/health` and
-   `/api/auctions`.
+4. Fails if Beanstalk rolled back to the previous version, then checks `/health` and `/api/auctions`
+   on the fixed IP.
 
 **Roll back:** Elastic Beanstalk > Applications > live-auctions > Application versions, select an
-earlier version, **Actions > Deploy**.
+earlier version, **Actions > Deploy** to the environment. The database volume is kept.
 
-## Check it
+## Team access
+
+Nobody signs in with the owner's account. A teammate who needs the console gets an IAM user of their
+own, with MFA and no access keys, in the group `live-auctions-devops` that
+[`team-access.sh`](team-access.sh) creates:
 
 ```bash
-curl -i http://live-auctions-api-qa.us-east-1.elasticbeanstalk.com/actuator/health
-curl -i http://live-auctions-api-qa.us-east-1.elasticbeanstalk.com/api/auctions
+bash team-access.sh add <user-name>
+```
+
+The teammate changes the one-time password on the first sign-in and must turn on MFA before anything
+else works. The MFA device must have the same name as the IAM user: each user can manage only that one. The group can see both environments, read their logs and restart the app, read the web
+bucket and invalidate the CloudFront cache. It cannot change or terminate an environment, touch IAM or
+see billing. CloudTrail records every action under the teammate's name. Changes to the app go through
+the pipeline.
+
+**The group cannot read the environment properties**, because they hold the database password and the
+JWT and Stripe keys. AWS's `AWSElasticBeanstalkReadOnly` policy does show them, so the script denies
+the calls that return them, or that may keep a copy: the environment settings, the CloudFormation
+stacks, the CloudTrail history and the saved configurations. The **Configuration** page of the
+console therefore gives an error to the group; the account owner reads and changes it. A group
+created before this rule gets it when the account owner runs `bash team-access.sh` again.
+
+## Check them
+
+```bash
+SITE=https://grupo2qa.programacionwebuce.net    # or https://grupo2prod.programacionwebuce.net
+curl -i "$SITE/health"          # Nginx of the web container
+curl -i "$SITE/api/auctions"    # Nginx, API and database
+# 200: the page can sign in. 403: the domain is missing in the allowed origins. It writes nothing
+curl -i -X OPTIONS "$SITE/api/auth/login" -H "Origin: $SITE" \
+  -H "Access-Control-Request-Method: POST" -H "Access-Control-Request-Headers: content-type"
+```
+
+After a restart, `/api` answers `502` for about a minute while the API starts; `/health` answers at once.
+
+**What to run after a deployment:**
+
+| Environment | Checks |
+|---|---|
+| QA | The commands above, the full Postman collection and a bid in the browser |
+| PROD | **Read-only checks only**: `/`, `/health`, `/api/auctions` and the `/ws` handshake. Never the Postman collection or any test that writes: its folders create users, auctions and bids, which stay in the PROD database |
+
+The `/ws` handshake, which must answer `101 Switching Protocols`, writes nothing:
+
+```bash
+curl -i -N --max-time 5 --http1.1 "$SITE/ws" -H "Origin: $SITE" \
+  -H "Connection: Upgrade" -H "Upgrade: websocket" \
+  -H "Sec-WebSocket-Version: 13" -H "Sec-WebSocket-Key: $(openssl rand -base64 16)"
 ```
 
 Logs: environment page > **Logs > Request logs > Last 100 lines** (includes the container output).
 
 ## Cost
 
-Paid from the free-plan credits of the account, not real money. About **USD 0.37 a day**:
-`t3.micro` (USD 0.0104 an hour) plus its public IPv4 address (USD 0.005 an hour). There is no load
-balancer, no RDS database and no NAT gateway, which are the expensive parts of a Beanstalk setup.
+Paid from the free-plan credits of the account, not real money. About **USD 0.65 a day** for each
+environment on `t3.small` (USD 0.0208 an hour), its public IPv4 address (USD 0.005 an hour) and an
+8 GiB disk; about USD 0.37 a day on `t3.micro`. There is no load balancer, no RDS database and no NAT
+gateway, which are the expensive parts of a Beanstalk setup. An AWS Budgets alert e-mails the account
+owner if a month goes over USD 50.
 
-## Stop it after the review
+## Stop them
 
-**Terminate** deletes the instance, its security group and **the database volume** (the demo data is
-lost; that is expected for QA):
+**Terminate** deletes the instance, its security group, its Elastic IP and **the database volume**:
 
-1. **Elastic Beanstalk > Environments > live-auctions-api-qa > Actions > Terminate environment**.
-2. **Applications > live-auctions > Actions > Delete application** (also deletes the versions).
-3. **S3**: empty and delete `elasticbeanstalk-us-east-1-876875539579` if nothing else uses it.
-4. **IAM > Roles > `live-auctions-web-qa-deploy`**: detach `AdministratorAccess-AWSElasticBeanstalk`.
-5. In `ci-cd.yml`, remove the `deploy-api-beanstalk` job, or it fails on the next push to `test`.
-6. If the CloudFront distribution stays, point its `/api/*` and `/ws*` behaviors back to the QA server
-   (see [`../aws/cloudfront/README.md`](../aws/cloudfront/README.md)).
+1. **Elastic Beanstalk > Environments > (environment) > Actions > Terminate environment**.
+2. When both are gone: **Applications > live-auctions > Actions > Delete application** (also deletes
+   the versions), and empty and delete the versions bucket if nothing else uses it.
+3. **IAM > Roles**: delete `live-auctions-prod-deploy`; on `live-auctions-web-qa-deploy`, detach
+   `AdministratorAccess-AWSElasticBeanstalk` and delete the inline policy `only-own-beanstalk-environment`.
+4. In `ci-cd.yml`, remove the job of the terminated environment, or it fails on the next push. The
+   GitHub release of that environment (`release-apps`) depends on it.
+5. If the CloudFront distribution stays and QA is terminated, point its `/api/*` and `/ws*` behaviors
+   back to the lab server (see [`../aws/cloudfront/README.md`](../aws/cloudfront/README.md)).
+6. Update the row of the group in the instructor's workbook.
 
-## PaaS compared with the QA server
+## PaaS compared with the lab servers
 
-| | QA server (IaaS, GPW-113) | Beanstalk (PaaS, GPW-139) |
+| | Lab servers (IaaS, GPW-113) | Beanstalk (PaaS, GPW-139, GPW-196) |
 |---|---|---|
 | Who installs Docker and updates the system | The team (`bootstrap-al2023.sh`) | AWS (platform version) |
 | How a version arrives | SSH, `docker compose pull`, `up -d` | Upload a bundle; Beanstalk switches and rolls back on failure |
 | Health and logs | Load balancer health check; `docker logs` over SSH | Health dashboard and logs in the console |
-| Flexibility | Anything: several apps, Nginx, ports | One application per environment, inside the platform's rules |
-| Runs when the lab stops | No | Yes (own account) |
+| Flexibility | Anything: several apps, Nginx, ports | One bundle per environment, inside the platform's rules |
+| Runs when the lab stops | No | Yes (team account) |

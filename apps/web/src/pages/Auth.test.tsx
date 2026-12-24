@@ -2,6 +2,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useSessionStore } from '../stores/session';
 import { Login, SignUp } from './Auth';
 
 const session = vi.hoisted(() => ({ login: vi.fn(), register: vi.fn() }));
@@ -77,6 +78,26 @@ afterEach(async () => {
   if (root) await act(async () => root?.unmount());
   root = undefined;
   container?.remove();
+});
+
+describe('Login after the session expired', () => {
+  it('says why the person has to sign in again', async () => {
+    useSessionStore.getState().setToken('jwt-1');
+    useSessionStore.getState().expire('jwt-1');
+
+    await show('login');
+
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe('Tu sesión expiró. Ingresa de nuevo.');
+  });
+
+  it('says nothing after a normal sign-out', async () => {
+    useSessionStore.getState().setToken('jwt-1');
+    useSessionStore.getState().clear();
+
+    await show('login');
+
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+  });
 });
 
 describe('Login', () => {

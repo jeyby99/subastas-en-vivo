@@ -6,6 +6,7 @@ import { DEMO_BUYER_EMAIL, DEMO_PASSWORD, DEMO_SELLER_EMAIL } from '../api/mock/
 import { ProductThumb } from '../components/AuctionCard';
 import { Icon } from '../components/Icon';
 import { useSession } from '../lib/session';
+import { useSessionStore } from '../stores/session';
 
 function useRedirectBack() {
   const navigate = useNavigate();
@@ -71,7 +72,8 @@ function Promo() {
 export function Login() {
   const { login } = useSession();
   const back = useRedirectBack();
-  const [error, setError] = useState<string | null>(null);
+  const expired = useSessionStore((state) => state.expired);
+  const [error, setError] = useState<string | null>(expired ? 'Tu sesión expiró. Ingresa de nuevo.' : null);
   const { register, handleSubmit, setValue, setError: setFieldError, formState } = useForm<{ email: string; password: string }>();
 
   const submit = handleSubmit(async ({ email, password }) => {

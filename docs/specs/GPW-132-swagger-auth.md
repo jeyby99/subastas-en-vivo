@@ -9,7 +9,7 @@
 | Jira | GPW-132 (epic GPW-58) |
 | Requirements | Requirement 18 of the course (documentation such as Swagger); OWASP Top 10 2025 A02 Security Misconfiguration, A05 in 2021 (`docs/security/owasp.md`) |
 
-> **PROD changed in GPW-167:** at the instructor's request, PROD now serves the docs behind its own login, like QA. Criterion 4 below (PROD answers `404`) is replaced by [GPW-167](GPW-167-swagger-prod-login.md); the rest of this spec still applies.
+> **PROD changes in GPW-167:** at the instructor's request, PROD will serve the docs behind its own login, like QA, once PROD is served over HTTPS (GPW-121). Until then criterion 4 below (PROD answers `404`) still holds; after that it is replaced by [GPW-167](GPW-167-swagger-prod-login.md). The rest of this spec still applies.
 
 ## Context
 
