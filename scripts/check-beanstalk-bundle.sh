@@ -8,6 +8,8 @@
 #
 # 1. No property set (as in PROD): the file is valid, Swagger UI is off, Stripe and Sentry are empty.
 # 2. Dummy values set (as in QA after GPW-171): each one reaches the api container, and no other.
+# 3. COMPOSE_PROFILES=local-db (GPW-200): the db container runs and the API uses it, as before profiles.
+# 4. SPRING_DATASOURCE_URL without that profile: no db container, and the API uses the given database.
 #
 # Needs Docker Compose and Node.js; it never contacts Docker Hub or AWS. The dummy values are not secrets.
 set -euo pipefail
@@ -20,9 +22,9 @@ base=(POSTGRES_DB=check POSTGRES_USER=check POSTGRES_PASSWORD=check APP_JWT_SECR
   APP_CORS_ALLOWED_ORIGINS=http://check)
 
 render() {
-  # A clean set of the GPW-170 names, so a value from the calling shell cannot hide a missing default.
+  # A clean set of the optional names, so a value from the calling shell cannot hide a missing default.
   local unset_args=()
-  for name in "${names[@]}"; do unset_args+=(-u "$name"); done
+  for name in "${names[@]}" COMPOSE_PROFILES SPRING_DATASOURCE_URL; do unset_args+=(-u "$name"); done
   env "${unset_args[@]}" "${base[@]}" "$@" docker compose -f "$bundle" config --format json
 }
 
@@ -68,3 +70,23 @@ render APP_DOCS_ENABLED=true APP_DOCS_USER=dummy-user APP_DOCS_PASSWORD=dummy-pa
   "STRIPE_SECRET_KEY": "dummy-key", "STRIPE_WEBHOOK_SECRET": "dummy-webhook",
   "SENTRY_DSN": "dummy-dsn", "SENTRY_ENVIRONMENT": "dummy-env", "APP_MONITORING_STARTUP_CHECK": "true"
 }'
+
+# Compares the services that run and the database address of the API with the expected ones.
+check_database() {
+  LABEL="$1" SERVICES="$2" URL="$3" node -e '
+    const { services } = JSON.parse(require("fs").readFileSync(0, "utf8"));
+    const { LABEL, SERVICES, URL } = process.env;
+    const running = Object.keys(services).sort().join(" ");
+    const url = services.api.environment.SPRING_DATASOURCE_URL;
+    if (running !== SERVICES) console.log(`::error::${LABEL}: runs "${running}", expected "${SERVICES}"`);
+    if (url !== URL) console.log(`::error::${LABEL}: the api uses "${url}", expected "${URL}"`);
+    if (running !== SERVICES || url !== URL) process.exit(1);
+    console.log(`${LABEL}: ok`);
+  '
+}
+
+render COMPOSE_PROFILES=local-db \
+  | check_database "Local database (COMPOSE_PROFILES=local-db)" "api db web" "jdbc:postgresql://db:5432/check"
+
+render SPRING_DATASOURCE_URL=jdbc:postgresql://managed.example:5432/check \
+  | check_database "Managed database (SPRING_DATASOURCE_URL)" "api web" "jdbc:postgresql://managed.example:5432/check"

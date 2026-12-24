@@ -6,9 +6,9 @@
 #   bash create-environment.sh qa      # live-auctions-api-qa, images tagged qa
 #   bash create-environment.sh prod    # live-auctions-prod, images tagged prod (built from main)
 #
-# Running it again skips what already exists and only refreshes the deploy role and the allowed
-# origins. It never prints the database password or the JWT key: both are generated here and stored
-# only as environment properties of the Beanstalk environment.
+# Running it again skips what already exists and only refreshes the deploy role, the allowed origins
+# and the local database profile (GPW-200). It never prints the database password or the JWT key: both
+# are generated here and stored only as environment properties of the Beanstalk environment.
 # Teardown: infra/beanstalk/README.md
 set -euo pipefail
 
@@ -131,6 +131,8 @@ print(json.dumps([
     opt("aws:ec2:instances", "InstanceTypes", os.environ["INSTANCE_TYPE"]),
     opt("aws:elasticbeanstalk:healthreporting:system", "SystemType", "enhanced"),
     opt("aws:elasticbeanstalk:managedactions", "ManagedActionsEnabled", "false"),
+    # The database runs in the db container of the bundle (GPW-200).
+    opt(props, "COMPOSE_PROFILES", "local-db"),
     opt(props, "POSTGRES_DB", "live_auctions"),
     opt(props, "POSTGRES_USER", "live_auctions"),
     opt(props, "POSTGRES_PASSWORD", os.environ["POSTGRES_PASSWORD"]),
@@ -148,16 +150,21 @@ PY
 fi
 aws elasticbeanstalk wait environment-exists --environment-names "$ENV_NAME"
 
-echo "7/8 Allowed origins: the course domain, the Elastic IP, the Android and Windows apps (and CloudFront for QA)"
+echo "7/8 Local database, and allowed origins: the course domain, the Elastic IP, the apps (and CloudFront for QA)"
 ip=$(aws elasticbeanstalk describe-environments --environment-names "$ENV_NAME" \
   --query 'Environments[0].EndpointURL' --output text)
 origins="http://$ip${EXTRA_ORIGINS:+,$EXTRA_ORIGINS},$APP_ORIGINS"
-current=$(aws elasticbeanstalk describe-configuration-settings --application-name "$APP" --environment-name "$ENV_NAME" \
-  --query "ConfigurationSettings[0].OptionSettings[?OptionName=='APP_CORS_ALLOWED_ORIGINS'].Value | [0]" --output text)
-if [ "$current" != "$origins" ]; then
-  # JSON, because the value has commas that the CLI shorthand would split.
+property() {
+  aws elasticbeanstalk describe-configuration-settings --application-name "$APP" --environment-name "$ENV_NAME" \
+    --query "ConfigurationSettings[0].OptionSettings[?OptionName=='$1'].Value | [0]" --output text
+}
+if [ "$(property APP_CORS_ALLOWED_ORIGINS)" != "$origins" ] || [ "$(property COMPOSE_PROFILES)" != local-db ]; then
+  # JSON, because the value has commas that the CLI shorthand would split. Both go in one update, so
+  # the API restarts once.
+  props=aws:elasticbeanstalk:application:environment
   aws elasticbeanstalk update-environment --environment-name "$ENV_NAME" --option-settings \
-    "[{\"Namespace\": \"aws:elasticbeanstalk:application:environment\", \"OptionName\": \"APP_CORS_ALLOWED_ORIGINS\", \"Value\": \"$origins\"}]" > /dev/null
+    "[{\"Namespace\": \"$props\", \"OptionName\": \"APP_CORS_ALLOWED_ORIGINS\", \"Value\": \"$origins\"},
+      {\"Namespace\": \"$props\", \"OptionName\": \"COMPOSE_PROFILES\", \"Value\": \"local-db\"}]" > /dev/null
   aws elasticbeanstalk wait environment-updated --environment-names "$ENV_NAME"
 fi
 
