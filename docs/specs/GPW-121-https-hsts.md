@@ -77,6 +77,24 @@ Not applicable: this task changes how the environments are reached, not the auct
     fails, the web app and the API through API Gateway are both down. The server still answers on
     its own ports from inside the VPC for troubleshooting over SSH.
 
+## Change for the course domains (2026-12-24)
+
+Waits for the approval of the Product Owner. The lab stack of the plan above no longer exists. QA and PROD
+now have a course domain behind Cloudflare (GPW-202), which already serves HTTPS with a valid certificate.
+Checked on 2026-12-24, two things were missing on both domains: `http://` answered `200` instead of a
+redirect (criterion 2), and no response had HSTS (criterion 3).
+
+- **What changes:** `apps/web/nginx.conf` redirects the visitors who came over HTTP and sends HSTS to the
+  ones over HTTPS. It reads the `CF-Visitor` header, because Cloudflare calls the server over HTTP.
+- **Why not in Cloudflare:** its "Always Use HTTPS" option does the same, but the zone belongs to the
+  instructor. Both can be on at the same time.
+- **Why not Let's Encrypt on the server (#162):** it protects the Beanstalk host name, which is not an
+  official address since GPW-202.
+- **What stays open:** the traffic from Cloudflare to the server is plain HTTP. Criterion 7 and this part
+  move to the load balancer of GPW-200.
+- **Test:** `apps/web/e2e/auction-flow.spec.ts` checks the redirect and HSTS against the web image. After
+  each deployment, `curl -I` on `http://` and `https://` of the domain.
+
 ## Tasks
 
 - [ ] Check that the lab allows CloudFront.

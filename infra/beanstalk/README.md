@@ -69,8 +69,10 @@ and its Cloudflare zone.
   domain; without it, every `POST` from the page answers `403`. `create-environment.sh` adds it: run it
   again on an existing environment. The API restarts once, so agree on the moment for PROD.
 - **Cloudflare stays in *Flexible* mode** while there is no certificate on the AWS side: the traffic is
-  encrypted up to Cloudflare, and plain HTTP from there to the fixed IP. Do not redirect HTTP to HTTPS
-  on the server in this mode, because it loops. GPW-200 and GPW-121 close this gap.
+  encrypted up to Cloudflare, and plain HTTP from there to the fixed IP. GPW-200 closes this gap.
+- **HTTP goes to HTTPS (GPW-121).** Nginx redirects a visitor who came to the domain over HTTP, and sends
+  HSTS to the ones over HTTPS. It reads the `CF-Visitor` header of Cloudflare. Do not redirect by
+  `$scheme` or `X-Forwarded-Proto`: Cloudflare always calls the server over HTTP, so it would loop.
 
 The fixed IPs still answer, for checks without Cloudflare. They go away with the load balancer of
 GPW-200. An Elastic IP stays while the environment exists, also across new versions and restarts. It changes
