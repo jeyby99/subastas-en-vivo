@@ -7,9 +7,21 @@ import { auctionResult } from '../lib/result';
 import { keys, useAuctions, useClosingFallback, useNow } from '../lib/queries';
 import { useSession } from '../lib/session';
 
+function LoadError({ text, onRetry }: { text: string; onRetry: () => void }) {
+  return (
+    <div className="empty" role="alert">
+      <p>{text}</p>
+      <button className="btn btn-secondary" type="button" onClick={onRetry}>
+        Reintentar
+      </button>
+    </div>
+  );
+}
+
 export function Account() {
   const { user, ready, logout } = useSession();
-  const { data: auctions = [] } = useAuctions();
+  const { data, isPending, isError, refetch } = useAuctions();
+  const auctions = data ?? [];
   const client = useQueryClient();
   const navigate = useNavigate();
   const now = useNow();
@@ -21,6 +33,10 @@ export function Account() {
 
   if (ready && !user) return <Navigate to="/ingresar" state={{ from: '/cuenta' }} replace />;
   if (!user) return null;
+
+  // A failed reload keeps the last data, so an error is shown only for what never loaded.
+  const failedHistories = histories.filter((history) => history.isError && !history.data);
+  const loadingHistories = isPending || histories.some((history) => history.isPending);
 
   const mine = auctions.filter((auction) => auction.sellerId === user.id);
   const biddedOn = auctions.filter((_, index) => histories[index]?.data?.some((bid) => bid.bidderId === user.id));
@@ -47,48 +63,61 @@ export function Account() {
         </div>
       </div>
 
-      <div>
-        <h2>Mis pujas</h2>
-        {biddedOn.length === 0 ? (
-          <p className="muted">Todavía no has pujado.</p>
-        ) : (
-          <ul className="rows">
-            {biddedOn.map((auction) => (
-              <li key={auction.id}>
-                <Link to={`/subastas/${auction.id}`}>
-                  <span>{auction.title}</span>
-                  <span>
-                    {formatPrice(auction.currentPrice)} · {statusText(auction)}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+      {isError && !data ? (
+        <LoadError text="No pudimos cargar tus pujas ni tus subastas." onRetry={() => void refetch()} />
+      ) : (
+        <>
+          <div>
+            <h2>Mis pujas</h2>
+            {failedHistories.length > 0 && (
+              <LoadError text="No pudimos cargar todas tus pujas." onRetry={() => failedHistories.forEach((history) => void history.refetch())} />
+            )}
+            {biddedOn.length === 0 ? (
+              failedHistories.length === 0 && (
+                <p className="muted">{loadingHistories ? 'Cargando tus pujas…' : 'Todavía no has pujado.'}</p>
+              )
+            ) : (
+              <ul className="rows">
+                {biddedOn.map((auction) => (
+                  <li key={auction.id}>
+                    <Link to={`/subastas/${auction.id}`}>
+                      <span>{auction.title}</span>
+                      <span>
+                        {formatPrice(auction.currentPrice)} · {statusText(auction)}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
 
-      <div>
-        <h2>Mis subastas</h2>
-        {mine.length === 0 ? (
-          <p className="muted">
-            No has publicado artículos. <Link to="/vender">Vender un artículo</Link>
-          </p>
-        ) : (
-          <ul className="rows">
-            {mine.map((auction) => (
-              <li key={auction.id}>
-                <Link to={`/subastas/${auction.id}`}>
-                  <span>{auction.title}</span>
-                  <span>
-                    {auctionResult(auction, now, user.id).card ??
-                      `${formatPrice(auction.currentPrice)} · ${auction.bidCount} pujas`}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+          <div>
+            <h2>Mis subastas</h2>
+            {isPending ? (
+              <p className="muted">Cargando tus subastas…</p>
+            ) : mine.length === 0 ? (
+              <p className="muted">
+                No has publicado artículos. <Link to="/vender">Vender un artículo</Link>
+              </p>
+            ) : (
+              <ul className="rows">
+                {mine.map((auction) => (
+                  <li key={auction.id}>
+                    <Link to={`/subastas/${auction.id}`}>
+                      <span>{auction.title}</span>
+                      <span>
+                        {auctionResult(auction, now, user.id).card ??
+                          `${formatPrice(auction.currentPrice)} · ${auction.bidCount} pujas`}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </>
+      )}
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
         <button className="btn btn-secondary" type="button" onClick={logout}>
