@@ -56,6 +56,21 @@ describe('STOMP events and the query caches (GPW-135)', () => {
     expect(fetchBids).toHaveBeenCalledOnce();
   });
 
+  it('keeps the highest bid on top when an older bid arrives late', async () => {
+    const client = new QueryClient();
+    const highest = { ...newBid, id: 'b3', bidderId: 'u3', amount: 130 };
+    await watched(client, keys.bids('a1'), [firstBid]);
+
+    applyEvent(client, { type: 'bid', auctionId: 'a1', bid: highest, version: 3 });
+    applyEvent(client, { type: 'bid', auctionId: 'a1', bid: newBid, version: 2 });
+
+    expect(client.getQueryData<Bid[]>(keys.bids('a1'))?.map((bid) => [bid.id, bid.status])).toEqual([
+      ['b3', 'ACCEPTED'],
+      ['b2', 'OUTBID'],
+      ['b1', 'OUTBID'],
+    ]);
+  });
+
   it('keeps server data out of the Zustand stores', () => {
     const fields = (state: object) =>
       Object.entries(state).filter(([, value]) => typeof value !== 'function').map(([key]) => key);
