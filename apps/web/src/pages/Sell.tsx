@@ -210,7 +210,7 @@ export function SellSuccess() {
   const { id = '' } = useParams();
   const { data: auction, isPending, error, refetch } = useAuction(id);
   const now = useNow();
-  if (isPending) return <p className="muted">Cargando…</p>;
+  if (isPending) return <p className="muted page-loading">Cargando…</p>;
   if (!auction) {
     return isApiError(error) && error.code === 'NOT_FOUND' ? (
       <div className="empty">
