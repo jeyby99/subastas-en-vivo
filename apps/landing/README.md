@@ -25,7 +25,7 @@ Open http://127.0.0.1:4321.
 
 The public address goes in the `SITE_URL` environment variable of the hosting service. Astro uses it for the canonical URL, the Open Graph tags, `sitemap-index.xml` and `robots.txt`. Without it a build uses `http://localhost:4321`.
 
-`AUCTIONS_API_URL` (optional) is the address of the Live Auctions API that the build reads. The default is the QA environment. The endpoint is public, so no token is needed.
+`AUCTIONS_API_URL` (optional) is the address of the Live Auctions API that the build reads. The default is the QA environment, `https://grupo2qa.programacionwebuce.net`. The endpoint is public, so no token is needed.
 
 ## Deployment
 

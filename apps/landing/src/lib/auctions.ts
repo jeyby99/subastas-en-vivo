@@ -1,7 +1,7 @@
 // Reads auctions from the public Live Auctions API. It runs only while Astro builds the site: the
 // browser never calls the API, so the page stays online even when the API is down.
 
-export const AUCTIONS_API_URL = process.env.AUCTIONS_API_URL ?? 'https://d3c4b42o70et93.cloudfront.net';
+export const AUCTIONS_API_URL = process.env.AUCTIONS_API_URL ?? 'https://grupo2qa.programacionwebuce.net';
 
 const MAX_AUCTIONS = 6;
 const TIMEOUT_MS = 10_000;
