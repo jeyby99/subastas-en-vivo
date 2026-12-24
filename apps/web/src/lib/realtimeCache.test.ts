@@ -60,7 +60,7 @@ describe('STOMP events and the query caches (GPW-135)', () => {
     const fields = (state: object) =>
       Object.entries(state).filter(([, value]) => typeof value !== 'function').map(([key]) => key);
 
-    expect(fields(useSessionStore.getState())).toEqual(['token']);
+    expect(fields(useSessionStore.getState())).toEqual(['token', 'expired']);
     expect(fields(useUiStore.getState())).toEqual(['theme']);
   });
 });

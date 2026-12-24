@@ -63,4 +63,24 @@ describe('session store (GPW-135)', () => {
     expect(() => useSessionStore.getState().clear()).not.toThrow();
     expect(useSessionStore.getState().token).toBeNull();
   });
+
+  it('ends the session when the API rejects its token, and remembers why', () => {
+    useSessionStore.getState().setToken('jwt-5');
+
+    useSessionStore.getState().expire('jwt-5');
+
+    expect(useSessionStore.getState()).toMatchObject({ token: null, expired: true });
+    expect(window.localStorage.getItem(TOKEN_KEY)).toBeNull();
+
+    useSessionStore.getState().setToken('jwt-6');
+    expect(useSessionStore.getState().expired).toBe(false);
+  });
+
+  it('keeps a newer session when a late answer rejects the previous token', () => {
+    useSessionStore.getState().setToken('jwt-8');
+
+    useSessionStore.getState().expire('jwt-7');
+
+    expect(useSessionStore.getState()).toMatchObject({ token: 'jwt-8', expired: false });
+  });
 });
