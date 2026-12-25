@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Julián Guevara |
 | Reviewer | Jhon Avila |
-| Approved by and date | Pending. The owner is the Product Owner of Sprint 5, so the reviewer approves this spec |
+| Approved by and date | Jhon Avila, 2026-12-24 (#242). The owner is the Product Owner of Sprint 5, so the reviewer approves this spec |
 | Jira | GPW-234 |
 | Requirements | Instructor's feedback of 2026-12-22: a mock server and mock data |
 

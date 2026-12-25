@@ -43,7 +43,7 @@ function buildSql() {
       sql.push(`UPDATE auctions SET winner_bid_id = '${winner}' WHERE id = '${auctionId}';`);
       // The provider reference marks the attempt as sent, so the payments retry never calls Stripe for it.
       sql.push(
-        `INSERT INTO payment_attempts (id, bid_id, attempt_number, status, amount, currency, provider_reference, created_at, updated_at) VALUES ('${randomUUID()}', '${winner}', 1, '${auction.paymentStatus}', ${auction.finalPrice}, 'USD', 'mock_${randomUUID()}', '${auction.closesAt}', '${auction.closesAt}');`,
+        `INSERT INTO payment_attempts (id, bid_id, attempt_number, status, amount, currency, provider_reference, created_at, updated_at) VALUES ('${randomUUID()}', '${winner}', 1, '${auction.paymentStatus}', ${auction.finalPrice}, 'usd', 'mock_${randomUUID()}', '${auction.closesAt}', '${auction.closesAt}');`,
       );
     }
   }
