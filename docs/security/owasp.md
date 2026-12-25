@@ -105,7 +105,7 @@ SSRF, category A10 in 2021, is now part of A01. Live Auctions makes no server-si
 
 **Control.**
 - Exact dependency trees from `package-lock.json`, installed with `npm ci`.
-- SonarCloud on every PR.
+- SonarCloud on every PR. On `main`, a failed quality gate stops the PROD deployment (GPW-168). It only reads `apps/web/src`, so it does not stop a vulnerability in the Java code of `apps/api`.
 - Official base images: `node:22-alpine`, `ghcr.io/nginx/nginx-unprivileged:stable-alpine` and `eclipse-temurin:17-jre-alpine`. The Nginx image comes from GitHub Container Registry because its Docker Hub copy (`nginxinc/nginx-unprivileged`) stopped getting new builds in October 2026, which left a fixable critical Nginx vulnerability in our image (GPW-123).
 - The same tested image is pushed and deployed, by commit tag `sha-<commit>`.
 - Dependabot version updates, every Monday, into `dev` (GPW-123):

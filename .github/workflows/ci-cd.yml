@@ -8,7 +8,8 @@
 #                              | Android APKs: QA debug, PROD release signed and verified (apps/mobile, run artifacts)
 #                              | Desktop app (apps/desktop): Windows setup and macOS .dmg (run artifacts)
 #   3. Tests on the image:     E2E/functional (Playwright) | load (k6)
-#   4. Publish:                push the tested images to Docker Hub    (push to test or main only)
+#   4. Publish:                push the tested images to Docker Hub    (push to test or main only;
+#                              on main, only if the SonarCloud quality gate passes, GPW-168)
 #   5. Deploy:                 test -> QA automatically, main -> PROD after manual approval
 #                              (Elastic Beanstalk in the team AWS account, GPW-196)
 #                              | test -> the QA web app on S3 + CloudFront (GPW-138)
@@ -217,6 +218,10 @@ jobs:
             echo "configured=true" >> "$GITHUB_OUTPUT"
           else
             echo "configured=false" >> "$GITHUB_OUTPUT"
+            if [ "$GITHUB_REF_NAME" = "main" ]; then
+              echo "::error::SONAR_TOKEN, SONAR_ORGANIZATION or SONAR_PROJECT_KEY is not set, so the quality gate cannot be checked. Nothing is published or deployed to PROD."
+              exit 1
+            fi
             echo "::warning::SONAR_TOKEN, SONAR_ORGANIZATION or SONAR_PROJECT_KEY is not set, so the SonarCloud analysis is skipped."
           fi
 
@@ -231,8 +236,13 @@ jobs:
         if: steps.sonar.outputs.configured == 'true'
         run: sed -i 's|^SF:src/|SF:apps/web/src/|' apps/web/coverage/lcov.info
 
+      # GPW-168: on main the scan waits for the quality gate and fails if the gate fails or SonarCloud
+      # does not answer. publish-image needs this job, so nothing reaches PROD. On test a failed scan
+      # is only a warning, so that a SonarCloud outage does not stop QA.
       - name: Scan
+        id: scan
         if: steps.sonar.outputs.configured == 'true'
+        continue-on-error: ${{ github.ref_name == 'test' }}
         uses: SonarSource/sonarqube-scan-action@v8
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
@@ -240,6 +250,16 @@ jobs:
           args: >
             -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }}
             -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY }}
+            -Dsonar.qualitygate.wait=${{ github.ref_name == 'main' }}
+
+      - name: Explain a failed scan
+        if: always() && steps.scan.outcome == 'failure'
+        run: |
+          if [ "$GITHUB_REF_NAME" = "main" ]; then
+            echo "::error::The SonarCloud quality gate failed, or SonarCloud did not answer (the Scan step says which). Nothing is published or deployed to PROD. See docs/ci-cd/README.md#quality-gate-before-prod."
+          else
+            echo "::warning::The SonarCloud scan failed. The Scan step says why."
+          fi
 
   # ---------------------------------------------------------------- 2. Build
   docker-image:
@@ -740,7 +760,7 @@ jobs:
   # ---------------------------------------------------------------- 4. Publish
   publish-image:
     name: Docker Hub - push the tested image
-    needs: [e2e-tests, load-tests, api-image, version]
+    needs: [e2e-tests, load-tests, api-image, version, sonarcloud]
     if: github.event_name != 'pull_request' && (github.ref_name == 'test' || github.ref_name == 'main')
     runs-on: ubuntu-latest
     outputs:
