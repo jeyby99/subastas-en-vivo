@@ -66,10 +66,10 @@ The web app has a mock inside the browser (`apps/web/src/api/mock`). Nothing out
 
 ## Tasks
 
-- [ ] Data, builder and Compose service
-- [ ] Check of every answer, also in CI
-- [ ] Seed script and its three stops
-- [ ] Postman environment and guide
+- [x] Data, builder and Compose service
+- [x] Check of every answer, also in CI
+- [x] Seed script and its three stops
+- [x] Postman environment and guide
 
 ## Test plan
 
