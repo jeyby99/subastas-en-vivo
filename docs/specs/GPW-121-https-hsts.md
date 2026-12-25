@@ -79,7 +79,7 @@ Not applicable: this task changes how the environments are reached, not the auct
 
 ## Change for the course domains (2026-12-24)
 
-Waits for the approval of the Product Owner. The lab stack of the plan above no longer exists. QA and PROD
+Approved by the Product Owner, Julián Guevara, on 2026-12-24 (#232). The lab stack of the plan above no longer exists. QA and PROD
 now have a course domain behind Cloudflare (GPW-202), which already serves HTTPS with a valid certificate.
 Checked on 2026-12-24, two things were missing on both domains: `http://` answered `200` instead of a
 redirect (criterion 2), and no response had HSTS (criterion 3).

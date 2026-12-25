@@ -73,6 +73,9 @@ and its Cloudflare zone.
 - **HTTP goes to HTTPS (GPW-121).** Nginx redirects a visitor who came to the domain over HTTP, and sends
   HSTS to the ones over HTTPS. It reads the `CF-Visitor` header of Cloudflare. Do not redirect by
   `$scheme` or `X-Forwarded-Proto`: Cloudflare always calls the server over HTTP, so it would loop.
+  - Use `https://` in every tool (Postman, Site24x7). A `POST` to `http://` also gets the redirect, and
+    most clients repeat it as `GET`.
+  - A browser remembers HSTS for one year, so the domains cannot go back to plain HTTP during the course.
 
 The fixed IPs still answer, for checks without Cloudflare. They go away with the load balancer of
 GPW-200. An Elastic IP stays while the environment exists, also across new versions and restarts. It changes
