@@ -189,6 +189,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # GPW-200: with a pretend AWS, so it needs no account and changes nothing.
+      - name: Check the script that moves the data to the environment with two instances
+        run: bash scripts/check-move-data.sh
+
       - name: Check the Compose file of QA and PROD
         run: bash scripts/check-beanstalk-bundle.sh
 
