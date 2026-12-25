@@ -40,6 +40,9 @@ case "$1 $2" in
   "elasticbeanstalk create-environment") settings "$@" > "$state/environment" ;;
   "elasticbeanstalk update-environment") settings "$@" > "$state/https" ;;
   "elasticbeanstalk wait") ;;
+  "elasticbeanstalk describe-application-versions") echo s3://bucket/v7.zip ;;
+  "s3 cp") python3 -c 'import sys, zipfile
+zipfile.ZipFile(sys.argv[1], "w").writestr("docker-compose.yml", sys.argv[2])' "${@: -1}" "$(cat "$state/compose")" ;;
   "ec2 describe-security-groups") echo sg-app ;;
   "ec2 describe-instance-type-offerings") printf 'us-east-1a\tus-east-1b\tus-east-1c\n' ;;
   "ec2 describe-subnets") printf 'vpc-1\tsubnet-a,subnet-b\n' ;;
@@ -77,10 +80,17 @@ stops_with() {
   if bash "$script" qa --apply > "$work/stopped" 2>&1; then fail "It must stop: $1"; fi
   grep -q "missing: $1" "$work/stopped" || { cat "$work/stopped"; fail "It must say what is missing: $1"; }
 }
+supports_managed_database() {
+  echo 'SPRING_DATASOURCE_URL: ${SPRING_DATASOURCE_URL:-jdbc:postgresql://db:5432/${POSTGRES_DB}}' > "$PRETEND_AWS/compose"
+}
+supports_managed_database
 stops_with "the database"
 touch "$PRETEND_AWS/database" "$PRETEND_AWS/old-version"
 stops_with "/health/api"
 rm "$PRETEND_AWS/old-version"
+echo 'SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB}' > "$PRETEND_AWS/compose"
+stops_with "a version of live-auctions-api-qa that can use a database outside"
+supports_managed_database
 echo "Stops when something it needs is missing: ok"
 
 bash "$script" qa > /dev/null

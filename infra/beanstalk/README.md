@@ -210,7 +210,13 @@ run the last command again: it adds HTTPS to the load balancer.
 - **Keys:** the new environment gets the properties of the current one, without printing them. Only the
   ones of the database change.
 - **Not public yet.** Its database is empty until the data is copied, and the domain still points to the
-  current environment. Until the API Gateway and its rule exist, `/api` answers on the load balancer.
+  current environment. Its own address has no HTTPS: sign in there only with test accounts.
+- **Before the domain moves** to it, three things that are not in this script must be ready:
+  - Live events shared through Valkey. Without them, a buyer connected to one instance does not see the
+    bids that the other one accepts.
+  - The load balancer among the servers that Nginx trusts for the address of the visitor (GPW-226).
+    Without it, visitors share the limit of sign-in attempts again.
+  - `ci-cd.yml` deploying to this environment.
 
 ## Database backups (GPW-92)
 

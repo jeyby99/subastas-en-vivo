@@ -53,6 +53,13 @@ version=$(environment "$CURRENT" VersionLabel)
 address=$(environment "$CURRENT" EndpointURL)
 curl -fsS -m 10 "http://$address/health/api" 2> /dev/null | grep -q '"status":"UP"' \
   || stop "  missing: /health/api in $CURRENT. Deploy a version with it first"
+# Without this, each instance would start its own database, and the bids would be split between them.
+bundle=$(aws elasticbeanstalk describe-application-versions --application-name "$APP" --version-labels "$version" \
+  --query "ApplicationVersions[0].SourceBundle.join('/', ['s3:/', S3Bucket, S3Key])" --output text)
+aws s3 cp --only-show-errors "$bundle" "$work/bundle.zip"
+python3 -c 'import sys, zipfile
+sys.exit(b"${SPRING_DATASOURCE_URL:-" not in zipfile.ZipFile(sys.argv[1]).read("docker-compose.yml"))' "$work/bundle.zip" \
+  || stop "  missing: a version of $CURRENT that can use a database outside the server. Deploy one first"
 echo "  ok: version $version of $CURRENT"
 app=$(find_one aws ec2 describe-security-groups --filters "Name=group-name,Values=$DATA-app" \
   --query 'SecurityGroups[0].GroupId')
