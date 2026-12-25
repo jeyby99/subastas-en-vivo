@@ -34,7 +34,7 @@ function Room({ id }: { id: string }) {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  if (isPending) return <p className="muted">Cargando subasta…</p>;
+  if (isPending) return <p className="muted page-loading">Cargando subasta…</p>;
   if (isApiError(error) && error.code === 'NOT_FOUND') {
     return (
       <div className="empty">

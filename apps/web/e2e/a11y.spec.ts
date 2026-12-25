@@ -47,7 +47,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
       await open(page);
 
-      // preload: false keeps axe from fetching the font stylesheet, which the CSP blocks (connect-src).
+      // preload: false keeps axe from fetching the style sheets again.
       const { violations } = await new AxeBuilder({ page }).withTags(WCAG).options({ preload: false }).analyze();
 
       const found = violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);

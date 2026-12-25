@@ -109,6 +109,7 @@ Changes to an auction and its bids go through the aggregate, inside one transact
 | GPW-117 | [Package apps/web as a desktop app with Electron](GPW-117-desktop-electron-app.md) | Steven Morales | Approved |
 | GPW-119 | [Create the monorepo structure: npm workspaces, apps and shared packages](GPW-119-monorepo-structure.md) | Steven Morales | Approved |
 | GPW-121 | [Serve QA and PROD over HTTPS and add HSTS](GPW-121-https-hsts.md) | Joel Paredes | Approved |
+| GPW-127 | [Alert on spikes of failed sign-ins](GPW-127-failed-login-alerts.md) | Joel Paredes | Draft |
 | GPW-122 | [Add a Content-Security-Policy to the web app Nginx](GPW-122-web-csp.md) | Julián Guevara | Draft |
 | GPW-94, GPW-107, GPW-112 | No spec: the deliverable is itself the document that is reviewed (`docs/api/openapi.yaml`, the next bidder rule PO-15 in `docs/diagrams/gpw-32-bid-uml.md`, `docs/security/owasp.md`) | Joel Paredes | n/a |
 | GPW-103 | Covered by the specs of GPW-110 and GPW-114, which extend its CI and Docker Compose stack | Joel Paredes | n/a |
@@ -130,9 +131,11 @@ Changes to an auction and its bids go through the aggregate, inside one transact
 | GPW-139 | [Deploy the API to AWS Elastic Beanstalk (PaaS) from CI](GPW-139-beanstalk-api.md) | Jhon Avila | Approved |
 | GPW-142 | [Add Sentry error monitoring to the web app and the API with an e-mail alert](GPW-142-sentry.md) | Joel Paredes | Approved |
 | GPW-143 | [Add a persistent dark mode and check WCAG 2.2 AA accessibility on the main screens](GPW-143-dark-mode-a11y.md) | Joel Paredes | Approved |
+| GPW-168 | [Stop the PROD deployment when the SonarCloud quality gate fails](GPW-168-security-gate.md) | Joel Paredes | Draft |
 | GPW-162 | [Notify the instructor on WhatsApp when a pull request to main is opened](GPW-162-whatsapp-main-pr.md) | Jhon Avila | Approved |
 | GPW-170 | [Turn on Stripe charging, Sentry, Swagger UI and the real API for the Android and Windows apps in QA](GPW-170-qa-integrations.md) | Julián Guevara | Approved |
 | GPW-167 | [Turn on Swagger UI in PROD behind its own login](GPW-167-swagger-prod-login.md) | Joel Paredes | Approved |
 | GPW-196 | [Run QA and PROD in the team AWS account with a fixed IP each](GPW-196-qa-prod-fixed-ip.md) | Jhon Avila | Approved |
 | GPW-197 | [Show the app version on screen in the web, Android and Windows apps](GPW-197-app-version.md) | Jhon Avila | Draft |
+| GPW-221 | [Installers of the desktop app for Windows and macOS](GPW-221-desktop-installers.md) | Joel Paredes | Draft |
 | GPW-234 | [Mock server and mock data from the OpenAPI contract](GPW-234-mock-server.md) | Julián Guevara | Approved |
