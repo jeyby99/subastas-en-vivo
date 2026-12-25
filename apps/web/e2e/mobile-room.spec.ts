@@ -87,6 +87,26 @@ test('the bar shows the result of a closed auction (criterion 3)', { tag: '@mock
   await expect(amount(page)).toHaveCount(0);
 });
 
+test('a lost connection is explained inside the bar (criterion 10)', { tag: '@mock-data' }, async ({ page, context }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await openRoom(page, 'Comprador');
+  await scrollTo(page, 'bottom');
+  await context.setOffline(true);
+
+  const notice = page.getByRole('alert').filter({ hasText: 'Sin conexión' });
+  await expect(notice).toHaveCount(1);
+  await expect(page.locator('.bid-bar').getByRole('alert')).toBeInViewport({ ratio: 1 });
+  await expect(bidButton(page)).toBeInViewport({ ratio: 1 });
+  await expect(bidButton(page)).toBeDisabled();
+
+  await page.setViewportSize({ width: 834, height: 1194 });
+  await expect(notice).toHaveCount(1); // the notice of GPW-78, at the top of the page
+
+  await context.setOffline(false);
+  await expect(notice).toHaveCount(0);
+  await expect(bidButton(page)).toBeEnabled();
+});
+
 test('the amount, the button and the error fit above the keyboard (criterion 5)', { tag: '@mock-data' }, async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 780 });
   await openRoom(page, 'Comprador');

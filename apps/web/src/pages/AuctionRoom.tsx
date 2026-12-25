@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useLocation, useParams } from 'react-router';
 import { api, isApiError, isDemo, type Auction, type Bid, type User } from '../api';
@@ -31,6 +31,35 @@ function RoomHeader({ title }: { title?: string }) {
       <span className="room-header-title" aria-hidden="true">
         {title}
       </span>
+    </div>
+  );
+}
+
+/** Why bidding waits after a lost connection (GPW-78). */
+function ConnectionNotice({ online, failed, onRetry }: { online: boolean; failed: boolean; onRetry(): void }) {
+  if (!online) {
+    return (
+      <div className="toast error" role="alert">
+        <Icon name="info" />
+        Sin conexión. Estamos reconectando; mientras tanto no puedes pujar.
+      </div>
+    );
+  }
+  if (!failed) {
+    return (
+      <div className="toast" role="status">
+        <Icon name="info" />
+        Conexión recuperada. Actualizando el precio; mientras tanto no puedes pujar.
+      </div>
+    );
+  }
+  return (
+    <div className="toast error" role="alert">
+      <Icon name="info" />
+      <span>No pudimos actualizar la subasta. El precio puede haber cambiado, así que no puedes pujar.</span>
+      <button className="btn btn-secondary btn-sm" type="button" onClick={onRetry}>
+        Reintentar
+      </button>
     </div>
   );
 }
@@ -108,30 +137,15 @@ function Room({ id }: { id: string }) {
     );
   }
 
+  const upToDate = online && data === 'fresh';
+  const notice = upToDate ? null : (
+    <ConnectionNotice online={online} failed={data === 'failed'} onRetry={() => setData('stale')} />
+  );
+
   return (
     <>
       <RoomHeader title={auction.title} />
-      {!online && (
-        <div className="toast error" role="alert">
-          <Icon name="info" />
-          Sin conexión. Estamos reconectando; mientras tanto no puedes pujar.
-        </div>
-      )}
-      {online && data === 'stale' && (
-        <div className="toast" role="status">
-          <Icon name="info" />
-          Conexión recuperada. Actualizando el precio; mientras tanto no puedes pujar.
-        </div>
-      )}
-      {online && data === 'failed' && (
-        <div className="toast error" role="alert">
-          <Icon name="info" />
-          <span>No pudimos actualizar la subasta. El precio puede haber cambiado, así que no puedes pujar.</span>
-          <button className="btn btn-secondary btn-sm" type="button" onClick={() => setData('stale')}>
-            Reintentar
-          </button>
-        </div>
-      )}
+      {notice && <div className="room-notice">{notice}</div>}
       {toast && (
         <div className={toast.kind === 'ok' ? 'toast' : `toast ${toast.kind}`} role={toast.kind === 'outbid' ? 'alert' : 'status'}>
           <Icon name={toast.kind === 'ok' ? 'check' : 'info'} />
@@ -167,7 +181,7 @@ function Room({ id }: { id: string }) {
           </div>
         </div>
 
-        <BidPanel auction={auction} history={history} user={user} now={now} upToDate={online && data === 'fresh'} onResult={setToast} />
+        <BidPanel auction={auction} history={history} user={user} now={now} upToDate={upToDate} notice={notice} onResult={setToast} />
       </div>
     </>
   );
@@ -189,6 +203,8 @@ interface BidPanelProps {
   now: number;
   /** False while the room may show a stale price: bidding waits for the connection and the reload (GPW-78). */
   upToDate: boolean;
+  /** The reason, repeated in the bar of the phones, where the top of the page may be out of sight (GPW-232). */
+  notice: ReactNode;
   onResult(toast: Toast): void;
 }
 
@@ -216,7 +232,7 @@ function HistoryPending({ auctionId }: { auctionId: string }) {
  * Organisms / Bid Panel. States: Open, Pending, Leading, Outbid, Won, Closed.
  * On phones `.bid-bar` stays above the navigation and the rest scrolls with the page (GPW-232, app.css).
  */
-function BidPanel({ auction, history, user, now, upToDate, onResult }: BidPanelProps) {
+function BidPanel({ auction, history, user, now, upToDate, notice, onResult }: BidPanelProps) {
   const { token } = useSession();
   const client = useQueryClient();
   const location = useLocation();
@@ -309,6 +325,8 @@ function BidPanel({ auction, history, user, now, upToDate, onResult }: BidPanelP
   return (
     <aside className="bid-panel" aria-label="Panel de pujas">
       <div className="bid-bar">
+        {/* CSS shows only one of the two copies, so a screen reader finds one too. */}
+        {notice && <div className="bid-bar-notice">{notice}</div>}
         <div className="bid-panel-head">
           <div>
             <p className="label">

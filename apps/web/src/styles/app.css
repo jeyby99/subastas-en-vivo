@@ -1220,7 +1220,8 @@ main {
   display: contents;
 }
 
-.room-header-title {
+.room-header-title,
+.bid-bar-notice {
   display: none;
 }
 
@@ -1375,6 +1376,21 @@ main {
     background: var(--color-bg-inverse);
     color: var(--color-text-inverse);
     box-shadow: var(--shadow-raised);
+  }
+
+  /* A lost connection is explained next to the disabled button, not at the top of the page. */
+  .room-notice {
+    display: none;
+  }
+
+  .bid-bar-notice {
+    display: block;
+  }
+
+  .bid-bar-notice .toast {
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+    font-size: 14px;
   }
 
   .bid-bar .bid-panel-head {

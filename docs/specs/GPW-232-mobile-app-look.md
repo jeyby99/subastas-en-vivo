@@ -67,7 +67,7 @@ Not a domain change: layout and styles only.
 - [ ] Contrast of the field borders
 - [x] Safe areas and touch targets
 - [x] Bar of the auction room
-- [ ] Lost connection inside the bar (criterion 10), after #161 is merged
+- [x] Lost connection inside the bar (criterion 10)
 - [ ] Publish, sign-in and account
 - [ ] Check on a real Android phone; before and after screenshots
 
