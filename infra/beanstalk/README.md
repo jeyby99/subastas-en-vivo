@@ -212,6 +212,35 @@ and the time it took, and fails if the copy is older than 25 hours. QA and PROD 
 - **If a copy is missing:** read the log of the server (**Logs > Request logs**, or
   `journalctl -u backup-database` on the server).
 
+## Move the data to the environment with two instances (GPW-200)
+
+[`move-data.sh`](move-data.sh) copies the database of the current environment to the new one, compares the
+rows of every table, and can go back. The account owner runs it in CloudShell, at a time agreed with the
+team: the API of **both** environments stops for a few minutes. If something fails, the origin starts again.
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/infra/beanstalk/move-data.sh
+bash move-data.sh qa                             # what it would do; changes nothing
+bash move-data.sh qa --apply                     # a trial
+bash move-data.sh qa --apply --replace --final   # the real one; then move the domain at once
+```
+
+- **`--replace` deletes the data of the destination**, after copying it to the folder `<env>-replaced` of the
+  bucket. To go back with the new data: `--apply --replace --final --back`. The script copies only from the
+  environment that has the good data: a final move writes its name in Parameter Store, in
+  `/live-auctions/<env>/current-environment`.
+- **`--final`** leaves the API of the origin stopped, so that nobody writes there after the copy. **Before it,**
+  change the environment that `ci-cd.yml` deploys to: a deployment starts the old API again. **Right after it,**
+  move the domain and, in QA, the origins `/api/*` and `/ws*` of CloudFront, which also carry the Stripe webhook.
+- **It needs** the backups turned on, the same version in both environments, and a version with
+  `restore-database` on the servers.
+- **Permission:** the servers accept no remote commands. The script lets the roles of both environments
+  receive them and removes it at the end. The current QA and PROD share one, so PROD has it too meanwhile. It
+  gives no access to passwords.
+  The first time, the servers can take up to an hour to answer: the script then says that nothing changed.
+- **A trial leaves the API of the destination stopped.** With both running, each one would close the same
+  auctions and charge them with its own key. Start it only to test, away from the end of an auction.
+
 ## Team access
 
 Nobody signs in with the owner's account. A teammate who needs the console gets an IAM user of their
