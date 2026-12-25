@@ -240,13 +240,19 @@ created before this rule gets it when the account owner runs `bash team-access.s
 ```bash
 SITE=https://grupo2qa.programacionwebuce.net    # or https://grupo2prod.programacionwebuce.net
 curl -i "$SITE/health"          # Nginx of the web container
+curl -i "$SITE/health/api"      # the API of that instance and its database (GPW-200)
 curl -i "$SITE/api/auctions"    # Nginx, API and database
 # 200: the page can sign in. 403: the domain is missing in the allowed origins. It writes nothing
 curl -i -X OPTIONS "$SITE/api/auth/login" -H "Origin: $SITE" \
   -H "Access-Control-Request-Method: POST" -H "Access-Control-Request-Headers: content-type"
 ```
 
-After a restart, `/api` answers `502` for about a minute while the API starts; `/health` answers at once.
+After a restart, `/api` and `/health/api` answer `502` for about a minute while the API starts; `/health`
+answers at once.
+
+`/health/api` is the check of the load balancer (GPW-199). It answers `503` when the database fails, and it
+does not read the cache or the read replica, because an instance works without them. Until the load balancer
+exists, nothing depends on it. The header `X-Instance` of the web says which container answered.
 
 **What to run after a deployment:**
 
