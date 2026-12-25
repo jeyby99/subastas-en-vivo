@@ -230,6 +230,8 @@ bash create-data-services.sh qa --apply    # creates it, 10 to 15 minutes
   `/live-auctions/<env>/database-password`.
 - **If AWS rejects the 7 days of backups** or a service because of the account plan, stop: that is part
   of the credit check, not something to work around.
+- **PROD in two zones (Multi-AZ)**, only if the credit check of GPW-199 allows it (about USD 0.46 more a
+  day): `aws rds modify-db-instance --db-instance-identifier live-auctions-prod --multi-az --apply-immediately`.
 - **They cost money while they exist**, also with the app stopped. The database is protected against
   deletion; the steps to remove both after the grading come with `scale-down.sh` (GPW-199, point 11).
 

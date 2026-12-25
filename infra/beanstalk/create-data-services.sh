@@ -52,8 +52,10 @@ missing() {
 
 vpc=$(find_one aws ec2 describe-vpcs --filters Name=is-default,Values=true --query 'Vpcs[0].VpcId')
 [ -n "$vpc" ] || { echo "This account has no default VPC in us-east-1" >&2; exit 1; }
-read -ra subnets <<< "$(aws ec2 describe-subnets --filters "Name=vpc-id,Values=$vpc" Name=default-for-az,Values=true \
-  --query 'Subnets[].SubnetId' --output text)"
+found=$(aws ec2 describe-subnets --filters "Name=vpc-id,Values=$vpc" Name=default-for-az,Values=true \
+  --query 'Subnets[].SubnetId' --output text)
+read -ra subnets <<< "$found"
+[ "${#subnets[@]}" -ge 2 ] || { echo "The default VPC needs subnets in two zones" >&2; exit 1; }
 
 echo "Security groups: only the instances of $TARGET reach its database and its cache"
 app=$(group_id "$NAME-app")
