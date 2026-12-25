@@ -69,7 +69,7 @@ sequenceDiagram
 | `ErrorCode` | New: `PAYMENTS_UNAVAILABLE` |
 | Database, next free migration | `payment_customers` (`user_id` primary key, `customer_reference` unique). `card_registrations` (`id`, `user_id`, `setup_reference` unique, `payment_method_reference` nullable, `created_at`, `verified_at` nullable). `payment_attempts` gains `customer_reference` and `payment_method_reference`, both nullable |
 | Environment | New `STRIPE_PUBLISHABLE_KEY`. The API does not start if it is set and is not `pk_test_…`. It is public, but it goes in the environment so that each one uses its own account |
-| Content Security Policy | `script-src` and `frame-src`: `https://js.stripe.com https://*.js.stripe.com`; `frame-src` also `https://hooks.stripe.com`; `connect-src`: `https://api.stripe.com`. In `apps/web/nginx.conf` and `infra/aws/cloudfront/security-headers.json` |
+| Content Security Policy | `script-src` and `frame-src`: `https://js.stripe.com https://*.js.stripe.com`; `frame-src` also `https://hooks.stripe.com`; `connect-src`: `https://api.stripe.com`. In the three places that hold the policy: `apps/web/nginx.conf`, `apps/web/src/csp.ts` (the `<meta>` tag of every build) and `infra/aws/cloudfront/security-headers.json` |
 
 GPW-229 also plans a migration. The second one to merge takes the next number.
 
