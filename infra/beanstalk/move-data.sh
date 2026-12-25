@@ -21,7 +21,7 @@ case "${1:-}" in
   prod) from=live-auctions-prod ;;
   *) usage ;;
 esac
-TARGET=$1 to=live-auctions-$1-ha apply='' replace='' final=''
+TARGET=$1 first=$from to=live-auctions-$1-ha apply='' replace='' final=''
 shift
 for option in "$@"; do
   case "$option" in
@@ -35,17 +35,25 @@ done
 export AWS_DEFAULT_REGION=us-east-1 AWS_PAGER=""
 ROLES=(aws-elasticbeanstalk-ec2-role "live-auctions-$TARGET-server")
 POLICY=move-data-remote-commands
+CURRENT=/live-auctions/$TARGET/current-environment # where the good data is, after a final move
 API='docker ps -aq --filter label=com.docker.compose.service=api | xargs -r docker'
 work=$(mktemp -d)
-allowed='' stopped=()
+allowed='' restart=() keep_stopped=()
 
-# Whatever happens, the API of both environments starts again and the permission is removed.
+# Whatever happens, the servers in "restart" get their API back and the permission is removed. With the
+# API of both environments running, each one would charge the same auctions: from the moment the data is
+# being restored, only the origin starts.
 finish() {
   local status=$?
   trap - EXIT
+  trap '' HUP INT TERM # a second Ctrl+C must not leave this in the middle
   set +e
-  if [ "${#stopped[@]}" -gt 0 ]; then
-    run "$API start" "${stopped[@]}" > /dev/null \
+  if [ "${#keep_stopped[@]}" -gt 0 ]; then
+    run "$API stop" "${keep_stopped[@]}" > /dev/null \
+      || echo "WARNING: both APIs may be running and charging the same auctions. Stop the one of $to by hand" >&2
+  fi
+  if [ "${#restart[@]}" -gt 0 ]; then
+    run "$API start" "${restart[@]}" > /dev/null \
       || echo "WARNING: the API did not start. Beanstalk > environment > Actions > Restart app server(s)" >&2
   fi
   for role in $allowed; do
@@ -86,7 +94,12 @@ print(json.dumps({"commands": ["#!/usr/bin/env bash", "set -euo pipefail", os.en
       echo "Server $instance: $state" >&2
       case "$state" in Pending | InProgress | Delayed)
         aws ssm cancel-command --command-id "$id" --instance-ids "$@" || true
-        sleep "${CANCEL_SECONDS:-30}" ;; # so that it ends before the API starts again
+        # It must end before the API starts again.
+        for ((try = 0; try < ${CANCEL_TRIES:-20}; try++)); do
+          state=$(aws ssm get-command-invocation --command-id "$id" --instance-id "$instance" \
+            --query Status --output text || echo Pending)
+          case "$state" in Pending | InProgress | Delayed | Cancelling) sleep "${CANCEL_SECONDS:-3}" ;; *) break ;; esac
+        done ;;
       esac
       aws ssm get-command-invocation --command-id "$id" --instance-id "$instance" \
         --query StandardErrorContent --output text >&2 || true
@@ -101,11 +114,21 @@ backup() { # backup <instance> <folder>
   run "BACKUP_TARGET=s3://$bucket/$2 /usr/local/bin/backup-database" "$1" \
     | grep -oE "s3://$bucket/$2/[0-9TZ-]+\.dump" | tail -n 1
 }
-running() { # how many of these servers have the API running
-  run 'docker ps -q --filter label=com.docker.compose.service=api' "$@" | grep -c . || true
+running() { # prints which of these servers have the API running
+  local instance container
+  for instance in "$@"; do
+    container=$(run 'docker ps -q --filter label=com.docker.compose.service=api' "$instance") || return 1
+    [ -z "$container" ] || echo "$instance"
+  done
 }
 
 echo "From $from to $to"
+if ! current=$(aws ssm get-parameter --name "$CURRENT" --query Parameter.Value --output text 2> "$work/error"); then
+  grep -q ParameterNotFound "$work/error" || stop "$(cat "$work/error")"
+  current=$first
+fi
+[ "$current" = "$from" ] || stop "The good data is in $current: copying $from would replace it with old data.
+If that is not true: aws ssm put-parameter --name $CURRENT --type String --overwrite --value $from"
 version=$(environment "$from" VersionLabel)
 [ "$version" != None ] || stop "The environment $from does not exist"
 [ "$version" = "$(environment "$to" VersionLabel)" ] \
@@ -149,15 +172,11 @@ for ((try = 0; ; try++)); do
   sleep "${WAIT_SECONDS:-15}"
 done
 run "ls /usr/local/bin/{backup-database,restore-database,count-rows}" "${servers[@]}" > /dev/null
-# After --final the origin is the environment with the old data.
-if [ "$(running "${origin[@]}")" = 0 ] && [ "$(running "${destination[@]}")" != 0 ]; then
-  stop "The API of $from is stopped and the one of $to is running, as after a finished move: copying now would
-replace new data with old. If $from is really the current one, start it first:
-aws elasticbeanstalk restart-app-server --environment-name $from"
-fi
+running "${origin[@]}" > "$work/origin-running"
+running "${destination[@]}" > "$work/destination-running"
 
 echo "2/5 Stopping the API of both environments"
-stopped=("${servers[@]}")
+mapfile -t restart < <(cat "$work/origin-running" "$work/destination-running")
 run "$API stop" "${servers[@]}" > /dev/null
 
 echo "3/5 Copying $from"
@@ -173,24 +192,29 @@ echo "  $copy"
 echo "4/5 Restoring it in $to"
 # The servers cannot read the bucket: this address works for 3 minutes, for this copy only.
 address=$(aws s3 presign "$copy" --expires-in 180)
+mapfile -t restart < "$work/origin-running"
 run "curl -fsS '$address' | /usr/local/bin/restore-database$replace" "${destination[0]}" > "$work/destination"
 diff "$work/origin" "$work/destination" || stop "The rows are not the same: do not move the domain"
 sed 's/^/  /' "$work/destination"
 
 echo "5/5 Starting the API"
+keep_stopped=("${destination[@]}")
 run "$API start" "${destination[@]}" > /dev/null
-stopped=("${origin[@]}")
 curl -fsS --retry 20 --retry-delay 6 --retry-all-errors "http://$(environment "$to" CNAME)/health/api" \
   | grep -q '"status":"UP"' || stop "The API of $to does not start with this data: look at its logs"
 if [ -n "$final" ]; then
-  stopped=()
+  aws ssm put-parameter --name "$CURRENT" --type String --overwrite --value "$to" > /dev/null
+  restart=() keep_stopped=()
   echo "Done. $from stays stopped, so nobody writes there. Now move to $to the domain and, in QA, the"
   echo "origins of CloudFront: they also carry the Stripe webhook."
   echo "Do not deploy to $from: that starts its API again, and both would charge the same auctions."
-  echo "If you change your mind: aws elasticbeanstalk restart-app-server --environment-name $from"
+  back=' --back'
+  [ "$from" = "$first" ] || back=
+  echo "To go back with the new data: bash move-data.sh $TARGET --apply --replace --final$back"
 else
   # With both running, each one would close the same auctions and charge them with its own key.
   run "$API stop" "${destination[@]}" > /dev/null
+  keep_stopped=()
   echo "Done. $from starts again, and $to stays stopped: both would charge the same auctions."
   echo "To test it for a while: aws elasticbeanstalk restart-app-server --environment-name $to"
   echo "Before moving the domain, repeat it with --apply --replace --final"
