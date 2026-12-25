@@ -45,6 +45,8 @@ How the variables work:
 
 Import the file and run it from top to bottom with the same environments; no step is manual and it takes about 90 seconds. With payments off, as in the local stack without Stripe keys, the last step checks that nobody was charged. Every run creates three users and one auction: do not run it against PROD without the team's agreement. With Newman: `npx newman run docs/api/postman/full-flow.postman_collection.json --environment docs/api/postman/local.postman_environment.json`.
 
+The same flow for Insomnia is in [`docs/api/insomnia`](../insomnia/README.md).
+
 ## Team workspace
 
 Each member keeps the collection in a Postman workspace with the same name, **Live Auctions (Grupo 2)**, on their own account. The free Postman plan cannot invite people to a workspace, so every member imports the files from this repository, and the repository stays the source of truth.

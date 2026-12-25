@@ -16,14 +16,14 @@ Status values:
 | 2025 | 2021 | Risk | Status |
 |---|---|---|---|
 | A01 | A01 | Broken Access Control | Done (code checked on 2026-12-03) |
-| A02 | A05 | Security Misconfiguration | Partial (API CORS done; web CSP in review, HSTS missing) |
+| A02 | A05 | Security Misconfiguration | Partial (API CORS and web CSP done; HSTS on CloudFront and, with GPW-121, on the course domains) |
 | A03 | A06 | Software Supply Chain Failures | Partial (CI scans done; Dependabot alerts off in settings) |
-| A04 | A02 | Cryptographic Failures | Partial (BCrypt and JWT done; no TLS yet) |
+| A04 | A02 | Cryptographic Failures | Partial (BCrypt and JWT done; HTTPS up to Cloudflare or CloudFront, plain HTTP from there to the server) |
 | A05 | A03 | Injection | Done (code checked on 2026-12-03) |
 | A06 | A04 | Insecure Design | Partial (row lock and idempotency done; no bid rate limit) |
 | A07 | A07 | Authentication Failures | Partial (login limit per email and per client IP, tested; in memory per replica) |
 | A08 | A08 | Software or Data Integrity Failures | Partial |
-| A09 | A09 | Security Logging and Alerting Failures | Partial (no secrets in logs, tested by GPW-120; Sentry alerts by GPW-142) |
+| A09 | A09 | Security Logging and Alerting Failures | Partial (no secrets in logs, tested by GPW-120; Sentry alerts by GPW-142; security events in the log by GPW-127) |
 | A10 | — | Mishandling of Exceptional Conditions | Partial |
 
 SSRF, category A10 in 2021, is now part of A01. Live Auctions makes no server-side requests to URLs that users supply, so it has no SSRF surface today. Photo upload (Sprint 3) must not accept a URL to fetch; it must accept only a file.
@@ -70,15 +70,15 @@ SSRF, category A10 in 2021, is now part of A01. Live Auctions makes no server-si
   - Has `server_tokens off`.
   - Runs as a non-root user on port 8080 (`ghcr.io/nginx/nginx-unprivileged`).
   - Sends a `Content-Security-Policy` (GPW-122). Scripts load only from the app's own origin, with no
-    inline or `eval` code. `/api` and `/ws` are on that same origin. Only the Google Fonts origins
-    and `data:` images are added. Plugins are blocked and no other site can frame the app.
+    inline or `eval` code. `/api` and `/ws` are on that same origin. The font is part of
+    the build (GPW-233); only `data:` images are added. Plugins are blocked and no other site can frame the app.
     Every E2E test fails if a page reports a violation (`apps/web/e2e/fixtures.ts`).
   - The build adds the same policy as a `<meta>` tag (`apps/web/src/csp.ts`, ADR-0004), because the
     Android and desktop apps load the files without Nginx. Its `connect-src` also allows the API Gateway
     address of the apps. A unit test keeps it equal to the Nginx header.
   - Both policies allow `https://*.sentry.io` in `connect-src` for the error reports (GPW-142, ADR-0004 update).
-- To add:
-  - `Strict-Transport-Security` once QA and PROD serve HTTPS.
+  - Redirects HTTP to HTTPS and sends `Strict-Transport-Security` on the course domains (GPW-121).
+    CloudFront does the same on its own address (GPW-138).
 - API:
   - CORS allows only the web, mobile and desktop origins of each environment, read from configuration.
   - Only `/actuator/health` is exposed.
@@ -94,7 +94,7 @@ SSRF, category A10 in 2021, is now part of A01. Live Auctions makes no server-si
 - API headers: Spring Security's defaults (`nosniff`, `X-Frame-Options`, `Cache-Control`). Only `health` is exposed, with `show-details=never`. Errors never carry a stack trace (`ApiExceptionHandler`), so no `qa` or `prod` profile is needed for that.
 - Release checklist item 6.1 checks CORS.
 
-**Status.** Partial. HSTS waits for HTTPS (QA serves plain `http://` on a public IP).
+**Status.** Partial. The fixed IPs still answer over plain `http://` until the load balancer of GPW-200.
 
 ## A03 Software Supply Chain Failures
 
@@ -105,7 +105,7 @@ SSRF, category A10 in 2021, is now part of A01. Live Auctions makes no server-si
 
 **Control.**
 - Exact dependency trees from `package-lock.json`, installed with `npm ci`.
-- SonarCloud on every PR.
+- SonarCloud on every PR. On `main`, a failed quality gate stops the PROD deployment (GPW-168). It only reads `apps/web/src`, so it does not stop a vulnerability in the Java code of `apps/api`.
 - Official base images: `node:22-alpine`, `ghcr.io/nginx/nginx-unprivileged:stable-alpine` and `eclipse-temurin:17-jre-alpine`. The Nginx image comes from GitHub Container Registry because its Docker Hub copy (`nginxinc/nginx-unprivileged`) stopped getting new builds in October 2026, which left a fixable critical Nginx vulnerability in our image (GPW-123).
 - The same tested image is pushed and deployed, by commit tag `sha-<commit>`.
 - Dependabot version updates, every Monday, into `dev` (GPW-123):
@@ -166,9 +166,9 @@ Findings on 2026-12-02:
   - `shared/security/SecurityConfiguration`: the key comes from `app.jwt.secret=${APP_JWT_SECRET}`, must decode to at least 32 bytes, and the API does not start without it.
 - Environments: `compose.yaml` carries a local-only key; `infra/compose.qa.yml` and `infra/compose.prod.yml` require `APP_JWT_SECRET` from each server's `.env`. `infra/aws/bootstrap-al2023.sh` generates the key on the server, like the database password, and never replaces it.
 
-**Status.** Partial. Passwords and tokens are done; TLS is missing.
+**Status.** Partial. Passwords and tokens are done. TLS covers the visitor up to Cloudflare or CloudFront.
 - The SHA-256 password hash in `apps/web/src/api/mock/seed.ts` is demo-only. It must not reach the real API.
-- QA has no TLS yet.
+- From Cloudflare and CloudFront to the server the traffic is plain HTTP, until GPW-200 adds a certificate there.
 
 ## A05 Injection
 
@@ -275,17 +275,17 @@ Findings on 2026-12-02:
 - Passwords or tokens are written to logs.
 
 **Control.**
-- Structured logs (JSON) in the API, written to stdout and collected by Docker, or by CloudWatch on AWS.
-- The API logs failed logins, `403` errors, rate-limit hits and rejected bids, each with the user ID and a request ID.
+- Structured logs (JSON) in the API of QA and PROD, written to stdout and collected by Docker.
+- The API logs failed logins, `403` errors and rate-limit hits, each with a request ID and, if there is a session, the user ID (GPW-127). The client gets the same ID in `X-Request-Id`. No e-mail and no IP.
 - It never logs passwords, JWTs, `Authorization` headers or card tokens. A Logback mask is a second barrier, and a test checks it.
 - Errors of the web app and the API go to Sentry, which e-mails the team when a new kind of error appears (GPW-142). Off when no DSN is set. The web SDK collects no user, cookies, headers, bodies or query strings, and a `beforeSend` hook replaces e-mail addresses and tokens; the API SDK sends no personal data and no request bodies.
-- To add: an alert when failed logins spike.
+- To add: the logs in CloudWatch and an alert when failed logins spike (second part of GPW-127).
 
 **Why this control.** We log the events an attacker would cause, not everything, so that the signal stays readable. Not logging secrets is safer than trying to protect log files after the fact.
 
-**Where.** Sentry: `apps/web/src/monitoring.ts` and `apps/api/src/main/resources/application.properties` (GPW-142). Planned: `logback-spring.xml` and a request-ID filter in `apps/api`. The contract already says that the password is never returned or logged.
+**Where.** Sentry: `apps/web/src/monitoring.ts` and `apps/api/src/main/resources/application.properties` (GPW-142). Security events and request ID: `apps/api/.../shared/security/SecurityEventLog.java`, tested by `SecurityEventLogTest`; the JSON format is set in `infra/beanstalk/docker-compose.yml` (GPW-127). The contract already says that the password is never returned or logged.
 
-**Status.** Partly done: error alerts with Sentry (GPW-142). The structured logs are planned.
+**Status.** Partly done: error alerts with Sentry (GPW-142) and structured logs of the security events (GPW-127). The alarm is planned.
 
 ## A10 Mishandling of Exceptional Conditions
 
