@@ -76,7 +76,7 @@ The last two answers are tested in the other collection, `live-auctions.postman_
 | 4.4 Save the payment attempt | In part | | `ChargeWinnerService` | writes `payment_attempts` | One first attempt per winning bid. The charge runs on its own threads, so the closing run never waits for Stripe. A retry every 15 s also saves the attempt of a winner who has none and whose auction closed between 30 seconds and 24 hours ago | `PENDING` | Payment result |
 | 4.5 Ask Stripe for the charge | In part | Stripe PaymentIntent | `StripePaymentProvider` | writes `payment_attempts` | The same key on every retry. An attempt that did not reach Stripe is sent again every 15 s, once it is 30 seconds old | Waiting for the webhook | |
 | 4.6 Check the signature | In part | `POST /api/webhooks/stripe` | `StripeSignatureVerifier` | | Not signed by Stripe: 400 `INVALID_SIGNATURE` | Nothing changes when refused | |
-| 4.7 Save the event only once | In part | | `ConfirmPaymentService` | writes `provider_events` | A repeated event is answered with 200 and ignored | | |
+| 4.7 Save the event only once | In part | | `ConfirmPaymentService` | writes `provider_events` | A repeated event is answered with 200 and ignored. A payment event that cannot be read gets 500 and is not saved, so Stripe sends it again | | |
 | 4.8 Save the payment result | In part | STOMP `/topic/auctions/{id}/status` | `ConfirmPaymentService` | writes `payment_attempts`, `auctions` | The amount and the currency must match | Paid: `SUCCEEDED` and `SOLD`. Declined: `FAILED`, and the outcome stays `PENDING` | |
 | 4.9 Recover the declined charge | Not built | | | | 24 hours to pay, then the next bidder | | |
 
