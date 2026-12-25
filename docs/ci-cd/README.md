@@ -22,7 +22,7 @@ flowchart LR
     P -->|branch main| AP{{Manual approval}} --> PROD[5. Deploy PROD<br/>Beanstalk]
     E -->|branch test| S3[5. Deploy QA web<br/>S3 + CloudFront]
     L --> S3
-    QA --> R[6. GitHub release<br/>APK + Windows app]
+    QA --> R[6. GitHub release<br/>APK + desktop installers]
     PROD --> R
 ```
 
@@ -35,14 +35,15 @@ flowchart LR
 | 2 | `docker-image` | Builds `apps/web/Dockerfile` once (Vite mode `qa`, or `production` on `main`; mock data or the API, see [API of each environment](#api-of-each-environment)), scans it with Trivy (report of high and critical findings in the job summary; fails on a critical finding that has a fix) and keeps it as a run artifact | every push and PR |
 | 2 | `api-image` | Builds `apps/api/Dockerfile` (multi-stage, non-root) once, scans it with Trivy like the web image and keeps it as a run artifact. Skipped with a notice while `apps/api/pom.xml` does not exist | every push and PR |
 | 2 | `android-apk` | Builds the web app in Vite mode `qa` or `production`, with the API of that environment (see [API of each environment](#api-of-each-environment)), copies it into `apps/mobile` with Capacitor and builds `LiveAuctions-QA-<version>.apk` (debug) and `LiveAuctions-PROD-<version>.apk` (release, signed, checked with `apksigner verify`), with the release version as `versionName` and `versionCode`. Download them from the run's artifacts. See [release signing](../../apps/mobile/README.md#release-signing) | every push and PR |
-| 2 | `desktop-exe` | On a Windows runner, builds the web app with the API of that environment and packages `apps/desktop` as `LiveAuctions-QA-<version>.exe` (or `LiveAuctions-PROD-<version>.exe` for `main`), a portable app with the release version in its file properties | every push and PR |
+| 2 | `desktop-exe` | On a Windows runner, builds the web app with the API of that environment and packages `apps/desktop` as `LiveAuctions-QA-<version>-setup.exe` (or `LiveAuctions-PROD-...` for `main`). Then it installs, starts and uninstalls the app | every push and PR |
+| 2 | `desktop-mac` | The same on a macOS runner: a `.dmg` for Apple silicon and one for Intel (GPW-221). It checks the signature of both and starts the first one | every push and PR |
 | 3 | `e2e-tests` | Starts that image and runs Playwright on desktop and mobile viewports: health, browse, search, deep link, sign-in and bid rules | every push and PR |
 | 3 | `load-tests` | Starts that image and runs k6 with 20 virtual users. Fails if more than 1% of requests fail or p95 > 500 ms | every push and PR |
 | 4 | `publish-image` | Pushes **the same tested images** to Docker Hub as `live-auctions-web` and `live-auctions-api`, each tagged `:qa` or `:prod`, `:sha-<commit>` and the release version (`:1.2.0` on `main`, `:1.2.0-qa.<run>` on `test`) | push to `test` or `main` |
 | 5 | `deploy-api-beanstalk` | Writes the `sha-<commit>` tags of the web and API images into the Beanstalk bundle, deploys it to `live-auctions-api-qa` and checks the running version, `/health` and `/api/auctions` on its fixed IP | push to `test` |
 | 5 | `deploy-qa-s3` | Builds the web app for QA, uploads it to S3 and refreshes CloudFront (HTTPS address of QA, GPW-138) | push to `test` |
 | 5 | `deploy-prod-beanstalk` | Same as `deploy-api-beanstalk`, on `live-auctions-prod`. The `production` environment waits for a reviewer to approve | push to `main` |
-| 6 | `release-apps` | After a successful Beanstalk deployment of that environment, creates the GitHub release `vX.Y.Z` (PROD) or `vX.Y.Z-qa.<run>` (QA, pre-release) with the list of changes, and attaches the APK and the Windows app of that environment | push to `test` or `main` |
+| 6 | `release-apps` | After a successful Beanstalk deployment of that environment, creates the GitHub release `vX.Y.Z` (PROD) or `vX.Y.Z-qa.<run>` (QA, pre-release) with the list of changes, and attaches the APK and the desktop installers of that environment | push to `test` or `main` |
 
 Pull requests run stages 1 to 3: nothing is published or deployed from a PR. The existing `PR checks` workflow still validates PR titles and branch names (except on Dependabot PRs).
 
@@ -60,7 +61,7 @@ Only the largest change counts: a release with three fixes and one feature raise
 
 | Run | Version | GitHub release | Example |
 |---|---|---|---|
-| Push to `main` (PROD) | `X.Y.Z` | `vX.Y.Z`, marked as latest | `v1.0.0` with `LiveAuctions-PROD-1.0.0.apk` and `LiveAuctions-PROD-1.0.0.exe` |
+| Push to `main` (PROD) | `X.Y.Z` | `vX.Y.Z`, marked as latest | `v1.0.0` with `LiveAuctions-PROD-1.0.0.apk` and `LiveAuctions-PROD-1.0.0-setup.exe` |
 | Push to `test` (QA) | `X.Y.Z-qa.<run>`: the version PROD will get, plus the run number | `vX.Y.Z-qa.<run>`, pre-release | `v1.0.0-qa.57` with `LiveAuctions-QA-1.0.0-qa.57.apk` |
 | Pull request, `dev`, manual run | `X.Y.Z-dev.<run>` | none, run artifacts only | `LiveAuctions-PROD-1.0.0-dev.60.apk` |
 

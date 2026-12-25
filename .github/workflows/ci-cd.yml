@@ -6,14 +6,14 @@
 #   2. Build:                  Docker images of apps/web and apps/api, built once, scanned with Trivy
 #                              and reused below
 #                              | Android APKs: QA debug, PROD release signed and verified (apps/mobile, run artifacts)
-#                              | Windows app (apps/desktop), portable .exe (run artifact)
+#                              | Desktop app (apps/desktop): Windows setup and macOS .dmg (run artifacts)
 #   3. Tests on the image:     E2E/functional (Playwright) | load (k6)
 #   4. Publish:                push the tested images to Docker Hub    (push to test or main only)
 #   5. Deploy:                 test -> QA automatically, main -> PROD after manual approval
 #                              (Elastic Beanstalk in the team AWS account, GPW-196)
 #                              | test -> the QA web app on S3 + CloudFront (GPW-138)
 #   6. Release:                GitHub release vX.Y.Z (PROD) or vX.Y.Z-qa.<run> (QA) with the APK and the
-#                              Windows app of that environment
+#                              desktop installers of that environment
 #
 # Pull requests run stages 1 to 3 only: nothing is published or deployed from a PR.
 # Setup of secrets, variables and environments: docs/ci-cd/README.md
@@ -594,21 +594,78 @@ jobs:
 
       # The release version goes into the .exe file properties and its name. The change to
       # apps/desktop/package.json lives only on this runner and is never committed.
-      - name: Build the web app and package it as a portable .exe
+      - name: Build the web app and package it as a Windows installer
         env:
           APP_VERSION: ${{ needs.version.outputs.full }}
           VITE_APP_VERSION: ${{ needs.version.outputs.full }} # shown in the footer (GPW-197)
-          LABEL: ${{ steps.env.outputs.label }}
         run: |
           node -e "const f='apps/desktop/package.json', fs=require('fs'), p=JSON.parse(fs.readFileSync(f)); p.version=process.env.APP_VERSION; fs.writeFileSync(f, JSON.stringify(p, null, 2) + '\n')"
           npm run package:${{ steps.env.outputs.name }} -w live-auctions-desktop
-          cp "apps/desktop/release/LiveAuctions-$LABEL.exe" "$RUNNER_TEMP/LiveAuctions-$LABEL-$APP_VERSION.exe"
 
-      - name: Keep the executable
+      - name: Install, start and uninstall the app
+        shell: pwsh
+        run: ./scripts/check-windows-installer.ps1 (Get-Item apps/desktop/release/*-setup.exe).FullName
+
+      - name: Keep the installer
         uses: actions/upload-artifact@v7
         with:
           name: desktop-exe-${{ steps.env.outputs.name }}
-          path: ${{ runner.temp }}/LiveAuctions-${{ steps.env.outputs.label }}-${{ needs.version.outputs.full }}.exe
+          path: apps/desktop/release/*-setup.exe
+          if-no-files-found: error
+          retention-days: 14
+
+  # A .dmg can only be built on macOS. One runner builds it for Apple silicon and for Intel.
+  desktop-mac:
+    name: Desktop - build the macOS app
+    needs: [web-unit-tests, version]
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Choose the environment
+        id: env
+        run: |
+          if [ "$GITHUB_REF_NAME" = "main" ] || [ "$GITHUB_BASE_REF" = "main" ]; then
+            echo "name=prod" >> "$GITHUB_OUTPUT"; echo "label=PROD" >> "$GITHUB_OUTPUT"
+          else
+            echo "name=qa" >> "$GITHUB_OUTPUT"; echo "label=QA" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # GPW-100: same rule as the Android app.
+      - name: Choose the data source and the API of the ${{ steps.env.outputs.label }} app
+        env:
+          API_MODE: ${{ vars[format('VITE_API_MODE_{0}', steps.env.outputs.label)] }}
+          API_BASE_URL: ${{ vars[format('VITE_API_BASE_URL_{0}', steps.env.outputs.label)] }}
+          SENTRY_DSN: ${{ vars[format('VITE_SENTRY_DSN_{0}', steps.env.outputs.label)] }}
+        run: bash scripts/api-build-config.sh "${{ steps.env.outputs.label }}" app
+
+      - name: Build the web app and package it as .dmg files
+        env:
+          APP_VERSION: ${{ needs.version.outputs.full }}
+          VITE_APP_VERSION: ${{ needs.version.outputs.full }} # shown in the footer (GPW-197)
+          # electron-builder does not sign in pull requests, to protect certificates. There are none here,
+          # and without the ad-hoc signature the app does not start on Apple silicon.
+          CSC_FOR_PULL_REQUEST: 'true'
+        run: |
+          node -e "const f='apps/desktop/package.json', fs=require('fs'), p=JSON.parse(fs.readFileSync(f)); p.version=process.env.APP_VERSION; fs.writeFileSync(f, JSON.stringify(p, null, 2) + '\n')"
+          npm run package:${{ steps.env.outputs.name }} -w live-auctions-desktop
+
+      - name: Check the .dmg files and start the app
+        run: bash scripts/check-mac-dmg.sh apps/desktop/release
+
+      - name: Keep the .dmg files
+        uses: actions/upload-artifact@v7
+        with:
+          name: desktop-mac-${{ steps.env.outputs.name }}
+          path: apps/desktop/release/*.dmg
           if-no-files-found: error
           retention-days: 14
 
@@ -818,11 +875,12 @@ jobs:
   # After a successful deployment, the APK and the Windows app of the same environment are
   # attached to a GitHub release, so testers download the build that matches QA or PROD.
   release-apps:
-    name: GitHub release - attach the APK and the Windows app
-    needs: [version, android-apk, desktop-exe, deploy-api-beanstalk, deploy-prod-beanstalk]
+    name: GitHub release - attach the APK and the desktop installers
+    needs: [version, android-apk, desktop-exe, desktop-mac, deploy-api-beanstalk, deploy-prod-beanstalk]
     if: >-
       always() && github.event_name == 'push' &&
       needs.android-apk.result == 'success' && needs.desktop-exe.result == 'success' &&
+      needs.desktop-mac.result == 'success' &&
       (needs.deploy-api-beanstalk.result == 'success' || needs.deploy-prod-beanstalk.result == 'success')
     runs-on: ubuntu-latest
     permissions:
@@ -849,6 +907,12 @@ jobs:
           name: desktop-exe-${{ steps.env.outputs.name }}
           path: ${{ runner.temp }}/release
 
+      - name: Download the macOS app
+        uses: actions/download-artifact@v8
+        with:
+          name: desktop-mac-${{ steps.env.outputs.name }}
+          path: ${{ runner.temp }}/release
+
       - name: Download the release notes
         uses: actions/download-artifact@v8
         with:
@@ -870,7 +934,8 @@ jobs:
           {
             echo
             echo "Apps of the $LABEL environment built from commit $GITHUB_SHA (branch $GITHUB_REF_NAME)."
-            echo "Android: install the APK (QA: debug build; PROD: signed release build). Windows: run the portable .exe, no installation needed."
+            echo "Android: install the APK (QA: debug build; PROD: signed release build). Windows: run the -setup.exe installer."
+            echo "macOS: open the -mac-arm64.dmg (Apple silicon) or -mac-x64.dmg (Intel) and drag the app to Applications. If the system blocks the app, see apps/desktop/README.md."
           } >> "$notes"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
