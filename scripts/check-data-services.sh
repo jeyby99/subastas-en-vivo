@@ -29,7 +29,7 @@ or_not_found() { if [ -e "$state/$1" ]; then echo "$2"; else echo "An error occu
 case "$1 $2" in
   "ec2 describe-vpcs") echo vpc-1 ;;
   "ec2 describe-subnets") if [ -e "$state/no-subnets" ]; then echo "An error occurred (AccessDenied)" >&2; exit 254; fi
-    printf 'subnet-1\tsubnet-2\n' ;;
+    if [ -e "$state/one-subnet" ]; then echo subnet-1; else printf 'subnet-1\tsubnet-2\n'; fi ;;
   "ec2 describe-security-groups")
     case "$*" in
       *'FromPort==`5432`'*) has rule-5432 sg-app ;;
@@ -74,11 +74,13 @@ echo "Preview creates nothing: ok"
 touch "$PRETEND_AWS/denied"
 if bash "$script" qa --apply > /dev/null 2>&1; then fail "A denied question must stop the script"; fi
 rm -f "$PRETEND_AWS/denied"
-touch "$PRETEND_AWS/no-subnets"
 before=$(changes)
-if bash "$script" qa --apply > /dev/null 2>&1; then fail "Without the subnets it must stop"; fi
-[ "$(changes)" = "$before" ] || fail "Without the subnets it must create nothing"
-rm -f "$PRETEND_AWS/no-subnets"
+for problem in no-subnets one-subnet; do
+  touch "$PRETEND_AWS/$problem"
+  if bash "$script" qa --apply > /dev/null 2>&1; then fail "$problem: it must stop"; fi
+  [ "$(changes)" = "$before" ] || fail "$problem: it must create nothing"
+  rm "$PRETEND_AWS/$problem"
+done
 echo "Stops when AWS denies a question: ok"
 
 bash "$script" qa --apply > "$work/first" 2>&1
