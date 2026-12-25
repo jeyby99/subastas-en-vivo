@@ -64,6 +64,18 @@ if on_new restore-database < "$(newest)" 2> "$work/error"; then fail "It must no
 grep -q -e "--replace" "$work/error" || fail "It must say how to replace the data"
 if head -c 2000 "$(newest)" | on_new restore-database --replace 2> /dev/null; then fail "Half a copy must be rejected"; fi
 on_new count-rows | grep -qx "users 26" || fail "A rejected copy must leave the data as it was"
+# A server that stops in the middle: psql receives only the beginning of the copy.
+cat > "$work/bin/docker" <<STUB
+#!/usr/bin/env bash
+if [ -n "\${CUT_RESTORE:-}" ] && [[ "\$*" == *" psql "* && "\$*" != *" -c "* ]]; then
+  head -c 4000 | "$(command -v docker)" "\$@"
+else
+  exec "$(command -v docker)" "\$@"
+fi
+STUB
+chmod +x "$work/bin/docker"
+CUT_RESTORE=1 on_new restore-database --replace < "$(newest)" > /dev/null 2>&1 || true
+on_new count-rows | grep -qx "users 26" || fail "A restore cut in the middle must leave the data as it was"
 echo "Never replaces data by mistake: ok"
 
 if SPRING_DATASOURCE_URL="$url?sslmode=require" bash "$bin/count-rows.sh" 2> /dev/null; then
