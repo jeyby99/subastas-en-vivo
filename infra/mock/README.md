@@ -31,6 +31,8 @@ curl -H "Prefer: example=sold" http://localhost:4010/api/auctions/any-id
 
 **It has no memory.** A bid does not change the price, the list ignores the filters, and there are no STOMP events. To test a flow, use the local stack.
 
+**A warning in its log is expected:** `paymentStatus must be equal to one of the allowed values`. The contract allows `null` there, but Prism reads `nullable` next to `allOf` more strictly. The answer is sent as it is.
+
 ## Load the same data in the local database
 
 With the local stack running (`docker compose up --build -d`) and Node 22 or later:
