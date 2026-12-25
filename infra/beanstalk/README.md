@@ -212,6 +212,29 @@ and the time it took, and fails if the copy is older than 25 hours. QA and PROD 
 - **If a copy is missing:** read the log of the server (**Logs > Request logs**, or
   `journalctl -u backup-database` on the server).
 
+## Managed database and cache (GPW-200)
+
+High availability needs one database and one cache for both instances ([GPW-199](https://github.com/jeyby99/subastas-en-vivo/pull/183)).
+[`create-data-services.sh`](create-data-services.sh) creates them. **Nothing in AWS changes before** the
+account owner confirms the credit, the plan and its expiry date, and QA has a checked backup. Then, in CloudShell:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/infra/beanstalk/create-data-services.sh
+bash create-data-services.sh qa            # what is missing and the cost; creates nothing
+bash create-data-services.sh qa --apply    # creates it, 10 to 15 minutes
+```
+
+- **Only the instances reach them.** The instances of the new environment use the security group
+  `live-auctions-<env>-app`; the database and the cache accept connections from that group only.
+- **The password is never printed.** It is generated there and stored encrypted in Parameter Store, in
+  `/live-auctions/<env>/database-password`.
+- **If AWS rejects the 7 days of backups** or a service because of the account plan, stop: that is part
+  of the credit check, not something to work around.
+- **PROD in two zones (Multi-AZ)**, only if the credit check of GPW-199 allows it (about USD 0.46 more a
+  day): `aws rds modify-db-instance --db-instance-identifier live-auctions-prod --multi-az --apply-immediately`.
+- **They cost money while they exist**, also with the app stopped. The database is protected against
+  deletion; the steps to remove both after the grading come with `scale-down.sh` (GPW-199, point 11).
+
 ## Team access
 
 Nobody signs in with the owner's account. A teammate who needs the console gets an IAM user of their
