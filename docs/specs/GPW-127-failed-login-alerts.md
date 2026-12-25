@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Joel Paredes |
 | Reviewer | Steven Morales |
-| Approved by (Product Owner) and date | |
+| Approved by (Product Owner) and date | Julián Guevara, 2026-12-24 (#197) |
 | Jira | GPW-127; also serves GPW-91 and GPW-151 |
 | Requirements | NFR-033, OWASP A09 (`docs/security/owasp.md`) |
 
@@ -68,6 +68,8 @@ The API blocks an e-mail after 5 failed sign-ins (GPW-95) and an IP after 20 (GP
 
 - Alerts on failed charges and on the error rate (GPW-91), and uptime checks (GPW-151, GPW-222).
 
-## Open questions for the Product Owner
+## Answers of the Product Owner (2026-12-24)
 
-- Is 20 failed sign-ins in 5 minutes the right threshold for the demo? Proposed: yes.
+- 20 failed sign-ins in 5 minutes is the threshold for the demo.
+- The rule of criterion 2 also applies to the request limit (GPW-226): the application log has no IP. This filter already writes `RATE_LIMITED` for every `429`, so GPW-226 adds the request group to that line instead of writing a second one.
+- GPW-127 stays open until the alarm e-mail of QA arrives.
