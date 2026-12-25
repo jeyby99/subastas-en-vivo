@@ -4,7 +4,7 @@
 # of both environments stops for a few minutes.
 #
 #   bash move-data.sh qa                       # says what it would do; changes nothing
-#   bash move-data.sh qa --apply               # a trial: copies, compares, and starts both again
+#   bash move-data.sh qa --apply               # a trial: copies, compares, and checks that the API starts
 #   bash move-data.sh qa --apply --replace     # the same, over the data of an earlier trial
 #   bash move-data.sh qa --apply --replace --final   # leaves the origin stopped: now move the domain
 #   ... --back                                 # from the new environment to the current one
@@ -76,7 +76,7 @@ print(json.dumps({"commands": ["#!/usr/bin/env bash", "set -euo pipefail", os.en
   id=$(aws ssm send-command --document-name AWS-RunShellScript --instance-ids "$@" \
     --parameters "file://$work/command.json" --query Command.CommandId --output text) || return 1
   for instance in "$@"; do
-    for ((try = 0; try < 200; try++)); do
+    for ((try = 0; try < ${POLL_TRIES:-200}; try++)); do
       # It does not exist for the first moments.
       state=$(aws ssm get-command-invocation --command-id "$id" --instance-id "$instance" \
         --query Status --output text 2> /dev/null || echo Pending)
@@ -84,6 +84,10 @@ print(json.dumps({"commands": ["#!/usr/bin/env bash", "set -euo pipefail", os.en
     done
     if [ "$state" != Success ]; then
       echo "Server $instance: $state" >&2
+      case "$state" in Pending | InProgress | Delayed)
+        aws ssm cancel-command --command-id "$id" --instance-ids "$@" || true
+        sleep "${CANCEL_SECONDS:-30}" ;; # so that it ends before the API starts again
+      esac
       aws ssm get-command-invocation --command-id "$id" --instance-id "$instance" \
         --query StandardErrorContent --output text >&2 || true
       return 1
@@ -91,6 +95,14 @@ print(json.dumps({"commands": ["#!/usr/bin/env bash", "set -euo pipefail", os.en
     aws ssm get-command-invocation --command-id "$id" --instance-id "$instance" \
       --query StandardOutputContent --output text
   done
+}
+
+backup() { # backup <instance> <folder>
+  run "BACKUP_TARGET=s3://$bucket/$2 /usr/local/bin/backup-database" "$1" \
+    | grep -oE "s3://$bucket/$2/[0-9TZ-]+\.dump" | tail -n 1
+}
+running() { # how many of these servers have the API running
+  run 'docker ps -q --filter label=com.docker.compose.service=api' "$@" | grep -c . || true
 }
 
 echo "From $from to $to"
@@ -133,20 +145,30 @@ for ((try = 0; ; try++)); do
   sleep "${WAIT_SECONDS:-15}"
 done
 run "ls /usr/local/bin/{backup-database,restore-database,count-rows}" "${servers[@]}" > /dev/null
+# After --final the origin is the environment with the old data.
+if [ "$(running "${origin[@]}")" = 0 ] && [ "$(running "${destination[@]}")" != 0 ]; then
+  stop "The API of $from is stopped and the one of $to is running, as after a finished move: copying now would
+replace new data with old. If $from is really the current one, start it first:
+aws elasticbeanstalk restart-app-server --environment-name $from"
+fi
 
 echo "2/5 Stopping the API of both environments"
 stopped=("${servers[@]}")
 run "$API stop" "${servers[@]}" > /dev/null
 
 echo "3/5 Copying $from"
-copy=$(run "BACKUP_TARGET=s3://$bucket/$TARGET /usr/local/bin/backup-database" "${origin[0]}" \
-  | grep -oE "s3://$bucket/$TARGET/[0-9TZ-]+\.dump" | tail -n 1)
+if [ -n "$replace" ]; then
+  # In its own folder: restore-backup.sh takes the newest copy of the other one.
+  replaced=$(backup "${destination[0]}" "$TARGET-replaced")
+  echo "  what $to had until now: $replaced"
+fi
+copy=$(backup "${origin[0]}" "$TARGET")
 run /usr/local/bin/count-rows "${origin[0]}" > "$work/origin"
 echo "  $copy"
 
 echo "4/5 Restoring it in $to"
-# The servers cannot read the bucket: this address works for 15 minutes, for this copy only.
-address=$(aws s3 presign "$copy" --expires-in 900)
+# The servers cannot read the bucket: this address works for 3 minutes, for this copy only.
+address=$(aws s3 presign "$copy" --expires-in 180)
 run "curl -fsS '$address' | /usr/local/bin/restore-database$replace" "${destination[0]}" > "$work/destination"
 diff "$work/origin" "$work/destination" || stop "The rows are not the same: do not move the domain"
 sed 's/^/  /' "$work/destination"
@@ -158,9 +180,14 @@ curl -fsS --retry 20 --retry-delay 6 --retry-all-errors "http://$(environment "$
   | grep -q '"status":"UP"' || stop "The API of $to does not start with this data: look at its logs"
 if [ -n "$final" ]; then
   stopped=()
-  echo "Done. $from stays stopped, so nobody writes there: move the domain to $to now."
+  echo "Done. $from stays stopped, so nobody writes there. Now move to $to the domain and, in QA, the"
+  echo "origins of CloudFront: they also carry the Stripe webhook."
+  echo "Do not deploy to $from: that starts its API again, and both would charge the same auctions."
   echo "If you change your mind: aws elasticbeanstalk restart-app-server --environment-name $from"
 else
-  echo "Done. $from starts again. What is written there from now on is not in $to:"
-  echo "before moving the domain, repeat it with --apply --replace --final"
+  # With both running, each one would close the same auctions and charge them with its own key.
+  run "$API stop" "${destination[@]}" > /dev/null
+  echo "Done. $from starts again, and $to stays stopped: both would charge the same auctions."
+  echo "To test it for a while: aws elasticbeanstalk restart-app-server --environment-name $to"
+  echo "Before moving the domain, repeat it with --apply --replace --final"
 fi

@@ -60,16 +60,22 @@ case "$1 $2" in
     command=$(cat "$state/last")
     result=Success output=
     case "$command" in
-      *backup-database) output="Backup s3://live-auctions-backups-123/qa/2026-01-01T00-00-00Z.dump: 9 bytes" ;;
+      "docker ps -q"*) [ -e "$state/stopped-$(value --instance-id "$@")" ] || output=container-1 ;;
+      *backup-database)
+        folder=${command#*BACKUP_TARGET=}
+        output="Backup ${folder%% *}/2026-01-01T00-00-00Z.dump: 9 bytes" ;;
       *count-rows) output=$'bids 4\nusers 25' ;;
-      *restore-database*) output=$(cat "$state/restored"); [ ! -e "$state/restore-fails" ] || result=Failed ;;
+      curl*restore-database*)
+        output=$(cat "$state/restored")
+        [ ! -e "$state/restore-result" ] || result=$(cat "$state/restore-result") ;;
     esac
     case "$*" in *Status*) echo "$result" ;; *StandardOutput*) echo "$output" ;; *) echo "the reason" ;; esac ;;
+  "ssm cancel-command") echo "cancel" >> "$state/commands" ;;
   *) echo "Unexpected: aws $*" >&2; exit 1 ;;
 esac
 STUB
 chmod +x "$work/bin/aws" "$work/bin/curl"
-export PATH="$work/bin:$PATH" PRETEND_AWS=$work/aws POLL_SECONDS=0 WAIT_SECONDS=0 WAIT_TRIES=2
+export PATH="$work/bin:$PATH" PRETEND_AWS=$work/aws POLL_SECONDS=0 WAIT_SECONDS=0 WAIT_TRIES=2 POLL_TRIES=2 CANCEL_SECONDS=0
 
 # Each case starts with a new pretend AWS.
 new_case() {
@@ -100,35 +106,45 @@ echo "Changes nothing without --apply or with different versions: ok"
 
 new_case
 move qa --apply || fail "The move failed"
-ends_as "Trial" ""
-sed -E 's/docker ps .*docker (stop|start)$/\1/; s/: ls .*/: ls/; s|/usr/local/bin/||' \
+ends_as "Trial" "./stopped-i-new1./stopped-i-new2"
+sed -E 's/docker ps .*docker (stop|start)$/\1/; s/: ls .*/: ls/; s/docker ps -q .*api$/running?/; s|/usr/local/bin/||' \
   "$PRETEND_AWS/commands" > "$work/steps"
 diff "$work/steps" - <<'STEPS' || fail "The steps are not the expected ones"
 i-old i-new1 i-new2: ls
+i-old: running?
 i-old i-new1 i-new2: stop
 i-old: BACKUP_TARGET=s3://live-auctions-backups-123/qa backup-database
 i-old: count-rows
 i-new1: curl -fsS 'https://signed.example.test/copy?a=1&signature=hidden' | restore-database
 i-new1 i-new2: start
+i-new1 i-new2: stop
 i-old: start
 STEPS
 if grep -q "signature" "$work/output"; then fail "The address of the copy must not be printed"; fi
-echo "Copies with every API stopped, and starts them again: ok"
+echo "Copies with every API stopped, and only the origin starts again: ok"
 
 new_case
 move qa --apply --replace --final || fail "The final move failed"
 ends_as "Final" "./stopped-i-old"
 grep -q "restore-database --replace" "$PRETEND_AWS/commands" || fail "--replace must reach the server"
-new_case
+[ "$(grep -n "^i-new1: BACKUP_TARGET=s3://live-auctions-backups-123/qa-replaced " "$PRETEND_AWS/commands" | cut -d: -f1)" -lt \
+  "$(grep -n "^i-new1: curl" "$PRETEND_AWS/commands" | cut -d: -f1)" ] || fail "--replace must copy the old data first"
+if move qa --apply --replace --final; then fail "A finished move must not be repeated: it would bring the old data"; fi
+ends_as "Repeated move" "./stopped-i-old"
+[ "$(grep -c curl "$PRETEND_AWS/commands")" = 1 ] || fail "A repeated move must restore nothing"
 move qa --apply --replace --final --back || fail "Going back failed"
 ends_as "Going back" "./stopped-i-new1./stopped-i-new2"
 grep -q "^i-old: curl" "$PRETEND_AWS/commands" || fail "Going back must restore in the current environment"
 echo "The final move leaves only the origin stopped, also going back: ok"
 
-new_case
-touch "$PRETEND_AWS/restore-fails"
-if move qa --apply --final; then fail "A failed restore must stop it"; fi
-ends_as "Failed restore" ""
+for result in Failed InProgress; do
+  new_case
+  echo "$result" > "$PRETEND_AWS/restore-result"
+  if move qa --apply --final; then fail "A restore that ends as $result must stop it"; fi
+  grep -q "^i-new1: curl" "$PRETEND_AWS/commands" || fail "The case $result must reach the restore"
+  ends_as "Restore $result" ""
+done
+grep -A 1 "^cancel" "$PRETEND_AWS/commands" | grep -q "start$" || fail "A slow restore is cancelled before the API starts"
 new_case
 printf 'bids 3\nusers 25\n' > "$PRETEND_AWS/restored"
 if move qa --apply --final; then fail "Different rows must stop it"; fi
