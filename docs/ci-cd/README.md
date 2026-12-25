@@ -30,7 +30,7 @@ flowchart LR
 |---|---|---|---|
 | 0 | `version` | Works out the release version `MAJOR.MINOR.PATCH` from the pull request titles merged since the last `vX.Y.Z` tag (see [Versioning](#versioning)) and keeps the release notes | every push and PR |
 | 1 | `web-unit-tests` | `npm ci`, then `npm audit` (fails on a high or critical advisory in the app dependencies; advisories in build tools go to the job summary as a warning), TypeScript check and Vitest unit tests with V8 coverage through Turborepo (`turbo run typecheck`, `turbo run test:coverage`) | every push and PR |
-| 1 | `api-tests` | `mvn verify` in `apps/api` (unit and Testcontainers integration tests). Skipped with a notice while `apps/api/pom.xml` does not exist | every push and PR |
+| 1 | `api-tests` | Downloads the libraries with up to three tries (`apps/api/scripts/download-dependencies.sh`, also used by the API image), then `mvn verify` in `apps/api` (unit and Testcontainers integration tests). Skipped with a notice while `apps/api/pom.xml` does not exist | every push and PR |
 | 1 | `sonarcloud` | Static analysis, coverage and quality gate. The gate is reported but does not stop the pipeline. Skipped with a warning if SonarCloud is not configured | every push and same-repo PR |
 | 2 | `docker-image` | Builds `apps/web/Dockerfile` once (Vite mode `qa`, or `production` on `main`; mock data or the API, see [API of each environment](#api-of-each-environment)), scans it with Trivy (report of high and critical findings in the job summary; fails on a critical finding that has a fix) and keeps it as a run artifact | every push and PR |
 | 2 | `api-image` | Builds `apps/api/Dockerfile` (multi-stage, non-root) once, scans it with Trivy like the web image and keeps it as a run artifact. Skipped with a notice while `apps/api/pom.xml` does not exist | every push and PR |
@@ -143,9 +143,9 @@ GPW-100, decision 3 of [the spec](../specs/GPW-100-catalog-api.md#decisions). Ev
 | Variable (repository) | Value | Used by |
 |---|---|---|
 | `VITE_API_MODE_QA` | `http` for the real API. Unset, empty or `mock`: sample data | QA web image, QA APK, QA Windows app |
-| `VITE_API_BASE_URL_QA` | HTTPS address of the QA API, no trailing `/`: `https://d3c4b42o70et93.cloudfront.net` (CloudFront sends `/api/*` and `/ws*` to QA on Beanstalk, GPW-170). Not the fixed IP: it is plain HTTP, which the Android app blocks | QA APK and QA Windows app |
+| `VITE_API_BASE_URL_QA` | HTTPS address of the QA API, no trailing `/`: `https://grupo2qa.programacionwebuce.net` (GPW-202). The CloudFront address of GPW-170, `https://d3c4b42o70et93.cloudfront.net`, reaches the same API and also works. Not the fixed IP: it is plain HTTP, which the Android app blocks | QA APK and QA Windows app |
 | `VITE_API_MODE_PROD` | Same as QA | PROD web image, PROD APK, PROD Windows app |
-| `VITE_API_BASE_URL_PROD` | HTTPS address of the PROD API, once PROD has HTTPS (GPW-121); unset until then | PROD APK and PROD Windows app |
+| `VITE_API_BASE_URL_PROD` | HTTPS address of the PROD API, no trailing `/`: `https://grupo2prod.programacionwebuce.net` (GPW-202). While it is unset, the PROD apps keep the sample data | PROD APK and PROD Windows app |
 
 - **QA (GPW-170):** `VITE_API_MODE_QA` is `http`. A repository admin creates `VITE_API_BASE_URL_QA` and `VITE_SENTRY_DSN_QA` (DSN of `live-auctions-web`); the next push to `test` builds the APK and the Windows app against the QA API, and the QA web image with Sentry on. Their origins (`https://localhost`, `app://web`) are already allowed by QA (GPW-196).
 - **Nothing set: every build stays in mock mode**, as in Sprint 1. Each build job writes the mode it used to its summary.

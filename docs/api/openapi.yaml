@@ -1,10 +1,16 @@
 openapi: 3.0.3
 info:
   title: Live Auctions API
-  version: 0.1.0-sprint2
+  version: 1.1.0
   description: |
-    REST contract of `apps/api` for Sprint 2 (Jira GPW-94). This file is the source of truth;
-    `apps/web/src/api/types.ts` is the front-end copy and must match it.
+    REST contract of `apps/api` (Jira GPW-94, completed by GPW-225). This file is the source of truth;
+    `apps/web/src/api/types.ts` is the front-end copy and must match it. `version` is the latest
+    release (`v1.1.0`); update it in the pull request to `main` of each release.
+
+    **Keeping it true.** `OpenApiContractTest` compares this file with the document that Swagger UI shows,
+    which springdoc generates from the controllers: the same operations, status codes, tags, public
+    operations, body fields and error codes of each status. It also checks that every error code the code
+    can return is in `ErrorCode`. A new endpoint without its contract here fails CI.
 
     **Errors.** Every error response has one shape: `{ code, message, params }` (schema `ApiError`).
     The HTTP status groups the errors; the client decides what to show from `code`, never from `message`.
@@ -12,6 +18,7 @@ info:
     | HTTP | `code` | When |
     |---|---|---|
     | 400 | `VALIDATION_ERROR` | A field is missing or invalid; `params.field` names it |
+    | 400 | `INVALID_SIGNATURE` | Stripe webhook only: missing, wrong or expired `Stripe-Signature` |
     | 401 | `UNAUTHORIZED` | Missing, invalid or expired JWT |
     | 401 | `INVALID_CREDENTIALS` | Wrong email or password on sign-in |
     | 403 | `FORBIDDEN` | Signed in, but without the role the endpoint needs |
@@ -21,6 +28,12 @@ info:
     | 409 | `AUCTION_CLOSED` | The auction is not `OPEN` or the server time is past `closesAt` |
     | 409 | `BID_TOO_LOW` | `amount` is below the minimum; `params.minimum` carries it |
     | 429 | `TOO_MANY_ATTEMPTS` | Five failed sign-ins for the same email within 15 minutes |
+    | 500 | `INTERNAL_ERROR` | An unexpected error on the server; the message never carries details. Any operation |
+
+    **Health check (not under `/api`).** `GET /actuator/health` on the API answers `200 {"status":"UP"}`,
+    or `503 {"status":"DOWN"}` when the database is not reachable; it needs no token and shows no details.
+    The load balancer and Docker Compose use it. `GET /health` answers `200` from the Nginx of the web
+    container and does not reach the API. Local stack: `http://localhost:8081/actuator/health`.
 
     **Bidding rules (ADR-0002).** `POST /api/auctions/{id}/bids` locks the auction row and checks, in this order:
     the auction is open by server time, the bidder is not the seller, and
@@ -30,8 +43,9 @@ info:
     **Realtime (not REST).** Clients connect to `/ws` (STOMP) and subscribe to
     `/topic/auctions/{id}/price`, `/topic/auctions/{id}/bids` and `/topic/auctions/{id}/status`.
     Events are published only after the transaction commits and carry the auction `version`;
-    the client ignores events older than the version it shows. Their payloads are documented
-    under `components/schemas` (`PriceEvent`, `BidEvent`, `StatusEvent`) for reference.
+    the client ignores events older than the version it shows. OpenAPI cannot model STOMP, so the
+    channels and their messages are in [`asyncapi.yaml`](asyncapi.yaml); the payloads are the schemas
+    `PriceEvent`, `BidEvent` and `StatusEvent` of this file.
 
     **Closing (GPW-130, GPW-131).** The server closes each auction within 2 seconds of `closesAt`, under the
     same row lock as bids. The leading bid becomes `WON` and the others `LOST`; `winner` and `finalPrice`
@@ -74,6 +88,11 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/Registration'
+            example:
+              displayName: Ana M.
+              email: ana@example.com
+              password: choose-a-long-password
+              city: Quito
       responses:
         '201':
           description: Account created; the user is signed in.
@@ -105,6 +124,9 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/Credentials'
+            example:
+              email: ana@example.com
+              password: choose-a-long-password
       responses:
         '200':
           description: Signed in.
@@ -197,6 +219,12 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/NewAuction'
+            example:
+              title: Vintage film camera
+              description: 35 mm rangefinder from 1978, tested with a new roll.
+              category: CAMERAS
+              startingPrice: 60.00
+              closesAt: '2026-12-31T20:00:00Z'
       responses:
         '201':
           description: Auction published.
@@ -245,7 +273,8 @@ paths:
         body with the webhook secret, is the authentication, and a timestamp older than 5 minutes is rejected.
         Handles `payment_intent.succeeded` and `payment_intent.payment_failed`. Every verified event gets
         `200`, also a repeated one (applied once) and one the platform does not know (logged), so Stripe
-        stops resending it.
+        stops resending it. The exception is a payment event the API cannot read: it answers `500` without
+        recording the event, so Stripe sends it again.
       security: []
       parameters:
         - name: Stripe-Signature
@@ -275,6 +304,9 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiError'
+              example:
+                code: INVALID_SIGNATURE
+                message: The request is not a valid signed Stripe event.
 
   /api/auctions/{id}/bids:
     get:
@@ -323,6 +355,8 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/NewBid'
+            example:
+              amount: 125.00
       responses:
         '201':
           description: Bid accepted. It is now the leading bid.
@@ -346,9 +380,15 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiError'
-              example:
-                code: SELLER_CANNOT_BID
-                message: You cannot bid on your own auction.
+              examples:
+                forbidden:
+                  value:
+                    code: FORBIDDEN
+                    message: You do not have permission to do this.
+                sellerCannotBid:
+                  value:
+                    code: SELLER_CANNOT_BID
+                    message: You cannot bid on your own auction.
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -470,8 +510,9 @@ components:
       type: number
       format: double
       minimum: 0.01
+      maximum: 999999.99
       multipleOf: 0.01
-      description: Amount with at most two decimals.
+      description: Amount with at most two decimals. The maximum is the most that Stripe charges in one payment.
       example: 120.00
 
     ErrorCode:
@@ -487,6 +528,8 @@ components:
         - EMAIL_TAKEN
         - INVALID_CREDENTIALS
         - TOO_MANY_ATTEMPTS
+        - INVALID_SIGNATURE
+        - INTERNAL_ERROR
     ApiError:
       type: object
       required: [code, message]

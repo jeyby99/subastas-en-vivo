@@ -39,9 +39,22 @@ jobs:
         with:
           node-version: 22
 
+      - uses: docker/setup-buildx-action@v4
+
+      # Reuses the layers that ci-cd.yml stores from dev, Maven and the dependencies included. Without
+      # them every run downloads everything again, and Maven Central answers 429 (too many requests).
+      # The tag is the name that Compose gives to the api service of infra/compose.local.yml.
+      - name: Build the API image
+        uses: docker/build-push-action@v7
+        with:
+          context: apps/api
+          tags: live-auctions-local-api
+          load: true
+          cache-from: type=gha,scope=api-image
+
       - name: Start PostgreSQL and the API (Docker Compose)
         # --wait returns when the database and the API report healthy (/actuator/health).
-        run: docker compose -f infra/compose.local.yml up --build --detach --wait --wait-timeout 300
+        run: docker compose -f infra/compose.local.yml up --no-build --detach --wait --wait-timeout 300
 
       - name: Run the collection with Newman
         run: |

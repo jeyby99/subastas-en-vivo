@@ -12,8 +12,12 @@ export const TOKEN_KEY = 'live-auctions.token';
 
 interface SessionState {
   token: string | null;
+  /** True when the API ended the last session, so the sign-in page can say why. Not stored. */
+  expired: boolean;
   setToken(token: string): void;
   clear(): void;
+  /** Ends the session of a token the API rejected. A late answer about an older token changes nothing. */
+  expire(token: string): void;
 }
 
 type StoredSession = Pick<SessionState, 'token'>;
@@ -56,8 +60,10 @@ export const useSessionStore = create<SessionState>()(
   persist(
     (set) => ({
       token: null,
-      setToken: (token) => set({ token }),
-      clear: () => set({ token: null }),
+      expired: false,
+      setToken: (token) => set({ token, expired: false }),
+      clear: () => set({ token: null, expired: false }),
+      expire: (token) => set((state) => (state.token === token ? { token: null, expired: true } : state)),
     }),
     {
       name: TOKEN_KEY,

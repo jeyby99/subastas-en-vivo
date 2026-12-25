@@ -18,6 +18,7 @@ case "$TARGET" in
     ENV_NAME=live-auctions-api-qa
     GITHUB_ENVIRONMENT=qa
     DEPLOY_ROLE=live-auctions-web-qa-deploy
+    DOMAIN=grupo2qa.programacionwebuce.net
     EXTRA_ORIGINS=https://d3c4b42o70et93.cloudfront.net
     DOCS_ENABLED=true
     ;;
@@ -25,12 +26,17 @@ case "$TARGET" in
     ENV_NAME=live-auctions-prod
     GITHUB_ENVIRONMENT=production
     DEPLOY_ROLE=live-auctions-prod-deploy
+    DOMAIN=grupo2prod.programacionwebuce.net
     EXTRA_ORIGINS=
     # Swagger UI stays off in PROD until PROD serves HTTPS (GPW-167, GPW-121).
     DOCS_ENABLED=false
     ;;
   *) echo "Usage: bash create-environment.sh qa|prod" >&2; exit 2 ;;
 esac
+
+# The course domain (GPW-202). Cloudflare answers on HTTPS and calls the environment over HTTP, so the
+# API cannot tell that the page came from its own domain: both addresses must be allowed.
+EXTRA_ORIGINS=https://$DOMAIN,http://$DOMAIN${EXTRA_ORIGINS:+,$EXTRA_ORIGINS}
 
 REGION=us-east-1
 APP=live-auctions
@@ -142,7 +148,7 @@ PY
 fi
 aws elasticbeanstalk wait environment-exists --environment-names "$ENV_NAME"
 
-echo "7/8 Allowed origins: the Elastic IP, the Android and Windows apps (and CloudFront for QA)"
+echo "7/8 Allowed origins: the course domain, the Elastic IP, the Android and Windows apps (and CloudFront for QA)"
 ip=$(aws elasticbeanstalk describe-environments --environment-names "$ENV_NAME" \
   --query 'Environments[0].EndpointURL' --output text)
 origins="http://$ip${EXTRA_ORIGINS:+,$EXTRA_ORIGINS},$APP_ORIGINS"

@@ -27,6 +27,7 @@ class ChargeWinnerServiceTest {
         WinningBid winningBid = new WinningBid(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
                 new BigDecimal(finalPrice));
         store.winningBids.put(winningBid.auctionId(), winningBid);
+        store.closedAt.put(winningBid.auctionId(), NOW.minusSeconds(60));
         return winningBid;
     }
 
@@ -137,6 +138,31 @@ class ChargeWinnerServiceTest {
 
         assertThat(service.retryUnsentAttempts()).isZero();
         assertThat(provider.requests).hasSize(1);
+    }
+
+    @Test
+    void aWinnerWithoutASavedAttemptIsChargedByTheNextRetry() {
+        // The API stopped between the close and the first save: the auction has a winner and no attempt.
+        WinningBid winningBid = closedWithWinner("120.00");
+
+        assertThat(service.retryUnsentAttempts()).isEqualTo(1);
+
+        assertThat(store.only().bidId()).isEqualTo(winningBid.bidId());
+        assertThat(store.only().isSent()).isTrue();
+        assertThat(service.retryUnsentAttempts()).isZero();
+        assertThat(provider.requests).hasSize(1);
+    }
+
+    @Test
+    void theRetryLeavesAWinnerWhoseChargeMayBeOnItsWayOrThatClosedLongAgo() {
+        WinningBid justClosed = closedWithWinner("120.00");
+        store.closedAt.put(justClosed.auctionId(), NOW.minusSeconds(5));
+        WinningBid closedWithPaymentsOff = closedWithWinner("130.00");
+        store.closedAt.put(closedWithPaymentsOff.auctionId(),
+                NOW.minus(ChargeWinnerService.MISSING_ATTEMPT_WINDOW).minusSeconds(1));
+
+        assertThat(service.retryUnsentAttempts()).isZero();
+        assertThat(store.attempts).isEmpty();
     }
 
     @Test

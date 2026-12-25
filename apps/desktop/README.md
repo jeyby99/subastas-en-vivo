@@ -25,7 +25,7 @@ To work against the local stack instead, run `npx turbo run dev` and then `npm.c
 
 In CI the file name and the file properties carry the release version, for example `LiveAuctions-PROD-1.2.0.exe` (see [Versioning](../../docs/ci-cd/README.md#versioning)). Local builds keep the version of `apps/desktop/package.json`.
 
-The data source and the API address are set when `apps/web` is built (GPW-100). CI takes them from the QA or PROD Actions variables ([API of each environment](../../docs/ci-cd/README.md#api-of-each-environment)); there are no `.env.qa` or `.env.production` files. To build against an API yourself, set `$env:VITE_API_MODE = 'http'` and `$env:VITE_API_BASE_URL` (the HTTPS address of that environment's API; QA: `https://d3c4b42o70et93.cloudfront.net`) first. The executables are portable: no installation is needed.
+The data source and the API address are set when `apps/web` is built (GPW-100). CI takes them from the QA or PROD Actions variables ([API of each environment](../../docs/ci-cd/README.md#api-of-each-environment)); there are no `.env.qa` or `.env.production` files. To build against an API yourself, set `$env:VITE_API_MODE = 'http'` and `$env:VITE_API_BASE_URL` (the HTTPS address of that environment's API; QA: `https://grupo2qa.programacionwebuce.net`, PROD: `https://grupo2prod.programacionwebuce.net`) first. The executables are portable: no installation is needed.
 
 ## Security
 
