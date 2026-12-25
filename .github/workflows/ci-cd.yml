@@ -192,6 +192,10 @@ jobs:
       - name: Check the Compose file of QA and PROD
         run: bash scripts/check-beanstalk-bundle.sh
 
+      # GPW-200: with a pretend AWS, so it needs no account and creates nothing.
+      - name: Check the script that creates the managed database and the cache
+        run: bash scripts/check-data-services.sh
+
       # GPW-92: the daily backup and its restore, with a temporary database and without AWS.
       - name: Check the database backup and its restore
         run: bash scripts/check-database-backup.sh
