@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Joel Paredes |
 | Reviewer | Steven Morales |
-| Approved by (Product Owner) and date | |
+| Approved by (Product Owner) and date | Julián Guevara, 2026-12-24 (#188) |
 | Jira | GPW-221 |
 | Requirements | Instructor's feedback of 2026-12-22: an installer for Windows and one for macOS instead of a single `.exe` |
 
@@ -38,8 +38,8 @@ GPW-117 packages the desktop app as a portable `.exe` for Windows only. This tas
 | Criterion | How it is verified | Type |
 |---|---|---|
 | 1 | `scripts/check-windows-installer.ps1` installs, starts and uninstalls the app in each run; sign-in on a real computer | CI, manual |
-| 2 | `scripts/check-mac-dmg.sh` checks both files and starts the app on Apple silicon in each run; sign-in on a real Mac | CI, manual |
-| 3 | Install both setups on one Windows computer | Manual |
+| 2 | `scripts/check-mac-dmg.sh` checks both files and starts the app on Apple silicon in each run; sign-in on a real Mac. Without a Mac in the team, the sign-in is recorded as *not verified* | CI, manual |
+| 3 | Install both setups on one Windows computer: sign in, place a bid and uninstall | Manual |
 | 4 | Release of the next push to `test` | CI |
 
 ## Out of scope
