@@ -23,10 +23,13 @@ if [ "$#" = 0 ] && grep -v '^flyway_schema_history ' "$work/before" | grep -qv '
   exit 1
 fi
 
-# The whole copy becomes SQL before anything changes, so half a copy is found here.
+# The whole copy becomes SQL before anything changes, so half a copy is found here. The COMMIT is its last
+# line: if the server or the connection stops in the middle, PostgreSQL never receives it and undoes it
+# all. (psql --single-transaction would commit the part that arrived.)
 {
-  echo "SET lock_timeout = '30s'; DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
+  echo "BEGIN; SET lock_timeout = '30s'; DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
   client pg_restore --no-owner --no-acl -f - < "$work/copy.dump"
+  echo "COMMIT;"
 } > "$work/copy.sql"
-client psql -Xq -v ON_ERROR_STOP=1 --single-transaction < "$work/copy.sql" > /dev/null
+client psql -Xq -v ON_ERROR_STOP=1 < "$work/copy.sql" > /dev/null
 count_rows < /dev/null
