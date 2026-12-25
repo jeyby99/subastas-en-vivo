@@ -15,7 +15,7 @@ esac
 export AWS_DEFAULT_REGION=us-east-1 AWS_PAGER=""
 bucket=live-auctions-backups-$(aws sts get-caller-identity --query Account --output text)
 
-echo "1/3 Private bucket $bucket: each copy is deleted after 7 days"
+echo "1/3 Private bucket $bucket: keeps the last 7 days, and old versions for 7 more"
 aws s3api head-bucket --bucket "$bucket" > /dev/null 2>&1 || aws s3api create-bucket --bucket "$bucket" > /dev/null
 aws s3api put-public-access-block --bucket "$bucket" --public-access-block-configuration \
   BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true

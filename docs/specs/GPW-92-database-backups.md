@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Joel Paredes |
 | Reviewer | Steven Morales |
-| Approved by (Product Owner) and date | Pending: Julián Guevara |
+| Approved by (Product Owner) and date | Julián Guevara, 2026-12-24 (#211) |
 | Jira | GPW-92 (story US-34) |
 | Requirements | NFR-039, NFR-040, NFR-041 |
 
@@ -37,8 +37,8 @@ Not applicable: infrastructure only. **New terms:** *backup* (one `pg_dump` file
 ## Plan
 
 - **On the server, not in a container:** a Beanstalk hook installs a systemd timer. The server already has Docker, the AWS CLI and its own permissions, so there is no new image, no new password and no more memory in use.
-- **S3, not the disk of the server:** a copy on the same disk is lost with it. The bucket is private and deletes each copy after 7 days. The servers can only add copies, so a server under attack cannot read or delete them. QA and PROD share the role of the servers, so QA could add a file to the PROD folder; the versions of the bucket keep the original.
-- **Alternative, Amazon RDS:** it makes its own backups, but it costs about USD 14 a month per environment and depends on GPW-200. This works now, and it is the backup that the migration to RDS needs.
+- **S3, not the disk of the server:** a copy on the same disk is lost with it. The bucket is private. A copy stops being available after 7 days, and its old version is deleted up to 7 days later, so the data is stored for up to 14 days. The servers can only add copies, so a server under attack cannot read or delete them. QA and PROD share the role of the servers, so QA could add a file to the PROD folder; the versions of the bucket keep the original.
+- **Alternative, Amazon RDS:** it makes its own backups, but it costs about USD 14 a month per environment and depends on GPW-200. This works now, and it is the backup that the migration to RDS needs. An environment on RDS has no `db` container, so there `BACKUP_TARGET` stays empty and the automatic backups of RDS take over (GPW-200).
 - **Risk:** a hook that fails stops the deployment. The hook only copies one file and turns on one timer, and QA gets it before PROD.
 
 ## Tasks
@@ -62,6 +62,6 @@ Not applicable: infrastructure only. **New terms:** *backup* (one `pg_dump` file
 - An automatic alert when a backup fails: it belongs to GPW-91 and GPW-151. Until then, the restore check finds it.
 - Copies in another region or account.
 
-## Open questions for the Product Owner
+## Answer of the Product Owner (2026-12-24)
 
-- Is a restore into a temporary database enough for criterion 2, instead of replacing the data of QA? Proposed: yes, because it proves the same and does not stop QA.
+- A restore into a temporary database is enough for criterion 2: it proves the same and does not stop QA. Criterion 3 needs its own drill, so GPW-92 stays open until its result is in Jira.

@@ -171,7 +171,7 @@ earlier version, **Actions > Deploy** to the environment. The database volume is
 ## Database backups (GPW-92)
 
 Every day at 03:00 (Ecuador) the server copies its database with `pg_dump` to a private S3 bucket,
-which deletes each copy after 7 days ([spec](../../docs/specs/GPW-92-database-backups.md)). It is off
+which keeps the copies of the last 7 days ([spec](../../docs/specs/GPW-92-database-backups.md)). It is off
 until the account owner turns it on, once per environment, in CloudShell:
 
 ```bash
@@ -186,7 +186,10 @@ bash restore-backup.sh qa    # the next day, and at least once per sprint
 and the time it took, and fails if the copy is older than 25 hours. QA and PROD do not change.
 
 - **The copies have personal data** (e-mails and password hashes): only the account owner reads them.
-  The servers can add copies, not read or delete them.
+  The servers can add copies, not read or delete them. The bucket keeps the old version of an expired
+  copy for 7 more days, so the data is stored for up to 14 days.
+- **Only for the `db` container.** An environment on Amazon RDS leaves `BACKUP_TARGET` empty: RDS makes
+  its own backups (GPW-200).
 - **If a copy is missing:** read the log of the server (**Logs > Request logs**, or
   `journalctl -u backup-database` on the server).
 
