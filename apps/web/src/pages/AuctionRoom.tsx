@@ -31,16 +31,33 @@ function Room({ id }: { id: string }) {
   const client = useQueryClient();
   const online = useOnline();
 
-  // Back online (GPW-78): reload the auction and its bids, so the price shown is the server's again.
-  // Over STOMP the resync of useWatchAuction does it too; this also covers a short drop it did not see.
-  const wasOnline = useRef(online);
+  // GPW-78: a drop makes the data stale, and only a reload that succeeds makes it fresh again. Over STOMP
+  // the resync of useWatchAuction reloads too; this also covers a short drop it did not see.
+  const [data, setData] = useState<'fresh' | 'stale' | 'failed'>('fresh');
   useEffect(() => {
-    if (!wasOnline.current && online) {
-      void client.invalidateQueries({ queryKey: keys.auction(id) });
-      setToast({ kind: 'ok', text: 'Conexión recuperada. El precio está actualizado.' });
+    if (!online) {
+      setData('stale');
+      setToast((shown) => (shown?.text === BACK_ONLINE ? null : shown));
+      return undefined;
     }
-    wasOnline.current = online;
-  }, [client, id, online]);
+    if (data !== 'stale') return undefined;
+    // Dropped again before the answer: that answer no longer says that the data is fresh.
+    let current = true;
+    // Without throwOnError the promise also resolves when the reload fails.
+    client.invalidateQueries({ queryKey: keys.auction(id) }, { throwOnError: true }).then(
+      () => {
+        if (!current) return;
+        setData('fresh');
+        setToast({ kind: 'ok', text: BACK_ONLINE });
+      },
+      () => {
+        if (current) setData('failed');
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [client, data, id, online]);
 
   useEffect(() => {
     if (!toast) return;
@@ -80,6 +97,21 @@ function Room({ id }: { id: string }) {
           Sin conexión. Estamos reconectando; mientras tanto no puedes pujar.
         </div>
       )}
+      {online && data === 'stale' && (
+        <div className="toast" role="status">
+          <Icon name="info" />
+          Conexión recuperada. Actualizando el precio; mientras tanto no puedes pujar.
+        </div>
+      )}
+      {online && data === 'failed' && (
+        <div className="toast error" role="alert">
+          <Icon name="info" />
+          <span>No pudimos actualizar la subasta. El precio puede haber cambiado, así que no puedes pujar.</span>
+          <button className="btn btn-secondary btn-sm" type="button" onClick={() => setData('stale')}>
+            Reintentar
+          </button>
+        </div>
+      )}
       {toast && (
         <div className={toast.kind === 'ok' ? 'toast' : `toast ${toast.kind}`} role={toast.kind === 'outbid' ? 'alert' : 'status'}>
           <Icon name={toast.kind === 'ok' ? 'check' : 'info'} />
@@ -115,11 +147,13 @@ function Room({ id }: { id: string }) {
           </div>
         </div>
 
-        <BidPanel auction={auction} history={history} user={user} now={now} online={online} onResult={setToast} />
+        <BidPanel auction={auction} history={history} user={user} now={now} upToDate={online && data === 'fresh'} onResult={setToast} />
       </div>
     </>
   );
 }
+
+const BACK_ONLINE = 'Conexión recuperada. El precio está actualizado.';
 
 /** A short notice at the top of the room. `outbid` is the in-app notification of GPW-77. */
 interface Toast {
@@ -133,8 +167,8 @@ interface BidPanelProps {
   history: Bid[] | undefined;
   user: User | null;
   now: number;
-  /** False while the room may show a stale price: bidding waits until the connection is back (GPW-78). */
-  online: boolean;
+  /** False while the room may show a stale price: bidding waits for the connection and the reload (GPW-78). */
+  upToDate: boolean;
   onResult(toast: Toast): void;
 }
 
@@ -159,7 +193,7 @@ function HistoryPending({ auctionId }: { auctionId: string }) {
 }
 
 /** Organisms / Bid Panel. States: Open, Pending, Leading, Outbid, Won, Closed. */
-function BidPanel({ auction, history, user, now, online, onResult }: BidPanelProps) {
+function BidPanel({ auction, history, user, now, upToDate, onResult }: BidPanelProps) {
   const { token } = useSession();
   const client = useQueryClient();
   const location = useLocation();
@@ -284,7 +318,7 @@ function BidPanel({ auction, history, user, now, online, onResult }: BidPanelPro
           className="bid-form"
           noValidate
           onSubmit={handleSubmit(({ amount }) => {
-            if (online) placeBid.mutate({ amount, key: keyFor(amount) });
+            if (upToDate) placeBid.mutate({ amount, key: keyFor(amount) });
           })}
         >
           <label className="sr-only" htmlFor="bid-amount">
@@ -305,7 +339,7 @@ function BidPanel({ auction, history, user, now, online, onResult }: BidPanelPro
               onChange: () => setBidError(null),
             })}
           />
-          <button className="btn btn-gold" type="submit" disabled={placeBid.isPending || !online}>
+          <button className="btn btn-gold" type="submit" disabled={placeBid.isPending || !upToDate}>
             {placeBid.isPending ? 'Enviando…' : `Pujar ${formatPrice(form.watch('amount') || minimum)}`}
           </button>
           {formState.errors.amount && (

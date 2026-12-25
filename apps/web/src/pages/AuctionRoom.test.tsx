@@ -322,10 +322,45 @@ describe('AuctionRoom', () => {
       connection.online = true;
       await rerenderRoom();
 
-      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['auction', 'auc-1'] });
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['auction', 'auc-1'] }, { throwOnError: true });
       expect(toast()).toContain('Conexión recuperada');
       expect(container.textContent).not.toContain('Sin conexión');
       expect(container.querySelector<HTMLButtonElement>('.bid-form button')?.disabled).toBe(false);
+    });
+
+    it('waits for the reload before it says the price is up to date and allows bids', async () => {
+      await renderRoom();
+      let finish!: () => void;
+      const reload = new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      const invalidate = vi.spyOn(client, 'invalidateQueries').mockReturnValue(reload);
+      connection.online = false;
+      await rerenderRoom();
+      connection.online = true;
+      await rerenderRoom();
+
+      await bid(245);
+      expect(container.textContent).not.toContain('El precio está actualizado');
+      expect(placeBid).not.toHaveBeenCalled();
+      // Without throwOnError, the promise also resolves when the reload fails.
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['auction', 'auc-1'] }, { throwOnError: true });
+
+      await act(async () => finish());
+      expect(toast()).toContain('El precio está actualizado');
+      expect(container.querySelector<HTMLButtonElement>('.bid-form button')?.disabled).toBe(false);
+    });
+
+    it('does not say the price is up to date, and keeps bidding blocked, when the reload fails', async () => {
+      await renderRoom();
+      vi.spyOn(client, 'invalidateQueries').mockRejectedValue(new Error('503'));
+      connection.online = false;
+      await rerenderRoom();
+      connection.online = true;
+      await rerenderRoom();
+
+      expect(container.textContent).not.toContain('El precio está actualizado');
+      expect(container.querySelector<HTMLButtonElement>('.bid-form button')?.disabled).toBe(true);
     });
 
     it('does not count a bid the server did not confirm', async () => {
