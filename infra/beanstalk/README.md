@@ -235,6 +235,27 @@ stacks, the CloudTrail history and the saved configurations. The **Configuration
 console therefore gives an error to the group; the account owner reads and changes it. A group
 created before this rule gets it when the account owner runs `bash team-access.sh` again.
 
+## API Gateway of the environment with two instances (GPW-200)
+
+[`create-gateway.sh`](create-gateway.sh) puts an API Gateway in front of `/api`, with at most 50 requests a
+second. The account owner runs it in CloudShell when the load balancer already has HTTPS:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/infra/beanstalk/create-gateway.sh
+bash create-gateway.sh qa            # what is missing; creates nothing
+bash create-gateway.sh qa --apply    # creates it and prints its address
+bash create-gateway.sh qa --close    # later: /api answers only through the gateway
+```
+
+- **`--close` comes last**, when the web and the apps already call the gateway (GPW-205). Before that it
+  leaves them without an API. If something does not answer during `--close`, it undoes itself. Later,
+  `--open` undoes it.
+- **The address of the client** arrives in `X-Client-Ip`. The API may trust it only with the secret of
+  `X-Origin-Verify`, stored in Parameter Store in `/live-auctions/<env>/gateway-secret`.
+- **To check in QA first:** AWS documents this private connection without saying if it works with a public
+  load balancer like ours. If it does not, `--apply` fails and the old way keeps working; the alternative is
+  in [GPW-199](https://github.com/jeyby99/subastas-en-vivo/pull/183), point 1.
+
 ## Check them
 
 ```bash

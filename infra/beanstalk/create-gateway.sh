@@ -1,0 +1,195 @@
+#!/usr/bin/env bash
+# Puts Amazon API Gateway in front of /api of the environment with two instances of QA or PROD (GPW-200,
+# GPW-199). The account owner runs it in AWS CloudShell (us-east-1), when create-ha-environment.sh has
+# already added HTTPS to the load balancer:
+#
+#   bash create-gateway.sh qa            # shows what is missing; creates nothing
+#   bash create-gateway.sh qa --apply    # creates it (about 5 minutes) and calls the API through it
+#   bash create-gateway.sh qa --close    # /api answers only through the gateway
+#   bash create-gateway.sh qa --open     # undoes --close
+#
+# Use --close only when the web and the apps already call the gateway: until then it leaves them without
+# an API. The secret that the gateway sends to the load balancer is created here and never printed.
+set -euo pipefail
+umask 077
+
+TARGET=${1:-} MODE=${2:-}
+case "$TARGET" in
+  qa) DOMAIN=grupo2qa.programacionwebuce.net ;;
+  prod) DOMAIN=grupo2prod.programacionwebuce.net ;;
+  *) TARGET= ;;
+esac
+case "$MODE" in '' | --apply | --close | --open) ;; *) TARGET= ;; esac
+[ -n "$TARGET" ] || { echo "Usage: bash create-gateway.sh qa|prod [--apply|--close|--open]" >&2; exit 2; }
+export AWS_DEFAULT_REGION=us-east-1 AWS_PAGER=""
+
+NAME=live-auctions-$TARGET-ha
+SECRET_PARAMETER=/live-auctions/$TARGET/gateway-secret
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+stop() { echo "$1" >&2; exit 1; }
+
+# Prints the answer, or nothing when what it asks for does not exist. Any other error stops the script.
+find_one() {
+  local answer
+  if answer=$("$@" --output text 2> "$work/error"); then
+    [ "$answer" = None ] || echo "$answer"
+  elif ! grep -q NotFound "$work/error"; then
+    cat "$work/error" >&2
+    return 1
+  fi
+}
+# True if something is missing and must be created now. Without --apply it only says so.
+missing() {
+  if [ -n "$2" ]; then echo "  exists:  $1"; return 1; fi
+  if [ "$MODE" = --apply ]; then echo "  create:  $1"; return 0; fi
+  echo "  missing: $1"
+  return 1
+}
+listener() {
+  find_one aws elbv2 describe-listeners --load-balancer-arn "$balancer" \
+    --query "Listeners[?Port==\`$1\`] | [0].ListenerArn"
+}
+rule() { # rule <listener> <priority>
+  find_one aws elbv2 describe-rules --listener-arn "$1" --query "Rules[?Priority=='$2'] | [0].RuleArn"
+}
+status_of() { curl -s -o /dev/null -m 15 -w '%{http_code}' "$@" || true; }
+# A new gateway, or a new rule, takes some seconds to work everywhere.
+answers() { # answers <status> <curl options>
+  local expected=$1 try
+  shift
+  for ((try = 0; try < ${WAIT_TRIES:-20}; try++)); do
+    [ "$(status_of "$@")" != "$expected" ] || return 0
+    sleep "${WAIT_SECONDS:-6}"
+  done
+  return 1
+}
+
+balancer=$(find_one aws elasticbeanstalk describe-environment-resources --environment-name "$NAME" \
+  --query 'EnvironmentResources.LoadBalancers[0].Name')
+[ -n "$balancer" ] || stop "The environment $NAME has no load balancer. Run create-ha-environment.sh $TARGET first"
+https=$(listener 443)
+[ -n "$https" ] || stop "The load balancer has no HTTPS yet. Run create-ha-environment.sh $TARGET --apply again"
+api=$(find_one aws apigatewayv2 get-apis --query "Items[?Name=='$NAME'] | [0].ApiId")
+url=https://$api.execute-api.us-east-1.amazonaws.com/$TARGET
+address=$(aws elbv2 describe-load-balancers --load-balancer-arns "$balancer" \
+  --query 'LoadBalancers[0].DNSName' --output text)
+# The load balancer, by the name of its certificate, also before the domain points to it.
+direct=(--connect-to "$DOMAIN:443:$address:443" "https://$DOMAIN/api/auctions")
+
+open_direct() {
+  local port priority found found_rule
+  for port in 80 443; do
+    found=$(listener "$port")
+    [ -n "$found" ] || continue
+    for priority in 20 10; do # first the one that blocks
+      found_rule=$(rule "$found" "$priority")
+      [ -z "$found_rule" ] || aws elbv2 delete-rule --rule-arn "$found_rule"
+    done
+  done
+}
+
+if [ "$MODE" = --open ]; then
+  open_direct
+  echo "Done: /api answers again without the gateway"
+  exit 0
+fi
+
+if [ "$MODE" = --close ]; then
+  [ -n "$api" ] || stop "There is no gateway yet: use --apply first"
+  answers 200 "$url/api/auctions" || stop "The gateway does not answer. Nothing was changed"
+  if [ -z "$(rule "$https" 10)" ]; then
+    group=$(aws elbv2 describe-target-groups --load-balancer-arn "$balancer" \
+      --query 'TargetGroups[0].TargetGroupArn' --output text)
+    printf '[{"Field": "path-pattern", "Values": ["/api/*"]}, {"Field": "http-header", "HttpHeaderConfig":
+      {"HttpHeaderName": "X-Origin-Verify", "Values": ["%s"]}}]' "$(aws ssm get-parameter \
+      --name "$SECRET_PARAMETER" --with-decryption --query Parameter.Value --output text)" > "$work/conditions.json"
+    aws elbv2 create-rule --listener-arn "$https" --priority 10 --conditions "file://$work/conditions.json" \
+      --actions "Type=forward,TargetGroupArn=$group" > /dev/null
+  fi
+  for port in 443 80; do
+    found=$(listener "$port")
+    if [ -n "$found" ] && [ -z "$(rule "$found" 20)" ]; then
+      aws elbv2 create-rule --listener-arn "$found" --priority 20 --conditions 'Field=path-pattern,Values=/api/*' \
+        --actions 'Type=fixed-response,FixedResponseConfig={StatusCode=403,ContentType=text/plain}' > /dev/null
+    fi
+  done
+  if ! answers 403 "${direct[@]}" || ! answers 200 "$url/api/auctions"; then
+    open_direct
+    stop "It did not work, so /api answers again without the gateway"
+  fi
+  echo "Done: /api answers only through $url"
+  exit 0
+fi
+
+echo "Private connection from the gateway to the load balancer"
+read -r vpc subnets <<< "$(aws elbv2 describe-load-balancers --load-balancer-arns "$balancer" --query \
+  "LoadBalancers[0].[VpcId, join(' ', AvailabilityZones[].SubnetId)]" --output text)"
+read -ra subnets <<< "$subnets"
+group=$(find_one aws ec2 describe-security-groups --filters "Name=vpc-id,Values=$vpc" \
+  "Name=group-name,Values=$NAME-gateway" --query 'SecurityGroups[0].GroupId')
+if missing "security group $NAME-gateway, which nobody can enter" "$group"; then
+  group=$(aws ec2 create-security-group --vpc-id "$vpc" --group-name "$NAME-gateway" \
+    --description "From API Gateway to the load balancer of $TARGET (GPW-200)" --query GroupId --output text)
+fi
+link=$(find_one aws apigatewayv2 get-vpc-links --query "Items[?Name=='$NAME'] | [0].VpcLinkId")
+if missing "VPC link" "$link"; then
+  link=$(aws apigatewayv2 create-vpc-link --name "$NAME" --subnet-ids "${subnets[@]}" \
+    --security-group-ids "$group" --tags "project=live-auctions,env=$TARGET" --query VpcLinkId --output text)
+fi
+if [ "$MODE" = --apply ]; then
+  for ((try = 0; ; try++)); do
+    state=$(aws apigatewayv2 get-vpc-link --vpc-link-id "$link" --query VpcLinkStatus --output text)
+    [ "$state" = PENDING ] || break
+    [ "$try" -lt 60 ] || stop "The VPC link is still not ready. Run it again in some minutes"
+    sleep "${WAIT_SECONDS:-10}"
+  done
+  [ "$state" = AVAILABLE ] || stop "The VPC link is $state: look at it in the console, API Gateway > VPC links"
+fi
+
+echo "Gateway: /api/* with at most 50 requests a second, and 100 at once"
+secret=$(find_one aws ssm get-parameter --name "$SECRET_PARAMETER" --query Parameter.Name)
+if missing "secret in Parameter Store ($SECRET_PARAMETER)" "$secret"; then
+  printf '{"Name": "%s", "Type": "SecureString", "Value": "%s"}' "$SECRET_PARAMETER" "$(openssl rand -hex 32)" \
+    > "$work/parameter.json"
+  aws ssm put-parameter --cli-input-json "file://$work/parameter.json" > /dev/null
+fi
+if missing "HTTP API $NAME" "$api"; then
+  api=$(aws apigatewayv2 create-api --name "$NAME" --protocol-type HTTP \
+    --description "Entry of /api of $TARGET (GPW-200)" --tags "project=live-auctions,env=$TARGET" \
+    --query ApiId --output text)
+fi
+integration='' route='' stage=''
+if [ -n "$api" ]; then
+  integration=$(find_one aws apigatewayv2 get-integrations --api-id "$api" --query 'Items[0].IntegrationId')
+  route=$(find_one aws apigatewayv2 get-routes --api-id "$api" --query 'Items[0].RouteId')
+  stage=$(find_one aws apigatewayv2 get-stages --api-id "$api" --query 'Items[0].StageName')
+fi
+if missing "integration with the HTTPS listener" "$integration"; then
+  # "overwrite": what a client sends in these headers never arrives.
+  printf '{"overwrite:path": "$request.path", "overwrite:header.X-Client-Ip": "$context.identity.sourceIp",
+    "overwrite:header.X-Origin-Verify": "%s"}' "$(aws ssm get-parameter --name "$SECRET_PARAMETER" \
+    --with-decryption --query Parameter.Value --output text)" > "$work/headers.json"
+  integration=$(aws apigatewayv2 create-integration --api-id "$api" --integration-type HTTP_PROXY \
+    --integration-method ANY --connection-type VPC_LINK --connection-id "$link" --integration-uri "$https" \
+    --tls-config "ServerNameToVerify=$DOMAIN" --payload-format-version 1.0 --timeout-in-millis 29000 \
+    --request-parameters "file://$work/headers.json" --query IntegrationId --output text)
+fi
+if missing "route ANY /api/{proxy+}" "$route"; then
+  aws apigatewayv2 create-route --api-id "$api" --route-key 'ANY /api/{proxy+}' \
+    --target "integrations/$integration" > /dev/null
+fi
+if missing "stage $TARGET" "$stage"; then
+  aws apigatewayv2 create-stage --api-id "$api" --stage-name "$TARGET" --auto-deploy \
+    --default-route-settings ThrottlingRateLimit=50,ThrottlingBurstLimit=100 > /dev/null
+fi
+if [ "$MODE" != --apply ]; then
+  echo "Nothing was created. To create what is missing: bash create-gateway.sh $TARGET --apply"
+  exit 0
+fi
+
+url=https://$api.execute-api.us-east-1.amazonaws.com/$TARGET
+answers 200 "$url/api/auctions" \
+  || stop "$url/api/auctions does not answer 200. This connection may not work with a public load balancer:
+GPW-199 (point 1) has the alternative, through the domain"
+echo "Ready: $url. The load balancer still answers /api without it, until --close"
