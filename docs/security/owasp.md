@@ -16,9 +16,9 @@ Status values:
 | 2025 | 2021 | Risk | Status |
 |---|---|---|---|
 | A01 | A01 | Broken Access Control | Done (code checked on 2026-12-03) |
-| A02 | A05 | Security Misconfiguration | Partial (API CORS done; web CSP in review, HSTS missing) |
+| A02 | A05 | Security Misconfiguration | Partial (API CORS and web CSP done; HSTS on CloudFront and, with GPW-121, on the course domains) |
 | A03 | A06 | Software Supply Chain Failures | Partial (CI scans done; Dependabot alerts off in settings) |
-| A04 | A02 | Cryptographic Failures | Partial (BCrypt and JWT done; no TLS yet) |
+| A04 | A02 | Cryptographic Failures | Partial (BCrypt and JWT done; HTTPS up to Cloudflare or CloudFront, plain HTTP from there to the server) |
 | A05 | A03 | Injection | Done (code checked on 2026-12-03) |
 | A06 | A04 | Insecure Design | Partial (row lock and idempotency done; no bid rate limit) |
 | A07 | A07 | Authentication Failures | Partial (login limit per email and per client IP, tested; in memory per replica) |
@@ -77,8 +77,8 @@ SSRF, category A10 in 2021, is now part of A01. Live Auctions makes no server-si
     Android and desktop apps load the files without Nginx. Its `connect-src` also allows the API Gateway
     address of the apps. A unit test keeps it equal to the Nginx header.
   - Both policies allow `https://*.sentry.io` in `connect-src` for the error reports (GPW-142, ADR-0004 update).
-- To add:
-  - `Strict-Transport-Security` once QA and PROD serve HTTPS.
+  - Redirects HTTP to HTTPS and sends `Strict-Transport-Security` on the course domains (GPW-121).
+    CloudFront does the same on its own address (GPW-138).
 - API:
   - CORS allows only the web, mobile and desktop origins of each environment, read from configuration.
   - Only `/actuator/health` is exposed.
@@ -94,7 +94,7 @@ SSRF, category A10 in 2021, is now part of A01. Live Auctions makes no server-si
 - API headers: Spring Security's defaults (`nosniff`, `X-Frame-Options`, `Cache-Control`). Only `health` is exposed, with `show-details=never`. Errors never carry a stack trace (`ApiExceptionHandler`), so no `qa` or `prod` profile is needed for that.
 - Release checklist item 6.1 checks CORS.
 
-**Status.** Partial. HSTS waits for HTTPS (QA serves plain `http://` on a public IP).
+**Status.** Partial. The fixed IPs still answer over plain `http://` until the load balancer of GPW-200.
 
 ## A03 Software Supply Chain Failures
 
@@ -166,9 +166,9 @@ Findings on 2026-12-02:
   - `shared/security/SecurityConfiguration`: the key comes from `app.jwt.secret=${APP_JWT_SECRET}`, must decode to at least 32 bytes, and the API does not start without it.
 - Environments: `compose.yaml` carries a local-only key; `infra/compose.qa.yml` and `infra/compose.prod.yml` require `APP_JWT_SECRET` from each server's `.env`. `infra/aws/bootstrap-al2023.sh` generates the key on the server, like the database password, and never replaces it.
 
-**Status.** Partial. Passwords and tokens are done; TLS is missing.
+**Status.** Partial. Passwords and tokens are done. TLS covers the visitor up to Cloudflare or CloudFront.
 - The SHA-256 password hash in `apps/web/src/api/mock/seed.ts` is demo-only. It must not reach the real API.
-- QA has no TLS yet.
+- From Cloudflare and CloudFront to the server the traffic is plain HTTP, until GPW-200 adds a certificate there.
 
 ## A05 Injection
 
