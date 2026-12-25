@@ -1,7 +1,7 @@
 # Reusable job, called by ci-cd.yml after the images of a push to test (QA) or main (PROD) are on
 # Docker Hub (GPW-139, GPW-196). Writes those images' tags into the Beanstalk bundle, uploads it as a
 # new application version and switches the environment to it. Beanstalk pulls the images and restarts
-# the containers; the instance keeps its Elastic IP.
+# the containers. scripts/deploy-beanstalk.sh does it and checks that the new version answers.
 #
 # No AWS keys are stored in GitHub: like deploy-web-s3.yml, the job trades a short-lived OpenID
 # Connect token for temporary credentials of an IAM role that trusts only one GitHub environment
@@ -42,6 +42,16 @@ on:
         description: Elastic Beanstalk environment
         required: true
         type: string
+      app-domain:
+        description: Public domain to check after the deployment; empty checks the address of the environment
+        required: false
+        type: string
+        default: ""
+      api-gateway-url:
+        description: Address of the API Gateway (https://...); empty checks the API on the domain or the environment
+        required: false
+        type: string
+        default: ""
       bucket:
         description: S3 bucket where Beanstalk keeps the application versions
         required: true
@@ -70,6 +80,8 @@ jobs:
       ENV_TAG: ${{ inputs.image-tag }}
       APPLICATION: ${{ inputs.application }}
       BEANSTALK_ENVIRONMENT: ${{ inputs.beanstalk-environment }}
+      APP_DOMAIN: ${{ inputs.app-domain }}
+      API_GATEWAY_URL: ${{ inputs.api-gateway-url }}
       BUCKET: ${{ inputs.bucket }}
     steps:
       - uses: actions/checkout@v7
@@ -105,34 +117,7 @@ jobs:
           role-session-name: gh-${{ github.run_id }}
           aws-region: ${{ env.AWS_REGION }}
 
-      - name: Upload the version and switch the environment to it
+      - name: Deploy the version and check it
         env:
           LABEL: ${{ steps.bundle.outputs.label }}
-        run: |
-          key="$APPLICATION/$LABEL.zip"
-          aws s3 cp "$RUNNER_TEMP/$LABEL.zip" "s3://$BUCKET/$key"
-          aws elasticbeanstalk create-application-version --application-name "$APPLICATION" \
-            --version-label "$LABEL" --source-bundle "S3Bucket=$BUCKET,S3Key=$key" \
-            --description "Images api and web of commit $GITHUB_SHA ($ENV_TAG)"
-          aws elasticbeanstalk update-environment --environment-name "$BEANSTALK_ENVIRONMENT" \
-            --version-label "$LABEL" > /dev/null
-          aws elasticbeanstalk wait environment-updated --environment-names "$BEANSTALK_ENVIRONMENT"
-
-      # "wait" only says the update ended, not that it worked: check the running version and health.
-      - name: Check the running version and the health
-        env:
-          LABEL: ${{ steps.bundle.outputs.label }}
-        run: |
-          read -r running health cname < <(aws elasticbeanstalk describe-environments \
-            --environment-names "$BEANSTALK_ENVIRONMENT" \
-            --query 'Environments[0].[VersionLabel,Health,EndpointURL]' --output text)
-          echo "Running $running, health $health"
-          if [ "$running" != "$LABEL" ]; then
-            echo "::error::Beanstalk rolled back to $running. See its events and logs in the console."
-            exit 1
-          fi
-          # The single instance answers on its Elastic IP: /health is Nginx, /api/auctions goes through
-          # Nginx to the API and the database.
-          curl -fsS --retry 10 --retry-delay 6 --retry-all-errors -o /dev/null "http://$cname/health"
-          curl -fsS --retry 10 --retry-delay 6 --retry-all-errors -o /dev/null "http://$cname/api/auctions"
-          echo "App on Beanstalk: http://$cname (version \`$LABEL\`, health $health)" >> "$GITHUB_STEP_SUMMARY"
+        run: bash scripts/deploy-beanstalk.sh "$RUNNER_TEMP/$LABEL.zip"

@@ -167,7 +167,7 @@ To turn one feature off in QA without a new version, clear its property: empty `
 3. Wait until **Health** is **Green** (5 to 10 minutes). The script prints the fixed IP. It also adds
    that IP, the course domain and the origins of the Android (`https://localhost`) and Windows (`app://web`) apps to the
    allowed origins of the API, and creates the GitHub deploy role of the environment,
-   which can only deploy that environment.
+   which can only deploy that environment and the one with two instances (GPW-200).
 
 Running it again on an existing environment only refreshes the allowed origins and the deploy role.
 
@@ -181,8 +181,24 @@ on Docker Hub:
 2. Gets temporary AWS credentials through OIDC (no AWS keys in GitHub). The trust policy of each role
    accepts GitHub's immutable subject; see [Deployment (CI)](../aws/cloudfront/README.md#deployment-ci).
 3. Uploads the zip, creates the application version and switches the environment to it.
-4. Fails if Beanstalk rolled back to the previous version, then checks `/health` and `/api/auctions`
-   on the fixed IP.
+4. Fails if Beanstalk rolled back to the previous version or if one server still runs it, then checks
+   `/health` and `/api/auctions` on the fixed IP.
+
+### Deploy to the environment with two instances (GPW-200)
+
+Three repository variables (Settings > Secrets and variables > Actions > Variables) move the deployment
+without a change in the code. While they do not exist, it goes to the current environment. For PROD the
+names end in `_PROD`.
+
+| Variable | Value | When |
+|---|---|---|
+| `BEANSTALK_ENVIRONMENT_QA` | `live-auctions-qa-ha` | Just before the final copy of the data. Merge nothing into `test` until that copy ends |
+| `APP_DOMAIN_QA` | `grupo2qa.programacionwebuce.net` | When the domain points to the new environment. The job then checks `https://<domain>/health/api` |
+| `API_GATEWAY_URL_QA` | The address of the API Gateway, `https://...` | Before `/api` is closed on the load balancer, or the job fails with `403` |
+
+Before the first one, the account owner runs `create-environment.sh` again: it lets the deploy role reach
+the new environment. To go back, delete the three variables. A deployment starts the API of its
+environment, so never deploy to one that must stay stopped.
 
 **Roll back:** Elastic Beanstalk > Applications > live-auctions > Application versions, select an
 earlier version, **Actions > Deploy** to the environment. The database volume is kept.
