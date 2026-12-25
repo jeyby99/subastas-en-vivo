@@ -209,6 +209,10 @@ run the last command again: it adds HTTPS to the load balancer.
 
 - **Keys:** the new environment gets the properties of the current one, without printing them. Only the
   ones of the database change.
+- **Its own role:** `live-auctions-qa-server` or `live-auctions-prod-server`, also as instance profile. Its
+  servers can add backups only in the folder of their environment, and cannot replace the versions that
+  Beanstalk deploys. The current environments still share `aws-elasticbeanstalk-ec2-role`, which can write in
+  both folders, so PROD is separate from QA only when the current ones are terminated.
 - **Not public yet.** Its database is empty until the data is copied, and the domain still points to the
   current environment. Its own address has no HTTPS: sign in there only with test accounts.
 - **Before the domain moves** to it, three things that are not in this script must be ready:
@@ -313,6 +317,7 @@ owner if a month goes over USD 50.
    the versions), and empty and delete the versions bucket if nothing else uses it.
 3. **IAM > Roles**: delete `live-auctions-prod-deploy`; on `live-auctions-web-qa-deploy`, detach
    `AdministratorAccess-AWSElasticBeanstalk` and delete the inline policy `only-own-beanstalk-environment`.
+   Of the environments with two instances, delete `live-auctions-qa-server` and `live-auctions-prod-server`.
 4. In `ci-cd.yml`, remove the job of the terminated environment, or it fails on the next push. The
    GitHub release of that environment (`release-apps`) depends on it.
 5. If the CloudFront distribution stays and QA is terminated, point its `/api/*` and `/ws*` behaviors

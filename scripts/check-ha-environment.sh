@@ -49,6 +49,16 @@ zipfile.ZipFile(sys.argv[1], "w").writestr("docker-compose.yml", sys.argv[2])' "
   "rds describe-db-instances")
     if [ -e "$state/database" ]; then echo database.example.test; else echo "(DBInstanceNotFound)" >&2; exit 254; fi ;;
   "ssm get-parameter") echo new-database-password ;;
+  "sts get-caller-identity") echo 123 ;;
+  "iam get-role" | "iam get-instance-profile")
+    if [ -e "$state/$2" ]; then
+      case "$*" in *InstanceProfileName*) echo live-auctions-qa-server ;; *) cat "$state/$2" ;; esac
+    else echo "(NoSuchEntity)" >&2; exit 254; fi ;;
+  "iam create-role") echo "$*" | grep -q '"ec2.amazonaws.com"'; echo live-auctions-qa-server > "$state/get-role" ;;
+  "iam create-instance-profile") echo None > "$state/get-instance-profile" ;;
+  "iam add-role-to-instance-profile") echo live-auctions-qa-server > "$state/get-instance-profile" ;;
+  "iam attach-role-policy") ;;
+  "iam put-role-policy") while [ "$1" != --policy-document ]; do shift; done; echo "$2" > "$state/policy" ;;
   "acm list-certificates") if [ -e "$state/certificate" ]; then echo arn:certificate; else echo None; fi ;;
   "acm request-certificate") touch "$state/certificate"; echo arn:certificate ;;
   "acm describe-certificate")
@@ -60,7 +70,7 @@ zipfile.ZipFile(sys.argv[1], "w").writestr("docker-compose.yml", sys.argv[2])' "
 esac
 STUB
 chmod +x "$work/bin/aws" "$work/bin/curl"
-export PATH="$work/bin:$PATH" PRETEND_AWS=$work/aws ACM_WAIT=0
+export PATH="$work/bin:$PATH" PRETEND_AWS=$work/aws ACM_WAIT=0 IAM_WAIT=0
 calls=$PRETEND_AWS/calls
 cat > "$PRETEND_AWS/current.json" <<'JSON'
 {"OptionSettings": [
@@ -74,7 +84,7 @@ cat > "$PRETEND_AWS/current.json" <<'JSON'
   {"Namespace": "aws:elasticbeanstalk:application:environment", "OptionName": "APP_CORS_ALLOWED_ORIGINS", "Value": "https://domain.test"}
 ]}
 JSON
-changes() { grep -cE '^[a-z0-9]+ (create|put|request|update|delete|terminate)-' "$calls" || true; }
+changes() { grep -cE '^[a-z0-9]+ (create|put|request|update|delete|terminate|attach|add)-' "$calls" || true; }
 
 stops_with() {
   if bash "$script" qa --apply > "$work/stopped" 2>&1; then fail "It must stop: $1"; fi
@@ -113,6 +123,8 @@ expected = {
     ("autoscaling:asg", "MinSize"): "2", ("autoscaling:asg", "MaxSize"): "2",
     ("ec2:vpc", "Subnets"): "subnet-a,subnet-b",
     ("autoscaling:launchconfiguration", "SecurityGroups"): "sg-app",
+    ("autoscaling:launchconfiguration", "IamInstanceProfile"): "live-auctions-qa-server",
+    ("elasticbeanstalk:environment", "ServiceRole"): "service-role",
     ("elasticbeanstalk:command", "DeploymentPolicy"): "Rolling", ("elasticbeanstalk:command", "BatchSize"): "1",
     (health, "HealthCheckPath"): "/health/api",
     (props, "SPRING_DATASOURCE_URL"): "jdbc:postgresql://database.example.test:5432/live_auctions?sslmode=require",
@@ -131,6 +143,19 @@ for (namespace, name), value in wrong.items():
 sys.exit(bool(wrong))
 PY
 echo "Settings of the new environment: ok"
+
+if grep -E '^iam ' "$calls" | grep -qvE -e '-name live-auctions-qa-server( |$)'; then fail "Only the role of QA may change"; fi
+python3 - "$PRETEND_AWS/policy" <<'PY' || fail "The servers of QA may write only the copies of QA"
+import json, sys
+
+allow, deny = json.load(open(sys.argv[1]))["Statement"]
+bucket = "arn:aws:s3:::live-auctions-backups-123/"
+own = [bucket + "qa/*", bucket + "qa-replaced/*"]
+sys.exit(allow != {"Effect": "Allow", "Action": "s3:PutObject", "Resource": own}
+         or deny != {"Effect": "Deny", "Action": "s3:PutObject",
+                     "NotResource": own + ["arn:aws:s3:::elasticbeanstalk-*/resources/*"]})
+PY
+echo "The servers have the role of their own environment: ok"
 
 before=$(changes)
 bash "$script" qa --apply > /dev/null

@@ -26,6 +26,7 @@ export AWS_DEFAULT_REGION=us-east-1 AWS_PAGER=""
 APP=live-auctions
 DATA=live-auctions-$TARGET
 NAME=live-auctions-$TARGET-ha
+ROLE=live-auctions-$TARGET-server
 INSTANCE_TYPE=t3.small
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -36,7 +37,7 @@ find_one() {
   local answer
   if answer=$("$@" --output text 2> "$work/error"); then
     [ "$answer" = None ] || echo "$answer"
-  elif ! grep -q NotFound "$work/error"; then
+  elif ! grep -qE 'NotFound|NoSuchEntity' "$work/error"; then
     cat "$work/error" >&2
     return 1
   fi
@@ -120,12 +121,38 @@ if [ -z "$status" ]; then
     "sort_by(Subnets, &AvailabilityZone)[:2] | [[0].VpcId, join(',', [].SubnetId)]" --output text)"
   [[ "$subnets" == *,* ]] || stop "The default VPC needs subnets in two zones"
 
+  # The current environments share one role, so a server of QA can write in the backups of PROD. This one
+  # belongs to $TARGET. AWS lets a server write in the whole bucket of Beanstalk, where the versions of
+  # QA and PROD are; the second statement leaves it only the folder of the logs.
+  if [ -z "$(find_one aws iam get-role --role-name "$ROLE" --query Role.RoleName)" ]; then
+    aws iam create-role --role-name "$ROLE" --description "Servers of $NAME (GPW-200)" \
+      --tags Key=project,Value=live-auctions "Key=env,Value=$TARGET" --assume-role-policy-document '{
+      "Version": "2012-10-17",
+      "Statement": [{"Effect": "Allow", "Principal": {"Service": "ec2.amazonaws.com"}, "Action": "sts:AssumeRole"}]
+    }' > /dev/null
+  fi
+  aws iam attach-role-policy --role-name "$ROLE" --policy-arn arn:aws:iam::aws:policy/AWSElasticBeanstalkWebTier
+  copies=arn:aws:s3:::live-auctions-backups-$(aws sts get-caller-identity --query Account --output text)/$TARGET
+  aws iam put-role-policy --role-name "$ROLE" --policy-name "write-only-$TARGET" --policy-document "{
+    \"Version\": \"2012-10-17\",
+    \"Statement\": [
+      {\"Effect\": \"Allow\", \"Action\": \"s3:PutObject\", \"Resource\": [\"$copies/*\", \"$copies-replaced/*\"]},
+      {\"Effect\": \"Deny\", \"Action\": \"s3:PutObject\", \"NotResource\": [
+        \"$copies/*\", \"$copies-replaced/*\", \"arn:aws:s3:::elasticbeanstalk-*/resources/*\"]}]}"
+  if [ -z "$(find_one aws iam get-instance-profile --instance-profile-name "$ROLE" --query InstanceProfile.InstanceProfileName)" ]; then
+    aws iam create-instance-profile --instance-profile-name "$ROLE" > /dev/null
+  fi
+  if [ -z "$(find_one aws iam get-instance-profile --instance-profile-name "$ROLE" --query 'InstanceProfile.Roles[0].RoleName')" ]; then
+    aws iam add-role-to-instance-profile --instance-profile-name "$ROLE" --role-name "$ROLE"
+    sleep "${IAM_WAIT:-15}" # IAM changes take a few seconds to reach EC2
+  fi
+
   aws elasticbeanstalk describe-configuration-settings --application-name "$APP" --environment-name "$CURRENT" \
     --query 'ConfigurationSettings[0]' --output json > "$work/current.json"
   aws ssm get-parameter --name "/live-auctions/$TARGET/database-password" --with-decryption \
     --query Parameter.Value --output text > "$work/password"
   CNAME=http://$NAME.us-east-1.elasticbeanstalk.com VPC=$vpc SUBNETS=$subnets APP_GROUP=$app HTTPS=$https \
-  INSTANCE_TYPE=$INSTANCE_TYPE URL="jdbc:postgresql://$database:5432/live_auctions?sslmode=require" \
+  INSTANCE_TYPE=$INSTANCE_TYPE ROLE=$ROLE URL="jdbc:postgresql://$database:5432/live_auctions?sslmode=require" \
   python3 - "$work/current.json" "$work/password" > "$work/settings.json" <<'PY'
 import json, os, sys
 
@@ -147,18 +174,17 @@ properties |= {
     # To test it on its own address before the domain moves.
     "APP_CORS_ALLOWED_ORIGINS": properties["APP_CORS_ALLOWED_ORIGINS"] + "," + env["CNAME"],
 }
-roles = {option["OptionName"]: option["Value"] for option in current
-         if option["OptionName"] in ("ServiceRole", "IamInstanceProfile")}
+service_role = next(option["Value"] for option in current if option["OptionName"] == "ServiceRole")
 
 settings = {
     "aws:elasticbeanstalk:environment": {
-        "EnvironmentType": "LoadBalanced", "LoadBalancerType": "application", "ServiceRole": roles["ServiceRole"]},
+        "EnvironmentType": "LoadBalanced", "LoadBalancerType": "application", "ServiceRole": service_role},
     "aws:ec2:vpc": {"VPCId": env["VPC"], "Subnets": env["SUBNETS"], "ELBSubnets": env["SUBNETS"],
                     "ELBScheme": "public", "AssociatePublicIpAddress": "true"},
     "aws:ec2:instances": {"InstanceTypes": env["INSTANCE_TYPE"]},
     # Beanstalk adds its own group, which lets the load balancer in. This one opens the database.
     "aws:autoscaling:launchconfiguration": {
-        "IamInstanceProfile": roles["IamInstanceProfile"], "SecurityGroups": env["APP_GROUP"], "DisableIMDSv1": "true"},
+        "IamInstanceProfile": env["ROLE"], "SecurityGroups": env["APP_GROUP"], "DisableIMDSv1": "true"},
     "aws:autoscaling:asg": {"MinSize": "2", "MaxSize": "2"},
     # One instance at a time, in a release and in a change of configuration.
     "aws:elasticbeanstalk:command": {"DeploymentPolicy": "Rolling", "BatchSizeType": "Fixed", "BatchSize": "1"},
