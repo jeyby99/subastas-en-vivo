@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Jhon Ávila |
 | Reviewer | Joel Paredes |
-| Approved by (Product Owner) and date | |
+| Approved by (Product Owner) and date | Julián Guevara, 2026-12-24 (#238) |
 | Jira | GPW-231; updates the state rule of [GPW-135](GPW-135-zustand-state.md) and builds on GPW-78 (#161) |
 | Requirements | Instructor's feedback of 2026-12-22: TanStack in desktop and mobile, state kept in a cache, the state of the asynchronous mutation, and Zustand for what arrives by WebSocket |
 
@@ -48,7 +48,8 @@ The connection state has one listener, `watchConnection()` of GPW-78. The `live`
 5. **Given** a lost connection, **then** the room says that it is reconnecting; **when** it returns, **then** the notice goes and the auction is loaded again.
 6. **Given** publishing, sign-in and register, **then** each one shows its pending, error and success states, and a double click sends one request.
 7. **Given** the app opened without a connection after a previous visit, **then** the last catalogue is on screen, marked as not up to date, and it is not possible to bid.
-8. **Given** the stored cache, also after visiting a room, **then** it has only the catalogue, without token, user, bids, mutations, `sellerName`, `leaderId`, `winner` or `winnerBidId`. The cards work without those fields. It is ignored after 24 hours or when the app version changes.
+   The Android and Windows apps carry their own files, so there it covers opening the app. In the browser, `sw.js` does not store the page, so it covers a page that is already open or an API that does not answer, not a reload.
+8. **Given** the stored cache, also after visiting a room, **then** it has only the catalogue, without token, user, bids, mutations, `sellerId`, `sellerName`, `leaderId`, `winner` or `winnerBidId`. The cards work without those fields. It is ignored after 24 hours or when the app version changes.
 9. **Given** the Android and Windows apps, **then** criteria 1, 4 and 7 work there, with evidence.
 10. **Given** a PROD build, **then** it does not include TanStack Query Devtools.
 
@@ -71,6 +72,8 @@ The connection state has one listener, `watchConnection()` of GPW-78. The `live`
 - `pages/Sell.tsx`, `pages/Auth.tsx`: `useMutation`. GPW-229 (#200) adds an `Idempotency-Key` to publishing: `Sell.tsx` follows its rule for creating and keeping the key. Jhon and Steven agree on who changes the file first.
 - `App.tsx`: persists only the exact key `['auctions']`. A filter by prefix would also store `['auctions', id]` and `['auctions', id, 'bids']`. Mutations are never stored, and the fields of criterion 8 are removed before saving.
 - That query has a `gcTime` of 24 hours, equal to the `maxAge` of the stored copy, and `buster` is the version of the app. With the default of 5 minutes, the catalogue would be lost long before.
+- `pages/AuctionList.tsx`: the notice also appears when the request fails and the stored copy is on screen, because `useOnline()` only knows about the API while a room is open.
+- `pages/Account.tsx`: it waits for the answer of the API before it uses `sellerId` or `leaderId`. With the stored copy, it would tell a winning buyer that they were outbid.
 - **Why the pending bid is not written in the TanStack cache:** a STOMP event can arrive between the bid and its answer. Restoring a copy taken before the bid would erase that event. Outside the cache, going back is only removing the pending bid.
 - **Risk:** an old catalogue taken as current. It is marked on screen, and it is loaded again when the connection returns.
 
@@ -90,7 +93,8 @@ The connection state has one listener, `watchConnection()` of GPW-78. The `live`
 | 1, 2, 3 | Late answer, rejection, network failure and event before the answer | Unit and E2E |
 | 4, 5 | Event without `fetch`; connection closed and opened again | Unit |
 | 6 | Two quick clicks send one request | Unit |
-| 7, 8 | Browser offline after a visit; content of `localStorage` after visiting a room | E2E |
+| 7 | Request that fails with the stored copy on screen: the catalogue shows the notice; the account waits for the API | Unit |
+| 7, 8 | Connection lost with the page open, without a reload; content of `localStorage` after visiting a room | E2E |
 | 8 | Cards without the removed fields; a copy older than 24 hours or of another version | Unit |
 | 9 | Recording of both apps against QA | Manual |
 | 10 | Search in the files of the PROD build | CI |
@@ -99,6 +103,7 @@ The connection state has one listener, `watchConnection()` of GPW-78. The `live`
 
 - Bidding or publishing without a connection: a bid sent later could be for an old price.
 - Changes in the API.
+- Storing the page in `sw.js` to open the website without a connection.
 
 ## Open questions for the Product Owner
 
