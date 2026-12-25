@@ -24,6 +24,7 @@ Open http://127.0.0.1:5173. Other commands:
 | `npm.cmd run typecheck` | TypeScript only |
 | `npm.cmd run test:coverage` | Unit tests with a coverage report in `coverage/` |
 | `npm.cmd run test:e2e` | E2E tests with Playwright (desktop and mobile) against `npm run preview`, or against `E2E_BASE_URL` |
+| `npm.cmd run test:e2e -- real-api` | The whole flow, from sign-in to the closing, against the real API. Start the local stack and set `E2E_REAL_API=true` and `E2E_BASE_URL=http://localhost:8080` first; without them it is skipped |
 
 `npm run dev` and `npm run preview` send `/api` and `/ws` to the local API on http://127.0.0.1:8081, like Nginx does in the web image. Start it with `docker compose -f infra/compose.local.yml up --build -d` from the repository root, or point the proxy elsewhere with `DEV_API_PROXY_TARGET`. See [Run the full stack locally](../../README.md#run-the-full-stack-locally).
 
