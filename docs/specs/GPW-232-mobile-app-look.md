@@ -50,7 +50,7 @@ Not a domain change: layout and styles only.
 
 ## Plan
 
-1. **Figma first.** Catalogue, room, publish, sign-in and account at 390 px, in light and dark mode, with the components that already exist. Julián approved them on 2026-12-24: [auction room](https://www.figma.com/design/wetgByWeC7KGxq3EJp7HFD?node-id=58-6448) and [the other screens](https://www.figma.com/design/wetgByWeC7KGxq3EJp7HFD?node-id=61-7872). Criterion 10 still needs its frame. For criterion 11, the "Sold" bar with other words is enough.
+1. **Figma first.** Catalogue, room, publish, sign-in and account at 390 px, in light and dark mode, with the components that already exist. Julián approved them on 2026-12-24: [auction room](https://www.figma.com/design/wetgByWeC7KGxq3EJp7HFD?node-id=58-6448) and [the other screens](https://www.figma.com/design/wetgByWeC7KGxq3EJp7HFD?node-id=61-7872). The frame of criterion 10 is in [the changes from the review](https://www.figma.com/design/wetgByWeC7KGxq3EJp7HFD?node-id=65-9429). For criterion 11, the "Sold" bar with other words is enough.
 2. `index.html`: `viewport-fit=cover`, and the header reserves the top safe area. In QA the strip of GPW-218 is above the header and reserves it instead, so it is added only once.
 3. `pages/AuctionRoom.tsx` and `styles/app.css`: on phones the price, the countdown and the bid form go in a bar above the navigation. It is the same form, moved by CSS, so there is one field and one `Idempotency-Key`.
 4. Touch targets of 44 px under 768 px.
@@ -63,10 +63,11 @@ Not a domain change: layout and styles only.
 ## Tasks
 
 - [x] Frames in Figma, linked here and approved
-- [ ] Frame of the bar without a connection (criterion 10)
+- [x] Frame of the bar without a connection (criterion 10)
 - [ ] Contrast of the field borders
-- [ ] Safe areas and touch targets
-- [ ] Bar of the auction room
+- [x] Safe areas and touch targets
+- [x] Bar of the auction room
+- [x] Lost connection inside the bar (criterion 10)
 - [ ] Publish, sign-in and account
 - [ ] Check on a real Android phone; before and after screenshots
 
