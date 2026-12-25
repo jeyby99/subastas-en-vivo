@@ -207,10 +207,29 @@ and the time it took, and fails if the copy is older than 25 hours. QA and PROD 
 - **The copies have personal data** (e-mails and password hashes): only the account owner reads them.
   The servers can add copies, not read or delete them. The bucket keeps the old version of an expired
   copy for 7 more days, so the data is stored for up to 14 days.
-- **Only for the `db` container.** An environment on Amazon RDS leaves `BACKUP_TARGET` empty: RDS makes
-  its own backups (GPW-200).
+- **On Amazon RDS (GPW-200)** leave `BACKUP_TARGET` empty: RDS makes its own daily backups. For a copy by
+  hand, `BACKUP_TARGET=s3://<bucket>/<qa|prod> backup-database` on a server copies the RDS database.
 - **If a copy is missing:** read the log of the server (**Logs > Request logs**, or
   `journalctl -u backup-database` on the server).
+
+### Moving the data to another database (GPW-200)
+
+Each server has three commands, for root. They use the managed database of `SPRING_DATASOURCE_URL` or,
+without it, the `db` container, so the same ones serve to move to RDS and to go back:
+
+| Command | What it does |
+|---|---|
+| `backup-database` | Copies the database to S3 (needs `BACKUP_TARGET`) |
+| `restore-database [--replace] < copy.dump` | Puts a copy in the database, in one transaction, and prints the rows of each table |
+| `count-rows` | Prints the rows of each table, to compare the two databases |
+
+1. Agree on the time: nobody can use the environment meanwhile. Stop the `api` container of every server
+   of both environments. What is written after the copy is lost.
+2. Copy the old database, restore it in the new one, and compare `count-rows` in both.
+3. Start the API of the new environment (Flyway checks the schema) and test it before moving the domain.
+
+`restore-database` refuses a database that already has data. `--replace` **deletes that data**: use it only
+to repeat a move, or to go back.
 
 ## Team access
 
