@@ -9,9 +9,9 @@
 #   bash move-data.sh qa --apply --replace --final   # leaves the origin stopped: now move the domain
 #   ... --back                                 # from the new environment to the current one
 #
-# The servers accept no remote commands. While it runs, this script lets the role of the servers receive
-# them (QA and PROD share that role), without access to the passwords of Parameter Store, and removes the
-# permission at the end.
+# The servers accept no remote commands. While it runs, this script lets the roles of the servers receive
+# them (the current environments of QA and PROD share one), without access to the passwords of Parameter
+# Store, and removes the permission at the end.
 set -euo pipefail
 umask 077
 
@@ -33,7 +33,7 @@ for option in "$@"; do
   esac
 done
 export AWS_DEFAULT_REGION=us-east-1 AWS_PAGER=""
-ROLE=aws-elasticbeanstalk-ec2-role
+ROLES=(aws-elasticbeanstalk-ec2-role "live-auctions-$TARGET-server")
 POLICY=move-data-remote-commands
 API='docker ps -aq --filter label=com.docker.compose.service=api | xargs -r docker'
 work=$(mktemp -d)
@@ -48,10 +48,10 @@ finish() {
     run "$API start" "${stopped[@]}" > /dev/null \
       || echo "WARNING: the API did not start. Beanstalk > environment > Actions > Restart app server(s)" >&2
   fi
-  if [ -n "$allowed" ]; then
-    aws iam delete-role-policy --role-name "$ROLE" --policy-name "$POLICY" \
-      || echo "WARNING: remove the policy $POLICY of the role $ROLE by hand" >&2
-  fi
+  for role in $allowed; do
+    aws iam delete-role-policy --role-name "$role" --policy-name "$POLICY" \
+      || echo "WARNING: remove the policy $POLICY of the role $role by hand" >&2
+  done
   rm -rf "$work"
   exit "$status"
 }
@@ -122,14 +122,16 @@ if [ -z "$apply" ]; then
 fi
 
 echo "1/5 Permission for the servers to receive commands"
-allowed=1
-aws iam put-role-policy --role-name "$ROLE" --policy-name "$POLICY" --policy-document '{
+for role in "${ROLES[@]}"; do
+  allowed="$allowed $role"
+  aws iam put-role-policy --role-name "$role" --policy-name "$POLICY" --policy-document '{
   "Version": "2012-10-17",
   "Statement": [{"Effect": "Allow", "Resource": "*", "Action": ["ssm:UpdateInstanceInformation",
     "ssmmessages:CreateControlChannel", "ssmmessages:CreateDataChannel", "ssmmessages:OpenControlChannel",
     "ssmmessages:OpenDataChannel", "ec2messages:AcknowledgeMessage", "ec2messages:DeleteMessage",
     "ec2messages:FailMessage", "ec2messages:GetEndpoint", "ec2messages:GetMessages", "ec2messages:SendReply"]}]
 }'
+done
 servers=("${origin[@]}" "${destination[@]}")
 # A server that could not connect for a long time tries again only once an hour.
 for ((try = 0; ; try++)); do
@@ -140,7 +142,9 @@ for ((try = 0; ; try++)); do
   if [ "$try" = "${WAIT_TRIES:-40}" ]; then
     allowed= # keep the permission: without it they never appear
     echo "Only $online of ${#servers[@]} servers answer. Nothing was changed. Try again within an hour." >&2
-    stop "If you give up: aws iam delete-role-policy --role-name $ROLE --policy-name $POLICY"
+    echo "If you give up:" >&2
+    printf "aws iam delete-role-policy --role-name %s --policy-name $POLICY\n" "${ROLES[@]}" >&2
+    exit 1
   fi
   sleep "${WAIT_SECONDS:-15}"
 done

@@ -40,12 +40,15 @@ case "$1 $2" in
   "sts get-caller-identity") echo 123 ;;
   "s3api head-bucket") ;;
   "s3 presign") echo "https://signed.example.test/copy?a=1&signature=hidden" ;;
-  "iam put-role-policy") value --policy-document "$@" > "$state/permission" ;;
-  "iam delete-role-policy") rm "$state/permission" ;;
+  "iam put-role-policy") value --policy-document "$@" > "$state/permission-$(value --role-name "$@")" ;;
+  "iam delete-role-policy") rm "$state/permission-$(value --role-name "$@")" ;;
   "ssm describe-instance-information")
     if [ -e "$state/offline" ]; then echo i-old; else printf 'i-old\ti-new1\ti-new2\n'; fi ;;
   "ssm send-command")
-    [ -e "$state/permission" ] || { echo "No permission" >&2; exit 254; }
+    # The servers of each environment have their own role.
+    for role in aws-elasticbeanstalk-ec2-role live-auctions-qa-server; do
+      [ -e "$state/permission-$role" ] || { echo "No permission" >&2; exit 254; }
+    done
     file=$(value --parameters "$@")
     command=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["commands"][-1])' "${file#file://}")
     servers=$(sed -E 's/.*--instance-ids (.*) --parameters.*/\1/' <<< "$*")
@@ -89,7 +92,7 @@ move() { bash "$script" "$@" > "$work/output" 2>&1; }
 stopped() { (cd "$PRETEND_AWS" && find . -name 'stopped-*' | sort | tr -d '\n'); }
 ends_as() { # ends_as <case> <servers with the API stopped>
   [ "$(stopped)" = "$2" ] || fail "$1: wrong servers with the API stopped: $(stopped)"
-  [ ! -e "$PRETEND_AWS/permission" ] || fail "$1: the permission must be removed"
+  [ -z "$(find "$PRETEND_AWS" -name 'permission-*')" ] || fail "$1: the permission must be removed"
 }
 
 new_case
@@ -155,6 +158,6 @@ new_case
 touch "$PRETEND_AWS/offline"
 if move qa --apply; then fail "Without all the servers it must stop"; fi
 [ ! -s "$PRETEND_AWS/commands" ] || fail "Without all the servers it must not send commands"
-if grep -qE 'GetParameter|:\*' "$PRETEND_AWS/permission"; then fail "The permission must not read passwords"; fi
-grep -q "delete-role-policy" "$work/output" || fail "It must say how to remove the permission"
+if grep -qE 'GetParameter|:\*' "$PRETEND_AWS"/permission-*; then fail "The permission must not read passwords"; fi
+[ "$(grep -c "delete-role-policy" "$work/output")" = 2 ] || fail "It must say how to remove the permission"
 echo "Waits for the servers, with a small permission: ok"

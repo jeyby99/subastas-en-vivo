@@ -233,8 +233,9 @@ bash move-data.sh qa --apply --replace --final   # the real one; then move the d
   move the domain and, in QA, the origins `/api/*` and `/ws*` of CloudFront, which also carry the Stripe webhook.
 - **It needs** the backups turned on, the same version in both environments, and a version with
   `restore-database` on the servers.
-- **Permission:** the servers accept no remote commands. The script lets their role receive them and removes
-  it at the end. QA and PROD share that role, so PROD has it too meanwhile. It gives no access to passwords.
+- **Permission:** the servers accept no remote commands. The script lets the roles of both environments
+  receive them and removes it at the end. The current QA and PROD share one, so PROD has it too meanwhile. It
+  gives no access to passwords.
   The first time, the servers can take up to an hour to answer: the script then says that nothing changed.
 - **A trial leaves the API of the destination stopped.** With both running, each one would close the same
   auctions and charge them with its own key. Start it only to test, away from the end of an auction.
