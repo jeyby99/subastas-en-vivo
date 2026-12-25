@@ -9,6 +9,7 @@ Containers and deployment definitions (Docker, AWS).
 | `compose.local.yml` | PostgreSQL and the API of `../compose.yaml` only, for developers who run the web app with Vite (`npx turbo run dev`). PostgreSQL is published on `127.0.0.1:5432`. See [Run the full stack locally](../README.md#run-the-full-stack-locally) (GPW-115) |
 | `compose.qa.yml`, `compose.prod.yml` | Stack of each server: pulls the Docker Hub images of that environment and runs one API replica |
 | `qa.env.example`, `prod.env.example` | Values each server needs. Copy to `qa.env` or `prod.env` on the server; those files are ignored by Git |
+| [Cloudflare](../docs/security/cloudflare.md) | What Cloudflare does in front of the QA and PROD domains, how to check it and what is still open (GPW-147) |
 | [`aws/`](aws/README.md) | AWS QA and PROD environments (GPW-113): CloudFormation template (EC2, load balancer, API Gateway) and the server bootstrap script |
 
 Images (GPW-110):
