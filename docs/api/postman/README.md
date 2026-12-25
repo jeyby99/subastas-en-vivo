@@ -7,6 +7,7 @@ Integration tests of the contract in [`docs/api/openapi.yaml`](../openapi.yaml),
 | `live-auctions.postman_collection.json` | The collection: six folders, 26 requests, each with tests |
 | `local.postman_environment.json` | `baseUrl` of the local stack (`http://localhost:8081`) |
 | `qa.postman_environment.json` | `baseUrl` of QA (`https://grupo2qa.programacionwebuce.net`, GPW-202) |
+| `mock.postman_environment.json` | `baseUrl` of the [mock server](../../../infra/mock/README.md) (`http://localhost:4010`, GPW-234), to send single requests without the API. The collections need the real API, because the mock server has no memory |
 
 ## What it checks
 

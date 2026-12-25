@@ -36,6 +36,8 @@ docker compose up --build         # first run takes a few minutes: Maven and npm
 | http://localhost:8081/api/auctions | API directly (only from this machine) |
 | http://localhost:8081/actuator/health | API health |
 
+To call the contract without the API or the database, or to load sample auctions in the local database, see [`mock/README.md`](mock/README.md).
+
 Change the ports with `WEB_PORT` and `API_PORT` if 8080 or 8081 are taken, for example `WEB_PORT=8090 docker compose up --build`. Stop with `docker compose down`; add `-v` to delete the database. Flyway creates the schema when the API starts.
 
 The database password in `compose.yaml` is for local use only. The web app still uses the in-browser mock until GPW-99 to GPW-101 connect it to the API.

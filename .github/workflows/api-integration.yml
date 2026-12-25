@@ -12,6 +12,8 @@ on:
       - 'docs/api/postman/**'
       - 'compose.yaml'
       - 'infra/compose.local.yml'
+      - 'docs/api/openapi.yaml'
+      - 'infra/mock/**'
       - '.github/workflows/api-integration.yml'
   push:
     branches: [dev]
@@ -28,6 +30,24 @@ permissions:
   contents: read
 
 jobs:
+  # GPW-234: the mock server must answer every operation of the contract with valid bodies.
+  mock-server:
+    name: Mock server - check against the contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Start the mock server
+        run: docker compose up mock --wait --wait-timeout 60
+
+      - name: Check every answer against the contract
+        run: docker compose exec -T mock node /mock/check.mjs
+
+      - name: Show the log of the mock server
+        if: failure()
+        run: docker compose logs mock
+
   newman:
     name: API - integration tests (Postman and Newman)
     runs-on: ubuntu-latest
