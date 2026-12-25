@@ -13,12 +13,20 @@ trap 'rm -rf "$work"' EXIT
 fail() { echo "::error::$1"; cat "$work/output" 2> /dev/null || true; exit 1; }
 
 mkdir -p "$work/bin" "$work/aws"
-# The API answers through the gateway, and directly unless the blocking rule exists.
+# The API answers through the gateway if its secret is the one of the rule, and directly unless the
+# blocking rule exists.
 cat > "$work/bin/curl" <<'STUB'
 #!/usr/bin/env bash
+cd "$PRETEND_AWS"
 case "$*" in
-  *execute-api*) if [ -e "$PRETEND_AWS/gateway-down" ]; then printf 503; else printf 200; fi ;;
-  *) if [ -e "$PRETEND_AWS/rule-443-20" ] && [ ! -e "$PRETEND_AWS/rule-ignored" ]; then printf 403; else printf 200; fi ;;
+  *execute-api*)
+    secret=$(sed -nE 's/.*X-Origin-Verify": "([^"]*)".*/\1/p' integration)
+    if [ -e gateway-down ]; then printf 503
+    elif [ -e rule-443-10 ] && ! grep -q "\"$secret\"" rule-443-10; then printf 403
+    else printf 200; fi ;;
+  *grupo2qa.programacionwebuce.net) cat page ;;
+  *) [ ! -e interrupt ] || kill -TERM "$(cat interrupt)"
+    if [ -e "$PRETEND_AWS/rule-443-20" ] && [ ! -e "$PRETEND_AWS/rule-ignored" ]; then printf 403; else printf 200; fi ;;
 esac
 STUB
 cat > "$work/bin/aws" <<'STUB'
@@ -44,6 +52,7 @@ case "$1 $2" in
     has "$name" "$name" ;;
   "elbv2 create-rule")
     name=rule-$(value --listener-arn "$@" | sed 's/listener-//')-$(value --priority "$@")
+    [ ! -e "$state/refuse-$name" ] || { echo "Refused" >&2; exit 254; }
     conditions=$(value --conditions "$@")
     if [[ "$conditions" == file://* ]]; then cat "${conditions#file://}" > "$state/$name"; else touch "$state/$name"; fi ;;
   "elbv2 delete-rule") rm "$state/$(value --rule-arn "$@")" ;;
@@ -52,7 +61,8 @@ case "$1 $2" in
   "ssm put-parameter") file=$(value --cli-input-json "$@"); cp "${file#file://}" "$state/secret" ;;
   "ssm get-parameter")
     case "$*" in
-      *--with-decryption*) sed -E 's/.*"Value": "([^"]+)".*/\1/' "$state/secret" ;;
+      *--with-decryption*) [ ! -e "$state/secret-denied" ] || { echo "AccessDenied" >&2; exit 254; }
+        sed -E 's/.*"Value": "([^"]+)".*/\1/' "$state/secret" ;;
       *) if [ -e "$state/secret" ]; then echo name; else echo "(ParameterNotFound)" >&2; exit 254; fi ;;
     esac ;;
   "apigatewayv2 get-vpc-link") cat "$state/link-status" ;;
@@ -63,7 +73,7 @@ case "$1 $2" in
   "apigatewayv2 get-stages") has stage qa ;;
   "apigatewayv2 create-vpc-link") touch "$state/link"; echo link-1 ;;
   "apigatewayv2 create-api") touch "$state/api"; echo api-1 ;;
-  "apigatewayv2 create-integration")
+  "apigatewayv2 create-integration" | "apigatewayv2 update-integration")
     file=$(value --request-parameters "$@"); cp "${file#file://}" "$state/integration"; echo integration-1 ;;
   "apigatewayv2 create-route") touch "$state/route" ;;
   "apigatewayv2 create-stage") touch "$state/stage" ;;
@@ -99,6 +109,10 @@ echo FAILED > "$state/link-status"
 if gateway qa --apply; then fail "A failed VPC link must stop it"; fi
 [ ! -e "$state/api" ] || fail "A failed VPC link must stop it before the gateway"
 echo AVAILABLE > "$state/link-status"
+touch "$state/secret-denied"
+if gateway qa --apply; then fail "Without the secret it must stop"; fi
+[ ! -e "$state/integration" ] || fail "It must not send an empty secret"
+rm "$state/secret-denied"
 gateway qa --apply || fail "The creation failed"
 [ -z "$(rules)" ] || fail "--apply must not touch the rules of the load balancer"
 grep "create-integration" "$calls" | grep -e "--integration-uri listener-443" \
@@ -115,11 +129,19 @@ assert headers == {
 }
 PY
 grep "create-stage" "$calls" | grep -q "ThrottlingRateLimit=50,ThrottlingBurstLimit=100" || fail "The gateway needs its limits"
-before=$(changes)
+created() { grep -cE '^[a-z0-9]+ (create|put)-' "$calls"; }
+before=$(created)
 gateway qa --apply || fail "The second run failed"
-[ "$(changes)" = "$before" ] || fail "A second run must create nothing"
+[ "$(created)" = "$before" ] || fail "A second run must create nothing"
+rm "$state/secret"
+gateway qa --apply || fail "The run with a new secret failed"
+grep -q "$(sed -E 's/.*"Value": "([^"]+)".*/\1/' "$state/secret")" "$state/integration" || fail "The gateway must get the new secret"
 echo "Creates the gateway once, with HTTPS and its own headers: ok"
 
+echo '<meta content="connect-src self">' > "$state/page"
+if gateway qa --close; then fail "While the web does not call the gateway --close must stop"; fi
+[ -z "$(rules)" ] || fail "While the web does not call the gateway --close must block nothing"
+echo '<meta content="connect-src https://api-1.execute-api.us-east-1.amazonaws.com">' > "$state/page"
 gateway qa --close || fail "--close failed"
 [ "$(rules)" = "./rule-443-10./rule-443-20./rule-80-20" ] || fail "--close: wrong rules: $(rules)"
 secret=$(sed -E 's/.*"Value": "([^"]+)".*/\1/' "$state/secret")
@@ -127,6 +149,9 @@ grep -q "\"X-Origin-Verify\", \"Values\": \[\"$secret\"\]" "$state/rule-443-10" 
 [ "$(grep -n 'create-rule.*--priority 10' "$calls" | cut -d: -f1)" -lt \
   "$(grep -n 'create-rule.*--priority 20' "$calls" | head -n 1 | cut -d: -f1)" ] || fail "First let the gateway in, then block"
 gateway qa --close || fail "A second --close must work"
+rm "$state/https"
+gateway qa --open || fail "--open must work also without HTTPS"
+touch "$state/https"
 gateway qa --open || fail "--open failed"
 [ -z "$(rules)" ] || fail "--open must remove the rules: $(rules)"
 echo "Closes and opens the direct way: ok"
@@ -139,6 +164,19 @@ rm "$state/gateway-down"
 touch "$state/rule-ignored"
 if gateway qa --close; then fail "If the direct way still answers, --close must fail"; fi
 [ -z "$(rules)" ] || fail "A failed --close must undo itself"
+rm "$state/rule-ignored"
+touch "$state/refuse-rule-80-20"
+if gateway qa --close; then fail "If AWS refuses a rule --close must fail"; fi
+[ -z "$(rules)" ] || fail "If AWS refuses a rule --close must undo itself: $(rules)"
+rm "$state/refuse-rule-80-20"
+sed -i "s/X-Origin-Verify\": \"[^\"]*/X-Origin-Verify\": \"another/" "$state/integration"
+if gateway qa --close; then fail "If the gateway stops working after the close it must fail"; fi
+[ -z "$(rules)" ] || fail "If the gateway stops working after the close it must undo itself"
+gateway qa --apply || fail "--apply must repair the secret of the gateway"
+status=0
+bash -c 'echo $$ > "$PRETEND_AWS/interrupt"; exec bash "$0" qa --close' "$script" > "$work/output" 2>&1 || status=$?
+[ "$status" = 130 ] || fail "The interruption must stop it, not $status"
+[ -z "$(rules)" ] || fail "An interrupted --close must undo itself: $(rules)"
 echo "Never leaves the web without an API: ok"
 
 if grep -q "$secret" "$work/every-output" "$calls"; then fail "The secret must not be printed or be an argument"; fi

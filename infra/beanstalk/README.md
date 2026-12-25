@@ -248,8 +248,9 @@ bash create-gateway.sh qa --close    # later: /api answers only through the gate
 ```
 
 - **`--close` comes last**, when the web and the apps already call the gateway (GPW-205). Before that it
-  leaves them without an API. If something does not answer during `--close`, it undoes itself. Later,
-  `--open` undoes it.
+  would leave them without an API: the script checks the web, and you check the apps, CloudFront (with the
+  Stripe webhook) and the deployment job, which calls `/api` directly. If it fails or is interrupted, it
+  undoes itself. Later, `--open` undoes it.
 - **The address of the client** arrives in `X-Client-Ip`. The API may trust it only with the secret of
   `X-Origin-Verify`, stored in Parameter Store in `/live-auctions/<env>/gateway-secret`.
 - **To check in QA first:** AWS documents this private connection without saying if it works with a public

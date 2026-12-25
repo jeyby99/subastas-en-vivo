@@ -68,6 +68,24 @@ answers() { # answers <status> <curl options>
 balancer=$(find_one aws elasticbeanstalk describe-environment-resources --environment-name "$NAME" \
   --query 'EnvironmentResources.LoadBalancers[0].Name')
 [ -n "$balancer" ] || stop "The environment $NAME has no load balancer. Run create-ha-environment.sh $TARGET first"
+open_direct() {
+  local port priority found found_rule status=0
+  for port in 80 443; do
+    found=$(listener "$port")
+    [ -n "$found" ] || continue
+    for priority in 20 10; do # first the one that blocks
+      found_rule=$(rule "$found" "$priority")
+      [ -z "$found_rule" ] || aws elbv2 delete-rule --rule-arn "$found_rule" || status=1
+    done
+  done
+  return "$status"
+}
+if [ "$MODE" = --open ]; then
+  open_direct || stop "Some rule is still there. Run it again, or delete it in EC2 > Load balancers"
+  echo "Done: /api answers again without the gateway"
+  exit 0
+fi
+
 https=$(listener 443)
 [ -n "$https" ] || stop "The load balancer has no HTTPS yet. Run create-ha-environment.sh $TARGET --apply again"
 api=$(find_one aws apigatewayv2 get-apis --query "Items[?Name=='$NAME'] | [0].ApiId")
@@ -75,35 +93,29 @@ url=https://$api.execute-api.us-east-1.amazonaws.com/$TARGET
 address=$(aws elbv2 describe-load-balancers --load-balancer-arns "$balancer" \
   --query 'LoadBalancers[0].DNSName' --output text)
 # The load balancer, by the name of its certificate, also before the domain points to it.
-direct=(--connect-to "$DOMAIN:443:$address:443" "https://$DOMAIN/api/auctions")
-
-open_direct() {
-  local port priority found found_rule
-  for port in 80 443; do
-    found=$(listener "$port")
-    [ -n "$found" ] || continue
-    for priority in 20 10; do # first the one that blocks
-      found_rule=$(rule "$found" "$priority")
-      [ -z "$found_rule" ] || aws elbv2 delete-rule --rule-arn "$found_rule"
-    done
-  done
+direct=(--connect-to "$DOMAIN:443:$address:443" "https://$DOMAIN")
+# Never sends an empty secret.
+read_secret() {
+  secret=$(aws ssm get-parameter --name "$SECRET_PARAMETER" --with-decryption --query Parameter.Value --output text)
+  [ "${#secret}" = 64 ] || stop "The secret of $SECRET_PARAMETER is not valid"
 }
-
-if [ "$MODE" = --open ]; then
-  open_direct
-  echo "Done: /api answers again without the gateway"
-  exit 0
-fi
 
 if [ "$MODE" = --close ]; then
   [ -n "$api" ] || stop "There is no gateway yet: use --apply first"
-  answers 200 "$url/api/auctions" || stop "The gateway does not answer. Nothing was changed"
+  # From here, anything that is not a confirmed close opens the direct way again, also Ctrl+C.
+  trap 'open_direct || echo "WARNING: /api may be blocked. Run it with --open" >&2; rm -rf "$work"' EXIT
+  trap 'exit 130' HUP INT TERM
+  answers 200 "$url/api/auctions" || stop "The gateway does not answer: /api stays open without it"
+  # The page lists the addresses that it may call (Content-Security-Policy).
+  page=$(curl -fsS -m 15 "${direct[@]}")
+  [[ "$page" == *"$api.execute-api"* ]] \
+    || stop "The web of $NAME does not call this gateway yet (GPW-205): /api stays open without it"
   if [ -z "$(rule "$https" 10)" ]; then
     group=$(aws elbv2 describe-target-groups --load-balancer-arn "$balancer" \
       --query 'TargetGroups[0].TargetGroupArn' --output text)
+    read_secret
     printf '[{"Field": "path-pattern", "Values": ["/api/*"]}, {"Field": "http-header", "HttpHeaderConfig":
-      {"HttpHeaderName": "X-Origin-Verify", "Values": ["%s"]}}]' "$(aws ssm get-parameter \
-      --name "$SECRET_PARAMETER" --with-decryption --query Parameter.Value --output text)" > "$work/conditions.json"
+      {"HttpHeaderName": "X-Origin-Verify", "Values": ["%s"]}}]' "$secret" > "$work/conditions.json"
     aws elbv2 create-rule --listener-arn "$https" --priority 10 --conditions "file://$work/conditions.json" \
       --actions "Type=forward,TargetGroupArn=$group" > /dev/null
   fi
@@ -114,11 +126,12 @@ if [ "$MODE" = --close ]; then
         --actions 'Type=fixed-response,FixedResponseConfig={StatusCode=403,ContentType=text/plain}' > /dev/null
     fi
   done
-  if ! answers 403 "${direct[@]}" || ! answers 200 "$url/api/auctions"; then
-    open_direct
+  if ! answers 403 "${direct[@]}/api/auctions" || ! answers 200 "$url/api/auctions"; then
     stop "It did not work, so /api answers again without the gateway"
   fi
+  trap 'rm -rf "$work"' EXIT
   echo "Done: /api answers only through $url"
+  echo "Check now the Android and Windows apps, CloudFront and the Stripe webhook"
   exit 0
 fi
 
@@ -148,8 +161,8 @@ if [ "$MODE" = --apply ]; then
 fi
 
 echo "Gateway: /api/* with at most 50 requests a second, and 100 at once"
-secret=$(find_one aws ssm get-parameter --name "$SECRET_PARAMETER" --query Parameter.Name)
-if missing "secret in Parameter Store ($SECRET_PARAMETER)" "$secret"; then
+parameter=$(find_one aws ssm get-parameter --name "$SECRET_PARAMETER" --query Parameter.Name)
+if missing "secret in Parameter Store ($SECRET_PARAMETER)" "$parameter"; then
   printf '{"Name": "%s", "Type": "SecureString", "Value": "%s"}' "$SECRET_PARAMETER" "$(openssl rand -hex 32)" \
     > "$work/parameter.json"
   aws ssm put-parameter --cli-input-json "file://$work/parameter.json" > /dev/null
@@ -165,12 +178,16 @@ if [ -n "$api" ]; then
   route=$(find_one aws apigatewayv2 get-routes --api-id "$api" --query 'Items[0].RouteId')
   stage=$(find_one aws apigatewayv2 get-stages --api-id "$api" --query 'Items[0].StageName')
 fi
-if missing "integration with the HTTPS listener" "$integration"; then
+# If it exists it is updated: the load balancer or the secret may be new.
+missing "integration with the HTTPS listener" "$integration" || true
+if [ "$MODE" = --apply ]; then
+  read_secret
   # "overwrite": what a client sends in these headers never arrives.
   printf '{"overwrite:path": "$request.path", "overwrite:header.X-Client-Ip": "$context.identity.sourceIp",
-    "overwrite:header.X-Origin-Verify": "%s"}' "$(aws ssm get-parameter --name "$SECRET_PARAMETER" \
-    --with-decryption --query Parameter.Value --output text)" > "$work/headers.json"
-  integration=$(aws apigatewayv2 create-integration --api-id "$api" --integration-type HTTP_PROXY \
+    "overwrite:header.X-Origin-Verify": "%s"}' "$secret" > "$work/headers.json"
+  if [ -n "$integration" ]; then action=(update-integration --integration-id "$integration")
+  else action=(create-integration); fi
+  integration=$(aws apigatewayv2 "${action[@]}" --api-id "$api" --integration-type HTTP_PROXY \
     --integration-method ANY --connection-type VPC_LINK --connection-id "$link" --integration-uri "$https" \
     --tls-config "ServerNameToVerify=$DOMAIN" --payload-format-version 1.0 --timeout-in-millis 29000 \
     --request-parameters "file://$work/headers.json" --query IntegrationId --output text)
