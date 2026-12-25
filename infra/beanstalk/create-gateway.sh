@@ -68,14 +68,16 @@ answers() { # answers <status> <curl options>
 balancer=$(find_one aws elasticbeanstalk describe-environment-resources --environment-name "$NAME" \
   --query 'EnvironmentResources.LoadBalancers[0].Name')
 [ -n "$balancer" ] || stop "The environment $NAME has no load balancer. Run create-ha-environment.sh $TARGET first"
+# Fails if a rule stays, or if it cannot know it. While the rule that blocks is there, the one that lets
+# the gateway in stays too.
 open_direct() {
   local port priority found found_rule status=0
   for port in 80 443; do
-    found=$(listener "$port")
+    found=$(listener "$port") || { status=1; continue; }
     [ -n "$found" ] || continue
-    for priority in 20 10; do # first the one that blocks
-      found_rule=$(rule "$found" "$priority")
-      [ -z "$found_rule" ] || aws elbv2 delete-rule --rule-arn "$found_rule" || status=1
+    for priority in 20 10; do
+      found_rule=$(rule "$found" "$priority") || { status=1; break; }
+      [ -z "$found_rule" ] || aws elbv2 delete-rule --rule-arn "$found_rule" || { status=1; break; }
     done
   done
   return "$status"
@@ -103,7 +105,7 @@ read_secret() {
 if [ "$MODE" = --close ]; then
   [ -n "$api" ] || stop "There is no gateway yet: use --apply first"
   # From here, anything that is not a confirmed close opens the direct way again, also Ctrl+C.
-  trap 'open_direct || echo "WARNING: /api may be blocked. Run it with --open" >&2; rm -rf "$work"' EXIT
+  trap 'trap "" HUP INT TERM; open_direct || echo "WARNING: /api may be blocked. Run it with --open" >&2; rm -rf "$work"' EXIT
   trap 'exit 130' HUP INT TERM
   answers 200 "$url/api/auctions" || stop "The gateway does not answer: /api stays open without it"
   # The page lists the addresses that it may call (Content-Security-Policy).
@@ -135,6 +137,11 @@ if [ "$MODE" = --close ]; then
   exit 0
 fi
 
+if [ "$MODE" = --apply ]; then
+  # The rule of --close has the secret of that day: a new one in the gateway would leave no way in.
+  closed=$(rule "$https" 10)
+  [ -z "$closed" ] || stop "/api is closed. Use --open first, then --apply, and then --close"
+fi
 echo "Private connection from the gateway to the load balancer"
 read -r vpc subnets <<< "$(aws elbv2 describe-load-balancers --load-balancer-arns "$balancer" --query \
   "LoadBalancers[0].[VpcId, join(' ', AvailabilityZones[].SubnetId)]" --output text)"

@@ -48,6 +48,7 @@ case "$1 $2" in
     case "$*" in *DNSName*) echo balancer.example.test ;; *) printf 'vpc-1\tsubnet-a subnet-b\n' ;; esac ;;
   "elbv2 describe-target-groups") echo group-arn ;;
   "elbv2 describe-rules")
+    [ ! -e "$state/lookup-denied" ] || { echo "Throttling" >&2; exit 254; }
     name=rule-$(value --listener-arn "$@" | sed 's/listener-//')-$(sed -E "s/.*Priority=='([0-9]+)'.*/\1/" <<< "$*")
     has "$name" "$name" ;;
   "elbv2 create-rule")
@@ -55,7 +56,9 @@ case "$1 $2" in
     [ ! -e "$state/refuse-$name" ] || { echo "Refused" >&2; exit 254; }
     conditions=$(value --conditions "$@")
     if [[ "$conditions" == file://* ]]; then cat "${conditions#file://}" > "$state/$name"; else touch "$state/$name"; fi ;;
-  "elbv2 delete-rule") rm "$state/$(value --rule-arn "$@")" ;;
+  "elbv2 delete-rule")
+    if [ -e "$state/delete-denied" ] && [[ "$*" == *-20 ]]; then echo "AccessDenied" >&2; exit 254; fi
+    rm "$state/$(value --rule-arn "$@")" ;;
   "ec2 describe-security-groups") has group sg-gateway ;;
   "ec2 create-security-group") touch "$state/group"; echo sg-gateway ;;
   "ssm put-parameter") file=$(value --cli-input-json "$@"); cp "${file#file://}" "$state/secret" ;;
@@ -177,6 +180,22 @@ status=0
 bash -c 'echo $$ > "$PRETEND_AWS/interrupt"; exec bash "$0" qa --close' "$script" > "$work/output" 2>&1 || status=$?
 [ "$status" = 130 ] || fail "The interruption must stop it, not $status"
 [ -z "$(rules)" ] || fail "An interrupted --close must undo itself: $(rules)"
+rm "$state/interrupt"
+gateway qa --close || fail "--close failed after the interruption"
+closed=$(rules)
+for problem in delete-denied lookup-denied; do
+  touch "$state/$problem"
+  if gateway qa --open; then fail "$problem: --open must say that /api is still closed"; fi
+  [ "$(rules)" = "$closed" ] || fail "$problem: while /api is blocked the gateway must keep its way in: $(rules)"
+  rm "$state/$problem"
+done
+mv "$state/secret" "$state/saved-secret"
+cp "$state/integration" "$state/saved-integration"
+if gateway qa --apply; then fail "While /api is closed --apply must not change the secret"; fi
+cmp -s "$state/integration" "$state/saved-integration" || fail "While /api is closed the gateway must keep the secret of the rule"
+[ ! -e "$state/secret" ] || fail "While /api is closed --apply must stop before it creates a secret"
+mv "$state/saved-secret" "$state/secret"
+gateway qa --open || fail "--open failed"
 echo "Never leaves the web without an API: ok"
 
 if grep -q "$secret" "$work/every-output" "$calls"; then fail "The secret must not be printed or be an argument"; fi
