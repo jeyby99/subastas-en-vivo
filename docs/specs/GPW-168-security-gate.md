@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Joel Paredes |
 | Reviewer | Steven Morales |
-| Approved by (Product Owner) and date | |
+| Approved by (Product Owner) and date | Julián Guevara, 2026-12-24 (#195) |
 | Jira | GPW-168, story US-01b (split from GPW-59) |
 | Requirements | NFR-030, NFR-031 |
 
@@ -36,6 +36,7 @@ The pipeline analyses every push with SonarCloud, but `publish-image` did not de
 ## Tasks
 
 - [x] Change both jobs and the guides
+- [ ] Check the gate in the pull request to `test` before 2026-12-31, so there is time to add tests
 - [ ] Record the first run on `main` with the gate active
 
 ## Test plan
