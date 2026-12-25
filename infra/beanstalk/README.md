@@ -273,6 +273,31 @@ environment on `t3.small` (USD 0.0208 an hour), its public IPv4 address (USD 0.0
 gateway, which are the expensive parts of a Beanstalk setup. An AWS Budgets alert e-mails the account
 owner if a month goes over USD 50.
 
+## After the grading: back to one server (GPW-200)
+
+The load balancer, the managed database and the cache cost about USD 67 a month in each environment, also with
+one server. [`scale-down.sh`](scale-down.sh) deletes them. The account owner runs it in CloudShell, in this order:
+
+1. Create the environment with one server again if it was terminated: `create-environment.sh`.
+2. Bring the data back: `bash move-data.sh qa --apply --replace --final --back`.
+3. Point the domain to the environment with one server and, in QA, the origins of CloudFront. If its IP is new,
+   the instructor changes the record.
+4. In GitHub, delete `BEANSTALK_ENVIRONMENT_QA`, `APP_DOMAIN_QA` and `API_GATEWAY_URL_QA`, take the gateway out of
+   the addresses of the web and the apps, and deploy again.
+5. Delete what is left:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/infra/beanstalk/scale-down.sh
+bash scale-down.sh qa            # checks that nobody uses it and shows what it would delete
+bash scale-down.sh qa --apply    # deletes it, 20 to 30 minutes; it cannot be undone
+```
+
+- **It stops before deleting anything** if the data was not brought back, if an address does not reach the
+  environment with one server, or if the web still calls the gateway. It cannot check the installed apps.
+- **A last copy of the database stays** in RDS > Snapshots, for a few cents a month. The script prints the
+  command that deletes it, for when the data has been checked.
+- **What is free stays:** certificate, roles, security groups and the secrets of Parameter Store.
+
 ## Stop them
 
 **Terminate** deletes the instance, its security group, its Elastic IP and **the database volume**:
