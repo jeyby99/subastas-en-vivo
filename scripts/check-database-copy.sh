@@ -64,11 +64,11 @@ if on_new restore-database < "$(newest)" 2> "$work/error"; then fail "It must no
 grep -q -e "--replace" "$work/error" || fail "It must say how to replace the data"
 if head -c 2000 "$(newest)" | on_new restore-database --replace 2> /dev/null; then fail "Half a copy must be rejected"; fi
 on_new count-rows | grep -qx "users 26" || fail "A rejected copy must leave the data as it was"
-# A server that stops in the middle: psql receives only the beginning of the copy.
+# A server that stops in the middle: psql receives only the first users of the copy.
 cat > "$work/bin/docker" <<STUB
 #!/usr/bin/env bash
 if [ -n "\${CUT_RESTORE:-}" ] && [[ "\$*" == *" psql "* && "\$*" != *" -c "* ]]; then
-  head -c 4000 | "$(command -v docker)" "\$@"
+  awk '{print} /^COPY public.users /{start = NR} start && NR == start + 3 {exit}' | "$(command -v docker)" "\$@"
 else
   exec "$(command -v docker)" "\$@"
 fi
