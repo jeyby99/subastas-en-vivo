@@ -8,7 +8,7 @@ University Web Programming project: a real-time auction platform accessible from
 
 | Path | Purpose | Status |
 |---|---|---|
-| `apps/landing` | Informational landing page (Astro, Jamstack) | Static site that reads the auctions API at build time (GPW-212, GPW-224) |
+| `apps/landing` | Informational [landing page](https://live-auctions.pages.dev) (Astro, Jamstack) | Static site that reads the auctions API at build time (GPW-212, GPW-224) |
 | `apps/cms` | Headless CMS (Strapi 5) | Local demo (GPW-8); the landing page no longer uses it |
 | `apps/web` | Auction web app (React + Vite, [ADR-0001](docs/architecture/adr/0001-web-app-react-vite.md)) | Mock or HTTP + STOMP adapter to the API (GPW-34, GPW-99 to GPW-101) |
 | `apps/mobile` | Android app (Capacitor) that packages the `apps/web` build | QA and signed PROD APKs built in CI (GPW-116) |

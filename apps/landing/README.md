@@ -2,6 +2,8 @@
 
 Landing page of Live Auctions, built with **Astro** for the instructor's Astro group task (GPW-210 to GPW-213). The first version (GPW-7) read its content from the Strapi CMS in [`apps/cms`](../cms/); since GPW-212 the content lives in Markdown content collections, and since GPW-224 the featured auctions come from the Live Auctions API at build time. The site deploys as plain static files with no server or CMS running. `apps/cms` stays in the repository.
 
+**Public address:** https://live-auctions.pages.dev
+
 ## Run locally
 
 You need Node.js 22.23 or later (the team uses Node 24).
@@ -21,9 +23,44 @@ Open http://127.0.0.1:4321.
 | `npm.cmd run check` | Type-checks the `.astro`, `.ts` and `.tsx` files |
 | `npm.cmd test` | Tests how the page reads the auctions API |
 
-The public address goes in the `SITE_URL` environment variable of the hosting service (for example `https://live-auctions.pages.dev`). Astro uses it for the canonical URL, the Open Graph tags, `sitemap-index.xml` and `robots.txt`. Without it a build uses `http://localhost:4321`.
+The public address goes in the `SITE_URL` environment variable of the hosting service. Astro uses it for the canonical URL, the Open Graph tags, `sitemap-index.xml` and `robots.txt`. Without it a build uses `http://localhost:4321`.
 
-`AUCTIONS_API_URL` (optional) is the address of the Live Auctions API that the build reads. The default is the QA environment. The endpoint is public, so no token is needed.
+`AUCTIONS_API_URL` (optional) is the address of the Live Auctions API that the build reads. The default is the QA environment, `https://grupo2qa.programacionwebuce.net`. The endpoint is public, so no token is needed.
+
+## Deployment
+
+The site is on **Cloudflare Pages**, connected to this GitHub repository. Each commit on `dev` starts a build and publishes the result, so nobody uploads files by hand.
+
+| Setting | Value |
+|---|---|
+| Production branch | `dev` |
+| Framework preset | Astro |
+| Build command | `npm run build` |
+| Build output directory | `dist` |
+| Root directory | `apps/landing` |
+| `SITE_URL` | `https://live-auctions.pages.dev` |
+| `NODE_VERSION` | `22.23.4` |
+
+To create the project again:
+
+1. In Cloudflare, open **Workers & Pages**, create a **Pages** project and choose **Import an existing Git repository**.
+2. Connect GitHub. The owner of the repository installs the *Cloudflare Workers and Pages* app and gives it access to `subastas-en-vivo` only.
+3. Select the repository, enter the settings of the table and choose **Save and Deploy**.
+
+Before that, the workflow [`landing.yml`](../../.github/workflows/landing.yml) installs, checks, tests and builds the page in every pull request that changes it. If you change `NODE_VERSION`, change it there too.
+
+The build needs no token. If a build fails, the last published version stays online. New auctions appear in the next build: push a commit, or choose **Retry deployment** in Cloudflare.
+
+## Lighthouse
+
+Results of the public address on 22 December 2026, from [PageSpeed Insights](https://pagespeed.web.dev/analysis/https-live-auctions-pages-dev/avhwei53tr4cztai5xw2v4?hl=en&form_factor=mobile) (Lighthouse 13.9.0):
+
+| Device | Performance | Accessibility | Best practices | SEO |
+|---|---|---|---|---|
+| Mobile | 100 | 100 | 100 | 100 |
+| Desktop | 100 | 100 | 100 | 100 |
+
+Run on our own computer, headless Chrome gave 75 in mobile performance, because it draws the page with the processor instead of the graphics card. With `--disable-gpu` it gave 100, like PageSpeed Insights.
 
 ## Project structure
 

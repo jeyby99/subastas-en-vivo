@@ -1,0 +1,347 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:bioc="http://bpmn.io/schema/bpmn/biocolor/1.0" xmlns:color="http://www.omg.org/spec/BPMN/non-normative/color/1.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definitions_3-closing-payment" targetNamespace="https://live-auctions/gpw-235">
+  <bpmn:message id="Msg_E_no" name="Closed without sale" />
+  <bpmn:message id="Msg_CNo" name="Closed, no bids" />
+  <bpmn:message id="Msg_ThWin" name="Winner told" />
+  <bpmn:message id="Msg_CWin" name="Closed, with a winner" />
+  <bpmn:message id="Msg_S_hook" name="Payment result" />
+  <bpmn:message id="Msg_E_sig" name="Refused" />
+  <bpmn:message id="Msg_E_sold" name="Charge paid" />
+  <bpmn:message id="Msg_CSold" name="Payment confirmed" />
+  <bpmn:message id="Msg_E_fail" name="Charge declined" />
+  <bpmn:message id="Msg_CFail" name="Payment declined" />
+  <bpmn:collaboration id="Collab_3-closing-payment">
+    <bpmn:participant id="Client" name="Marketplace in the browser" processRef="Proc_Client" />
+    <bpmn:participant id="Api" name="Live Auctions API" processRef="Proc_Api" />
+    <bpmn:participant id="Stripe" name="Stripe, test mode (external)" />
+    <bpmn:messageFlow id="M_E_no_CNo" name="STOMP .../status&#10;CLOSED_WITHOUT_SALE" sourceRef="E_no" targetRef="CNo" />
+    <bpmn:messageFlow id="M_ThWin_CWin" name="STOMP /topic/auctions/{id}/status&#10;CLOSED, outcome PENDING" sourceRef="ThWin" targetRef="CWin" />
+    <bpmn:messageFlow id="M_T4_5_Stripe" name="PaymentIntent, test card pm_card_visa&#10;Idempotency-Key: one per attempt" sourceRef="T4_5" targetRef="Stripe" />
+    <bpmn:messageFlow id="M_Stripe_S_hook" name="POST /api/webhooks/stripe&#10;(answer 200)" sourceRef="Stripe" targetRef="S_hook" />
+    <bpmn:messageFlow id="M_E_sig_Stripe" name="400 INVALID_SIGNATURE" sourceRef="E_sig" targetRef="Stripe" />
+    <bpmn:messageFlow id="M_E_sold_CSold" name="STOMP .../status&#10;SUCCEEDED, SOLD" sourceRef="E_sold" targetRef="CSold" />
+    <bpmn:messageFlow id="M_E_fail_CFail" name="STOMP .../status&#10;FAILED, stays PENDING" sourceRef="E_fail" targetRef="CFail" />
+    <bpmn:textAnnotation id="Title"><bpmn:text>Live Auctions: full flow, sheet 3 of 3. Closing and payment
+GPW-235, version 1.0, 23 December 2026. Checked against dev 9003632</bpmn:text></bpmn:textAnnotation>
+    <bpmn:textAnnotation id="LegendDone"><bpmn:text>Green: works today</bpmn:text></bpmn:textAnnotation>
+    <bpmn:textAnnotation id="LegendPart"><bpmn:text>Amber: works in part</bpmn:text></bpmn:textAnnotation>
+    <bpmn:textAnnotation id="LegendTodo"><bpmn:text>Grey: not built yet</bpmn:text></bpmn:textAnnotation>
+  </bpmn:collaboration>
+  <bpmn:process id="Proc_Client" name="Marketplace in the browser" isExecutable="false">
+    <bpmn:laneSet>
+      <bpmn:lane id="LaneBuyer" name="Buyer">
+        <bpmn:flowNodeRef>T4_9</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>NRec</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="LaneWeb" name="Web app">
+        <bpmn:flowNodeRef>Start</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Wait</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>CNo</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>NNo</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>CWin</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T4_3</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>WaitPay</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>CSold</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>NSold</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>CFail</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="Start" name="From sheet 2:&#10;the room is open">
+      <bpmn:outgoing>F_Start_Wait</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:eventBasedGateway id="Wait" name="">
+      <bpmn:incoming>F_Start_Wait</bpmn:incoming>
+      <bpmn:outgoing>F_Wait_CNo</bpmn:outgoing>
+      <bpmn:outgoing>F_Wait_CWin</bpmn:outgoing>
+    </bpmn:eventBasedGateway>
+    <bpmn:intermediateCatchEvent id="CNo" name="Closed, no bids">
+      <bpmn:incoming>F_Wait_CNo</bpmn:incoming>
+      <bpmn:outgoing>F_CNo_NNo</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="E_CNo" messageRef="Msg_CNo" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:endEvent id="NNo" name="No sale">
+      <bpmn:incoming>F_CNo_NNo</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:intermediateCatchEvent id="CWin" name="Closed, with a winner">
+      <bpmn:incoming>F_Wait_CWin</bpmn:incoming>
+      <bpmn:outgoing>F_CWin_T4_3</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="E_CWin" messageRef="Msg_CWin" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:serviceTask id="T4_3" name="4.3 Show the winner">
+      <bpmn:incoming>F_CWin_T4_3</bpmn:incoming>
+      <bpmn:outgoing>F_T4_3_WaitPay</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:eventBasedGateway id="WaitPay" name="">
+      <bpmn:incoming>F_T4_3_WaitPay</bpmn:incoming>
+      <bpmn:outgoing>F_WaitPay_CSold</bpmn:outgoing>
+      <bpmn:outgoing>F_WaitPay_CFail</bpmn:outgoing>
+    </bpmn:eventBasedGateway>
+    <bpmn:intermediateCatchEvent id="CSold" name="Payment confirmed">
+      <bpmn:incoming>F_WaitPay_CSold</bpmn:incoming>
+      <bpmn:outgoing>F_CSold_NSold</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="E_CSold" messageRef="Msg_CSold" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:endEvent id="NSold" name="Auction sold">
+      <bpmn:incoming>F_CSold_NSold</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:intermediateCatchEvent id="CFail" name="Payment declined">
+      <bpmn:incoming>F_WaitPay_CFail</bpmn:incoming>
+      <bpmn:outgoing>F_CFail_T4_9</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="E_CFail" messageRef="Msg_CFail" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:subProcess id="T4_9" name="4.9 Recover the declined charge (not built)">
+      <bpmn:incoming>F_CFail_T4_9</bpmn:incoming>
+      <bpmn:outgoing>F_T4_9_NRec</bpmn:outgoing>
+    <bpmn:startEvent id="R1" name="Charge declined">
+      <bpmn:outgoing>F_R1_T4_9a</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="T4_9a" name="4.9a Pay within 24 hours">
+      <bpmn:incoming>F_R1_T4_9a</bpmn:incoming>
+      <bpmn:outgoing>F_T4_9a_RX</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="RX" name="Paid in time?">
+      <bpmn:incoming>F_T4_9a_RX</bpmn:incoming>
+      <bpmn:outgoing>F_RX_R2</bpmn:outgoing>
+      <bpmn:outgoing>F_RX_T4_9b</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:endEvent id="R2" name="Sold">
+      <bpmn:incoming>F_RX_R2</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:serviceTask id="T4_9b" name="4.9b Charge the next bidder">
+      <bpmn:incoming>F_RX_T4_9b</bpmn:incoming>
+      <bpmn:outgoing>F_T4_9b_R3</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="R3" name="Sold or no sale">
+      <bpmn:incoming>F_T4_9b_R3</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="F_R1_T4_9a" sourceRef="R1" targetRef="T4_9a" />
+    <bpmn:sequenceFlow id="F_T4_9a_RX" sourceRef="T4_9a" targetRef="RX" />
+    <bpmn:sequenceFlow id="F_RX_R2" name="Yes" sourceRef="RX" targetRef="R2" />
+    <bpmn:sequenceFlow id="F_RX_T4_9b" name="No" sourceRef="RX" targetRef="T4_9b" />
+    <bpmn:sequenceFlow id="F_T4_9b_R3" sourceRef="T4_9b" targetRef="R3" />
+    </bpmn:subProcess>
+    <bpmn:endEvent id="NRec" name="Process ends">
+      <bpmn:incoming>F_T4_9_NRec</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="F_Start_Wait" sourceRef="Start" targetRef="Wait" />
+    <bpmn:sequenceFlow id="F_Wait_CNo" sourceRef="Wait" targetRef="CNo" />
+    <bpmn:sequenceFlow id="F_CNo_NNo" sourceRef="CNo" targetRef="NNo" />
+    <bpmn:sequenceFlow id="F_Wait_CWin" sourceRef="Wait" targetRef="CWin" />
+    <bpmn:sequenceFlow id="F_CWin_T4_3" sourceRef="CWin" targetRef="T4_3" />
+    <bpmn:sequenceFlow id="F_T4_3_WaitPay" sourceRef="T4_3" targetRef="WaitPay" />
+    <bpmn:sequenceFlow id="F_WaitPay_CSold" sourceRef="WaitPay" targetRef="CSold" />
+    <bpmn:sequenceFlow id="F_CSold_NSold" sourceRef="CSold" targetRef="NSold" />
+    <bpmn:sequenceFlow id="F_WaitPay_CFail" sourceRef="WaitPay" targetRef="CFail" />
+    <bpmn:sequenceFlow id="F_T4_9_NRec" sourceRef="T4_9" targetRef="NRec" />
+    <bpmn:sequenceFlow id="F_CFail_T4_9" sourceRef="CFail" targetRef="T4_9" />
+  </bpmn:process>
+  <bpmn:process id="Proc_Api" name="Live Auctions API" isExecutable="false">
+    <bpmn:startEvent id="Tick" name="Every second,&#10;server clock">
+      <bpmn:outgoing>F_Tick_T4_1</bpmn:outgoing>
+      <bpmn:timerEventDefinition id="E_Tick"><bpmn:timeCycle xsi:type="bpmn:tFormalExpression">R/PT1S</bpmn:timeCycle></bpmn:timerEventDefinition>
+    </bpmn:startEvent>
+    <bpmn:serviceTask id="T4_1" name="4.1 Close the due auctions">
+      <bpmn:incoming>F_Tick_T4_1</bpmn:incoming>
+      <bpmn:outgoing>F_T4_1_XBids</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="XBids" name="Any bid?">
+      <bpmn:incoming>F_T4_1_XBids</bpmn:incoming>
+      <bpmn:outgoing>F_XBids_E_no</bpmn:outgoing>
+      <bpmn:outgoing>F_XBids_T4_2</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:endEvent id="E_no" name="Closed without sale">
+      <bpmn:incoming>F_XBids_E_no</bpmn:incoming>
+      <bpmn:messageEventDefinition id="E_E_no" messageRef="Msg_E_no" />
+    </bpmn:endEvent>
+    <bpmn:businessRuleTask id="T4_2" name="4.2 Set one winner">
+      <bpmn:incoming>F_XBids_T4_2</bpmn:incoming>
+      <bpmn:outgoing>F_T4_2_ThWin</bpmn:outgoing>
+      <bpmn:dataOutputAssociation id="D_T4_2_DB_c"><bpmn:targetRef>DB_c</bpmn:targetRef></bpmn:dataOutputAssociation>
+    </bpmn:businessRuleTask>
+    <bpmn:dataStoreReference id="DB_c" name="auctions, bids" />
+    <bpmn:intermediateThrowEvent id="ThWin" name="Winner told">
+      <bpmn:incoming>F_T4_2_ThWin</bpmn:incoming>
+      <bpmn:outgoing>F_ThWin_XOn</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="E_ThWin" messageRef="Msg_ThWin" />
+    </bpmn:intermediateThrowEvent>
+    <bpmn:exclusiveGateway id="XOn" name="Stripe key set?">
+      <bpmn:incoming>F_ThWin_XOn</bpmn:incoming>
+      <bpmn:outgoing>F_XOn_E_off</bpmn:outgoing>
+      <bpmn:outgoing>F_XOn_T4_4</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:endEvent id="E_off" name="Not charged,&#10;stays PENDING">
+      <bpmn:incoming>F_XOn_E_off</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:serviceTask id="T4_4" name="4.4 Save the payment attempt">
+      <bpmn:incoming>F_XOn_T4_4</bpmn:incoming>
+      <bpmn:outgoing>F_T4_4_T4_5</bpmn:outgoing>
+      <bpmn:dataOutputAssociation id="D_T4_4_DB_p"><bpmn:targetRef>DB_p</bpmn:targetRef></bpmn:dataOutputAssociation>
+    </bpmn:serviceTask>
+    <bpmn:dataStoreReference id="DB_p" name="payment_attempts" />
+    <bpmn:sendTask id="T4_5" name="4.5 Ask Stripe for the charge">
+      <bpmn:incoming>F_T4_4_T4_5</bpmn:incoming>
+      <bpmn:outgoing>F_T4_5_E_ask</bpmn:outgoing>
+    </bpmn:sendTask>
+    <bpmn:endEvent id="E_ask" name="Waiting for Stripe">
+      <bpmn:incoming>F_T4_5_E_ask</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:startEvent id="S_hook" name="Payment result">
+      <bpmn:outgoing>F_S_hook_T4_6</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="E_S_hook" messageRef="Msg_S_hook" />
+    </bpmn:startEvent>
+    <bpmn:businessRuleTask id="T4_6" name="4.6 Check the signature">
+      <bpmn:incoming>F_S_hook_T4_6</bpmn:incoming>
+      <bpmn:outgoing>F_T4_6_XSig</bpmn:outgoing>
+    </bpmn:businessRuleTask>
+    <bpmn:exclusiveGateway id="XSig" name="Signed by Stripe?">
+      <bpmn:incoming>F_T4_6_XSig</bpmn:incoming>
+      <bpmn:outgoing>F_XSig_E_sig</bpmn:outgoing>
+      <bpmn:outgoing>F_XSig_T4_7</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:endEvent id="E_sig" name="Refused">
+      <bpmn:incoming>F_XSig_E_sig</bpmn:incoming>
+      <bpmn:messageEventDefinition id="E_E_sig" messageRef="Msg_E_sig" />
+    </bpmn:endEvent>
+    <bpmn:serviceTask id="T4_7" name="4.7 Save the event only once">
+      <bpmn:incoming>F_XSig_T4_7</bpmn:incoming>
+      <bpmn:outgoing>F_T4_7_T4_8</bpmn:outgoing>
+      <bpmn:dataOutputAssociation id="D_T4_7_DB_e"><bpmn:targetRef>DB_e</bpmn:targetRef></bpmn:dataOutputAssociation>
+    </bpmn:serviceTask>
+    <bpmn:dataStoreReference id="DB_e" name="provider_events" />
+    <bpmn:serviceTask id="T4_8" name="4.8 Save the payment result">
+      <bpmn:incoming>F_T4_7_T4_8</bpmn:incoming>
+      <bpmn:outgoing>F_T4_8_XPaid</bpmn:outgoing>
+      <bpmn:dataOutputAssociation id="D_T4_8_DB_s"><bpmn:targetRef>DB_s</bpmn:targetRef></bpmn:dataOutputAssociation>
+    </bpmn:serviceTask>
+    <bpmn:dataStoreReference id="DB_s" name="payment_attempts, auctions" />
+    <bpmn:exclusiveGateway id="XPaid" name="Paid?">
+      <bpmn:incoming>F_T4_8_XPaid</bpmn:incoming>
+      <bpmn:outgoing>F_XPaid_E_sold</bpmn:outgoing>
+      <bpmn:outgoing>F_XPaid_E_fail</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:endEvent id="E_sold" name="Charge paid">
+      <bpmn:incoming>F_XPaid_E_sold</bpmn:incoming>
+      <bpmn:messageEventDefinition id="E_E_sold" messageRef="Msg_E_sold" />
+    </bpmn:endEvent>
+    <bpmn:endEvent id="E_fail" name="Charge declined">
+      <bpmn:incoming>F_XPaid_E_fail</bpmn:incoming>
+      <bpmn:messageEventDefinition id="E_E_fail" messageRef="Msg_E_fail" />
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="F_Tick_T4_1" sourceRef="Tick" targetRef="T4_1" />
+    <bpmn:sequenceFlow id="F_T4_1_XBids" sourceRef="T4_1" targetRef="XBids" />
+    <bpmn:sequenceFlow id="F_XBids_E_no" name="No" sourceRef="XBids" targetRef="E_no" />
+    <bpmn:sequenceFlow id="F_XBids_T4_2" name="Yes" sourceRef="XBids" targetRef="T4_2" />
+    <bpmn:sequenceFlow id="F_T4_2_ThWin" sourceRef="T4_2" targetRef="ThWin" />
+    <bpmn:sequenceFlow id="F_ThWin_XOn" sourceRef="ThWin" targetRef="XOn" />
+    <bpmn:sequenceFlow id="F_XOn_E_off" name="No" sourceRef="XOn" targetRef="E_off" />
+    <bpmn:sequenceFlow id="F_XOn_T4_4" name="Yes" sourceRef="XOn" targetRef="T4_4" />
+    <bpmn:sequenceFlow id="F_T4_4_T4_5" sourceRef="T4_4" targetRef="T4_5" />
+    <bpmn:sequenceFlow id="F_T4_5_E_ask" sourceRef="T4_5" targetRef="E_ask" />
+    <bpmn:sequenceFlow id="F_S_hook_T4_6" sourceRef="S_hook" targetRef="T4_6" />
+    <bpmn:sequenceFlow id="F_T4_6_XSig" sourceRef="T4_6" targetRef="XSig" />
+    <bpmn:sequenceFlow id="F_XSig_E_sig" name="No" sourceRef="XSig" targetRef="E_sig" />
+    <bpmn:sequenceFlow id="F_XSig_T4_7" name="Yes" sourceRef="XSig" targetRef="T4_7" />
+    <bpmn:sequenceFlow id="F_T4_7_T4_8" sourceRef="T4_7" targetRef="T4_8" />
+    <bpmn:sequenceFlow id="F_T4_8_XPaid" sourceRef="T4_8" targetRef="XPaid" />
+    <bpmn:sequenceFlow id="F_XPaid_E_sold" name="Yes" sourceRef="XPaid" targetRef="E_sold" />
+    <bpmn:sequenceFlow id="F_XPaid_E_fail" name="No" sourceRef="XPaid" targetRef="E_fail" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="Diagram_3-closing-payment" name="GPW-235 sheet 3: closing and payment"><bpmndi:BPMNPlane id="Plane_3-closing-payment" bpmnElement="Collab_3-closing-payment">
+    <bpmndi:BPMNShape id="Client_di" bpmnElement="Client" isHorizontal="true"><dc:Bounds x="160" y="130" width="2390" height="535" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="LaneBuyer_di" bpmnElement="LaneBuyer" isHorizontal="true"><dc:Bounds x="190" y="130" width="2360" height="260" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="LaneWeb_di" bpmnElement="LaneWeb" isHorizontal="true"><dc:Bounds x="190" y="390" width="2360" height="275" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="Api_di" bpmnElement="Api" isHorizontal="true"><dc:Bounds x="160" y="775" width="2390" height="440" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="Stripe_di" bpmnElement="Stripe" isHorizontal="true"><dc:Bounds x="1105" y="1325" width="900" height="70" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="Start_di" bpmnElement="Start" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="254" y="442" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="217" y="483" width="110" height="28" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="Wait_di" bpmnElement="Wait" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="327" y="435" width="50" height="50" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="Tick_di" bpmnElement="Tick" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="247" y="952" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="210" y="993" width="110" height="28" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="T4_1_di" bpmnElement="T4_1" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="313" y="930" width="110" height="80" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="XBids_di" bpmnElement="XBids" isMarkerVisible="true" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="455" y="945" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="425" y="1000" width="110" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="E_no_di" bpmnElement="E_no" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="462" y="822" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="500" y="826" width="75" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="CNo_di" bpmnElement="CNo" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="462" y="567" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="485" y="606" width="92" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="NNo_di" bpmnElement="NNo" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="557" y="567" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="535" y="549" width="80" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="T4_2_di" bpmnElement="T4_2" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="555" y="930" width="110" height="80" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="DB_c_di" bpmnElement="DB_c" bioc:stroke="#1F2A44" bioc:fill="#FFFFFF" color:border-color="#1F2A44" color:background-color="#FFFFFF"><dc:Bounds x="585" y="1095" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="555" y="1150" width="110" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="ThWin_di" bpmnElement="ThWin" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="722" y="952" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="685" y="993" width="110" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="CWin_di" bpmnElement="CWin" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="722" y="567" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="745" y="606" width="76" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="T4_3_di" bpmnElement="T4_3" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="825" y="545" width="110" height="80" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="WaitPay_di" bpmnElement="WaitPay" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="975" y="435" width="50" height="50" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="XOn_di" bpmnElement="XOn" isMarkerVisible="true" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="855" y="945" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="825" y="1000" width="110" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="E_off_di" bpmnElement="E_off" bioc:stroke="#A86A00" bioc:fill="#FFF1CF" color:border-color="#A86A00" color:background-color="#FFF1CF"><dc:Bounds x="862" y="822" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="903" y="826" width="90" height="28" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="T4_4_di" bpmnElement="T4_4" bioc:stroke="#A86A00" bioc:fill="#FFF1CF" color:border-color="#A86A00" color:background-color="#FFF1CF"><dc:Bounds x="965" y="930" width="110" height="80" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="DB_p_di" bpmnElement="DB_p" bioc:stroke="#1F2A44" bioc:fill="#FFFFFF" color:border-color="#1F2A44" color:background-color="#FFFFFF"><dc:Bounds x="995" y="1095" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="965" y="1150" width="110" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="T4_5_di" bpmnElement="T4_5" bioc:stroke="#A86A00" bioc:fill="#FFF1CF" color:border-color="#A86A00" color:background-color="#FFF1CF"><dc:Bounds x="1115" y="930" width="110" height="80" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="E_ask_di" bpmnElement="E_ask" bioc:stroke="#A86A00" bioc:fill="#FFF1CF" color:border-color="#A86A00" color:background-color="#FFF1CF"><dc:Bounds x="1272" y="952" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1235" y="993" width="110" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="S_hook_di" bpmnElement="S_hook" bioc:stroke="#A86A00" bioc:fill="#FFF1CF" color:border-color="#A86A00" color:background-color="#FFF1CF"><dc:Bounds x="1422" y="952" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1360" y="994" width="74" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="T4_6_di" bpmnElement="T4_6" bioc:stroke="#A86A00" bioc:fill="#FFF1CF" color:border-color="#A86A00" color:background-color="#FFF1CF"><dc:Bounds x="1505" y="930" width="110" height="80" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="XSig_di" bpmnElement="XSig" isMarkerVisible="true" bioc:stroke="#A86A00" bioc:fill="#FFF1CF" color:border-color="#A86A00" color:background-color="#FFF1CF"><dc:Bounds x="1655" y="945" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="1625" y="925" width="105" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="E_sig_di" bpmnElement="E_sig" bioc:stroke="#A86A00" bioc:fill="#FFF1CF" color:border-color="#A86A00" color:background-color="#FFF1CF"><dc:Bounds x="1662" y="1082" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1705" y="1093" width="60" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="T4_7_di" bpmnElement="T4_7" bioc:stroke="#A86A00" bioc:fill="#FFF1CF" color:border-color="#A86A00" color:background-color="#FFF1CF"><dc:Bounds x="1765" y="930" width="110" height="80" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="DB_e_di" bpmnElement="DB_e" bioc:stroke="#1F2A44" bioc:fill="#FFFFFF" color:border-color="#1F2A44" color:background-color="#FFFFFF"><dc:Bounds x="1795" y="1095" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="1765" y="1150" width="110" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="T4_8_di" bpmnElement="T4_8" bioc:stroke="#A86A00" bioc:fill="#FFF1CF" color:border-color="#A86A00" color:background-color="#FFF1CF"><dc:Bounds x="1915" y="930" width="110" height="80" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="DB_s_di" bpmnElement="DB_s" bioc:stroke="#1F2A44" bioc:fill="#FFFFFF" color:border-color="#1F2A44" color:background-color="#FFFFFF"><dc:Bounds x="1945" y="1095" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="1915" y="1150" width="110" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="XPaid_di" bpmnElement="XPaid" isMarkerVisible="true" bioc:stroke="#A86A00" bioc:fill="#FFF1CF" color:border-color="#A86A00" color:background-color="#FFF1CF"><dc:Bounds x="2065" y="945" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="2035" y="1000" width="110" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="E_sold_di" bpmnElement="E_sold" bioc:stroke="#A86A00" bioc:fill="#FFF1CF" color:border-color="#A86A00" color:background-color="#FFF1CF"><dc:Bounds x="2072" y="822" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="2110" y="833" width="70" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="CSold_di" bpmnElement="CSold" bioc:stroke="#A86A00" bioc:fill="#FFF1CF" color:border-color="#A86A00" color:background-color="#FFF1CF"><dc:Bounds x="2072" y="567" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="2095" y="606" width="62" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="NSold_di" bpmnElement="NSold" bioc:stroke="#A86A00" bioc:fill="#FFF1CF" color:border-color="#A86A00" color:background-color="#FFF1CF"><dc:Bounds x="2172" y="567" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="2150" y="549" width="80" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="E_fail_di" bpmnElement="E_fail" bioc:stroke="#A86A00" bioc:fill="#FFF1CF" color:border-color="#A86A00" color:background-color="#FFF1CF"><dc:Bounds x="2282" y="952" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="2245" y="993" width="110" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="CFail_di" bpmnElement="CFail" bioc:stroke="#A86A00" bioc:fill="#FFF1CF" color:border-color="#A86A00" color:background-color="#FFF1CF"><dc:Bounds x="2282" y="567" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="2305" y="606" width="92" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="R1_di" bpmnElement="R1" bioc:stroke="#5B6472" bioc:fill="#E6E9EE" color:border-color="#5B6472" color:background-color="#E6E9EE"><dc:Bounds x="1792" y="257" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1755" y="298" width="110" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="T4_9a_di" bpmnElement="T4_9a" bioc:stroke="#5B6472" bioc:fill="#E6E9EE" color:border-color="#5B6472" color:background-color="#E6E9EE"><dc:Bounds x="1880" y="235" width="110" height="80" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="RX_di" bpmnElement="RX" isMarkerVisible="true" bioc:stroke="#5B6472" bioc:fill="#E6E9EE" color:border-color="#5B6472" color:background-color="#E6E9EE"><dc:Bounds x="2040" y="250" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="2010" y="305" width="110" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="R2_di" bpmnElement="R2" bioc:stroke="#5B6472" bioc:fill="#E6E9EE" color:border-color="#5B6472" color:background-color="#E6E9EE"><dc:Bounds x="2047" y="187" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="2087" y="198" width="30" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="T4_9b_di" bpmnElement="T4_9b" bioc:stroke="#5B6472" bioc:fill="#E6E9EE" color:border-color="#5B6472" color:background-color="#E6E9EE"><dc:Bounds x="2140" y="235" width="110" height="80" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="R3_di" bpmnElement="R3" bioc:stroke="#5B6472" bioc:fill="#E6E9EE" color:border-color="#5B6472" color:background-color="#E6E9EE"><dc:Bounds x="2297" y="257" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="2260" y="298" width="110" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="T4_9_di" bpmnElement="T4_9" isExpanded="true" bioc:stroke="#5B6472" bioc:fill="#E6E9EE" color:border-color="#5B6472" color:background-color="#E6E9EE"><dc:Bounds x="1760" y="145" width="620" height="195" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="NRec_di" bpmnElement="NRec" bioc:stroke="#5B6472" bioc:fill="#E6E9EE" color:border-color="#5B6472" color:background-color="#E6E9EE"><dc:Bounds x="2442" y="257" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="2405" y="298" width="110" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="Title_di" bpmnElement="Title" bioc:stroke="#1F2A44" bioc:fill="#FFFFFF" color:border-color="#1F2A44" color:background-color="#FFFFFF"><dc:Bounds x="160" y="30" width="620" height="44" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="LegendDone_di" bpmnElement="LegendDone" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="820" y="30" width="170" height="24" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="LegendPart_di" bpmnElement="LegendPart" bioc:stroke="#A86A00" bioc:fill="#FFF1CF" color:border-color="#A86A00" color:background-color="#FFF1CF"><dc:Bounds x="1010" y="30" width="170" height="24" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="LegendTodo_di" bpmnElement="LegendTodo" bioc:stroke="#5B6472" bioc:fill="#E6E9EE" color:border-color="#5B6472" color:background-color="#E6E9EE"><dc:Bounds x="1200" y="30" width="170" height="24" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNEdge id="F_Start_Wait_di" bpmnElement="F_Start_Wait"><di:waypoint x="290" y="460" /><di:waypoint x="327" y="460" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_Tick_T4_1_di" bpmnElement="F_Tick_T4_1"><di:waypoint x="283" y="970" /><di:waypoint x="313" y="970" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_T4_1_XBids_di" bpmnElement="F_T4_1_XBids"><di:waypoint x="423" y="970" /><di:waypoint x="455" y="970" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_XBids_E_no_di" bpmnElement="F_XBids_E_no"><di:waypoint x="480" y="945" /><di:waypoint x="480" y="858" /><bpmndi:BPMNLabel><dc:Bounds x="485" y="927" width="26" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_Wait_CNo_di" bpmnElement="F_Wait_CNo"><di:waypoint x="377" y="460" /><di:waypoint x="480" y="460" /><di:waypoint x="480" y="567" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_CNo_NNo_di" bpmnElement="F_CNo_NNo"><di:waypoint x="498" y="585" /><di:waypoint x="557" y="585" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_XBids_T4_2_di" bpmnElement="F_XBids_T4_2"><di:waypoint x="505" y="970" /><di:waypoint x="555" y="970" /><bpmndi:BPMNLabel><dc:Bounds x="509" y="952" width="26" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_T4_2_ThWin_di" bpmnElement="F_T4_2_ThWin"><di:waypoint x="665" y="970" /><di:waypoint x="722" y="970" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_Wait_CWin_di" bpmnElement="F_Wait_CWin"><di:waypoint x="377" y="460" /><di:waypoint x="740" y="460" /><di:waypoint x="740" y="567" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_CWin_T4_3_di" bpmnElement="F_CWin_T4_3"><di:waypoint x="758" y="585" /><di:waypoint x="825" y="585" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_T4_3_WaitPay_di" bpmnElement="F_T4_3_WaitPay"><di:waypoint x="935" y="585" /><di:waypoint x="1000" y="585" /><di:waypoint x="1000" y="485" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_ThWin_XOn_di" bpmnElement="F_ThWin_XOn"><di:waypoint x="758" y="970" /><di:waypoint x="855" y="970" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_XOn_E_off_di" bpmnElement="F_XOn_E_off"><di:waypoint x="880" y="945" /><di:waypoint x="880" y="858" /><bpmndi:BPMNLabel><dc:Bounds x="885" y="927" width="26" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_XOn_T4_4_di" bpmnElement="F_XOn_T4_4"><di:waypoint x="905" y="970" /><di:waypoint x="965" y="970" /><bpmndi:BPMNLabel><dc:Bounds x="909" y="952" width="26" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_T4_4_T4_5_di" bpmnElement="F_T4_4_T4_5"><di:waypoint x="1075" y="970" /><di:waypoint x="1115" y="970" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_T4_5_E_ask_di" bpmnElement="F_T4_5_E_ask"><di:waypoint x="1225" y="970" /><di:waypoint x="1272" y="970" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_S_hook_T4_6_di" bpmnElement="F_S_hook_T4_6"><di:waypoint x="1458" y="970" /><di:waypoint x="1505" y="970" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_T4_6_XSig_di" bpmnElement="F_T4_6_XSig"><di:waypoint x="1615" y="970" /><di:waypoint x="1655" y="970" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_XSig_E_sig_di" bpmnElement="F_XSig_E_sig"><di:waypoint x="1680" y="995" /><di:waypoint x="1680" y="1082" /><bpmndi:BPMNLabel><dc:Bounds x="1685" y="999" width="26" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_XSig_T4_7_di" bpmnElement="F_XSig_T4_7"><di:waypoint x="1705" y="970" /><di:waypoint x="1765" y="970" /><bpmndi:BPMNLabel><dc:Bounds x="1709" y="952" width="26" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_T4_7_T4_8_di" bpmnElement="F_T4_7_T4_8"><di:waypoint x="1875" y="970" /><di:waypoint x="1915" y="970" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_T4_8_XPaid_di" bpmnElement="F_T4_8_XPaid"><di:waypoint x="2025" y="970" /><di:waypoint x="2065" y="970" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_XPaid_E_sold_di" bpmnElement="F_XPaid_E_sold"><di:waypoint x="2090" y="945" /><di:waypoint x="2090" y="858" /><bpmndi:BPMNLabel><dc:Bounds x="2095" y="927" width="26" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_WaitPay_CSold_di" bpmnElement="F_WaitPay_CSold"><di:waypoint x="1025" y="460" /><di:waypoint x="2090" y="460" /><di:waypoint x="2090" y="567" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_CSold_NSold_di" bpmnElement="F_CSold_NSold"><di:waypoint x="2108" y="585" /><di:waypoint x="2172" y="585" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_XPaid_E_fail_di" bpmnElement="F_XPaid_E_fail"><di:waypoint x="2115" y="970" /><di:waypoint x="2282" y="970" /><bpmndi:BPMNLabel><dc:Bounds x="2119" y="952" width="26" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_WaitPay_CFail_di" bpmnElement="F_WaitPay_CFail"><di:waypoint x="1025" y="460" /><di:waypoint x="2300" y="460" /><di:waypoint x="2300" y="567" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_R1_T4_9a_di" bpmnElement="F_R1_T4_9a"><di:waypoint x="1828" y="275" /><di:waypoint x="1880" y="275" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_T4_9a_RX_di" bpmnElement="F_T4_9a_RX"><di:waypoint x="1990" y="275" /><di:waypoint x="2040" y="275" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_RX_R2_di" bpmnElement="F_RX_R2"><di:waypoint x="2065" y="250" /><di:waypoint x="2065" y="223" /><bpmndi:BPMNLabel><dc:Bounds x="2070" y="230" width="26" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_RX_T4_9b_di" bpmnElement="F_RX_T4_9b"><di:waypoint x="2090" y="275" /><di:waypoint x="2140" y="275" /><bpmndi:BPMNLabel><dc:Bounds x="2094" y="257" width="26" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_T4_9b_R3_di" bpmnElement="F_T4_9b_R3"><di:waypoint x="2250" y="275" /><di:waypoint x="2297" y="275" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_T4_9_NRec_di" bpmnElement="F_T4_9_NRec"><di:waypoint x="2380" y="275" /><di:waypoint x="2442" y="275" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_CFail_T4_9_di" bpmnElement="F_CFail_T4_9"><di:waypoint x="2318" y="585" /><di:waypoint x="2350" y="585" /><di:waypoint x="2350" y="340" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="M_E_no_CNo_di" bpmnElement="M_E_no_CNo"><di:waypoint x="480" y="822" /><di:waypoint x="480" y="603" /><bpmndi:BPMNLabel><dc:Bounds x="486" y="713" width="160" height="28" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="M_ThWin_CWin_di" bpmnElement="M_ThWin_CWin"><di:waypoint x="740" y="952" /><di:waypoint x="740" y="603" /><bpmndi:BPMNLabel><dc:Bounds x="746" y="713" width="205" height="28" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="M_T4_5_Stripe_di" bpmnElement="M_T4_5_Stripe"><di:waypoint x="1170" y="1010" /><di:waypoint x="1170" y="1325" /><bpmndi:BPMNLabel><dc:Bounds x="1176" y="1240" width="215" height="28" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="M_Stripe_S_hook_di" bpmnElement="M_Stripe_S_hook"><di:waypoint x="1440" y="1325" /><di:waypoint x="1440" y="988" /><bpmndi:BPMNLabel><dc:Bounds x="1446" y="1240" width="160" height="28" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="M_E_sig_Stripe_di" bpmnElement="M_E_sig_Stripe"><di:waypoint x="1680" y="1118" /><di:waypoint x="1680" y="1325" /><bpmndi:BPMNLabel><dc:Bounds x="1686" y="1240" width="150" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="M_E_sold_CSold_di" bpmnElement="M_E_sold_CSold"><di:waypoint x="2090" y="822" /><di:waypoint x="2090" y="603" /><bpmndi:BPMNLabel><dc:Bounds x="2096" y="713" width="128.4" height="28" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="M_E_fail_CFail_di" bpmnElement="M_E_fail_CFail"><di:waypoint x="2300" y="952" /><di:waypoint x="2300" y="603" /><bpmndi:BPMNLabel><dc:Bounds x="2306" y="713" width="160" height="28" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="D_T4_2_DB_c_di" bpmnElement="D_T4_2_DB_c"><di:waypoint x="610" y="1010" /><di:waypoint x="610" y="1095" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="D_T4_4_DB_p_di" bpmnElement="D_T4_4_DB_p"><di:waypoint x="1020" y="1010" /><di:waypoint x="1020" y="1095" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="D_T4_7_DB_e_di" bpmnElement="D_T4_7_DB_e"><di:waypoint x="1820" y="1010" /><di:waypoint x="1820" y="1095" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="D_T4_8_DB_s_di" bpmnElement="D_T4_8_DB_s"><di:waypoint x="1970" y="1010" /><di:waypoint x="1970" y="1095" /></bpmndi:BPMNEdge>
+  </bpmndi:BPMNPlane></bpmndi:BPMNDiagram>
+</bpmn:definitions>

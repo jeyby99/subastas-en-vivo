@@ -1,0 +1,387 @@
+# The full flow of docs/api/postman for Insomnia (GPW-220). How to use it: README.md of this folder.
+type: collection.insomnia.rest/5.0
+schema_version: "5.1"
+name: Live Auctions - Full flow
+meta:
+  id: wrk_ea3f6a07da257d8c71c57f9e17e92c48
+  description: "The whole business flow in order, from sign-in to payment. Run the folder \"Full flow\" from top to bottom with the Collection Runner."
+collection:
+  - name: Full flow
+    meta: { id: fld_d912f26e6cfde66ee5415759a78cb3f0, sortKey: 1 }
+    scripts:
+      preRequest: |-
+        // Every run creates three users and one auction, so an environment must allow it (PROD does not).
+        if (insomnia.environment.get('allowTestData') !== true) {
+          throw new Error('Choose the environment Local or QA: this flow creates test data.');
+        }
+    children:
+      - name: "1. Accounts and sign-in"
+        meta: { id: fld_390111128a7c06cf3299e0bb50f9a789, sortKey: 1 }
+        children:
+          - name: Register the seller
+            meta: { id: req_3a203c15e06671b7bff60fe174254c4e, sortKey: 1, description: "Creates the seller of this run. Later steps use the id of this answer." }
+            method: POST
+            url: "{{ _.baseUrl }}/api/auth/register"
+            headers:
+              - { name: Content-Type, value: application/json }
+            body:
+              mimeType: application/json
+              text: '{ "displayName": "Flow Seller", "email": "seller.{{ _.runId }}@example.test", "password": "{{ _.runPassword }}", "city": "Quito" }'
+            scripts:
+              preRequest: |-
+                // A new run starts here: new users, so the flow can run again on the same database.
+                const runId = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+                insomnia.collectionVariables.set('runId', runId);
+                insomnia.collectionVariables.set('runPassword', insomnia.environment.get('testPassword') || 'Pm-' + insomnia.variables.replaceIn('{{$guid}}'));
+              afterResponse: |-
+                insomnia.test('Status is 201', () => insomnia.response.to.have.status(201));
+                const body = insomnia.response.json();
+                insomnia.test('Returns the new user', () => insomnia.expect(body.user.email).to.eql(`seller.${insomnia.collectionVariables.get('runId')}@example.test`));
+                insomnia.collectionVariables.set('sellerId', body.user.id);
+          - name: Register the first buyer, Ana
+            meta: { id: req_5c53aa1ea1be03eb61aed6fdc3de4452, sortKey: 2, description: "Creates Ana, the first buyer of this run. Later steps use the id of this answer." }
+            method: POST
+            url: "{{ _.baseUrl }}/api/auth/register"
+            headers:
+              - { name: Content-Type, value: application/json }
+            body:
+              mimeType: application/json
+              text: '{ "displayName": "Flow Ana", "email": "ana.{{ _.runId }}@example.test", "password": "{{ _.runPassword }}", "city": "Quito" }'
+            scripts:
+              afterResponse: |-
+                insomnia.test('Status is 201', () => insomnia.response.to.have.status(201));
+                const body = insomnia.response.json();
+                insomnia.test('Returns the new user', () => insomnia.expect(body.user.email).to.eql(`ana.${insomnia.collectionVariables.get('runId')}@example.test`));
+                insomnia.collectionVariables.set('anaId', body.user.id);
+          - name: Register the second buyer, Luis
+            meta: { id: req_bca37230305c60a3f2bd854bb46d9bdb, sortKey: 3, description: "Creates Luis, the second buyer of this run. Later steps use the id of this answer." }
+            method: POST
+            url: "{{ _.baseUrl }}/api/auth/register"
+            headers:
+              - { name: Content-Type, value: application/json }
+            body:
+              mimeType: application/json
+              text: '{ "displayName": "Flow Luis", "email": "luis.{{ _.runId }}@example.test", "password": "{{ _.runPassword }}", "city": "Quito" }'
+            scripts:
+              afterResponse: |-
+                insomnia.test('Status is 201', () => insomnia.response.to.have.status(201));
+                const body = insomnia.response.json();
+                insomnia.test('Returns the new user', () => insomnia.expect(body.user.email).to.eql(`luis.${insomnia.collectionVariables.get('runId')}@example.test`));
+                insomnia.collectionVariables.set('luisId', body.user.id);
+          - name: Sign in as the seller
+            meta: { id: req_d9fa205524a1f4503043a70bc1553508, sortKey: 4, description: "Saves the JWT of the seller. The next steps send it as `Authorization: Bearer`." }
+            method: POST
+            url: "{{ _.baseUrl }}/api/auth/login"
+            headers:
+              - { name: Content-Type, value: application/json }
+            body:
+              mimeType: application/json
+              text: '{ "email": "seller.{{ _.runId }}@example.test", "password": "{{ _.runPassword }}" }'
+            scripts:
+              afterResponse: |-
+                insomnia.test('Status is 200', () => insomnia.response.to.have.status(200));
+                const body = insomnia.response.json();
+                insomnia.test('Returns the token of the same user', () => {
+                    insomnia.expect(body.token).to.be.a('string').and.not.empty;
+                    insomnia.expect(body.user.id).to.eql(insomnia.collectionVariables.get('sellerId'));
+                });
+                insomnia.collectionVariables.set('sellerToken', body.token);
+          - name: Sign in as Ana
+            meta: { id: req_3a6fc384a7301048f8db975c9d40d1e8, sortKey: 5, description: "Saves the JWT of Ana. The next steps send it as `Authorization: Bearer`." }
+            method: POST
+            url: "{{ _.baseUrl }}/api/auth/login"
+            headers:
+              - { name: Content-Type, value: application/json }
+            body:
+              mimeType: application/json
+              text: '{ "email": "ana.{{ _.runId }}@example.test", "password": "{{ _.runPassword }}" }'
+            scripts:
+              afterResponse: |-
+                insomnia.test('Status is 200', () => insomnia.response.to.have.status(200));
+                const body = insomnia.response.json();
+                insomnia.test('Returns the token of the same user', () => {
+                    insomnia.expect(body.token).to.be.a('string').and.not.empty;
+                    insomnia.expect(body.user.id).to.eql(insomnia.collectionVariables.get('anaId'));
+                });
+                insomnia.collectionVariables.set('anaToken', body.token);
+          - name: Sign in as Luis
+            meta: { id: req_d5daae93e6d74ba3f941a077688f4676, sortKey: 6, description: "Saves the JWT of Luis. The next steps send it as `Authorization: Bearer`." }
+            method: POST
+            url: "{{ _.baseUrl }}/api/auth/login"
+            headers:
+              - { name: Content-Type, value: application/json }
+            body:
+              mimeType: application/json
+              text: '{ "email": "luis.{{ _.runId }}@example.test", "password": "{{ _.runPassword }}" }'
+            scripts:
+              afterResponse: |-
+                insomnia.test('Status is 200', () => insomnia.response.to.have.status(200));
+                const body = insomnia.response.json();
+                insomnia.test('Returns the token of the same user', () => {
+                    insomnia.expect(body.token).to.be.a('string').and.not.empty;
+                    insomnia.expect(body.user.id).to.eql(insomnia.collectionVariables.get('luisId'));
+                });
+                insomnia.collectionVariables.set('luisToken', body.token);
+      - name: "2. Publish the auction"
+        meta: { id: fld_ab998fc373281fd5ac59c4d1f5637acd, sortKey: 2 }
+        children:
+          - name: The seller publishes an auction
+            meta: { id: req_ba0564fdf2de8ecbf3de805b08e3727f, sortKey: 7, description: "The auction closes 75 seconds later, so the flow can show the closing. The minimum the API accepts is one minute." }
+            method: POST
+            url: "{{ _.baseUrl }}/api/auctions"
+            headers:
+              - { name: Content-Type, value: application/json }
+              - { name: Authorization, value: "Bearer {{ _.sellerToken }}" }
+            body:
+              mimeType: application/json
+              text: |-
+                {
+                  "title": "Flow camera {{ _.runId }}",
+                  "description": "Published by the full flow of GPW-220.",
+                  "category": "CAMERAS",
+                  "startingPrice": 120,
+                  "closesAt": "{{ _.closesAt }}",
+                  "imageUrl": null
+                }
+            scripts:
+              preRequest: |-
+                insomnia.collectionVariables.set('closesAt', new Date(Date.now() + 75 * 1000).toISOString());
+              afterResponse: |-
+                insomnia.test('Status is 201', () => insomnia.response.to.have.status(201));
+                const body = insomnia.response.json();
+                insomnia.test('Opens at the starting price, with no bids', () => {
+                    insomnia.expect(body.status).to.eql('OPEN');
+                    insomnia.expect(Number(body.currentPrice)).to.eql(120);
+                    insomnia.expect(body.bidCount).to.eql(0);
+                    insomnia.expect(body.sellerId).to.eql(insomnia.collectionVariables.get('sellerId'));
+                });
+                insomnia.collectionVariables.set('auctionId', body.id);
+          - name: The buyers find it in the catalog
+            meta: { id: req_725533f19f5523587e5fd5550db64eac, sortKey: 8, description: "Public search, with no token." }
+            method: GET
+            url: "{{ _.baseUrl }}/api/auctions?status=OPEN&q={{ _.runId }}"
+            headers:
+              - { name: Accept, value: application/json }
+            scripts:
+              afterResponse: |-
+                insomnia.test('Status is 200', () => insomnia.response.to.have.status(200));
+                const body = insomnia.response.json();
+                insomnia.test('Finds only the auction of this run', () => insomnia.expect(body.map((a) => a.id)).to.eql([insomnia.collectionVariables.get('auctionId')]));
+      - name: "3. Bidding"
+        meta: { id: fld_7020c81fff8caca6fb1204f86f0b1faf, sortKey: 3 }
+        children:
+          - name: Ana places the first bid
+            meta: { id: req_cfc48f328329545d27c2b4f6e376ff5f, sortKey: 9, description: "The first bid may equal the starting price." }
+            method: POST
+            url: "{{ _.baseUrl }}/api/auctions/{{ _.auctionId }}/bids"
+            headers:
+              - { name: Content-Type, value: application/json }
+              - { name: Authorization, value: "Bearer {{ _.anaToken }}" }
+              - { name: Idempotency-Key, value: "{{ _.anaBidKey }}" }
+            body:
+              mimeType: application/json
+              text: '{ "amount": 120 }'
+            scripts:
+              preRequest: |-
+                insomnia.collectionVariables.set('anaBidKey', insomnia.variables.replaceIn('{{$guid}}'));
+              afterResponse: |-
+                insomnia.test('Status is 201', () => insomnia.response.to.have.status(201));
+                const body = insomnia.response.json();
+                insomnia.test('Ana leads with 120', () => {
+                    insomnia.expect(body.status).to.eql('ACCEPTED');
+                    insomnia.expect(Number(body.amount)).to.eql(120);
+                    insomnia.expect(body.bidderId).to.eql(insomnia.collectionVariables.get('anaId'));
+                });
+                insomnia.collectionVariables.set('anaBidId', body.id);
+          - name: Luis reads the price before bidding
+            meta: { id: req_7ee6818f8dd40c40b41e11232a62d3a4, sortKey: 10, description: "The next bid is `currentPrice + minimumRaise`; the flow takes both from this answer." }
+            method: GET
+            url: "{{ _.baseUrl }}/api/auctions/{{ _.auctionId }}"
+            headers:
+              - { name: Accept, value: application/json }
+            scripts:
+              afterResponse: |-
+                insomnia.test('Status is 200', () => insomnia.response.to.have.status(200));
+                const body = insomnia.response.json();
+                insomnia.test('Shows the bid of Ana', () => {
+                    insomnia.expect(Number(body.currentPrice)).to.eql(120);
+                    insomnia.expect(body.leaderId).to.eql(insomnia.collectionVariables.get('anaId'));
+                });
+                insomnia.collectionVariables.set('luisAmount', Number(body.currentPrice) + Number(body.minimumRaise));
+          - name: Luis outbids Ana
+            meta: { id: req_02fa2e258b5627be44513382667dad90, sortKey: 11, description: "Uses the amount calculated in the step before." }
+            method: POST
+            url: "{{ _.baseUrl }}/api/auctions/{{ _.auctionId }}/bids"
+            headers:
+              - { name: Content-Type, value: application/json }
+              - { name: Authorization, value: "Bearer {{ _.luisToken }}" }
+              - { name: Idempotency-Key, value: "{{ _.luisBidKey }}" }
+            body:
+              mimeType: application/json
+              text: '{ "amount": {{ _.luisAmount }} }'
+            scripts:
+              preRequest: |-
+                insomnia.collectionVariables.set('luisBidKey', insomnia.variables.replaceIn('{{$guid}}'));
+              afterResponse: |-
+                insomnia.test('Status is 201', () => insomnia.response.to.have.status(201));
+                const body = insomnia.response.json();
+                insomnia.test('Luis leads with the new amount', () => {
+                    insomnia.expect(Number(body.amount)).to.eql(Number(insomnia.collectionVariables.get('luisAmount')));
+                    insomnia.expect(body.bidderId).to.eql(insomnia.collectionVariables.get('luisId'));
+                });
+                insomnia.collectionVariables.set('luisBidId', body.id);
+          - name: Luis repeats the same bid (idempotency)
+            meta: { id: req_f6ecd64b26dc704ddd7eb938c57ade53, sortKey: 12, description: "Same `Idempotency-Key`, as when the network fails and the app sends the bid again. The API answers `200` with the first bid and creates nothing (ADR-0002)." }
+            method: POST
+            url: "{{ _.baseUrl }}/api/auctions/{{ _.auctionId }}/bids"
+            headers:
+              - { name: Content-Type, value: application/json }
+              - { name: Authorization, value: "Bearer {{ _.luisToken }}" }
+              - { name: Idempotency-Key, value: "{{ _.luisBidKey }}" }
+            body:
+              mimeType: application/json
+              text: '{ "amount": {{ _.luisAmount }} }'
+            scripts:
+              afterResponse: |-
+                insomnia.test('Status is 200', () => insomnia.response.to.have.status(200));
+                insomnia.test('Returns the same bid', () => insomnia.expect(insomnia.response.json().id).to.eql(insomnia.collectionVariables.get('luisBidId')));
+          - name: The auction shows two bids and Luis in front
+            meta: { id: req_a7fe98666c642c41fdfe971eee16d476, sortKey: 13, description: "The repeated bid was not counted." }
+            method: GET
+            url: "{{ _.baseUrl }}/api/auctions/{{ _.auctionId }}"
+            headers:
+              - { name: Accept, value: application/json }
+            scripts:
+              afterResponse: |-
+                insomnia.test('Status is 200', () => insomnia.response.to.have.status(200));
+                const body = insomnia.response.json();
+                insomnia.test('Two bids, Luis leads', () => {
+                    insomnia.expect(body.bidCount).to.eql(2);
+                    insomnia.expect(body.leaderId).to.eql(insomnia.collectionVariables.get('luisId'));
+                    insomnia.expect(Number(body.currentPrice)).to.eql(Number(insomnia.collectionVariables.get('luisAmount')));
+                });
+      - name: "4. Closing, winner and payment"
+        meta: { id: fld_3dc596f3bd448c3aff3e2db6b86e2b1d, sortKey: 4 }
+        children:
+          - name: Wait for the closing (1 of 3)
+            meta: { id: req_a9b834095f56116bdeb14ffb11e4c2e6, sortKey: 14, description: "Insomnia stops a script after 30 seconds, so the wait is split into steps of 25 seconds or less." }
+            method: GET
+            url: "{{ _.baseUrl }}/api/auctions/{{ _.auctionId }}"
+            headers:
+              - { name: Accept, value: application/json }
+            scripts:
+              preRequest: |-
+                const left = new Date(insomnia.collectionVariables.get('closesAt')).getTime() + 4000 - Date.now();
+                await new Promise((done) => setTimeout(done, Math.min(Math.max(left, 0), 25000)));
+              afterResponse: |-
+                insomnia.test('Status is 200', () => insomnia.response.to.have.status(200));
+          - name: Wait for the closing (2 of 3)
+            meta: { id: req_7540be9e6f44afae2a5b6f92a49b5511, sortKey: 15, description: "Insomnia stops a script after 30 seconds, so the wait is split into steps of 25 seconds or less." }
+            method: GET
+            url: "{{ _.baseUrl }}/api/auctions/{{ _.auctionId }}"
+            headers:
+              - { name: Accept, value: application/json }
+            scripts:
+              preRequest: |-
+                const left = new Date(insomnia.collectionVariables.get('closesAt')).getTime() + 4000 - Date.now();
+                await new Promise((done) => setTimeout(done, Math.min(Math.max(left, 0), 25000)));
+              afterResponse: |-
+                insomnia.test('Status is 200', () => insomnia.response.to.have.status(200));
+          - name: Wait for the closing (3 of 3)
+            meta: { id: req_73aa092f9e64179391ab5814b18a731e, sortKey: 16, description: "Insomnia stops a script after 30 seconds, so the wait is split into steps of 25 seconds or less." }
+            method: GET
+            url: "{{ _.baseUrl }}/api/auctions/{{ _.auctionId }}"
+            headers:
+              - { name: Accept, value: application/json }
+            scripts:
+              preRequest: |-
+                const left = new Date(insomnia.collectionVariables.get('closesAt')).getTime() + 4000 - Date.now();
+                await new Promise((done) => setTimeout(done, Math.min(Math.max(left, 0), 25000)));
+              afterResponse: |-
+                insomnia.test('Status is 200', () => insomnia.response.to.have.status(200));
+          - name: The auction closes and Luis wins
+            meta: { id: req_09f5a3333ae87434bae366ce18188b4e, sortKey: 17, description: "Waits until the closing time plus 4 seconds. The server closes the auction by itself (GPW-130); no client asks for it." }
+            method: GET
+            url: "{{ _.baseUrl }}/api/auctions/{{ _.auctionId }}"
+            headers:
+              - { name: Accept, value: application/json }
+            scripts:
+              preRequest: |-
+                const left = new Date(insomnia.collectionVariables.get('closesAt')).getTime() + 4000 - Date.now();
+                await new Promise((done) => setTimeout(done, Math.min(Math.max(left, 0), 25000)));
+              afterResponse: |-
+                insomnia.test('Status is 200', () => insomnia.response.to.have.status(200));
+                const body = insomnia.response.json();
+                insomnia.test('Is closed and Luis is the winner', () => {
+                    insomnia.expect(body.status).to.eql('CLOSED');
+                    insomnia.expect(body.winner.id).to.eql(insomnia.collectionVariables.get('luisId'));
+                    insomnia.expect(body.winnerBidId).to.eql(insomnia.collectionVariables.get('luisBidId'));
+                });
+                insomnia.test('The final price is the winning bid', () => insomnia.expect(Number(body.finalPrice)).to.eql(Number(insomnia.collectionVariables.get('luisAmount'))));
+          - name: The bids are won and lost
+            meta: { id: req_e7a3bb455775f75ca3fac834ca8f15a8, sortKey: 18, description: "The leading bid becomes `WON` and the other one `LOST`." }
+            method: GET
+            url: "{{ _.baseUrl }}/api/auctions/{{ _.auctionId }}/bids"
+            headers:
+              - { name: Accept, value: application/json }
+            scripts:
+              afterResponse: |-
+                insomnia.test('Status is 200', () => insomnia.response.to.have.status(200));
+                const status = Object.fromEntries(insomnia.response.json().map((b) => [b.id, b.status]));
+                insomnia.test('Luis WON and Ana LOST', () => insomnia.expect(status).to.eql({
+                    [insomnia.collectionVariables.get('luisBidId')]: 'WON',
+                    [insomnia.collectionVariables.get('anaBidId')]: 'LOST',
+                }));
+          - name: A late bid is rejected
+            meta: { id: req_ccb0b049d572a136058d7019961acd0b, sortKey: 19, description: "The server clock decides, not the clock of the client." }
+            method: POST
+            url: "{{ _.baseUrl }}/api/auctions/{{ _.auctionId }}/bids"
+            headers:
+              - { name: Content-Type, value: application/json }
+              - { name: Authorization, value: "Bearer {{ _.anaToken }}" }
+              - { name: Idempotency-Key, value: "{{ _.lateBidKey }}" }
+            body:
+              mimeType: application/json
+              text: '{ "amount": 999 }'
+            scripts:
+              preRequest: |-
+                insomnia.collectionVariables.set('lateBidKey', insomnia.variables.replaceIn('{{$guid}}'));
+              afterResponse: |-
+                insomnia.test('Status is 409', () => insomnia.response.to.have.status(409));
+                insomnia.test('Error code is AUCTION_CLOSED', () => insomnia.expect(insomnia.response.json().code).to.eql('AUCTION_CLOSED'));
+          - name: Payment result
+            meta: { id: req_8114bd4e98dea3f39555bd08c19b33d1, sortKey: 20, description: "The server charges the winner with Stripe in test mode; no client calls a payment endpoint. With payments off (the local stack without Stripe keys, and CI) `paymentStatus` stays `null`. With payments on, this step waits 8 seconds for Stripe's answer." }
+            method: GET
+            url: "{{ _.baseUrl }}/api/auctions/{{ _.auctionId }}"
+            headers:
+              - { name: Accept, value: application/json }
+            scripts:
+              preRequest: |-
+                await new Promise((done) => setTimeout(done, 8000));
+              afterResponse: |-
+                insomnia.test('Status is 200', () => insomnia.response.to.have.status(200));
+                const body = insomnia.response.json();
+                const outcome = { SUCCEEDED: 'SOLD' }[body.paymentStatus] || 'PENDING';
+                insomnia.test(`Payment is ${body.paymentStatus || 'off in this environment'}, outcome ${outcome}`, () => {
+                    insomnia.expect(body.paymentStatus).to.be.oneOf([null, 'PENDING', 'SUCCEEDED', 'FAILED']);
+                    insomnia.expect(body.outcome).to.eql(outcome);
+                });
+environments:
+  name: Base environment
+  meta: { id: env_88699f07a6c0181b3c08b0fdd1dd63db }
+  # The scripts fill these values during a run.
+  data: {
+    runId: "", runPassword: "", sellerId: "", anaId: "", luisId: "", sellerToken: "",
+    anaToken: "", luisToken: "", auctionId: "", closesAt: "", anaBidKey: "", anaBidId: "",
+    luisAmount: "", luisBidKey: "", luisBidId: "", lateBidKey: "",
+  }
+  subEnvironments:
+    - name: Local
+      meta: { id: env_93cbaa59a89683916fcfba5e45f0ce76, sortKey: 1 }
+      data: { baseUrl: "http://localhost:8081", allowTestData: true, testPassword: "" }
+    - name: QA
+      meta: { id: env_f935ebac38431426b6652b76d566cea7, sortKey: 2 }
+      data: { baseUrl: "https://grupo2qa.programacionwebuce.net", allowTestData: true, testPassword: "" }
+    - name: PROD
+      meta: { id: env_d141accd1d522e36a4a16a6275fff597, sortKey: 3 }
+      data: { baseUrl: "https://grupo2prod.programacionwebuce.net", allowTestData: false }

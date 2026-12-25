@@ -40,7 +40,14 @@ export function findAuction(state: State, id: string): Auction {
 export function minimumBid(
   auction: Pick<Auction, 'bidCount' | 'startingPrice' | 'currentPrice' | 'minimumRaise'>,
 ): number {
-  return auction.bidCount === 0 ? auction.startingPrice : auction.currentPrice + auction.minimumRaise;
+  if (auction.bidCount === 0) return auction.startingPrice;
+  // Rounded to cents: 0.56 + 5 is 5.5600000000000005 in binary, more than the $5.56 the screen shows.
+  return Math.round((auction.currentPrice + auction.minimumRaise) * 100) / 100;
+}
+
+/** At most two decimals. The tolerance is for binary fractions: 1.15 * 100 is 114.99999999999999. */
+function isInCents(amount: number): boolean {
+  return Math.abs(amount * 100 - Math.round(amount * 100)) < 1e-6;
 }
 
 /** The closing fields of an auction that has not closed yet. */
@@ -60,7 +67,7 @@ export function placeBid(
 ): Result<Bid> {
   const { auctionId, bidder, amount, idempotencyKey, now } = input;
   if (!idempotencyKey.trim()) fail('VALIDATION_ERROR', 'Falta la clave de idempotencia.');
-  if (!Number.isFinite(amount) || amount <= 0 || Math.round(amount * 100) !== amount * 100) {
+  if (!Number.isFinite(amount) || amount <= 0 || !isInCents(amount)) {
     fail('VALIDATION_ERROR', 'Ingresa un monto válido.');
   }
 

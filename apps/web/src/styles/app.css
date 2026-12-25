@@ -191,6 +191,11 @@ main {
   padding: var(--space-6) var(--space-4);
 }
 
+/* Keeps the footer below the screen while a page loads, so nothing jumps when its content arrives (GPW-233). */
+.page-loading {
+  min-height: 100vh;
+}
+
 /* On phones the space below keeps the text above the fixed bottom navigation bar (.tabbar). */
 .app-footer {
   padding: var(--space-2) var(--space-4) calc(80px + env(safe-area-inset-bottom));
@@ -820,6 +825,13 @@ main {
 .history h2 {
   font-size: 15px;
   margin-bottom: var(--space-2);
+}
+
+.history-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .history ol {

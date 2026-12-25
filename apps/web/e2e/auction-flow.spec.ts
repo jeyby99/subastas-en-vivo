@@ -21,6 +21,29 @@ test('the web image sends a strict Content-Security-Policy', async ({ request })
   }
 });
 
+// GPW-121: Cloudflare calls the server over HTTP and says in CF-Visitor what the visitor used.
+const cloudflareVisitor = (scheme: 'http' | 'https') => ({ 'CF-Visitor': JSON.stringify({ scheme }) });
+
+test('a visitor who comes to the domain over HTTP is sent to HTTPS', async ({ request }) => {
+  test.skip(!process.env.E2E_BASE_URL, 'Only the web image (Nginx) redirects, not vite preview.');
+  const response = await request.get('/subastas?q=bici', { headers: cloudflareVisitor('http'), maxRedirects: 0 });
+
+  expect(response.status()).toBe(301);
+  expect(response.headers()['location']).toMatch(/^https:\/\/[^/]+\/subastas\?q=bici$/);
+});
+
+test('only a visitor over HTTPS gets HSTS, and nobody else is redirected', async ({ request }) => {
+  test.skip(!process.env.E2E_BASE_URL, 'Only the web image (Nginx) sends the header, not vite preview.');
+  const secure = await request.get('/subastas', { headers: cloudflareVisitor('https'), maxRedirects: 0 });
+  expect(secure.status()).toBe(200);
+  expect(secure.headers()['strict-transport-security']).toBe('max-age=31536000');
+
+  // The health checks, CloudFront and the fixed IP do not send CF-Visitor.
+  const direct = await request.get('/subastas', { maxRedirects: 0 });
+  expect(direct.status()).toBe(200);
+  expect(direct.headers()['strict-transport-security']).toBeUndefined();
+});
+
 test('the policy lets the page reach /api and /ws on its own origin', async ({ page }) => {
   // connect-src 'self' (GPW-122) relies on /api and /ws being on the page's origin in every
   // environment. A blocked request or socket also reports a violation, which fails the test.
