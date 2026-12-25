@@ -196,6 +196,10 @@ jobs:
       - name: Check the database backup and its restore
         run: bash scripts/check-database-backup.sh
 
+      # GPW-200: with a pretend AWS, so it needs no account and creates nothing.
+      - name: Check the script that creates the environment with two instances
+        run: bash scripts/check-ha-environment.sh
+
   sonarcloud:
     name: SonarCloud analysis
     needs: web-unit-tests

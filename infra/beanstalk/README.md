@@ -187,6 +187,31 @@ on Docker Hub:
 **Roll back:** Elastic Beanstalk > Applications > live-auctions > Application versions, select an
 earlier version, **Actions > Deploy** to the environment. The database volume is kept.
 
+## Environment with two instances (GPW-200)
+
+[`create-ha-environment.sh`](create-ha-environment.sh) creates `live-auctions-qa-ha` or `live-auctions-prod-ha`:
+two instances in two zones behind an Application Load Balancer. The current environment keeps serving and
+does not change. The account owner runs it in CloudShell, in this order:
+
+1. Confirm the credit, the plan and its expiry date, and take a checked [backup](#database-backups-gpw-92).
+2. Deploy a version that answers `/health/api` and set `COMPOSE_PROFILES=local-db` in the current environment.
+3. Run `create-data-services.sh`, which creates the shared database.
+4. Create the environment:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/infra/beanstalk/create-ha-environment.sh
+bash create-ha-environment.sh qa            # what is missing and the cost; creates nothing
+bash create-ha-environment.sh qa --apply    # creates it, 10 to 15 minutes
+```
+
+It prints the record that the instructor adds to Cloudflare to validate the certificate. When it is issued,
+run the last command again: it adds HTTPS to the load balancer.
+
+- **Keys:** the new environment gets the properties of the current one, without printing them. Only the
+  ones of the database change.
+- **Not public yet.** Its database is empty until the data is copied, and the domain still points to the
+  current environment. Until the API Gateway and its rule exist, `/api` answers on the load balancer.
+
 ## Database backups (GPW-92)
 
 Every day at 03:00 (Ecuador) the server copies its database with `pg_dump` to a private S3 bucket,
