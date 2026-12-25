@@ -48,9 +48,15 @@ export default function DemoAuction({ title, startingPrice, minimumRaise, durati
       <p className="demo-label">Demo: nothing is charged</p>
       <h3>{title}</h3>
       <p className="demo-price" aria-live="polite">
-        {closed ? 'Sold for' : 'Current price'} <strong>{usd.format(price)}</strong>
-        {' · '}
-        {bids} {bids === 1 ? 'bid' : 'bids'}
+        {closed && bids === 0 ? (
+          'Closed without bids'
+        ) : (
+          <>
+            {closed ? 'Sold for' : 'Current price'} <strong>{usd.format(price)}</strong>
+            {' · '}
+            {bids} {bids === 1 ? 'bid' : 'bids'}
+          </>
+        )}
       </p>
       <p className="demo-clock">
         {closed ? 'Closed' : <>Ends in <time>{formatRemaining(remaining)}</time></>}

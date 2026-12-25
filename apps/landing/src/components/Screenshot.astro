@@ -1,0 +1,50 @@
+---
+// A real screenshot of the app. Astro creates smaller WebP copies, so a phone downloads a small one.
+import type { ImageMetadata } from 'astro';
+import { Image } from 'astro:assets';
+
+interface Props {
+  image: ImageMetadata;
+  alt: string;
+  /** Width on screen, for the `sizes` attribute. */
+  sizes: string;
+  caption?: string;
+  /** For images that show without scrolling: they load at once instead of when they come near. */
+  eager?: boolean;
+}
+
+const { image, alt, sizes, caption, eager = false } = Astro.props;
+---
+
+<figure>
+  <Image
+    src={image}
+    alt={alt}
+    widths={[180, 320, 480, 660, 900, 1260]}
+    sizes={sizes}
+    quality={75}
+    loading={eager ? 'eager' : 'lazy'}
+    decoding="async"
+  />
+  {caption && <figcaption>{caption}</figcaption>}
+</figure>
+
+<style>
+  figure {
+    margin: 0;
+  }
+
+  img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+  }
+
+  figcaption {
+    margin-top: 10px;
+    font-size: 0.92rem;
+    color: var(--muted);
+  }
+</style>

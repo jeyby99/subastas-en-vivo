@@ -9,6 +9,7 @@ import com.liveauctions.api.payment.domain.PaymentAttempt;
 import com.liveauctions.api.payment.domain.PaymentStatus;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -23,6 +24,11 @@ public class ChargeWinnerService implements ChargeWinnerUseCase {
 
     /** An unsent attempt younger than this may still be on its way: the retry leaves it alone. */
     static final Duration RETRY_AFTER = Duration.ofSeconds(30);
+    /**
+     * How far back the retry looks for a winner without an attempt. The limit keeps the auctions that
+     * closed while payments were off from being charged when an environment turns them on.
+     */
+    static final Duration MISSING_ATTEMPT_WINDOW = Duration.ofHours(24);
     static final int RETRY_BATCH_SIZE = 20;
 
     private static final System.Logger LOG = System.getLogger(ChargeWinnerService.class.getName());
@@ -45,9 +51,13 @@ public class ChargeWinnerService implements ChargeWinnerUseCase {
         if (!provider.isEnabled()) {
             return; // criterion 8: no provider configured, the auction closes without a payment
         }
+        charge(auctionId);
+    }
+
+    private boolean charge(UUID auctionId) {
         Optional<PaymentAttempt> attempt = transactions.inTransaction(() -> attempts.findWinningBid(auctionId)
                 .map(winningBid -> attempts.saveFirstAttempt(winningBid, PaymentAttempt.CURRENCY, clock.instant())));
-        attempt.filter(a -> a.status() == PaymentStatus.PENDING && !a.isSent()).ifPresent(this::send);
+        return attempt.filter(a -> a.status() == PaymentStatus.PENDING && !a.isSent()).map(this::send).orElse(false);
     }
 
     @Override
@@ -55,11 +65,21 @@ public class ChargeWinnerService implements ChargeWinnerUseCase {
         if (!provider.isEnabled()) {
             return 0;
         }
-        List<PaymentAttempt> unsent = transactions.inTransaction(
-                () -> attempts.findUnsent(clock.instant().minus(RETRY_AFTER), RETRY_BATCH_SIZE));
+        Instant now = clock.instant();
+        Instant before = now.minus(RETRY_AFTER);
+        List<PaymentAttempt> unsent = transactions.inTransaction(() -> attempts.findUnsent(before, RETRY_BATCH_SIZE));
         int sent = 0;
         for (PaymentAttempt attempt : unsent) {
             if (send(attempt)) {
+                sent++;
+            }
+        }
+        List<UUID> withoutAttempt = transactions.inTransaction(() -> attempts.findWithoutAttempt(
+                now.minus(MISSING_ATTEMPT_WINDOW), before, RETRY_BATCH_SIZE));
+        for (UUID auctionId : withoutAttempt) {
+            LOG.log(System.Logger.Level.WARNING, "Auction " + auctionId
+                    + " closed with a winner and no payment attempt; charging it now");
+            if (charge(auctionId)) {
                 sent++;
             }
         }

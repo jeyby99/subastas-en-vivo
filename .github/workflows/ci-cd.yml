@@ -159,6 +159,12 @@ jobs:
           java-version: 17
           cache: maven
 
+      # Only the download is tried again, never the tests: a test that fails once must be seen.
+      - name: Download the libraries (three tries)
+        if: steps.api.outputs.present == 'true'
+        working-directory: apps/api
+        run: sh scripts/download-dependencies.sh
+
       - name: Build and run unit and integration tests
         if: steps.api.outputs.present == 'true'
         working-directory: apps/api

@@ -48,6 +48,22 @@ function patchAuction(auction: Auction | undefined, event: AuctionEvent): Auctio
   }
 }
 
+/**
+ * Adds a bid to the history, newest first. Two events can arrive in the wrong order, but each accepted
+ * bid is higher than the one before, so the amount gives its place: a late, lower bid was already outbid.
+ */
+function addBid(history: Bid[] | undefined, added: Bid): Bid[] | undefined {
+  if (!history || history.some((bid) => bid.id === added.id)) return history;
+  const outbid = (bid: Bid): Bid => (bid.status === 'ACCEPTED' ? { ...bid, status: 'OUTBID' } : bid);
+  const position = history.findIndex((bid) => bid.amount < added.amount);
+  const place = position === -1 ? history.length : position;
+  return [
+    ...history.slice(0, place),
+    place === 0 ? added : outbid(added),
+    ...history.slice(place).map(outbid),
+  ];
+}
+
 export function applyEvent(client: QueryClient, event: AuctionEvent) {
   if (event.type === 'created') {
     void client.invalidateQueries({ queryKey: keys.auctions });
@@ -56,11 +72,7 @@ export function applyEvent(client: QueryClient, event: AuctionEvent) {
   client.setQueryData<Auction>(keys.auction(event.auctionId), (current) => patchAuction(current, event));
   client.setQueryData<Auction[]>(keys.auctions, (list) => list?.map((item) => patchAuction(item, event) ?? item));
   if (event.type === 'bid') {
-    client.setQueryData<Bid[]>(keys.bids(event.auctionId), (history) =>
-      history && !history.some((bid) => bid.id === event.bid.id)
-        ? [event.bid, ...history.map((bid) => (bid.status === 'ACCEPTED' ? { ...bid, status: 'OUTBID' as const } : bid))]
-        : history,
-    );
+    client.setQueryData<Bid[]>(keys.bids(event.auctionId), (history) => addBid(history, event.bid));
   }
   if (event.type === 'status') void client.invalidateQueries({ queryKey: keys.bids(event.auctionId) });
 }

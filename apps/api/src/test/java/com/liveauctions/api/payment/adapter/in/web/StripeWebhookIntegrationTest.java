@@ -1,6 +1,7 @@
 package com.liveauctions.api.payment.adapter.in.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -22,6 +23,7 @@ import com.liveauctions.api.payment.application.port.out.PaymentProviderExceptio
 import com.liveauctions.api.payment.domain.PaymentRequest;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.HexFormat;
@@ -147,6 +149,11 @@ class StripeWebhookIntegrationTest {
         BidPlacement winning = bidding.place(auction.id(), createUser("Sara Buyer"),
                 new NewBid(new BigDecimal("125.50"), "key-1"));
         close(auction.id());
+        // The charge runs on its own thread: wait until the simulated Stripe has answered.
+        await().atMost(Duration.ofSeconds(10)).until(() -> jdbc.queryForObject("""
+                select count(*) from payment_attempts
+                where bid_id = ? and (provider_reference is not null or send_error is not null)
+                """, Integer.class, winning.bid().id()) == 1);
         return winning;
     }
 
@@ -225,6 +232,24 @@ class StripeWebhookIntegrationTest {
     }
 
     @Test
+    void aWinnerWhoseAttemptWasLostInARestartIsChargedOnceByTheRetry() {
+        Auction auction = publish();
+        BidPlacement winning = closeWithWinner(auction);
+        jdbc.update("delete from payment_attempts where bid_id = ?", winning.bid().id());
+        jdbc.update("update auctions set closes_at = now() - interval '1 minute' where id = ?", auction.id());
+        stripe.requests.clear();
+
+        chargeWinner.retryUnsentAttempts();
+        chargeWinner.retryUnsentAttempts();
+
+        assertThat(stripe.requests).singleElement().satisfies(request -> {
+            assertThat(request.auctionId()).isEqualTo(auction.id());
+            assertThat(request.amountInCents()).isEqualTo(12_550L);
+        });
+        assertThat((String) attemptOf(winning.bid().id()).get("provider_reference")).startsWith("pi_sim_");
+    }
+
+    @Test
     void anAuctionWithoutBidsChargesNobody() {
         Auction auction = publish();
 
@@ -297,6 +322,35 @@ class StripeWebhookIntegrationTest {
         assertThat(attemptOf(winning.bid().id())).containsEntry("status", "PENDING");
         assertThat(jdbc.queryForObject("select count(*) from provider_events where event_id = ?", Integer.class,
                 eventId)).isZero();
+    }
+
+    @Test
+    void anUnreadablePaymentIsNotRecordedSoStripeCanSendItAgain() throws Exception {
+        Auction auction = publish();
+        BidPlacement winning = closeWithWinner(auction);
+        Map<String, Object> attempt = attemptOf(winning.bid().id());
+        String eventId = "evt_" + UUID.randomUUID();
+        String payload = event(eventId, "payment_intent.succeeded", (String) attempt.get("provider_reference"),
+                attempt.get("id"), 12_550L);
+
+        deliver(payload.replace("12550", "\"not a number\"")).andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.code").value("INTERNAL_ERROR"));
+
+        assertThat(jdbc.queryForObject("select count(*) from provider_events where event_id = ?", Integer.class,
+                eventId)).isZero();
+        assertThat(attemptOf(winning.bid().id())).containsEntry("status", "PENDING");
+
+        deliver(payload).andExpect(status().isOk()).andExpect(jsonPath("$.result").value("APPLIED"));
+        assertThat(auctionRow(auction.id())).containsEntry("outcome", "SOLD");
+    }
+
+    @Test
+    void anUnreadableEventOfATypeThePlatformDoesNotHandleIsStillAcknowledged() throws Exception {
+        String payload = event("evt_" + UUID.randomUUID(), "payment_intent.created", "pi_unknown", UUID.randomUUID(),
+                12_550L);
+
+        deliver(payload.replace("12550", "\"not a number\"")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.result").value("IGNORED"));
     }
 
     @Test

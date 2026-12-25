@@ -6,14 +6,16 @@ is a PaaS: it receives an application bundle (here a Docker Compose file) and ta
 the security group, the health monitoring, the logs and the switch to each new version.
 
 Both environments run in the team AWS account (Jhon's), so they stay on when the lab session ends.
-Each one has a **fixed IP** (an Elastic IP) that serves the whole app: the web files, `/api` and `/ws`.
+Each one has a **course domain** that serves the whole app: the web files, `/api` and `/ws`. Behind the
+domain, Cloudflare sends the traffic to the fixed IP (an Elastic IP) of the environment.
 
 ## What runs
 
 ```mermaid
 flowchart LR
-    U[Instructor and team<br/>browser] -->|"http://QA IP"| QA
-    U -->|"http://PROD IP"| PR
+    U[Instructor and team<br/>browser] -->|HTTPS| DNS[Cloudflare<br/>grupo2qa and grupo2prod<br/>.programacionwebuce.net]
+    DNS -->|"QA fixed IP (HTTP 80)"| QA
+    DNS -->|"PROD fixed IP (HTTP 80)"| PR
     B[Browser] -->|HTTPS| CF[CloudFront<br/>d3c4b42o70et93.cloudfront.net]
     CF -->|"* (web app)"| S3[(S3 bucket)]
     CF -->|"/api/*, /ws* (HTTP 80)"| QA
@@ -30,7 +32,8 @@ flowchart LR
 | | QA | PROD |
 |---|---|---|
 | Environment | `live-auctions-api-qa` | `live-auctions-prod` |
-| Fixed IP | `184.196.224.172` | `32.198.246.37` |
+| Address | `grupo2qa.programacionwebuce.net` | `grupo2prod.programacionwebuce.net` |
+| Fixed IP (behind the domain) | `184.196.224.172` | `32.198.246.37` |
 | Images | Built from `test` (`sha-<commit>`, first version `qa`) | Built from `main` (`sha-<commit>`, first version `prod`) |
 | Deployed by | Job **Deploy QA to Beanstalk**, every push to `test` | Job **Deploy PROD to Beanstalk**, every push to `main`, after the reviewer of the `production` environment approves it |
 | GitHub environment and IAM role | `qa`, `live-auctions-web-qa-deploy` | `production`, `live-auctions-prod-deploy` |
@@ -56,10 +59,26 @@ Compose network, and the security group that Beanstalk creates opens port 80 onl
 
 | Environment | Address | Check |
 |---|---|---|
-| QA | http://184.196.224.172 | `curl -i http://184.196.224.172/api/auctions` |
-| PROD | http://32.198.246.37 | `curl -i http://32.198.246.37/api/auctions` |
+| QA | https://grupo2qa.programacionwebuce.net | `curl -i https://grupo2qa.programacionwebuce.net/api/auctions` |
+| PROD | https://grupo2prod.programacionwebuce.net | `curl -i https://grupo2prod.programacionwebuce.net/api/auctions` |
 
-An Elastic IP stays while the environment exists, also across new versions and restarts. It changes
+These are the official addresses since GPW-202: share these, not an IP. The instructor owns the domain
+and its Cloudflare zone.
+
+- **Allowed origins.** Sign-in and bids work on `https://` only if `APP_CORS_ALLOWED_ORIGINS` has the
+  domain; without it, every `POST` from the page answers `403`. `create-environment.sh` adds it: run it
+  again on an existing environment. The API restarts once, so agree on the moment for PROD.
+- **Cloudflare stays in *Flexible* mode** while there is no certificate on the AWS side: the traffic is
+  encrypted up to Cloudflare, and plain HTTP from there to the fixed IP. GPW-200 closes this gap.
+- **HTTP goes to HTTPS (GPW-121).** Nginx redirects a visitor who came to the domain over HTTP, and sends
+  HSTS to the ones over HTTPS. It reads the `CF-Visitor` header of Cloudflare. Do not redirect by
+  `$scheme` or `X-Forwarded-Proto`: Cloudflare always calls the server over HTTP, so it would loop.
+  - Use `https://` in every tool (Postman, Site24x7). A `POST` to `http://` also gets the redirect, and
+    most clients repeat it as `GET`.
+  - A browser remembers HSTS for one year, so the domains cannot go back to plain HTTP during the course.
+
+The fixed IPs still answer, for checks without Cloudflare. They go away with the load balancer of
+GPW-200. An Elastic IP stays while the environment exists, also across new versions and restarts. It changes
 only if the environment is terminated or rebuilt.
 
 ## Secrets
@@ -146,7 +165,7 @@ To turn one feature off in QA without a new version, clear its property: empty `
    ```
 
 3. Wait until **Health** is **Green** (5 to 10 minutes). The script prints the fixed IP. It also adds
-   that IP and the origins of the Android (`https://localhost`) and Windows (`app://web`) apps to the
+   that IP, the course domain and the origins of the Android (`https://localhost`) and Windows (`app://web`) apps to the
    allowed origins of the API, and creates the GitHub deploy role of the environment,
    which can only deploy that environment.
 
@@ -182,15 +201,24 @@ The teammate changes the one-time password on the first sign-in and must turn on
 else works. The MFA device must have the same name as the IAM user: each user can manage only that one. The group can see both environments, read their logs and restart the app, read the web
 bucket and invalidate the CloudFront cache. It cannot change or terminate an environment, touch IAM or
 see billing. CloudTrail records every action under the teammate's name. Changes to the app go through
-the pipeline, and environment properties stay with the account owner.
+the pipeline.
+
+**The group cannot read the environment properties**, because they hold the database password and the
+JWT and Stripe keys. AWS's `AWSElasticBeanstalkReadOnly` policy does show them, so the script denies
+the calls that return them, or that may keep a copy: the environment settings, the CloudFormation
+stacks, the CloudTrail history and the saved configurations. The **Configuration** page of the
+console therefore gives an error to the group; the account owner reads and changes it. A group
+created before this rule gets it when the account owner runs `bash team-access.sh` again.
 
 ## Check them
 
-Replace `<IP>` with the address of the environment.
-
 ```bash
-curl -i http://<IP>/health          # Nginx of the web container
-curl -i http://<IP>/api/auctions    # Nginx, API and database
+SITE=https://grupo2qa.programacionwebuce.net    # or https://grupo2prod.programacionwebuce.net
+curl -i "$SITE/health"          # Nginx of the web container
+curl -i "$SITE/api/auctions"    # Nginx, API and database
+# 200: the page can sign in. 403: the domain is missing in the allowed origins. It writes nothing
+curl -i -X OPTIONS "$SITE/api/auth/login" -H "Origin: $SITE" \
+  -H "Access-Control-Request-Method: POST" -H "Access-Control-Request-Headers: content-type"
 ```
 
 After a restart, `/api` answers `502` for about a minute while the API starts; `/health` answers at once.
@@ -199,18 +227,18 @@ After a restart, `/api` answers `502` for about a minute while the API starts; `
 
 | Environment | Checks |
 |---|---|
-| QA | The two commands above, the full Postman collection and a bid in the browser |
+| QA | The commands above, the full Postman collection and a bid in the browser |
 | PROD | **Read-only checks only**: `/`, `/health`, `/api/auctions` and the `/ws` handshake. Never the Postman collection or any test that writes: its folders create users, auctions and bids, which stay in the PROD database |
 
 The `/ws` handshake, which must answer `101 Switching Protocols`, writes nothing:
 
 ```bash
-curl -i -N --max-time 5 --http1.1 http://<IP>/ws -H "Origin: http://<IP>" \
+curl -i -N --max-time 5 --http1.1 "$SITE/ws" -H "Origin: $SITE" \
   -H "Connection: Upgrade" -H "Upgrade: websocket" \
   -H "Sec-WebSocket-Version: 13" -H "Sec-WebSocket-Key: $(openssl rand -base64 16)"
 ```
 
-Logs: environment page > **Logs > Request logs > Last 100 lines** (includes the container output).
+Logs: environment page > **Logs > Request logs > Last 100 lines** (includes the container output). The API writes one JSON object per line. Search for `SIGN_IN_FAILED`, `ACCESS_DENIED` or `RATE_LIMITED` to find security events, or for the `X-Request-Id` of an answer to find every line of that request (GPW-127).
 
 ## Cost
 

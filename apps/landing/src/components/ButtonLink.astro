@@ -1,0 +1,39 @@
+---
+interface Props {
+  href: string;
+  variant?: 'gold' | 'outline';
+}
+
+const { href, variant = 'gold' } = Astro.props;
+---
+
+<a href={href} class={variant}><slot /></a>
+
+<style>
+  a {
+    display: inline-block;
+    padding: 12px 22px;
+    border: 2px solid var(--gold);
+    border-radius: 10px;
+    font-weight: 700;
+    text-decoration: none;
+  }
+
+  .gold {
+    background: var(--gold);
+    color: var(--navy);
+  }
+
+  .gold:hover {
+    background: var(--gold-dark);
+    border-color: var(--gold-dark);
+  }
+
+  .outline {
+    border-color: currentColor;
+  }
+
+  .outline:hover {
+    background: var(--navy-light);
+  }
+</style>

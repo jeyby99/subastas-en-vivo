@@ -51,8 +51,7 @@ Option B. The token stays in `localStorage` on the three clients, and these cont
    a review should reject a change that adds it with user data.
 3. **Short-lived token.** 2 hours (`JwtTokenIssuer.LIFETIME`). The app drops a stored token when the API
    rejects it.
-4. **No third-party scripts.** The page loads only its own bundle; Google Fonts provides CSS and fonts,
-   not scripts. Dependabot, `npm audit` and Trivy check the dependencies (GPW-123).
+4. **No third-party scripts.** The page loads only its own bundle, and its font too since GPW-233. Dependabot, `npm audit` and Trivy check the dependencies (GPW-123).
 5. **Locked-down app shells.** Electron runs with `contextIsolation`, `sandbox` and no Node.js in the
    page, and blocks navigation to other origins. The Capacitor app allows no mixed content.
 

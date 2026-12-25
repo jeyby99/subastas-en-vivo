@@ -1,0 +1,79 @@
+---
+const links = [
+  ['About', '#about'],
+  ['Features', '#features'],
+  ['Demo', '#demo'],
+  ['Technologies', '#technologies'],
+  ['Team', '#team'],
+];
+---
+
+<header>
+  <div class="wrap">
+    <a class="brand" href="#top">
+      <img src="/favicon.svg" alt="" width="36" height="36" />
+      Live Auctions
+    </a>
+    <nav aria-label="Main">
+      {links.map(([label, href]) => <a href={href}>{label}</a>)}
+    </nav>
+  </div>
+</header>
+
+<style>
+  header {
+    --focus: var(--gold);
+    background: var(--navy);
+    color: var(--on-navy);
+  }
+
+  .wrap {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 24px;
+    padding-block: 12px;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 800;
+    font-size: 1.15rem;
+    text-decoration: none;
+  }
+
+  nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 14px;
+    font-size: 0.9rem;
+  }
+
+  nav a {
+    padding-block: 8px;
+    text-decoration: none;
+    color: var(--on-navy-muted);
+  }
+
+  nav a:hover {
+    color: var(--gold);
+  }
+
+  @media (min-width: 600px) {
+    nav {
+      gap: 0 20px;
+      font-size: 1rem;
+    }
+  }
+
+  @media (min-width: 900px) {
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+    }
+  }
+</style>
