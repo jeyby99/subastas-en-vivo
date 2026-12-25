@@ -7,6 +7,7 @@ Integration tests of the contract in [`docs/api/openapi.yaml`](../openapi.yaml),
 | `live-auctions.postman_collection.json` | The collection: six folders, 26 requests, each with tests |
 | `local.postman_environment.json` | `baseUrl` of the local stack (`http://localhost:8081`) |
 | `qa.postman_environment.json` | `baseUrl` of QA (`https://grupo2qa.programacionwebuce.net`, GPW-202) |
+| `mock.postman_environment.json` | `baseUrl` of the [mock server](../../../infra/mock/README.md) (`http://localhost:4010`, GPW-234), to send single requests without the API. The collections need the real API, because the mock server has no memory |
 
 ## What it checks
 
@@ -44,6 +45,8 @@ How the variables work:
 | 4. Closing, winner and payment | The server closes the auction, Luis wins at his price, a late bid is rejected, and the payment result is read |
 
 Import the file and run it from top to bottom with the same environments; no step is manual and it takes about 90 seconds. With payments off, as in the local stack without Stripe keys, the last step checks that nobody was charged. Every run creates three users and one auction: do not run it against PROD without the team's agreement. With Newman: `npx newman run docs/api/postman/full-flow.postman_collection.json --environment docs/api/postman/local.postman_environment.json`.
+
+The same flow for Insomnia is in [`docs/api/insomnia`](../insomnia/README.md).
 
 ## Team workspace
 

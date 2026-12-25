@@ -59,7 +59,7 @@ If an item fails, fix it on the spot in a `hotfix/GPW-<n>-<short-name>` branch, 
 
 | # | Check | QA | PROD |
 |---|---|---|---|
-| 5.1 | `LiveAuctions-<environment>-<version>.exe` starts on Windows without installation | | |
+| 5.1 | `LiveAuctions-<environment>-<version>-setup.exe` installs on Windows without administrator rights, opens from the Start menu and can be uninstalled | | |
 | 5.2 | The app lists the auctions from the API Gateway of the same environment | | |
 | 5.3 | A link to another site opens in the system browser, not inside the app | | |
 
