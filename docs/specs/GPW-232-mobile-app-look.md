@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Jhon Ávila |
 | Reviewer | Julián Guevara |
-| Approved by (Product Owner) and date | |
+| Approved by (Product Owner) and date | Julián Guevara, 2026-12-24 (#239): the 38 frames and this spec |
 | Jira | GPW-232; related to GPW-218 (QA banner) and GPW-206 (declined payment) |
 | Requirements | Instructor's feedback of 2026-12-22: change the mobile view; WCAG 2.2 AA |
 
@@ -36,6 +36,10 @@ Not a domain change: layout and styles only.
 7. **Given** a phone with a notch or a gesture bar, **then** nothing is under them.
 8. **Given** a tablet or a computer, **then** the design does not change.
 9. **Given** the accessibility tests, **then** they pass on mobile in light and dark mode.
+10. **Given** a lost connection in the room, **then** the notice and the disabled bid button are inside the bar, not only at the top of the page.
+11. **Given** an auction that is closing, closed without bids, or won by another person, **then** the bar says so. Pending and declined payments stay in GPW-206, with the same bar.
+12. **Given** someone who uses a keyboard, or text at 200 %, **then** the focused element is not under the bar (WCAG 2.2, 2.4.11) and the bid can still be placed.
+13. **Given** the border of a field, in light or dark mode, **then** its contrast is at least 3:1 (WCAG 1.4.11).
 
 ## Contract
 
@@ -46,17 +50,21 @@ Not a domain change: layout and styles only.
 
 ## Plan
 
-1. **Figma first.** Catalogue, room, publish, sign-in and account at 390 px, in light and dark mode, with the components that already exist. Julián approves the frames before the code.
-2. `index.html`: `viewport-fit=cover`, and the header reserves the top safe area.
+1. **Figma first.** Catalogue, room, publish, sign-in and account at 390 px, in light and dark mode, with the components that already exist. Julián approved them on 2026-12-24: [auction room](https://www.figma.com/design/wetgByWeC7KGxq3EJp7HFD?node-id=58-6448) and [the other screens](https://www.figma.com/design/wetgByWeC7KGxq3EJp7HFD?node-id=61-7872). Criterion 10 still needs its frame. For criterion 11, the "Sold" bar with other words is enough.
+2. `index.html`: `viewport-fit=cover`, and the header reserves the top safe area. In QA the strip of GPW-218 is above the header and reserves it instead, so it is added only once.
 3. `pages/AuctionRoom.tsx` and `styles/app.css`: on phones the price, the countdown and the bid form go in a bar above the navigation. It is the same form, moved by CSS, so there is one field and one `Idempotency-Key`.
 4. Touch targets of 44 px under 768 px.
-5. Android: check the keyboard and the back button on a real phone. If the default of Capacitor is not enough, add `@capacitor/app`.
+5. `styles/tokens.css`: `--color-border-strong` has 2.6:1 in light mode and 2.5:1 in dark mode today. A new value solves it in every screen. Until then we do not say that we meet WCAG 2.2 AA.
+6. The frames are in English and the app is in Spanish, with longer texts: the bar is checked at 360 px.
+7. Android: check the keyboard and the back button on a real phone. If the default of Capacitor is not enough, add `@capacitor/app`.
 
 **Risks:** the bar can cover content, so the page reserves its height. The error of a bid needs space inside the bar. #236 changes `app.css` too: this work starts after it is merged.
 
 ## Tasks
 
-- [ ] Frames in Figma, linked here and approved
+- [x] Frames in Figma, linked here and approved
+- [ ] Frame of the bar without a connection (criterion 10)
+- [ ] Contrast of the field borders
 - [ ] Safe areas and touch targets
 - [ ] Bar of the auction room
 - [ ] Publish, sign-in and account
@@ -71,6 +79,9 @@ Not a domain change: layout and styles only.
 | 5, 6, 7 | QA APK on a real phone, with a recording | Manual |
 | 8 | Screenshots at 834 and 1440 px, before and after | E2E |
 | 9 | axe in both modes | E2E |
+| 10, 11 | Room without a connection, closing, without bids and won by another person | Unit and E2E |
+| 12 | Tab through the room at 360 px, and text at 200 % | E2E and manual |
+| 13 | Contrast test of the tokens | Unit |
 
 ## Out of scope
 
@@ -79,4 +90,4 @@ Not a domain change: layout and styles only.
 
 ## Open questions for the Product Owner
 
-- Is the bar of the auction room the change the instructor expects, together with the safe areas? Proposal: show him the Figma frames before the code.
+- None. The Product Owner confirmed on 2026-12-24 that this is the change to make. He will show the frames to the instructor, whose opinion is not recorded yet; the code does not wait for it.
