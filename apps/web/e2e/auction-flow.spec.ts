@@ -10,6 +10,15 @@ test('the health endpoint reports UP', async ({ request }) => {
   expect(await response.json()).toEqual({ status: 'UP' });
 });
 
+// GPW-200: the load balancer must see that the API of an instance is down.
+test('the health check of the load balancer fails without an API', async ({ request }) => {
+  test.skip(!process.env.E2E_BASE_URL, 'Only the web image (Nginx) has this address, not vite preview.');
+  // No API runs next to the image here. The app page with a 200 would look like a healthy instance.
+  const response = await request.get('/health/api');
+  expect(response.status()).toBe(502);
+  expect(response.headers()['x-instance']).toMatch(/^\w+/);
+});
+
 test('the web image sends a strict Content-Security-Policy', async ({ request }) => {
   test.skip(!process.env.E2E_BASE_URL, 'Only the web image (Nginx) sends the header, not vite preview.');
   for (const path of ['/subastas', '/health', '/assets/missing-chunk-0000.js']) {
