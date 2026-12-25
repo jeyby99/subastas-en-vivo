@@ -106,6 +106,9 @@ The bundle can run with its own database or with a managed one. Two environment 
 > once. Without either property the API has no database, so the deployment job stops before it changes
 > the environment.
 
+With a managed database, leave `BACKUP_TARGET` empty: the [daily copy](#database-backups-gpw-92) reads the
+`db` container, and RDS makes its own backups.
+
 ## Payments, monitoring and API docs in QA (GPW-170)
 
 The bundle passes eight more properties to the api container ([spec](../../docs/specs/GPW-170-qa-integrations.md)).
