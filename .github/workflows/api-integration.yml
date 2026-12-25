@@ -9,6 +9,7 @@ on:
     branches: [dev, test, main]
     paths:
       - 'apps/api/**'
+      - 'apps/web/**'
       - 'docs/api/postman/**'
       - 'compose.yaml'
       - 'infra/compose.local.yml'
@@ -73,6 +74,12 @@ jobs:
             --env-var baseUrl=http://localhost:8081 \
             --reporters cli,junit --reporter-junit-export newman/full-flow.xml
 
+      # GPW-236: the only step that puts the API under load. It ends in less than a minute.
+      - uses: grafana/setup-k6-action@v1
+
+      - name: Bid and read at the same time with k6
+        run: k6 run --summary-export newman/k6-auctions.json apps/web/load/k6-auctions.js
+
       - name: Show the API logs
         if: failure()
         run: docker compose -f infra/compose.local.yml logs api
@@ -84,6 +91,67 @@ jobs:
           name: newman-report
           path: newman/
           if-no-files-found: ignore
+
+      - name: Stop the stack
+        if: always()
+        run: docker compose -f infra/compose.local.yml down --volumes
+
+  # GPW-236: sign in, publish, bid, be outbid and win, in a browser, against the real API and database.
+  # The other Playwright tests use the web image of ci-cd.yml, which has sample data in the pull requests.
+  browser-flow:
+    name: Web and API - full flow in the browser (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build the API image
+        uses: docker/build-push-action@v7
+        with:
+          context: apps/api
+          tags: live-auctions-local-api
+          load: true
+          cache-from: type=gha,scope=api-image
+
+      - name: Start PostgreSQL and the API (Docker Compose)
+        run: docker compose -f infra/compose.local.yml up --no-build --detach --wait --wait-timeout 300
+
+      - name: Install dependencies and the Chromium browser
+        run: |
+          npm ci
+          npx --workspace live-auctions-web playwright install --with-deps chromium
+
+      - name: Build the web app for the real API
+        run: npm run build -w live-auctions-web
+        env:
+          VITE_API_MODE: http
+
+      # Without E2E_BASE_URL, Playwright serves that build with "vite preview", which sends /api and
+      # /ws to the API on port 8081, as Nginx does. The test waits for an auction to close.
+      - name: Run the flow on desktop and mobile viewports
+        run: npm run test:e2e -w live-auctions-web -- real-api
+        env:
+          E2E_REAL_API: 'true'
+
+      - name: Show the API logs
+        if: failure()
+        run: docker compose -f infra/compose.local.yml logs api
+
+      - name: Keep the Playwright report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: browser-flow-report
+          path: apps/web/playwright-report/
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Stop the stack
         if: always()

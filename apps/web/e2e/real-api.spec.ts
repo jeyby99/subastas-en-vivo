@@ -2,8 +2,10 @@ import type { Browser, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 
 // GPW-236: the whole flow in the browser against the real API and database. It creates its own users
-// and auction, and waits for the server to close it (about two minutes). Run it with the local stack:
-//   E2E_REAL_API=true E2E_BASE_URL=http://localhost:8080 npm run test:e2e -w live-auctions-web -- real-api
+// and auction, and waits for the server to close it (about two minutes). Run it with the API of
+// infra/compose.local.yml. CI does the same in api-integration.yml:
+//   VITE_API_MODE=http npm run build -w live-auctions-web
+//   E2E_REAL_API=true npm run test:e2e -w live-auctions-web -- real-api
 test.skip(!process.env.E2E_REAL_API, 'It needs the local stack with the real API');
 
 const run = Date.now().toString(36);

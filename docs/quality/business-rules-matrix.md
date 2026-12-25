@@ -31,6 +31,22 @@ Jira: GPW-236. Reviewed on 2026-12-24 against `dev` at `827f8fa`. The rules are 
 
 **BR-009 is protected twice.** The query asks for a closed auction and for its winning bid, and an open auction has no winning bid. Removing the first condition alone changes nothing, so no test can fail.
 
+## Main flows and the level where they are tested
+
+| Flow | API: unit and integration | Browser |
+|---|---|---|
+| Register and sign in | `RegistrationTest`, `UserServiceTest`, `AuthControllerTest`, `SignInLimitPerClientTest` | `real-api.spec.ts` |
+| Publish an auction | `NewAuctionTest`, `AuctionControllerTest` | `real-api.spec.ts` |
+| Validations of a bid | `AuctionBiddingTest`, `BidControllerTest` | `auction-flow.spec.ts`, `real-api.spec.ts` |
+| Outbid notice, without reloading | `RealtimeEventsTest` | `real-api.spec.ts` |
+| Automatic closing and a single winner | `AuctionClosingIntegrationTest`, `ClosingServiceTest` | `real-api.spec.ts`, `closed-status.spec.ts` |
+| Charge and signed webhook | `ChargeWinnerServiceTest`, `StripeWebhookIntegrationTest` | `closed-status.spec.ts`, with sample data |
+| Nothing counts twice: bid, charge and Stripe event | `BiddingRulesIntegrationTest`, `ConfirmPaymentServiceTest` | Retry of each bid in `k6-auctions.js` |
+| The seller cannot bid | `BidControllerTest`, `BiddingRulesIntegrationTest` | `real-api.spec.ts` |
+| Errors | `ApiExceptionHandlerTest`, `OpenApiContractTest` | `*.load.test.tsx` (Vitest) |
+
+**Not protected yet:** publishing the same auction twice (GPW-229).
+
 ## Rules built in part or without a test
 
 | Rule | State | Where it will be done |
@@ -64,10 +80,26 @@ Each change of the table was made alone in a copy of `apps/api`, and the whole s
 | `auction.application` (bids, closing, publishing) | 97.0 % | 93.8 % |
 | `payment.application` | 97.9 % | 83.3 % |
 
-**The whole flow in the browser.** `apps/web/e2e/real-api.spec.ts` signs in, publishes, bids, is outbid and waits for the server to close the auction, against the real API. It passed on desktop and mobile sizes on 2026-12-24, on the local stack. It is not in CI yet: the web image of the pull requests uses sample data.
+**The whole flow in the browser.** `apps/web/e2e/real-api.spec.ts` signs in, publishes, bids, is outbid and waits for the server to close the auction, against the real API. The job `browser-flow` of `api-integration.yml` runs it on desktop and mobile sizes.
+
+**Load.** `apps/web/load/k6-auctions.js` has 20 readers, and 5 buyers bidding on the same auction for 40 seconds. At the end, the price, the number of bids and every raise must agree. CI runs it against the local stack.
+
+| Run | Accepted bids | p95 of a bid | p95 of a read | Unexpected answers |
+|---|---|---|---|---|
+| Own computer, 2026-12-24 | 237, smallest raise $5 | 17 ms | 10 ms | 0 of 2,702 |
+
+This proves the rules under load. It says nothing about the speed of QA: the client, the API and the database were on the same computer. NFR-005 (1,000 bids at once) is not measured.
+
+**To run it on QA** (only on a date agreed with the team, because it writes real rows):
+
+```bash
+k6 run -e BASE_URL=https://grupo2qa.programacionwebuce.net -e QA_APPROVED=yes apps/web/load/k6-auctions.js
+```
+
+Run it before GPW-226 reaches QA. After that, all the requests of one computer share one limit, so most of them get `429`, and the script counts them in `rate_limited`.
 
 ## Still to do in GPW-236
 
-- [ ] Run the browser flow in CI, once the local stack uses the real API (pull request 234)
+- [x] Run the browser flow and the load test in CI, against the real API
 - [ ] k6 run on QA, on a date agreed with the team
 - [ ] A row here for each rule that is built from now on, with its test
