@@ -249,6 +249,20 @@ class StripeWebhookIntegrationTest {
         assertThat((String) attemptOf(winning.bid().id()).get("provider_reference")).startsWith("pi_sim_");
     }
 
+    /** BR-009: bidding is free. Even a charge asked for by mistake does nothing before the closing. */
+    @Test
+    void nobodyIsChargedWhileTheAuctionIsOpen() {
+        Auction auction = publish();
+        BidPlacement leading = bidding.place(auction.id(), createUser("Luis Buyer"),
+                new NewBid(new BigDecimal("120"), "key-1"));
+
+        chargeWinner.chargeWinner(auction.id());
+
+        assertThat(stripe.requests).isEmpty();
+        assertThat(jdbc.queryForObject("select count(*) from payment_attempts where bid_id = ?", Integer.class,
+                leading.bid().id())).isZero();
+    }
+
     @Test
     void anAuctionWithoutBidsChargesNobody() {
         Auction auction = publish();
