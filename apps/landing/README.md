@@ -47,6 +47,8 @@ To create the project again:
 2. Connect GitHub. The owner of the repository installs the *Cloudflare Workers and Pages* app and gives it access to `subastas-en-vivo` only.
 3. Select the repository, enter the settings of the table and choose **Save and Deploy**.
 
+Before that, the workflow [`landing.yml`](../../.github/workflows/landing.yml) installs, checks, tests and builds the page in every pull request that changes it. If you change `NODE_VERSION`, change it there too.
+
 The build needs no token. If a build fails, the last published version stays online. New auctions appear in the next build: push a commit, or choose **Retry deployment** in Cloudflare.
 
 ## Lighthouse
