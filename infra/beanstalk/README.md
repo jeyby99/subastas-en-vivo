@@ -187,6 +187,41 @@ on Docker Hub:
 **Roll back:** Elastic Beanstalk > Applications > live-auctions > Application versions, select an
 earlier version, **Actions > Deploy** to the environment. The database volume is kept.
 
+## Environment with two instances (GPW-200)
+
+[`create-ha-environment.sh`](create-ha-environment.sh) creates `live-auctions-qa-ha` or `live-auctions-prod-ha`:
+two instances in two zones behind an Application Load Balancer. The current environment keeps serving and
+does not change. The account owner runs it in CloudShell, in this order:
+
+1. Confirm the credit, the plan and its expiry date, and take a checked [backup](#database-backups-gpw-92).
+2. Deploy a version that answers `/health/api` and set `COMPOSE_PROFILES=local-db` in the current environment.
+3. Run `create-data-services.sh`, which creates the shared database.
+4. Create the environment:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/infra/beanstalk/create-ha-environment.sh
+bash create-ha-environment.sh qa            # what is missing and the cost; creates nothing
+bash create-ha-environment.sh qa --apply    # creates it, 10 to 15 minutes
+```
+
+It prints the record that the instructor adds to Cloudflare to validate the certificate. When it is issued,
+run the last command again: it adds HTTPS to the load balancer.
+
+- **Keys:** the new environment gets the properties of the current one, without printing them. Only the
+  ones of the database change.
+- **Its own role:** `live-auctions-qa-server` or `live-auctions-prod-server`, also as instance profile. Its
+  servers can add backups only in the folder of their environment, and cannot replace the versions that
+  Beanstalk deploys. The current environments still share `aws-elasticbeanstalk-ec2-role`, which can write in
+  both folders, so PROD is separate from QA only when the current ones are terminated.
+- **Not public yet.** Its database is empty until the data is copied, and the domain still points to the
+  current environment. Its own address has no HTTPS: sign in there only with test accounts.
+- **Before the domain moves** to it, three things that are not in this script must be ready:
+  - Live events shared through Valkey. Without them, a buyer connected to one instance does not see the
+    bids that the other one accepts.
+  - The load balancer among the servers that Nginx trusts for the address of the visitor (GPW-226).
+    Without it, visitors share the limit of sign-in attempts again.
+  - `ci-cd.yml` deploying to this environment.
+
 ## Database backups (GPW-92)
 
 Every day at 03:00 (Ecuador) the server copies its database with `pg_dump` to a private S3 bucket,
@@ -282,6 +317,7 @@ owner if a month goes over USD 50.
    the versions), and empty and delete the versions bucket if nothing else uses it.
 3. **IAM > Roles**: delete `live-auctions-prod-deploy`; on `live-auctions-web-qa-deploy`, detach
    `AdministratorAccess-AWSElasticBeanstalk` and delete the inline policy `only-own-beanstalk-environment`.
+   Of the environments with two instances, delete `live-auctions-qa-server` and `live-auctions-prod-server`.
 4. In `ci-cd.yml`, remove the job of the terminated environment, or it fails on the next push. The
    GitHub release of that environment (`release-apps`) depends on it.
 5. If the CloudFront distribution stays and QA is terminated, point its `/api/*` and `/ws*` behaviors
