@@ -699,6 +699,10 @@ jobs:
 
       - uses: ./.github/actions/start-web-container
 
+      # GPW-226: the sign-in limit must count each visitor, not the server of Cloudflare or CloudFront.
+      - name: Check the visitor address that the API gets
+        run: bash scripts/check-client-address.sh live-auctions-web:ci
+
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
