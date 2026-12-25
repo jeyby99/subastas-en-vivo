@@ -135,3 +135,4 @@ Changes to an auction and its bids go through the aggregate, inside one transact
 | GPW-167 | [Turn on Swagger UI in PROD behind its own login](GPW-167-swagger-prod-login.md) | Joel Paredes | Approved |
 | GPW-196 | [Run QA and PROD in the team AWS account with a fixed IP each](GPW-196-qa-prod-fixed-ip.md) | Jhon Avila | Approved |
 | GPW-197 | [Show the app version on screen in the web, Android and Windows apps](GPW-197-app-version.md) | Jhon Avila | Draft |
+| GPW-234 | [Mock server and mock data from the OpenAPI contract](GPW-234-mock-server.md) | Julián Guevara | Draft |
