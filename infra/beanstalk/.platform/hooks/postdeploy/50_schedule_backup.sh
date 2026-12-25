@@ -1,9 +1,14 @@
 #!/usr/bin/env bash
 # Beanstalk runs this on the server, as root, after each deployment. It installs the daily database
-# backup (GPW-92) as a systemd timer, at 03:00 in Ecuador (08:00 UTC).
+# backup (GPW-92) as a systemd timer, at 03:00 in Ecuador (08:00 UTC), and the tools that move the data
+# to a managed database (GPW-200).
 set -euo pipefail
 
-install -m 755 "$(dirname "$0")/../../bin/backup-database.sh" /usr/local/bin/backup-database
+bin=$(dirname "$0")/../../bin
+for name in backup-database restore-database count-rows; do
+  install -m 755 "$bin/$name.sh" "/usr/local/bin/$name"
+done
+install -m 644 "$bin/database-client.sh" /usr/local/bin/database-client.sh
 
 cat > /etc/systemd/system/backup-database.service <<'UNIT'
 [Unit]

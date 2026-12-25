@@ -196,6 +196,10 @@ jobs:
       - name: Check the database backup and its restore
         run: bash scripts/check-database-backup.sh
 
+      # GPW-200: the move to a managed database and back, with two temporary databases.
+      - name: Check the copy of the data between two databases
+        run: bash scripts/check-database-copy.sh
+
   sonarcloud:
     name: SonarCloud analysis
     needs: web-unit-tests
