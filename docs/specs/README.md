@@ -139,3 +139,4 @@ Changes to an auction and its bids go through the aggregate, inside one transact
 | GPW-197 | [Show the app version on screen in the web, Android and Windows apps](GPW-197-app-version.md) | Jhon Avila | Draft |
 | GPW-221 | [Installers of the desktop app for Windows and macOS](GPW-221-desktop-installers.md) | Joel Paredes | Draft |
 | GPW-234 | [Mock server and mock data from the OpenAPI contract](GPW-234-mock-server.md) | Julián Guevara | Approved |
+| GPW-237 | [Register and verify the buyer's card with Stripe, in test mode](GPW-237-stripe-card.md) | Julián Guevara | Draft |
