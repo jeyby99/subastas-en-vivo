@@ -158,6 +158,12 @@ jobs:
           java-version: 17
           cache: maven
 
+      # Only the download is tried again, never the tests: a test that fails once must be seen.
+      - name: Download the libraries (three tries)
+        if: steps.api.outputs.present == 'true'
+        working-directory: apps/api
+        run: sh scripts/download-dependencies.sh
+
       - name: Build and run unit and integration tests
         if: steps.api.outputs.present == 'true'
         working-directory: apps/api
@@ -184,6 +190,10 @@ jobs:
 
       - name: Check the Compose file of QA and PROD
         run: bash scripts/check-beanstalk-bundle.sh
+
+      # GPW-92: the daily backup and its restore, with a temporary database and without AWS.
+      - name: Check the database backup and its restore
+        run: bash scripts/check-database-backup.sh
 
   sonarcloud:
     name: SonarCloud analysis
