@@ -91,6 +91,24 @@ Git, in GitHub or in any log. The CI jobs only change the version, so they never
 To read or change them: **Elastic Beanstalk > Environments > (environment) > Configuration >
 Updates, monitoring, and logging > Environment properties**.
 
+## Database (GPW-200)
+
+The bundle can run with its own database or with a managed one. Two environment properties decide it:
+
+| Environment | `COMPOSE_PROFILES` | `SPRING_DATASOURCE_URL` | Database |
+|---|---|---|---|
+| Single instance (QA and PROD today) | `local-db` | not set | The `db` container and its volume, as always |
+| Load balanced (planned in GPW-199) | not set | `jdbc:postgresql://<address>:5432/live_auctions` | Amazon RDS, shared by the instances |
+
+> [!IMPORTANT]
+> **Order.** Set `COMPOSE_PROFILES=local-db` in QA and in PROD **before** this version of the bundle
+> reaches each one: run `create-environment.sh qa` (or `prod`) again, which sets it and restarts the API
+> once. Without either property the API has no database, so the deployment job stops before it changes
+> the environment.
+
+With a managed database, leave `BACKUP_TARGET` empty: the [daily copy](#database-backups-gpw-92) reads the
+`db` container, and RDS makes its own backups.
+
 ## Payments, monitoring and API docs in QA (GPW-170)
 
 The bundle passes eight more properties to the api container ([spec](../../docs/specs/GPW-170-qa-integrations.md)).
@@ -169,7 +187,8 @@ To turn one feature off in QA without a new version, clear its property: empty `
    allowed origins of the API, and creates the GitHub deploy role of the environment,
    which can only deploy that environment.
 
-Running it again on an existing environment only refreshes the allowed origins and the deploy role.
+Running it again on an existing environment only refreshes the allowed origins, the
+[local database](#database-gpw-200) property and the deploy role.
 
 ## Deploy
 
@@ -180,7 +199,8 @@ on Docker Hub:
    the push changed nothing in the API, the API keeps the environment tag (`qa` or `prod`).
 2. Gets temporary AWS credentials through OIDC (no AWS keys in GitHub). The trust policy of each role
    accepts GitHub's immutable subject; see [Deployment (CI)](../aws/cloudfront/README.md#deployment-ci).
-3. Uploads the zip, creates the application version and switches the environment to it.
+3. Stops if the environment has no [database](#database-gpw-200) property. Then uploads the zip,
+   creates the application version and switches the environment to it.
 4. Fails if Beanstalk rolled back to the previous version, then checks `/health` and `/api/auctions`
    on the fixed IP.
 

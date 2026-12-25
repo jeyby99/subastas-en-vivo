@@ -105,6 +105,20 @@ jobs:
           role-session-name: gh-${{ github.run_id }}
           aws-region: ${{ env.AWS_REGION }}
 
+      # GPW-200: the db container runs only with COMPOSE_PROFILES=local-db. An environment with neither
+      # that nor a managed database would lose its database with this version, so stop before changing
+      # it. The query returns a count: the values, which include secrets, are never printed.
+      - name: Check that the environment has a database
+        run: |
+          found=$(aws elasticbeanstalk describe-configuration-settings --application-name "$APPLICATION" \
+            --environment-name "$BEANSTALK_ENVIRONMENT" --output text --query "length(ConfigurationSettings[0].OptionSettings[?
+              Namespace=='aws:elasticbeanstalk:application:environment' && Value &&
+              (OptionName=='SPRING_DATASOURCE_URL' || (OptionName=='COMPOSE_PROFILES' && Value=='local-db'))])")
+          if [ "$found" = 0 ]; then
+            echo "::error::$BEANSTALK_ENVIRONMENT has no COMPOSE_PROFILES=local-db and no SPRING_DATASOURCE_URL. Nothing changed. See infra/beanstalk/README.md, Database."
+            exit 1
+          fi
+
       - name: Upload the version and switch the environment to it
         env:
           LABEL: ${{ steps.bundle.outputs.label }}
