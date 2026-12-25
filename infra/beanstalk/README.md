@@ -76,6 +76,10 @@ and its Cloudflare zone.
   - Use `https://` in every tool (Postman, Site24x7). A `POST` to `http://` also gets the redirect, and
     most clients repeat it as `GET`.
   - A browser remembers HSTS for one year, so the domains cannot go back to plain HTTP during the course.
+- **Each visitor counts on their own (GPW-226).** The sign-in limit is per address. Nginx takes the address
+  of the visitor from `X-Forwarded-For` when the request comes from a server of Cloudflare or CloudFront,
+  listed in `apps/web/nginx/real-ip-ranges.conf`. The workflow *Real IP ranges* fails on the first day of
+  a month if the lists changed: run `bash infra/nginx/update-real-ip-ranges.sh` and open a pull request.
 
 The fixed IPs still answer, for checks without Cloudflare. They go away with the load balancer of
 GPW-200. An Elastic IP stays while the environment exists, also across new versions and restarts. It changes
