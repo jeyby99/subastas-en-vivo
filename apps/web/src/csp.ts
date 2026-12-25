@@ -25,8 +25,8 @@ export function appContentSecurityPolicy(apiBaseUrl?: string): string {
   return [
     "default-src 'self'",
     "script-src 'self'",
-    "style-src 'self' https://fonts.googleapis.com",
-    "font-src 'self' https://fonts.gstatic.com",
+    "style-src 'self'",
+    "font-src 'self'",
     "img-src 'self' data:",
     `connect-src ${connect.join(' ')}`,
     "manifest-src 'self'",

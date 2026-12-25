@@ -39,7 +39,7 @@
   --radius-full: 999px;
 
 
-  --font: 'Plus Jakarta Sans', 'Segoe UI', system-ui, sans-serif;
+  --font: 'Plus Jakarta Sans Variable', 'Segoe UI', system-ui, sans-serif;
 
   /* Product thumb gradients per category (Organisms / Product Thumb). */
   --thumb-cameras: linear-gradient(135deg, #3b5bff 0%, #8a5cff 100%);
