@@ -1,12 +1,12 @@
 # ADR-0007: CQRS with a PostgreSQL read replica and a Valkey cache
 
 - **Jira:** GPW-227 (spec: [`GPW-227-cqrs-read-database.md`](../../specs/GPW-227-cqrs-read-database.md)), GPW-148
-- **Status:** Proposed. Waiting for the review of Joel and the approval of the Product Owner.
+- **Status:** Accepted by the Product Owner (Julián Guevara, 2026-12-24), after the review of Joel. The instructor still has to confirm that a read replica counts as the separate read database.
 - **Date:** 2026-12-22
 
 ## Context
 
-The instructor asked for CQRS for high demand: the database divided in two, one of them for reading, and a cache database. The API is hexagonal (ADR-0003): use cases depend on ports, and the persistence adapters use JPA on one PostgreSQL. Bids lock the auction row on that database (ADR-0002), and that rule cannot read data that may be behind. Most of the traffic of a live auction is reads, and every bid makes each connected client read the auction again. High availability (ADR-0006) already brings Amazon RDS and a Valkey node per environment. The team has about two weeks and limited AWS credits.
+The instructor asked for CQRS for high demand: the database divided in two, one of them for reading, and a cache database. The API is hexagonal (ADR-0003): use cases depend on ports, and the persistence adapters use JPA on one PostgreSQL. Bids lock the auction row on that database (ADR-0002), and that rule cannot read data that may be behind. Most of the traffic of a live auction is reads (the catalogue, the room, the bid history), and each bid reaches every connected client as a STOMP event. The web updates the auction and its bids from that event; it reads them again only after a status change or a reconnection. High availability (ADR-0006) already brings Amazon RDS and a Valkey node per environment. The team has about two weeks and limited AWS credits.
 
 ## Options
 
@@ -30,9 +30,11 @@ Option B is real CQRS with a different read model, but it adds the most code and
 - The application layer has separate command and query services and ports; ArchUnit (GPW-228) checks that a command never uses the query port and the other way round.
 - Queries can be behind the primary for a moment. Commands answer with the state they wrote, the web keeps the higher `version`, and bids never read the replica, so no rule depends on the replica. Reads that follow a write (the confirmation of a new auction, the payment status event, a query during the few seconds after a change) go to the primary, so the delay is not visible.
 - The cache is cleared before the event is sent, and a short fresh mark keeps a change from being cached again from a replica that is still behind.
+- With Valkey stopped, queries read the primary, because the fresh mark cannot be checked without it.
 - The replica and Valkey are left out of the health check: if either stops, the API keeps answering from the primary and the load balancer keeps the instances.
 - A second data source in the API, declared by hand with the primary as `@Primary`, a replica container in the local stack, and one more RDS instance per environment (GPW-199).
 - New auctions clear the cache through the call that GPW-229 adds (`AuctionEvents.auctionPublished`).
+- No claim about speed is made until k6 measures the API before and after (criterion 10 of the spec).
 - If the read model must change shape later (for example, a document per auction for the catalogue), option B can be added behind the same `AuctionQueries` port without touching the commands.
 
 ## Evidence
