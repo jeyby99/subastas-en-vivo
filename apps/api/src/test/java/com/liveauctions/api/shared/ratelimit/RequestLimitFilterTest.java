@@ -38,6 +38,7 @@ class RequestLimitFilterTest {
     };
 
     private final RequestLimitFilter filter = new RequestLimitFilter(new InMemoryRequestCounter(), clock, 10, 10, 100);
+    private MockHttpServletRequest lastRequest;
 
     @AfterEach
     void signOut() {
@@ -46,6 +47,7 @@ class RequestLimitFilterTest {
 
     private MockHttpServletResponse send(String method, String path, String host) throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest(method, path);
+        lastRequest = request;
         request.setRemoteAddr(host);
         MockHttpServletResponse response = new MockHttpServletResponse();
         MockFilterChain chain = new MockFilterChain();
@@ -100,6 +102,7 @@ class RequestLimitFilterTest {
         }
 
         assertThat(send("POST", "/api/auctions/a1/bids", "192.0.2.9").getStatus()).isEqualTo(429);
+        assertThat(lastRequest.getAttribute(RequestLimitFilter.GROUP_ATTRIBUTE)).isEqualTo("bids");
     }
 
     @Test
@@ -108,6 +111,7 @@ class RequestLimitFilterTest {
             assertThat(send("GET", "/api/auctions/a1/bids", "203.0.113.7").getStatus()).isEqualTo(200);
         }
         assertThat(send("GET", "/api/auctions", "203.0.113.7").getStatus()).isEqualTo(429);
+        assertThat(lastRequest.getAttribute(RequestLimitFilter.GROUP_ATTRIBUTE)).isEqualTo("reads");
 
         for (int i = 0; i < 20; i++) {
             assertThat(send("POST", "/api/webhooks/stripe", "203.0.113.7").getStatus()).isEqualTo(200);
