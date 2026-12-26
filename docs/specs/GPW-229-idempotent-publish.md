@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Steven (Tech Lead + Backend) |
 | Reviewer | Joel (Scrum Master + DevOps) |
-| Approved by (Product Owner) and date | |
+| Approved by (Product Owner) and date | Julián Guevara, 2026-12-24 |
 | Jira | GPW-229 |
 | Requirements | Instructor's feedback of 2026-12-22 (the API must be idempotent); ADR-0002 |
 
@@ -22,13 +22,13 @@ Bids are idempotent: the client sends an `Idempotency-Key` header, and a repeat 
 
 ## Decisions
 
-1. **Publish:** `POST /api/auctions` accepts the `Idempotency-Key` header (1 to 100 characters). The first request answers `201`; a repeat by the same seller with the same data answers `200` with the same auction and publishes no event. A request **without** the header is still accepted, because the Android and Windows builds already installed do not send it; the web and new builds always send it.
+1. **Publish:** `POST /api/auctions` accepts the `Idempotency-Key` header (1 to 100 characters). The first request answers `201`; a repeat by the same seller with the same data answers `200` with the same auction and publishes no event. A request **without** the header is still accepted, because the Android and Windows builds already installed do not send it; the web and new builds always send it. Such a request is **not** protected: each one creates an auction, and `docs/api/openapi.yaml` says so, so nobody reads "publishing is idempotent" as true for every request.
 2. **Storage:** migration `V4` (or the next free number when the code is written) adds `idempotency_key` and `request_fingerprint` to `items`, with a unique key on `(seller_id, idempotency_key)` (PostgreSQL allows many rows without a key). The fingerprint is the SHA-256 of the normalized request (title, description, category, image, prices, closing time).
 3. **Order of the checks:** the service looks for the key of the seller **first**, before any rule that depends on the time. A replay that arrives after `closesAt`, or when the closing time is less than a minute away, still returns the first auction instead of `400 VALIDATION_ERROR`.
-4. **Simultaneous requests:** both try to insert. The second insert waits on the unique index until the first transaction ends; then it fails with a unique violation. In PostgreSQL that violation cancels the whole transaction, so the auction of that key is read in a **new** transaction, outside the one of `create`, and answered as a replay.
+4. **Simultaneous requests:** a publish with a key locks the row of its seller (`SELECT ... FOR UPDATE`) and looks for the key in the same transaction, so a second request with the same key waits until the first one ends and then finds its auction. It compares the fingerprint **first**: the same data is answered as a replay (`200`), other data gets `409 IDEMPOTENCY_KEY_REUSED`, so a request never receives a `200` for data that it did not send. The unique key of decision 2 stays as a backstop. This replaces the first idea of catching the unique violation, which cancels the whole transaction in PostgreSQL and needs a second one.
 5. **Key reuse:** the same key with different data answers `409` with a new code, `IDEMPOTENCY_KEY_REUSED`, and changes nothing. The same rule now applies to bids: today a repeat with another amount silently returns the first bid; after this task it gets `409 IDEMPOTENCY_KEY_REUSED`. The bid compares its amount with `compareTo`, because `105` and `105.00` are the same amount but not `equals`; it needs no new column.
 6. **How long a key lives:** as long as the auction or bid. Keys are scoped to one seller or buyer, so two people can use the same value.
-7. **Web:** the same rule as the bid form (`keyFor` in `AuctionRoom.tsx`). The key is kept while there is no contract error, so a retry after a network failure, a timeout, a `502` or a `504` (the auction may already be saved) reuses it. It is renewed after a success, after a contract error (`ApiError`: the server answered and saved nothing), and when the data of the form changes, so correcting the title after a timeout does not answer `409`. The mock API of the web checks the key too, so both modes behave the same.
+7. **Web:** the key is renewed only after a success, when the data of the form changes (so correcting the title after a timeout does not answer `409`), or after an error about the data (`VALIDATION_ERROR`, `IDEMPOTENCY_KEY_REUSED`). Every other failure keeps it: a network failure, a timeout, a `502` or a `504`, and also a `429 TOO_MANY_REQUESTS` (GPW-226) or a `401`. Those answers say nothing about an earlier try, which may already be saved, so a new key could publish the same item twice. The mock API of the web checks the key too, so both modes behave the same.
 8. **The `created` event:** today `AuctionEvents` has only `bidAccepted` and `auctionClosed`, and `asyncapi.yaml` has no `created` message. This task adds `auctionPublished(Auction)` to the port, called after the commit of a first publish and never for a replay. Its STOMP adapter sends nothing for now: the web subscribes only to the topics of one auction while a room is open, so a message on a list topic would reach no one, and `asyncapi.yaml` stays as it is. GPW-227 uses the call to clear the cached lists.
 9. **Charges and webhooks:** no change in behaviour; this task adds the tests that prove it and the table below to `docs/api/openapi.yaml`.
 
@@ -41,8 +41,8 @@ Bids are idempotent: the client sends an `Idempotency-Key` header, and a repeat 
 
 ## Acceptance criteria
 
-1. **Given** the same publication sent twice with one key, even at the same time, **then** one auction exists, both answers show it (`201` and `200`), and `auctionPublished` is called once.
-2. **Given** a repeat of a publication after a `502`, or after its closing time, **then** the answer is `200` with the first auction.
+1. **Given** the same publication sent twice with one key, even at the same time, **then** one auction exists, both answers show it (`201` and `200`), and `auctionPublished` is called once; **given** one key with different data at the same time, **then** one answer is `201` and the other `409 IDEMPOTENCY_KEY_REUSED`.
+2. **Given** a repeat of a publication after a `502`, or after its closing time, **then** the answer is `200` with the first auction; **given** a `502`, then a `429`, then a success in the web, **then** all three tries send the same key.
 3. **Given** the same key with a different title, **then** the answer is `409 IDEMPOTENCY_KEY_REUSED` and no auction is created.
 4. **Given** a publication without the header, **then** it works as today.
 5. **Given** the same bid twice, even at the same time, **then** one bid exists and one `BidAccepted` event goes out; **given** the same key with another amount, **then** `409 IDEMPOTENCY_KEY_REUSED`; **given** `105` and then `105.00` with one key, **then** `200` with the first bid.
@@ -65,7 +65,7 @@ Bids are idempotent: the client sends an `Idempotency-Key` header, and a repeat 
 ## Plan
 
 - `NewAuction` gets the key and its fingerprint; `PublishAuctionUseCase` returns whether it was a replay, like `BidPlacement`.
-- `AuctionService.publish` looks for the key before `requireClosingAfter`; `AuctionPersistenceAdapter.create` inserts with the key, and on a unique violation the service reads the first auction in a new transaction; `V4__auction_idempotency.sql` or the next free number.
+- `AuctionService.publish` looks for the key before `requireClosingAfter`; `AuctionPersistenceAdapter` locks the seller and looks for the key in the same transaction, then inserts with the key; `V4__auction_idempotency.sql` or the next free number.
 - `BiddingService.placeLocked` compares the amount of the replayed bid.
 - Tests: two threads publishing with one key on PostgreSQL (Testcontainers), the bid case, a fake payment provider that receives two charges, and the webhook twice.
 
@@ -81,7 +81,7 @@ Bids are idempotent: the client sends an `Idempotency-Key` header, and a repeat 
 | Criterion | How it is verified | Type |
 |---|---|---|
 | 1, 3, 4 | Integration tests with two threads and one key on PostgreSQL | Integration |
-| 2 | Integration test with a clock after `closesAt`; web test of a retry after `502` that sends the same key | Integration and unit |
+| 2 | Integration test with a clock after `closesAt`; web test of `502`, then `429`, then success with the same key | Integration and unit |
 | 5 | Integration test with two threads, one with another amount, and one with `105` and `105.00` | Integration |
 | 6 | Test of `ChargeWinnerService` with a fake provider that records the key | Unit |
 | 7 | Webhook controller test with the same signed event twice | Integration |
@@ -94,4 +94,4 @@ Bids are idempotent: the client sends an `Idempotency-Key` header, and a repeat 
 
 ## Open questions for the Product Owner
 
-1. Is changing the bid answer for a reused key with another amount (from `200` to `409`) acceptable? The web always sends a new key for a new amount, so it does not see the change.
+1. Is changing the bid answer for a reused key with another amount (from `200` to `409`) acceptable? The web always sends a new key for a new amount, so it does not see the change. **Answered by the Product Owner on 2026-12-24: accepted.**
