@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Steven (Tech Lead + Backend) |
 | Reviewer | Joel (Scrum Master + DevOps) |
-| Approved by (Product Owner) and date | |
+| Approved by (Product Owner) and date | Julián Guevara, 2026-12-24 (the split of decision 1 is pending confirmation of the instructor) |
 | Jira | GPW-226; story GPW-79 (US-21) |
 | Requirements | Instructor's feedback of 2026-12-22 (10 requests a minute per host); FR-024, NFR-016, PO-10 (GPW-79) |
 | Depends on | [GPW-199](GPW-199-high-availability.md), points 4 and 9 (client IP behind the gateway, shared counters in Valkey) |
@@ -18,7 +18,7 @@ The instructor asked for a limit of 10 requests a minute per host. Today the API
 
 - **Bounded context:** shared infrastructure in front of Accounts, Catalog and Bidding. The limit is not a business rule of the aggregates: it rejects a request before any use case runs.
 - **Invariants this task must protect:** within one fixed minute, one host gets at most 10 writes and 100 reads processed, and one user at most 10 bids; the count is the same whichever instance receives the request; a rejected request changes no data.
-- **Domain events:** none. Each rejection is a log line (and the input of the unusual-activity alert of GPW-79).
+- **Domain events:** none. Each rejection is the `RATE_LIMITED` line of GPW-127 (and the input of the unusual-activity alert of GPW-79).
 - **New terms:** *host* (the client IP that the API trusts, as decided in GPW-199), *request group* (writes, bids, reads), *window* (one fixed minute per counter).
 
 ## Decisions
@@ -41,10 +41,10 @@ The instructor asked for a limit of 10 requests a minute per host. Today the API
   - Without the Nginx fix, the limit stays off (`app.rate-limit.enabled=false`) in QA and PROD.
 - **Counters:** a port `RequestCounter` with two adapters. In memory by default (local runs and tests), keyed by minute: when a new minute starts it drops the counters of the previous minutes, so the map does not grow with every new address; in Valkey when the environment has its address (GPW-199), so two instances share the count. If Valkey does not answer, the API counts in memory and logs a warning instead of rejecting every request. QA and PROD must use the Valkey adapter **before** they run two instances, or each instance would allow 10.
 - **Configuration:** `app.rate-limit.writes-per-host`, `app.rate-limit.bids-per-user`, `app.rate-limit.reads-per-host` and `app.rate-limit.enabled`, with the values above as defaults, read from `APP_RATE_LIMIT_*` variables. CI turns the limit off for its own Newman, Playwright and k6 runs (k6 of GPW-227 sends far more than 100 reads from one address).
-- **Our Postman collections in QA.** `full-flow` sends 11 writes and `live-auctions` 16 (the webhook is not counted), all from one computer in a few seconds, so in QA they would get `429` from the 11th write. QA keeps the limit of 10, so the instructor sees it work, and the collections are run with a delay of 6.5 s between requests: Postman's *Delay* field or `newman run --delay-request 6500`. That takes about 75 s for `full-flow` and 2 minutes for `live-auctions`. The README of the collections and the description of each collection say so.
-- **A classroom behind one IP.** Every student of the lab goes out through the same public address, so 10 writes a minute is shared by the whole room. Reads are shared too: opening a room takes 4 reads, so 25 students behind one address use the 100 reads of a minute. For the demo the team raises **both** `APP_RATE_LIMIT_WRITES_PER_HOST` and `APP_RATE_LIMIT_READS_PER_HOST` in QA for the session (for example 300 and 3000), sets them back after it, and records both changes in the release checklist. The instructor's own computer is one host and sees the limit as asked.
+- **Our Postman collections in QA.** `full-flow` sends 11 writes and `live-auctions` 16 (the webhook is not counted), all from one computer in a few seconds, so in QA they would get `429` from the 11th write. QA keeps the limit of 10, so the instructor sees it work, and the collections are run with a delay of 6.5 s between requests: Postman's *Delay* field or `newman run --delay-request 6500`. That takes about 2 minutes for `full-flow` and 3 to 4 minutes for `live-auctions`. The README of the collections and the description of each collection say so.
+- **A classroom behind one IP.** Every student of the lab goes out through the same public address, so 10 writes a minute is shared by the whole room. Reads are shared too: opening a room takes 4 reads, so 25 students behind one address use the 100 reads of a minute. For the demo the team raises **both** `APP_RATE_LIMIT_WRITES_PER_HOST` and `APP_RATE_LIMIT_READS_PER_HOST` in QA for the session (for example 300 and 3000), sets them back the same day, and records both changes in the release checklist. This is done only in QA, and the `429` is shown **before** the limits are raised, so the demo proves the requirement (Product Owner, 2026-12-24). The instructor's own computer is one host and sees the limit as asked.
 - **Web, Android and Windows:** the message for `TOO_MANY_REQUESTS` says how many seconds to wait, read from `params.retryAfterSeconds`. `Retry-After` is also added to `exposedHeaders` in `CorsConfiguration`, because the Android and Windows apps call the API from another origin and cannot read a header that is not exposed. The API Gateway can also answer `429` when its stage throttling (50/s) is reached; that answer has no `code`, so the clients show the same message for any `429`.
-- **Log:** each rejection writes one `WARN` line with the group, the host, the user id if any and the path, without the request body.
+- **Log:** the application log never has the IP, because it is personal data (GPW-127); the access log of Nginx already has it. The filter of GPW-127 writes one `RATE_LIMITED` line for every `429`, with the path and the user id if any, and this task only adds the request group (`limit`: writes, bids or reads) to that line. The filter writes no line of its own.
 
 ## Acceptance criteria
 
@@ -54,7 +54,7 @@ The instructor asked for a limit of 10 requests a minute per host. Today the API
 4. **Given** 100 reads in one minute from one host, **when** the 101st arrives, **then** it gets `429`; the Stripe webhook and the health checks are never limited.
 5. **Given** two instances sharing Valkey, **when** a host sends 6 writes to each, **then** the 11th and 12th are rejected.
 6. **Given** Valkey is down, **then** the API keeps answering and counts per instance.
-7. **Given** a `429`, **then** the web shows how many seconds to wait, and a log line records the rejection.
+7. **Given** a `429`, **then** the web shows how many seconds to wait, the `RATE_LIMITED` line records the request group without the IP, and the web keeps the key of a publication, because the `429` says nothing about an earlier try (GPW-229).
 8. **Given** `docs/api/openapi.yaml`, **then** every limited operation lists `429`, the error code and the `Retry-After` header, and Postman documents it.
 9. **Given** two users who reach QA through the course domain from two different addresses, **then** each one has their own 10 writes, even when Cloudflare forwards both through the same server; **given** a request that writes a false address at the start of `X-Forwarded-For`, **then** that address is not used.
 10. **Given** the two Postman collections run against QA with the documented delay, **then** no request gets `429`.
@@ -93,9 +93,9 @@ The instructor asked for a limit of 10 requests a minute per host. Today the API
 | 1, 2, 3, 4 | MockMvc tests with a fixed clock and a limit of 10: the 11th write, another host, the next minute, the 11th bid from two hosts, the 101st read, the webhook; a unit test that the in-memory counters of past minutes are dropped | Integration and unit |
 | 5 | Two application contexts on one Valkey (Testcontainers) | Integration |
 | 6 | Valkey adapter test with the server stopped | Integration |
-| 7 | Web unit test of the message; the log line checked in the filter test | Unit |
+| 7 | Web unit test of the message; the group of the `RATE_LIMITED` line and the absence of the IP in `SecurityEventLogTest`; the kept publish key in the web test of GPW-229 | Unit and integration |
 | 8 | `OpenApiContractTest`; Postman example | Integration |
-| 9 | Test of the Nginx configuration in Docker with a fake Cloudflare address in front and a false first `X-Forwarded-For`; then a request to QA through the domain from two networks (phone data and Wi-Fi), whose log lines show two different hosts | Integration and manual |
+| 9 | Test of the Nginx configuration in Docker with a fake Cloudflare address in front and a false first `X-Forwarded-For`; then a request to QA through the domain from two networks (phone data and Wi-Fi), whose lines in the Nginx access log show two different addresses | Integration and manual |
 | 10 | Both collections with Newman and `--delay-request 6500` against QA, recorded in the release checklist | Manual |
 
 ## Out of scope
@@ -106,5 +106,5 @@ The instructor asked for a limit of 10 requests a minute per host. Today the API
 
 ## Open questions for the Product Owner
 
-1. Is the split in writes (10), bids per user (10) and reads (100) what the instructor expects, or must every request count against 10? Julián confirms it with him.
-2. Is raising the write and read limits in QA during the classroom demo acceptable, as long as the checklist records both changes?
+1. Is the split in writes (10), bids per user (10) and reads (100) what the instructor expects, or must every request count against 10? **Accepted by the Product Owner on 2026-12-24 as the product rule; pending confirmation of the instructor.** It is not the instructor's decision until he answers. If he wants the literal rule, QA shows it by changing `APP_RATE_LIMIT_READS_PER_HOST`, without new code.
+2. Is raising the write and read limits in QA during the classroom demo acceptable, as long as the checklist records both changes? **Answered on 2026-12-24: yes, only in QA, back the same day, both changes in the checklist, and the `429` shown first.**
