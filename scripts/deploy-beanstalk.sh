@@ -31,11 +31,11 @@ echo "Running $running, health $health"
 versions=
 for try in 1 2 3 4 5 6; do # the health report arrives a few seconds later
   versions=$(aws elasticbeanstalk describe-instances-health --environment-name "$BEANSTALK_ENVIRONMENT" \
-    --attribute-names Deployment --query 'InstanceHealthList[].Deployment.VersionLabel' --output text | xargs -n 1 | sort -u)
+    --attribute-names Deployment --query "InstanceHealthList[].[Deployment.VersionLabel || 'unknown']" --output text | xargs -n 1 | sort -u)
   [ "$versions" != "$LABEL" ] || break
   sleep "${CHECK_SECONDS:-10}"
 done
-if [ -z "$versions" ]; then
+if [ -z "$versions" ] || [ "$versions" = unknown ]; then
   echo "::warning::Beanstalk does not say which version each server runs."
 elif [ "$versions" != "$LABEL" ]; then
   fail "Not every server runs $LABEL: $(xargs <<< "$versions"). See the events in the console."

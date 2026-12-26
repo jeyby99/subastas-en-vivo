@@ -25,7 +25,8 @@ case "$1 $2" in
       *EndpointURL*) echo 203.0.113.10 ;;
       *) echo Ready ;;
     esac ;;
-  "elasticbeanstalk describe-instances-health") cat instances ;;
+  "elasticbeanstalk describe-instances-health") # AWS leaves out an empty value, unless the query replaces it
+    case "$*" in *"|| 'unknown'"*) cat instances ;; *) sed 's/unknown//g' instances ;; esac ;;
   "elasticbeanstalk describe-application"*) echo exists ;;
   "sts get-caller-identity") echo 123 ;;
   "iam put-role-policy") while [ "$1" != --policy-document ]; do shift; done; echo "$2" > policy ;;
@@ -83,6 +84,13 @@ if deploy; then fail "A version that Beanstalk undid must fail"; fi
 new_case
 printf 'v2\tv1\n' > "$PRETEND_AWS/instances"
 if deploy; then fail "One server with the old version must fail"; fi
+new_case
+printf 'v2\tunknown\n' > "$PRETEND_AWS/instances"
+if deploy; then fail "One server that does not say its version must fail"; fi
+new_case
+printf 'unknown\tunknown\n' > "$PRETEND_AWS/instances"
+deploy || fail "Without the versions of the servers it only warns"
+grep -q "::warning::" "$work/output" || fail "It must warn that it does not know the versions"
 new_case
 echo '{"status":"DOWN"}' > "$PRETEND_AWS/health"
 if deploy APP_DOMAIN=qa.example; then fail "An API without its database must fail"; fi
