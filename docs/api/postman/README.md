@@ -75,6 +75,8 @@ npx newman run docs/api/postman/live-auctions.postman_collection.json \
 
 Against QA, use `--environment docs/api/postman/qa.postman_environment.json`.
 
+**Request limits in QA and PROD (GPW-226).** The API accepts 10 writes a minute from one address (sign-up, sign-in, publish and bid together) and answers `429 TOO_MANY_REQUESTS` with `Retry-After` after that. Both collections send more writes than that in a few seconds, so against QA add a delay of 6.5 s between requests: the *Delay* field of the Postman runner, or `--delay-request 6500` with Newman. That takes about 75 seconds for the full flow and 2 minutes for this collection. The local stack and CI have no limit.
+
 ## In CI
 
 The workflow [`.github/workflows/api-integration.yml`](../../../.github/workflows/api-integration.yml) runs on every pull request that changes `apps/api`, this folder or the Compose files: it starts PostgreSQL and the API with Docker Compose, runs folders 1 to 4 and 6 with Newman and keeps the JUnit report as the artifact `newman-report`. A failing test fails the pull request.
