@@ -21,7 +21,8 @@ export type ErrorCode =
   | 'EMAIL_TAKEN'
   | 'INVALID_CREDENTIALS'
   | 'TOO_MANY_ATTEMPTS'
-  | 'TOO_MANY_REQUESTS';
+  | 'TOO_MANY_REQUESTS'
+  | 'IDEMPOTENCY_KEY_REUSED';
 
 export interface User {
   id: string;
