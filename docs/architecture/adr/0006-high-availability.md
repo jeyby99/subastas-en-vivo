@@ -1,7 +1,7 @@
 # ADR-0006: High availability with a load balancer, API Gateway, RDS and Valkey
 
 - **Jira:** GPW-199 (spec: [`GPW-199-high-availability.md`](../../specs/GPW-199-high-availability.md)), story GPW-150
-- **Status:** Proposed. Third version after Joel's review of 2026-12-22; waiting for the review of Joel and the approval of the Product Owner.
+- **Status:** Accepted. Approved by Julián Guevara (Product Owner) on 2026-12-24, after the reviews of 2026-12-22.
 - **Date:** 2026-12-21, revised 2026-12-22 and 2026-12-23
 
 ## Context
@@ -70,7 +70,7 @@ Leave the environments with min 1 (about USD 67 a month each for a load balancer
 5. **Amazon RDS for PostgreSQL** per environment, primary and read replica, reachable only from the instances of the same environment. The shared bundle keeps the local database behind a Compose profile, so the current QA and PROD environments keep their data until their migration; every change starts with a checked backup from the GPW-92 job. Migrations must also work with the previous version of the API, because rolling deployments share one database.
 6. **Amazon ElastiCache for Valkey** per environment for the event fan-out, the sign-in and request counters and the read cache.
 7. **Jobs:** the closing job keeps its row lock; the payment-retry job stays as it is, proven by a test with two retry jobs.
-8. **Order and lifetime:** QA first; PROD only after the QA checklist of 31/12 passes, otherwise PROD stays as it is. Both go back to one instance after the instructor's grading, with a script that keeps the data, because two environments cost about USD 201 a month against USD 180 of credits.
+8. **Order and lifetime:** QA first; PROD only after the QA checklist of 31/12 passes, otherwise PROD stays as it is. Both go back to one instance after the instructor's grading, with a script that keeps the data, because two environments cost about USD 201 a month against a credit balance of USD 158.53 (read on 2026-12-22, valid until 2027-04-22); the dates of the spec use about USD 124 of it and leave about USD 34, roughly 5 more days of both environments.
 
 ## Consequences
 
