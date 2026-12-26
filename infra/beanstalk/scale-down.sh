@@ -68,9 +68,12 @@ echo "Nobody may use $NAME"
 marker=$(find_one aws ssm get-parameter --name "/live-auctions/$TARGET/current-environment" --query Parameter.Value)
 [ "${marker:-$CURRENT}" = "$CURRENT" ] \
   || stop "  The good data is in $marker. First: bash move-data.sh $TARGET --apply --replace --final --back"
-if [ -n "$status" ] && curl -fsS -m 15 "http://$(environment "$NAME" CNAME)/health/api" 2> /dev/null \
-  | grep -q '"status":"UP"'; then
-  stop "  The API of $NAME is running. move-data.sh leaves it stopped when it brings the data back"
+# Nginx answers 502 when the API is stopped. Any other answer, or none, does not prove that it is.
+if [ -n "$status" ] && [ "$status" != Terminating ]; then
+  address=$(environment "$NAME" CNAME)
+  code=$(curl -sS -m 15 -o /dev/null -w '%{http_code}' "http://$address/health/api") || true
+  [ "$code" = 502 ] || stop "  The API of $NAME may be running: http://$address/health/api answers $code, not 502.
+  move-data.sh leaves it stopped when it brings the data back"
 fi
 answers "http://$(environment "$CURRENT" EndpointURL)/api/auctions" || stop "  $CURRENT does not answer"
 # The API of $NAME is stopped, so an address that answers does not go there.
@@ -99,7 +102,8 @@ if [ -n "$link" ]; then
   echo "Deleting its private connection"
   aws apigatewayv2 delete-vpc-link --vpc-link-id "$link" > /dev/null
   for ((try = 0; try < 40; try++)); do # before the load balancer that it uses
-    [ -n "$(find_one aws apigatewayv2 get-vpc-links --query "Items[?Name=='$NAME'] | [0].VpcLinkId")" ] || break
+    link=$(find_one aws apigatewayv2 get-vpc-links --query "Items[?Name=='$NAME'] | [0].VpcLinkId")
+    [ -n "$link" ] || break
     sleep "${LINK_SECONDS:-15}"
   done
 fi

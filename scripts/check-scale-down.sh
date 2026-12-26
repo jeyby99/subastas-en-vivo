@@ -16,7 +16,8 @@ cat > "$work/bin/curl" <<'STUB'
 cd "$PRETEND_AWS"
 case "${*: -1}" in
   http://198.51.100.7/api/auctions) [ ! -e current-down ] ;;
-  http://new.example.test/health/api) [ -e new-api-up ] && echo '{"status":"UP"}' ;;
+  # What Nginx answers: 502 only when the API is stopped.
+  http://new.example.test/health/api) code=$(cat new-api 2> /dev/null || echo 502); echo "$code"; [ "$code" != 000 ] ;;
   https://grupo2qa.programacionwebuce.net/api/auctions) [ ! -e domain-down ] ;;
   https://d3c4b42o70et93.cloudfront.net/api/auctions) [ ! -e cloudfront-down ] ;;
   https://grupo2qa.programacionwebuce.net) cat page ;;
@@ -35,7 +36,7 @@ case "$1 $2" in
   "ssm get-parameter") not_found marker Parameter; cat marker ;;
   "elasticbeanstalk describe-environments")
     case "$*" in
-      *-ha\ *.Status*) left environment Ready ;;
+      *-ha\ *.Status*) left environment "$(cat status 2> /dev/null || echo Ready)" ;;
       *-ha\ *.CNAME*) echo new.example.test ;;
       *.EndpointURL*) echo 198.51.100.7 ;;
     esac ;;
@@ -44,7 +45,7 @@ case "$1 $2" in
   "apigatewayv2 get-apis") left api api-1 ;;
   "apigatewayv2 delete-api") rm api ;;
   "apigatewayv2 get-vpc-links") left link link-1 ;;
-  "apigatewayv2 delete-vpc-link") rm link ;;
+  "apigatewayv2 delete-vpc-link") if [ -e link-fails ]; then echo "apigatewayv2 get-vpc-links" > denied; else rm link; fi ;;
   "rds describe-db-instances")
     not_found database DBInstance
     case "$*" in *Replica*) left replica live-auctions-qa-replica ;; *) echo available ;; esac ;;
@@ -78,11 +79,12 @@ scale_down qa || fail "The preview failed"
 [ -z "$(changes)" ] || fail "Without --apply nothing may be deleted"
 echo "Preview deletes nothing: ok"
 
-for problem in current-down new-api-up domain-down cloudfront-down marker page denied; do
+for problem in current-down new-api-200 new-api-503 new-api-000 domain-down cloudfront-down marker page denied; do
   new_case
   case "$problem" in
     marker) echo live-auctions-qa-ha > "$PRETEND_AWS/marker" ;;
     page) echo '<meta content="connect-src https://api-1.execute-api.us-east-1.amazonaws.com">' > "$PRETEND_AWS/page" ;;
+    new-api-*) echo "${problem##*-}" > "$PRETEND_AWS/new-api" ;; # running, without its database, no answer
     denied) echo "rds describe-db-instances" > "$PRETEND_AWS/denied" ;;
     *) touch "$PRETEND_AWS/$problem" ;;
   esac
@@ -108,6 +110,21 @@ before=$(changes)
 scale_down qa --apply || fail "The second run failed"
 [ "$(changes)" = "$before" ] || fail "A second run must change nothing"
 echo "Deletes what costs money, with a last copy of the database: ok"
+
+new_case # it was cut while the environment was being terminated
+echo Terminating > "$PRETEND_AWS/status"
+echo 000 > "$PRETEND_AWS/new-api"
+touch "$PRETEND_AWS/stuck"
+if scale_down qa --apply; then fail "The environment is still there"; fi
+if grep -q terminate-environment "$calls"; then fail "It must not terminate it twice"; fi
+[ ! -e "$PRETEND_AWS/database" ] || fail "It must go on with what is left"
+echo "Goes on after a cut: ok"
+
+new_case
+touch "$PRETEND_AWS/link-fails"
+if scale_down qa --apply; then fail "If AWS does not say whether the connection is left it must stop"; fi
+if grep -q terminate-environment "$calls"; then fail "The load balancer goes after the connection that uses it"; fi
+echo "Stops when AWS denies a question halfway: ok"
 
 new_case
 touch "$PRETEND_AWS/stuck"
