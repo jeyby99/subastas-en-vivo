@@ -38,6 +38,7 @@ const MESSAGES: Record<ErrorCode, string> = {
   INVALID_CREDENTIALS: 'El correo o la contraseña no son correctos.',
   TOO_MANY_ATTEMPTS: 'Demasiados intentos fallidos. Intenta de nuevo en 15 minutos.',
   TOO_MANY_REQUESTS: 'Demasiadas solicitudes. Espera unos segundos e intenta de nuevo.',
+  IDEMPOTENCY_KEY_REUSED: 'Esta solicitud ya se envió con otros datos. Revisa el formulario e intenta de nuevo.',
 };
 
 /** GPW-226: the API says how long to wait in `params.retryAfterSeconds`; API Gateway only in `Retry-After`. */
