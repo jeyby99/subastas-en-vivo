@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft, third version after Joel's review of 2026-12-22 |
+| Status | Approved (third version, after the reviews of 2026-12-22) |
 | Owner | Steven (Tech Lead + Backend) |
 | Reviewer | Joel (Scrum Master + DevOps) |
-| Approved by (Product Owner) and date | |
+| Approved by (Product Owner) and date | Julián Guevara, 2026-12-24 |
 | Jira | GPW-199; story GPW-150 (US-41); carried out by GPW-200 (QA), GPW-201 (PROD), GPW-205 (apps) |
 | Requirements | Instructor's requirements 12 (API Gateway), 13 (load balancer) and 17 (high availability) in QA and PROD; part of 11 (the cache database) and the read database of GPW-227 |
 | Decision record | [ADR-0006](../architecture/adr/0006-high-availability.md) |
@@ -146,7 +146,7 @@ The instructor's feedback of 2026-12-22 (Joel's comment on this task):
 | **Total per environment** | **about 101** (today about 20) |
 | PROD Multi-AZ primary during the grading | about 14 a month more |
 
-A full month of both is about USD 201 against USD 180 of credits, so it does not fit. **The plan uses only the dates the course needs** (grading assumed on 15/01; Julián confirms it with the instructor):
+A full month of both is about USD 201 against a credit balance of USD 158.53, so it does not fit. **The plan uses only the dates the course needs** (grading assumed on 15/01; Julián confirms it with the instructor):
 
 | Period | What runs | USD |
 |---|---|---|
@@ -156,7 +156,7 @@ A full month of both is about USD 201 against USD 180 of credits, so it does not
 | 02/01 to 15/01 | PROD highly available, with replica and Multi-AZ primary | 49.0 |
 | | **Total from today** | **about 124** |
 
-With about USD 10 spent by 2026-12-21, about USD 46 stay as margin, roughly 7 more days of both environments. **Gate:** before any QA change, Jhon confirms the credit balance, the account plan and its expiry date (Julián's answer of 2026-12-22). On the AWS free plan the account closes when the credits run out or six months after it opened, so if the account is on that plan the team upgrades it to a paid plan before the balance reaches zero or the date arrives, or scales down first (point 11); if the balance is lower, the read replicas and Multi-AZ are the first to go, then QA's second instance after the checklist. AWS Budgets alerts at USD 50, 120 and 150.
+The balance Jhon read in the console on 2026-12-22 is **USD 158.53, valid until 2027-04-22**. With about USD 124 planned, about **USD 34** stay as margin, roughly **5 more days** of both environments. If the balance on the day of the first QA change leaves a margin under USD 20, the team stops and asks the Product Owner, who shortens the PROD dates before cutting the tests in QA. **Gate:** before any QA change, Jhon confirms the credit balance on that day, the account plan and its expiry date (Julián's answer of 2026-12-22). On the AWS free plan the account closes when the credits run out or six months after it opened, so if the account is on that plan the team upgrades it to a paid plan before the balance reaches zero or the date arrives, or scales down first (point 11); if the balance is lower, the read replicas and Multi-AZ are the first to go, then QA's second instance after the checklist. AWS Budgets alerts at USD 50, 120 and 150.
 
 ### 11. After the grading: back to one instance, with the data
 
