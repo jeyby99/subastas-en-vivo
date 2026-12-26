@@ -64,6 +64,8 @@ class OpenApiConfiguration {
             Map.entry("NOT_FOUND", new ErrorExample("404", "The auction does not exist.", Map.of())),
             Map.entry("EMAIL_TAKEN", new ErrorExample("409", "An account with that email already exists.", Map.of())),
             Map.entry("AUCTION_CLOSED", new ErrorExample("409", "The auction is already closed.", Map.of())),
+            Map.entry("IDEMPOTENCY_KEY_REUSED", new ErrorExample("409",
+                    "This Idempotency-Key was already used with other data.", Map.of())),
             Map.entry("BID_TOO_LOW", new ErrorExample("409", "The minimum bid is 125.00.", Map.of("minimum", 125.00))),
             Map.entry("TOO_MANY_ATTEMPTS", new ErrorExample("429",
                     "Too many failed sign-ins. Try again in 15 minutes.", Map.of())),
@@ -80,8 +82,10 @@ class OpenApiConfiguration {
                     List.of("UNAUTHORIZED", "TOO_MANY_REQUESTS")),
             "GET /api/auctions", new ContractOperation("Auctions", true, List.of("200", "400", "429"),
                     List.of("VALIDATION_ERROR", "TOO_MANY_REQUESTS")),
-            "POST /api/auctions", new ContractOperation("Auctions", false, List.of("201", "400", "401", "403", "429"),
-                    List.of("VALIDATION_ERROR", "UNAUTHORIZED", "FORBIDDEN", "TOO_MANY_REQUESTS")),
+            "POST /api/auctions", new ContractOperation("Auctions", false,
+                    List.of("201", "200", "400", "401", "403", "409", "429"),
+                    List.of("VALIDATION_ERROR", "UNAUTHORIZED", "FORBIDDEN", "IDEMPOTENCY_KEY_REUSED",
+                            "TOO_MANY_REQUESTS")),
             "GET /api/auctions/{id}", new ContractOperation("Auctions", true, List.of("200", "404", "429"),
                     List.of("NOT_FOUND", "TOO_MANY_REQUESTS")),
             "GET /api/auctions/{id}/bids", new ContractOperation("Bids", true, List.of("200", "404", "429"),
@@ -89,7 +93,7 @@ class OpenApiConfiguration {
             "POST /api/auctions/{id}/bids", new ContractOperation("Bids", false,
                     List.of("201", "200", "400", "401", "403", "404", "409", "429"),
                     List.of("VALIDATION_ERROR", "UNAUTHORIZED", "FORBIDDEN", "SELLER_CANNOT_BID", "NOT_FOUND",
-                            "AUCTION_CLOSED", "BID_TOO_LOW", "TOO_MANY_REQUESTS")),
+                            "AUCTION_CLOSED", "BID_TOO_LOW", "IDEMPOTENCY_KEY_REUSED", "TOO_MANY_REQUESTS")),
             // Called by Stripe, not by the apps; its Stripe-Signature replaces the JWT (GPW-133).
             "POST /api/webhooks/stripe", new ContractOperation("Payments", true, List.of("200", "400"),
                     List.of("INVALID_SIGNATURE")));
@@ -101,7 +105,7 @@ class OpenApiConfiguration {
             "401", "No valid token, or wrong e-mail or password",
             "403", "The user's role cannot do this",
             "404", "The auction does not exist",
-            "409", "Conflicts with the current state, e.g. EMAIL_TAKEN, AUCTION_CLOSED or BID_TOO_LOW",
+            "409", "Conflicts with the current state, e.g. EMAIL_TAKEN, AUCTION_CLOSED, BID_TOO_LOW or IDEMPOTENCY_KEY_REUSED",
             "429", "Too many requests (TOO_MANY_REQUESTS, see Retry-After) or failed sign-ins (TOO_MANY_ATTEMPTS)");
 
     @Bean

@@ -1,6 +1,7 @@
 package com.liveauctions.api.shared.web;
 
 import com.liveauctions.api.auction.domain.AuctionNotFoundException;
+import com.liveauctions.api.auction.domain.IdempotencyKeyReusedException;
 import com.liveauctions.api.auction.domain.InvalidAuctionException;
 import jakarta.servlet.ServletException;
 import java.util.UUID;
@@ -54,6 +55,13 @@ class ApiExceptionHandler {
     @ResponseStatus(HttpStatus.FORBIDDEN)
     ApiError sellerCannotBid(SellerCannotBidException e) {
         return ApiError.of("SELLER_CANNOT_BID", e.getMessage());
+    }
+
+    /** The same Idempotency-Key with other data (GPW-229): nothing was changed. */
+    @ExceptionHandler(IdempotencyKeyReusedException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    ApiError idempotencyKeyReused(IdempotencyKeyReusedException e) {
+        return ApiError.of("IDEMPOTENCY_KEY_REUSED", e.getMessage());
     }
 
     /** params.minimum lets the client show the lowest valid amount right away. */
