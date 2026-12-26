@@ -1,0 +1,100 @@
+package com.liveauctions.api.shared.ratelimit;
+
+import com.liveauctions.api.shared.web.ApiError;
+import com.liveauctions.api.shared.web.ClientAddress;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.MediaType;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Component;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+/**
+ * Request limits of GPW-226: 10 writes a minute per host, 10 bids a minute per signed-in user and
+ * 100 reads a minute per host, each in a fixed minute. A rejected request gets 429 TOO_MANY_REQUESTS
+ * with Retry-After and never reaches a use case. It runs after Spring Security (a servlet filter with
+ * the lowest order), so the user of a bid is known and the CORS headers are already set.
+ */
+@Component
+@ConditionalOnProperty(name = "app.rate-limit.enabled", havingValue = "true")
+class RequestLimitFilter extends OncePerRequestFilter {
+
+    private static final Logger log = LoggerFactory.getLogger(RequestLimitFilter.class);
+    private static final Pattern BIDS = Pattern.compile("/api/auctions/[^/]+/bids");
+    private static final Set<String> OTHER_WRITES =
+            Set.of("/api/auth/register", "/api/auth/login", "/api/auctions");
+    private static final String MESSAGE = "Too many requests. Try again in a few seconds.";
+
+    private final RequestCounter counter;
+    private final Clock clock;
+    private final int writesPerHost;
+    private final int bidsPerUser;
+    private final int readsPerHost;
+
+    RequestLimitFilter(RequestCounter counter, Clock clock,
+            @Value("${app.rate-limit.writes-per-host:10}") int writesPerHost,
+            @Value("${app.rate-limit.bids-per-user:10}") int bidsPerUser,
+            @Value("${app.rate-limit.reads-per-host:100}") int readsPerHost) {
+        this.counter = counter;
+        this.clock = clock;
+        this.writesPerHost = writesPerHost;
+        this.bidsPerUser = bidsPerUser;
+        this.readsPerHost = readsPerHost;
+    }
+
+    @Override
+    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+            throws ServletException, IOException {
+        String path = request.getRequestURI();
+        String host = ClientAddress.of(request);
+        long second = clock.instant().getEpochSecond();
+        long minute = second / 60;
+        String user = userOf(SecurityContextHolder.getContext().getAuthentication());
+
+        String rejected = null;
+        if ("POST".equals(request.getMethod()) && (OTHER_WRITES.contains(path) || BIDS.matcher(path).matches())) {
+            if (counter.increment("writes:" + host, minute) > writesPerHost) {
+                rejected = "writes";
+            } else if (BIDS.matcher(path).matches() && user != null
+                    && counter.increment("bids:" + user, minute) > bidsPerUser) {
+                rejected = "bids";
+            }
+        } else if ("GET".equals(request.getMethod()) && path.startsWith("/api/")
+                && counter.increment("reads:" + host, minute) > readsPerHost) {
+            rejected = "reads";
+        }
+
+        if (rejected == null) {
+            chain.doFilter(request, response);
+            return;
+        }
+        long retryAfter = 60 - second % 60;
+        log.warn("Request limit reached: group={} host={} user={} path={}", rejected, host, user, path);
+        ApiError error = new ApiError("TOO_MANY_REQUESTS", MESSAGE, Map.of("retryAfterSeconds", retryAfter));
+        response.setStatus(429);
+        response.setHeader("Retry-After", String.valueOf(retryAfter));
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+        response.getWriter().write("{\"code\":\"" + error.code() + "\",\"message\":\"" + error.message()
+                + "\",\"params\":{\"retryAfterSeconds\":" + retryAfter + "}}");
+    }
+
+    private static String userOf(Authentication authentication) {
+        return authentication == null || !authentication.isAuthenticated()
+                || authentication instanceof AnonymousAuthenticationToken ? null : authentication.getName();
+    }
+}
