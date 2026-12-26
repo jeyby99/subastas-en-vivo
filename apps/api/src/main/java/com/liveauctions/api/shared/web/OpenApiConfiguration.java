@@ -66,27 +66,30 @@ class OpenApiConfiguration {
             Map.entry("AUCTION_CLOSED", new ErrorExample("409", "The auction is already closed.", Map.of())),
             Map.entry("BID_TOO_LOW", new ErrorExample("409", "The minimum bid is 125.00.", Map.of("minimum", 125.00))),
             Map.entry("TOO_MANY_ATTEMPTS", new ErrorExample("429",
-                    "Too many failed sign-ins. Try again in 15 minutes.", Map.of())));
+                    "Too many failed sign-ins. Try again in 15 minutes.", Map.of())),
+            Map.entry("TOO_MANY_REQUESTS", new ErrorExample("429",
+                    "Too many requests. Try again in a few seconds.", Map.of("retryAfterSeconds", 42))));
 
     /** Key: "METHOD path", as in docs/api/openapi.yaml. */
     static final Map<String, ContractOperation> CONTRACT = Map.of(
-            "POST /api/auth/register", new ContractOperation("Auth", true, List.of("201", "400", "409"),
-                    List.of("VALIDATION_ERROR", "EMAIL_TAKEN")),
+            "POST /api/auth/register", new ContractOperation("Auth", true, List.of("201", "400", "409", "429"),
+                    List.of("VALIDATION_ERROR", "EMAIL_TAKEN", "TOO_MANY_REQUESTS")),
             "POST /api/auth/login", new ContractOperation("Auth", true, List.of("200", "400", "401", "429"),
-                    List.of("VALIDATION_ERROR", "INVALID_CREDENTIALS", "TOO_MANY_ATTEMPTS")),
-            "GET /api/auth/me", new ContractOperation("Auth", false, List.of("200", "401"), List.of("UNAUTHORIZED")),
-            "GET /api/auctions", new ContractOperation("Auctions", true, List.of("200", "400"),
-                    List.of("VALIDATION_ERROR")),
-            "POST /api/auctions", new ContractOperation("Auctions", false, List.of("201", "400", "401", "403"),
-                    List.of("VALIDATION_ERROR", "UNAUTHORIZED", "FORBIDDEN")),
-            "GET /api/auctions/{id}", new ContractOperation("Auctions", true, List.of("200", "404"),
-                    List.of("NOT_FOUND")),
-            "GET /api/auctions/{id}/bids", new ContractOperation("Bids", true, List.of("200", "404"),
-                    List.of("NOT_FOUND")),
+                    List.of("VALIDATION_ERROR", "INVALID_CREDENTIALS", "TOO_MANY_ATTEMPTS", "TOO_MANY_REQUESTS")),
+            "GET /api/auth/me", new ContractOperation("Auth", false, List.of("200", "401", "429"),
+                    List.of("UNAUTHORIZED", "TOO_MANY_REQUESTS")),
+            "GET /api/auctions", new ContractOperation("Auctions", true, List.of("200", "400", "429"),
+                    List.of("VALIDATION_ERROR", "TOO_MANY_REQUESTS")),
+            "POST /api/auctions", new ContractOperation("Auctions", false, List.of("201", "400", "401", "403", "429"),
+                    List.of("VALIDATION_ERROR", "UNAUTHORIZED", "FORBIDDEN", "TOO_MANY_REQUESTS")),
+            "GET /api/auctions/{id}", new ContractOperation("Auctions", true, List.of("200", "404", "429"),
+                    List.of("NOT_FOUND", "TOO_MANY_REQUESTS")),
+            "GET /api/auctions/{id}/bids", new ContractOperation("Bids", true, List.of("200", "404", "429"),
+                    List.of("NOT_FOUND", "TOO_MANY_REQUESTS")),
             "POST /api/auctions/{id}/bids", new ContractOperation("Bids", false,
-                    List.of("201", "200", "400", "401", "403", "404", "409"),
+                    List.of("201", "200", "400", "401", "403", "404", "409", "429"),
                     List.of("VALIDATION_ERROR", "UNAUTHORIZED", "FORBIDDEN", "SELLER_CANNOT_BID", "NOT_FOUND",
-                            "AUCTION_CLOSED", "BID_TOO_LOW")),
+                            "AUCTION_CLOSED", "BID_TOO_LOW", "TOO_MANY_REQUESTS")),
             // Called by Stripe, not by the apps; its Stripe-Signature replaces the JWT (GPW-133).
             "POST /api/webhooks/stripe", new ContractOperation("Payments", true, List.of("200", "400"),
                     List.of("INVALID_SIGNATURE")));
@@ -99,7 +102,7 @@ class OpenApiConfiguration {
             "403", "The user's role cannot do this",
             "404", "The auction does not exist",
             "409", "Conflicts with the current state, e.g. EMAIL_TAKEN, AUCTION_CLOSED or BID_TOO_LOW",
-            "429", "Too many failed sign-ins; try again later");
+            "429", "Too many requests (TOO_MANY_REQUESTS, see Retry-After) or failed sign-ins (TOO_MANY_ATTEMPTS)");
 
     @Bean
     OpenAPI liveAuctionsOpenApi(ObjectProvider<BuildProperties> build) {
