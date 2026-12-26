@@ -17,7 +17,11 @@ cd "$PRETEND_AWS"
 case "${*: -1}" in
   http://198.51.100.7/api/auctions) [ ! -e current-down ] ;;
   # What Nginx answers: 502 only when the API is stopped.
-  http://new.example.test/health/api) code=$(cat new-api 2> /dev/null || echo 502); echo "$code"; [ "$code" != 000 ] ;;
+  http://new.example.test/health/api)
+    code=$(cat new-api 2> /dev/null || echo 502)
+    # The load balancer asks one server and then the other.
+    if [ "$code" = mixed ]; then code=502; if [ -e asked ]; then code=200; rm asked; else touch asked; fi; fi
+    echo "$code"; [ "$code" != 000 ] ;;
   https://grupo2qa.programacionwebuce.net/api/auctions) [ ! -e domain-down ] ;;
   https://d3c4b42o70et93.cloudfront.net/api/auctions) [ ! -e cloudfront-down ] ;;
   https://grupo2qa.programacionwebuce.net) cat page ;;
@@ -79,12 +83,12 @@ scale_down qa || fail "The preview failed"
 [ -z "$(changes)" ] || fail "Without --apply nothing may be deleted"
 echo "Preview deletes nothing: ok"
 
-for problem in current-down new-api-200 new-api-503 new-api-000 domain-down cloudfront-down marker page denied; do
+for problem in current-down new-api-200 new-api-503 new-api-000 new-api-mixed domain-down cloudfront-down marker page denied; do
   new_case
   case "$problem" in
     marker) echo live-auctions-qa-ha > "$PRETEND_AWS/marker" ;;
     page) echo '<meta content="connect-src https://api-1.execute-api.us-east-1.amazonaws.com">' > "$PRETEND_AWS/page" ;;
-    new-api-*) echo "${problem##*-}" > "$PRETEND_AWS/new-api" ;; # running, without its database, no answer
+    new-api-*) echo "${problem##*-}" > "$PRETEND_AWS/new-api" ;; # running, without its database, no answer, one of the two
     denied) echo "rds describe-db-instances" > "$PRETEND_AWS/denied" ;;
     *) touch "$PRETEND_AWS/$problem" ;;
   esac

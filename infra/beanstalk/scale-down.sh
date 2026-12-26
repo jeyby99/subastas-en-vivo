@@ -68,12 +68,15 @@ echo "Nobody may use $NAME"
 marker=$(find_one aws ssm get-parameter --name "/live-auctions/$TARGET/current-environment" --query Parameter.Value)
 [ "${marker:-$CURRENT}" = "$CURRENT" ] \
   || stop "  The good data is in $marker. First: bash move-data.sh $TARGET --apply --replace --final --back"
-# Nginx answers 502 when the API is stopped. Any other answer, or none, does not prove that it is.
+# Nginx answers 502 when the API is stopped. Any other answer, or none, does not prove that it is. It asks
+# several times because the load balancer may send each question to another server.
 if [ -n "$status" ] && [ "$status" != Terminating ]; then
   address=$(environment "$NAME" CNAME)
-  code=$(curl -sS -m 15 -o /dev/null -w '%{http_code}' "http://$address/health/api") || true
-  [ "$code" = 502 ] || stop "  The API of $NAME may be running: http://$address/health/api answers $code, not 502.
+  for try in 1 2 3 4; do
+    code=$(curl -sS -m 15 -o /dev/null -w '%{http_code}' "http://$address/health/api") || true
+    [ "$code" = 502 ] || stop "  The API of $NAME may be running: http://$address/health/api answers $code, not 502.
   move-data.sh leaves it stopped when it brings the data back"
+  done
 fi
 answers "http://$(environment "$CURRENT" EndpointURL)/api/auctions" || stop "  $CURRENT does not answer"
 # The API of $NAME is stopped, so an address that answers does not go there.
