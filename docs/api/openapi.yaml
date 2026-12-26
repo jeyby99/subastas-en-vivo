@@ -28,7 +28,14 @@ info:
     | 409 | `AUCTION_CLOSED` | The auction is not `OPEN` or the server time is past `closesAt` |
     | 409 | `BID_TOO_LOW` | `amount` is below the minimum; `params.minimum` carries it |
     | 429 | `TOO_MANY_ATTEMPTS` | Five failed sign-ins for the same email within 15 minutes |
+    | 429 | `TOO_MANY_REQUESTS` | A request limit was reached; `Retry-After` and `params.retryAfterSeconds` say how many seconds to wait |
     | 500 | `INTERNAL_ERROR` | An unexpected error on the server; the message never carries details. Any operation |
+
+    **Request limits (GPW-226).** Per host (client IP), in fixed minutes: 10 writes shared by
+    `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auctions` and `POST /api/auctions/{id}/bids`,
+    and 100 reads (`GET /api/**`). A signed-in user also places at most 10 bids a minute. Over a limit the API
+    answers `429 TOO_MANY_REQUESTS` with `Retry-After`; nothing is changed. The Stripe webhook, the health
+    checks, `/ws` and `OPTIONS` are not limited. Each environment can change the limits.
 
     **Health check (not under `/api`).** `GET /actuator/health` on the API answers `200 {"status":"UP"}`,
     or `503 {"status":"DOWN"}` when the database is not reachable; it needs no token and shows no details.
@@ -94,6 +101,8 @@ paths:
               password: choose-a-long-password
               city: Quito
       responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
         '201':
           description: Account created; the user is signed in.
           content:
@@ -146,14 +155,27 @@ paths:
                 code: INVALID_CREDENTIALS
                 message: Wrong email or password.
         '429':
-          description: '`TOO_MANY_ATTEMPTS`: five failed sign-ins for this email in 15 minutes; try again later.'
+          description: >-
+            `TOO_MANY_ATTEMPTS`: five failed sign-ins for this email in 15 minutes; try again later.
+            `TOO_MANY_REQUESTS`: the request limit of this host; wait the seconds of `Retry-After`.
+          headers:
+            Retry-After:
+              $ref: '#/components/headers/RetryAfter'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiError'
-              example:
-                code: TOO_MANY_ATTEMPTS
-                message: Too many failed sign-ins. Try again in 15 minutes.
+              examples:
+                TOO_MANY_ATTEMPTS:
+                  value:
+                    code: TOO_MANY_ATTEMPTS
+                    message: Too many failed sign-ins. Try again in 15 minutes.
+                TOO_MANY_REQUESTS:
+                  value:
+                    code: TOO_MANY_REQUESTS
+                    message: Too many requests. Try again in a few seconds.
+                    params:
+                      retryAfterSeconds: 42
 
   /api/auth/me:
     get:
@@ -161,6 +183,8 @@ paths:
       operationId: me
       summary: Get the signed-in user
       responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
         '200':
           description: The user that owns the JWT.
           content:
@@ -196,6 +220,8 @@ paths:
             type: string
             maxLength: 100
       responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
         '200':
           description: Matching auctions.
           content:
@@ -226,6 +252,8 @@ paths:
               startingPrice: 60.00
               closesAt: '2026-12-31T20:00:00Z'
       responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
         '201':
           description: Auction published.
           headers:
@@ -254,6 +282,8 @@ paths:
       parameters:
         - $ref: '#/components/parameters/AuctionId'
       responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
         '200':
           description: The auction.
           content:
@@ -318,6 +348,8 @@ paths:
       parameters:
         - $ref: '#/components/parameters/AuctionId'
       responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
         '200':
           description: Bids of the auction, newest first.
           content:
@@ -358,6 +390,8 @@ paths:
             example:
               amount: 125.00
       responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
         '201':
           description: Bid accepted. It is now the leading bid.
           content:
@@ -465,6 +499,30 @@ components:
           example:
             code: NOT_FOUND
             message: The auction does not exist.
+    TooManyRequests:
+      description: >-
+        `TOO_MANY_REQUESTS`: this host sent too many requests this minute (10 writes or 100 reads), or this
+        user placed 10 bids. Nothing was changed; try again after the seconds of `Retry-After`.
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+          example:
+            code: TOO_MANY_REQUESTS
+            message: Too many requests. Try again in a few seconds.
+            params:
+              retryAfterSeconds: 42
+
+  headers:
+    RetryAfter:
+      description: Seconds until the current minute of the limit ends.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 60
 
   schemas:
     Role:
@@ -528,6 +586,7 @@ components:
         - EMAIL_TAKEN
         - INVALID_CREDENTIALS
         - TOO_MANY_ATTEMPTS
+        - TOO_MANY_REQUESTS
         - INVALID_SIGNATURE
         - INTERNAL_ERROR
     ApiError:
