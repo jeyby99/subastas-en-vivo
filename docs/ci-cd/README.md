@@ -130,6 +130,7 @@ Secrets are entered only in GitHub (**Settings > Secrets and variables > Actions
 | Secret | `ANDROID_KEY_PASSWORD` | Password of the release key |
 | Variable | `VITE_SENTRY_DSN_QA` | DSN of the Sentry project `live-auctions-web`, for QA builds; see [Monitoring (Sentry)](#monitoring-sentry) |
 | Variable | `VITE_SENTRY_DSN_PROD` | Same DSN, for PROD builds |
+| Variable | `BEANSTALK_ENVIRONMENT_QA`, `APP_DOMAIN_QA`, `API_GATEWAY_URL_QA` and the same with `_PROD` | Optional. Where the API is deployed and which addresses are checked; see [the environment with two instances](../../infra/beanstalk/README.md#deploy-to-the-environment-with-two-instances-gpw-200) |
 
 The API of each environment is set with four more repository variables, described in [API of each environment](#api-of-each-environment).
 

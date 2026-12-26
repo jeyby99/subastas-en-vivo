@@ -192,6 +192,10 @@ jobs:
       - name: Check the Compose file of QA and PROD
         run: bash scripts/check-beanstalk-bundle.sh
 
+      # GPW-200: with one server and with two, and without AWS.
+      - name: Check the deployment script
+        run: bash scripts/check-beanstalk-deploy.sh
+
       # GPW-92: the daily backup and its restore, with a temporary database and without AWS.
       - name: Check the database backup and its restore
         run: bash scripts/check-database-backup.sh
@@ -867,7 +871,9 @@ jobs:
       web-image: ${{ needs.publish-image.outputs.image }}
       image-tag: qa
       application: live-auctions
-      beanstalk-environment: live-auctions-api-qa
+      beanstalk-environment: ${{ vars.BEANSTALK_ENVIRONMENT_QA || 'live-auctions-api-qa' }}
+      app-domain: ${{ vars.APP_DOMAIN_QA }}
+      api-gateway-url: ${{ vars.API_GATEWAY_URL_QA }}
       bucket: elasticbeanstalk-us-east-1-876875539579
 
   # GPW-196: PROD on Beanstalk in the team AWS account, with the images built from main. The
@@ -888,7 +894,9 @@ jobs:
       web-image: ${{ needs.publish-image.outputs.image }}
       image-tag: prod
       application: live-auctions
-      beanstalk-environment: live-auctions-prod
+      beanstalk-environment: ${{ vars.BEANSTALK_ENVIRONMENT_PROD || 'live-auctions-prod' }}
+      app-domain: ${{ vars.APP_DOMAIN_PROD }}
+      api-gateway-url: ${{ vars.API_GATEWAY_URL_PROD }}
       bucket: elasticbeanstalk-us-east-1-876875539579
 
   # ---------------------------------------------------------------- 6. Release
