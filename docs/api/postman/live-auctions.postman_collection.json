@@ -583,6 +583,10 @@
               {
                 "key": "Authorization",
                 "value": "Bearer {{sellerToken}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{publishKey}}"
               }
             ],
             "url": "{{baseUrl}}/api/auctions",
@@ -595,7 +599,7 @@
                 }
               }
             },
-            "description": "**Publish an item for auction** (`createAuction`)\n\n- **Access:** JWT with the role `SELLER`\n- **Receives:** body `NewAuction`: `title`, `description`, `category`, `startingPrice`, `closesAt`, `imageUrl` (optional)\n- **Returns:** `201` `Auction`\n- **Errors:** `400` VALIDATION_ERROR; `401` UNAUTHORIZED; `403` FORBIDDEN"
+            "description": "**Publish an item for auction** (`createAuction`)\n\n- **Access:** JWT with the role `SELLER`\n- **Receives:** header `Idempotency-Key` (optional); body `NewAuction`: `title`, `description`, `category`, `startingPrice`, `closesAt`, `imageUrl` (optional)\n- **Returns:** `201` `Auction`, or `200` with the first auction for a retry with the same key\n- **Errors:** `400` VALIDATION_ERROR; `401` UNAUTHORIZED; `403` FORBIDDEN; `409` IDEMPOTENCY_KEY_REUSED"
           },
           "event": [
             {
@@ -604,7 +608,9 @@
                 "type": "text/javascript",
                 "exec": [
                   "// Closes in 30 minutes, so it stays open while the collection runs.",
-                  "pm.collectionVariables.set('closesAt', new Date(Date.now() + 30 * 60 * 1000).toISOString());"
+                  "pm.collectionVariables.set('closesAt', new Date(Date.now() + 30 * 60 * 1000).toISOString());",
+                  "// GPW-229: one key per publication; the next request sends it again.",
+                  "pm.collectionVariables.set('publishKey', pm.variables.replaceIn('{{$guid}}'));"
                 ]
               }
             },
@@ -648,6 +654,10 @@
                   {
                     "key": "Authorization",
                     "value": "Bearer {{sellerToken}}"
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{publishKey}}"
                   }
                 ],
                 "url": "{{baseUrl}}/api/auctions",
@@ -674,6 +684,104 @@
               "body": "{\n  \"id\": \"1e8c442f-81fc-41ef-adf9-8c50f435fb51\",\n  \"sellerId\": \"cff339f1-450e-4c3d-922b-6d795bfaa165\",\n  \"sellerName\": \"Postman Seller\",\n  \"sellerCity\": \"Quito\",\n  \"title\": \"Postman test camera mxxszh884rxi\",\n  \"description\": \"Published by the GPW-136 integration tests.\",\n  \"category\": \"CAMERAS\",\n  \"imageUrl\": null,\n  \"startingPrice\": 120.0,\n  \"currentPrice\": 120.0,\n  \"minimumRaise\": 5.0,\n  \"bidCount\": 0,\n  \"watchers\": 0,\n  \"status\": \"OPEN\",\n  \"closesAt\": \"2026-12-21T22:14:57.348Z\",\n  \"leaderId\": null,\n  \"winnerBidId\": null,\n  \"outcome\": \"PENDING\",\n  \"winner\": null,\n  \"finalPrice\": null,\n  \"paymentStatus\": null,\n  \"version\": 1,\n  \"createdAt\": \"2026-12-21T21:44:57.387725Z\"\n}"
             }
           ]
+        },
+        {
+          "id": "f98445d7-c2fc-4a3f-8a3b-48c3b28b1559",
+          "name": "Publish the same auction again",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{sellerToken}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{publishKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auctions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Postman test camera {{runId}}\",\n  \"description\": \"Published by the GPW-136 integration tests.\",\n  \"category\": \"CAMERAS\",\n  \"startingPrice\": 120,\n  \"closesAt\": \"{{closesAt}}\",\n  \"imageUrl\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Same `Idempotency-Key` and the same data, as when the network fails and the app publishes again. The API answers `200` with the first auction and creates nothing (GPW-229)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200: a retry returns the first auction', () => pm.response.to.have.status(200));",
+                  "pm.test('Same auction, nothing new created', () => pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get('auctionId')));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "id": "26eb4b46-dfa3-4d4d-a3d8-537a1ce630db",
+          "name": "Publish other data with the same key",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{sellerToken}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{publishKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auctions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Another Postman camera {{runId}}\",\n  \"description\": \"Published by the GPW-136 integration tests.\",\n  \"category\": \"CAMERAS\",\n  \"startingPrice\": 120,\n  \"closesAt\": \"{{closesAt}}\",\n  \"imageUrl\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "The same `Idempotency-Key` with another title: the API answers `409 IDEMPOTENCY_KEY_REUSED` and creates nothing (GPW-229)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 409', () => pm.response.to.have.status(409));",
+                  "pm.test('Code is IDEMPOTENCY_KEY_REUSED', () => pm.expect(pm.response.json().code).to.eql('IDEMPOTENCY_KEY_REUSED'));"
+                ]
+              }
+            }
+          ],
+          "response": []
         },
         {
           "id": "32f8c6bf-8998-5e68-8912-9bbb027a66f4",
