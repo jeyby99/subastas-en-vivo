@@ -189,7 +189,7 @@ class AuctionControllerTest {
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
     }
 
-        private ResultActions publishAsSeller(String title, Instant closesAt) throws Exception {
+    private ResultActions publishAsSeller(String title, Instant closesAt) throws Exception {
         return publishAsSeller(title, closesAt, null);
     }
 
@@ -249,6 +249,28 @@ class AuctionControllerTest {
                 .andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_REUSED"));
         assertThat(jdbc.queryForObject("select count(*) from items where seller_id = ?", Integer.class, seller))
                 .isEqualTo(2);
+    }
+
+    /** GPW-229: with one key and different data at the same time, one request publishes and the other gets 409. */
+    @Test
+    void twoSimultaneousPublishesWithOneKeyAndOtherDataPublishOnce() throws Exception {
+        Instant closesAt = Instant.now().plus(2, ChronoUnit.HOURS).truncatedTo(ChronoUnit.SECONDS);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            List<Callable<MvcResult>> publishes = List.of(
+                    () -> publishAsSeller("Acoustic guitar " + seller, closesAt, "publish-2").andReturn(),
+                    () -> publishAsSeller("Electric guitar " + seller, closesAt, "publish-2").andReturn());
+            List<Integer> statuses = new ArrayList<>();
+            for (Future<MvcResult> answer : pool.invokeAll(publishes)) {
+                statuses.add(answer.get().getResponse().getStatus());
+            }
+
+            assertThat(statuses).containsExactlyInAnyOrder(201, 409);
+        } finally {
+            pool.shutdown();
+        }
+        assertThat(jdbc.queryForObject("select count(*) from items where seller_id = ?", Integer.class, seller))
+                .isEqualTo(1);
     }
 
     /** GPW-229, criterion 4: the apps already installed send no key and still publish. */
