@@ -57,6 +57,9 @@ info:
     | Charge the winner | Derived from the payment attempt, sent to Stripe | `payment_attempts` | Stripe returns the first result; one charge is stored |
     | Stripe webhook | Stripe's event id | `provider_events` | `200` with `DUPLICATE`; nothing is applied again |
 
+    The key of a publication is optional, so a publication **without** `Idempotency-Key` is not protected:
+    each such request creates an auction. The web sends the key; the apps installed before GPW-229 do not.
+
     **Realtime (not REST).** Clients connect to `/ws` (STOMP) and subscribe to
     `/topic/auctions/{id}/price`, `/topic/auctions/{id}/bids` and `/topic/auctions/{id}/status`.
     Events are published only after the transaction commits and carry the auction `version`;
@@ -250,7 +253,8 @@ paths:
         Needs the `SELLER` role. The auction opens at once with status `OPEN`;
         the server sets `minimumRaise`, `currentPrice = startingPrice` and `version = 1`.
         A retry with the same `Idempotency-Key` and the same data returns the first auction with `200`,
-        even after its closing time, and creates nothing (GPW-229).
+        even after its closing time, and creates nothing (GPW-229). Without the header nothing is
+        checked, and every request creates an auction.
       parameters:
         - name: Idempotency-Key
           in: header
