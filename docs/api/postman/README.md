@@ -75,7 +75,7 @@ npx newman run docs/api/postman/live-auctions.postman_collection.json \
 
 Against QA, use `--environment docs/api/postman/qa.postman_environment.json`.
 
-**Request limits in QA and PROD (GPW-226).** The API accepts 10 writes a minute from one address (sign-up, sign-in, publish and bid together) and answers `429 TOO_MANY_REQUESTS` with `Retry-After` after that. Both collections send more writes than that in a few seconds, so against QA add a delay of 6.5 s between requests: the *Delay* field of the Postman runner, or `--delay-request 6500` with Newman. That takes about 75 seconds for the full flow and 2 minutes for this collection. The local stack and CI have no limit.
+**Request limits in QA and PROD (GPW-226).** The API accepts 10 writes a minute from one address (sign-up, sign-in, publish and bid together) and answers `429 TOO_MANY_REQUESTS` with `Retry-After` after that. Both collections send more writes than that in a few seconds, so against QA add a delay of 6.5 s between requests: the *Delay* field of the Postman runner, or `--delay-request 6500` with Newman. That takes about 2 minutes for the full flow and 3 to 4 minutes for this collection. The local stack and CI have no limit.
 
 ## In CI
 
