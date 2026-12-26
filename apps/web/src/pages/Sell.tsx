@@ -1,12 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, Navigate, useNavigate, useParams } from 'react-router';
 import { api, isApiError, type Auction, type Category } from '../api';
 import { AuctionCard } from '../components/AuctionCard';
 import { Icon } from '../components/Icon';
-import { categories, formatPrice, newIdempotencyKey } from '../lib/format';
+import { categories, formatPrice } from '../lib/format';
 import { shrinkPhoto } from '../lib/image';
+import { publishKey } from '../lib/publishKey';
 import { keys, useAuction, useNow } from '../lib/queries';
 import { useSession } from '../lib/session';
 
@@ -31,14 +32,8 @@ export function Sell() {
   const now = useNow(30_000);
   const [error, setError] = useState<string | null>(null);
   const [photo, setPhoto] = useState<string | null>(null);
-  // GPW-229, the rule of the bid form: after a failure without an answer (network, timeout, 502, 504) the
-  // auction may be saved, so sending the same data again reuses the key and gets the first auction back.
-  const attempt = useRef<{ request: string; key: string } | null>(null);
-  const keyFor = (input: object) => {
-    const request = JSON.stringify(input);
-    if (attempt.current?.request !== request) attempt.current = { request, key: newIdempotencyKey() };
-    return attempt.current.key;
-  };
+  // GPW-229: a retry with the same data sends the same key, so an auction saved by an earlier try comes back.
+  const [key] = useState(publishKey);
   const { register, handleSubmit, watch, formState } = useForm<SellForm>({
     defaultValues: {
       title: '',
@@ -89,13 +84,12 @@ export function Sell() {
       imageUrl: photo,
     };
     try {
-      const auction = await api.createAuction(token!, input, keyFor(input));
-      attempt.current = null;
+      const auction = await api.createAuction(token!, input, key.keyFor(input));
+      key.succeeded();
       await client.invalidateQueries({ queryKey: keys.auctions });
       navigate(`/vender/publicada/${auction.id}`);
     } catch (caught) {
-      // A contract error means the server answered and saved nothing: the next try gets a new key.
-      if (isApiError(caught)) attempt.current = null;
+      key.failed(caught);
       setError(isApiError(caught) ? caught.message : 'No pudimos publicar el artículo.');
     }
   });
