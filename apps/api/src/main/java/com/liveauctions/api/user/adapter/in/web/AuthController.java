@@ -1,5 +1,6 @@
 package com.liveauctions.api.user.adapter.in.web;
 
+import com.liveauctions.api.shared.web.ClientAddress;
 import com.liveauctions.api.user.application.port.in.CurrentUserUseCase;
 import com.liveauctions.api.user.application.port.in.LoginUseCase;
 import com.liveauctions.api.user.application.port.in.RegisterUseCase;
@@ -44,7 +45,7 @@ class AuthController {
     /** The client IP is a web detail, so its limit lives here; the use case limits each email. */
     @PostMapping("/login")
     SessionResponse login(@RequestBody CredentialsRequest request, HttpServletRequest http) {
-        String client = http.getRemoteAddr();
+        String client = ClientAddress.of(http);
         if (signInLimit.isBlocked(client)) {
             throw new TooManyLoginAttemptsException();
         }
