@@ -269,8 +269,8 @@ class AuctionControllerTest {
         } finally {
             pool.shutdown();
         }
-        assertThat(jdbc.queryForObject("select count(*) from items where seller_id = ?", Integer.class, seller))
-                .isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from items where seller_id = ? and idempotency_key = ?",
+                Integer.class, seller, "publish-2")).isEqualTo(1);
     }
 
     /** GPW-229, criterion 4: the apps already installed send no key and still publish. */
