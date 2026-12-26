@@ -20,7 +20,8 @@ export type ErrorCode =
   | 'BID_TOO_LOW'
   | 'EMAIL_TAKEN'
   | 'INVALID_CREDENTIALS'
-  | 'TOO_MANY_ATTEMPTS';
+  | 'TOO_MANY_ATTEMPTS'
+  | 'TOO_MANY_REQUESTS';
 
 export interface User {
   id: string;
