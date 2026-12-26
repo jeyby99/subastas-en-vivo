@@ -12,8 +12,6 @@ import java.time.Clock;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.MediaType;
@@ -28,12 +26,16 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * 100 reads a minute per host, each in a fixed minute. A rejected request gets 429 TOO_MANY_REQUESTS
  * with Retry-After and never reaches a use case. It runs after Spring Security (a servlet filter with
  * the lowest order), so the user of a bid is known and the CORS headers are already set.
+ *
+ * <p>It writes no log line: the host is an IP, which the application log never has (GPW-127). The
+ * {@code RATE_LIMITED} line of SecurityEventLog reads the rejected group from a request attribute.
  */
 @Component
 @ConditionalOnProperty(name = "app.rate-limit.enabled", havingValue = "true")
 class RequestLimitFilter extends OncePerRequestFilter {
 
-    private static final Logger log = LoggerFactory.getLogger(RequestLimitFilter.class);
+    /** Read by SecurityEventLog, which is in another package. */
+    static final String GROUP_ATTRIBUTE = "rateLimitGroup";
     private static final Pattern BIDS = Pattern.compile("/api/auctions/[^/]+/bids");
     private static final Set<String> OTHER_WRITES =
             Set.of("/api/auth/register", "/api/auth/login", "/api/auctions");
@@ -83,7 +85,7 @@ class RequestLimitFilter extends OncePerRequestFilter {
             return;
         }
         long retryAfter = 60 - second % 60;
-        log.warn("Request limit reached: group={} host={} user={} path={}", rejected, host, user, path);
+        request.setAttribute(GROUP_ATTRIBUTE, rejected);
         ApiError error = new ApiError("TOO_MANY_REQUESTS", MESSAGE, Map.of("retryAfterSeconds", retryAfter));
         response.setStatus(429);
         response.setHeader("Retry-After", String.valueOf(retryAfter));
