@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { versionLabel } from './version';
+import { isQa, markedTitle, versionLabel } from './version';
 
 describe('versionLabel (GPW-197)', () => {
   afterEach(() => vi.unstubAllEnvs());
@@ -23,5 +23,31 @@ describe('versionLabel (GPW-197)', () => {
   it('is a development build without that variable', () => {
     vi.stubEnv('VITE_APP_VERSION', undefined);
     expect(versionLabel()).toBe('Versión de desarrollo');
+  });
+});
+
+describe('QA mark (GPW-218)', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('marks a QA build, once', () => {
+    expect(isQa('1.2.0-qa.509')).toBe(true);
+    const title = markedTitle('Subastas en vivo', '1.2.0-qa.509');
+    expect(title).toBe('[QA] Subastas en vivo');
+    expect(markedTitle(title, '1.2.0-qa.509')).toBe(title);
+  });
+
+  it.each(['1.1.0', '1.2.0-dev.3', '', 'qa', '1.2.0-qa', '1.2.0-qa.x', 'v1.2.0-qa.1', '1.2.0-qa.1<b>'])(
+    'does not mark %j',
+    (version) => {
+      expect(isQa(version)).toBe(false);
+      expect(markedTitle('Subastas en vivo', version)).toBe('Subastas en vivo');
+    },
+  );
+
+  it('reads the version of the build, and does not mark a local one', () => {
+    vi.stubEnv('VITE_APP_VERSION', '1.2.0-qa.509');
+    expect(isQa()).toBe(true);
+    vi.stubEnv('VITE_APP_VERSION', undefined);
+    expect(isQa()).toBe(false);
   });
 });

@@ -66,7 +66,9 @@ class OpenApiConfiguration {
             Map.entry("AUCTION_CLOSED", new ErrorExample("409", "The auction is already closed.", Map.of())),
             Map.entry("BID_TOO_LOW", new ErrorExample("409", "The minimum bid is 125.00.", Map.of("minimum", 125.00))),
             Map.entry("TOO_MANY_ATTEMPTS", new ErrorExample("429",
-                    "Too many failed sign-ins. Try again in 15 minutes.", Map.of())));
+                    "Too many failed sign-ins. Try again in 15 minutes.", Map.of())),
+            Map.entry("PAYMENTS_UNAVAILABLE", new ErrorExample("503",
+                    "Card registration is not available now. Try again later.", Map.of())));
 
     /** Key: "METHOD path", as in docs/api/openapi.yaml. */
     static final Map<String, ContractOperation> CONTRACT = Map.of(
@@ -87,6 +89,8 @@ class OpenApiConfiguration {
                     List.of("201", "200", "400", "401", "403", "404", "409"),
                     List.of("VALIDATION_ERROR", "UNAUTHORIZED", "FORBIDDEN", "SELLER_CANNOT_BID", "NOT_FOUND",
                             "AUCTION_CLOSED", "BID_TOO_LOW")),
+            "POST /api/payments/card-registrations", new ContractOperation("Payments", false,
+                    List.of("201", "401", "503"), List.of("UNAUTHORIZED", "PAYMENTS_UNAVAILABLE")),
             // Called by Stripe, not by the apps; its Stripe-Signature replaces the JWT (GPW-133).
             "POST /api/webhooks/stripe", new ContractOperation("Payments", true, List.of("200", "400"),
                     List.of("INVALID_SIGNATURE")));
@@ -99,7 +103,8 @@ class OpenApiConfiguration {
             "403", "The user's role cannot do this",
             "404", "The auction does not exist",
             "409", "Conflicts with the current state, e.g. EMAIL_TAKEN, AUCTION_CLOSED or BID_TOO_LOW",
-            "429", "Too many failed sign-ins; try again later");
+            "429", "Too many failed sign-ins; try again later",
+            "503", "Payments are off, or Stripe did not answer (PAYMENTS_UNAVAILABLE)");
 
     @Bean
     OpenAPI liveAuctionsOpenApi(ObjectProvider<BuildProperties> build) {
