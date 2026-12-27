@@ -55,9 +55,10 @@ Each member keeps the collection in a Postman workspace with the same name, **Li
 1. In Postman: **Workspaces → Create Workspace**, name `Live Auctions (Grupo 2)`, type **Internal**, **Blank workspace**.
 2. Inside it, **Import** (Ctrl+O) and paste these links one by one. No download is needed, because the repository is public:
    - `https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/docs/api/postman/live-auctions.postman_collection.json`
+   - `https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/docs/api/postman/full-flow.postman_collection.json`
    - `https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/docs/api/postman/local.postman_environment.json`
    - `https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/docs/api/postman/qa.postman_environment.json`
-3. Check that the workspace shows the collection **Live Auctions API** (six folders, 26 requests) and the environments **Live Auctions local** and **Live Auctions QA**.
+3. Check that the workspace shows the collections **Live Auctions API** (six folders, 26 requests) and **Live Auctions - Full flow** (four folders), and the environments **Live Auctions local** and **Live Auctions QA**.
 4. Leave the **Initial value** of `testPassword` empty. If you want a fixed password, write it only in **Current value**, which stays on your computer.
 5. Run it as in the previous section. **Live Auctions QA** uses the course domain and does not depend on the AWS lab. Every run creates test users and auctions in QA; never point it at PROD.
 
