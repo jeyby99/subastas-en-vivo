@@ -114,6 +114,12 @@ US-26 asks that the winner be charged automatically when the auction closes. Thi
 - **The charge does not hold the closing run (GPW-84, 2026-12-22).** It was called inside the loop that
   closes the due auctions, so a Stripe that did not answer delayed the others. `ChargeWinnerOnClose` now
   runs it on its own threads.
+- **No retry after 23 hours (2026-12-24).** Stripe can remove an idempotency key after 24 hours. If it
+  charged, its answer and its events were lost, and the retry came later than that, the winner would pay
+  twice. An unsent attempt older than 23 hours is not sent again: it stays `PENDING` with the reason in
+  `send_error`, and the log has one error line. A person then looks for its `attemptId` in the metadata of
+  the Stripe payments. If there is a payment, its event can be sent again from Stripe. If there is none,
+  clear `send_error` and set `created_at` to the current time, and the retry charges it.
 - **Webhook answer.** `200` carries `{ "received": true, "result": "APPLIED" | "DUPLICATE" | "IGNORED" }`
   (schema `WebhookReceipt`), which Stripe ignores and the tests and the Stripe CLI log use.
 - **Unreadable payment event.** A verified `payment_intent.succeeded` or `payment_intent.payment_failed`

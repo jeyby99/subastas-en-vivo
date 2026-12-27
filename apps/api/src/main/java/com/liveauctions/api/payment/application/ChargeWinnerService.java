@@ -25,6 +25,12 @@ public class ChargeWinnerService implements ChargeWinnerUseCase {
     /** An unsent attempt younger than this may still be on its way: the retry leaves it alone. */
     static final Duration RETRY_AFTER = Duration.ofSeconds(30);
     /**
+     * An unsent attempt older than this is not sent again. Stripe can forget an idempotency key after
+     * 24 hours, so a charge it made and could not answer would be made twice. One hour of margin.
+     */
+    static final Duration SEND_WINDOW = Duration.ofHours(23);
+    static final String TOO_OLD = "not sent within 23 h; check it in the provider before charging again";
+    /**
      * How far back the retry looks for a winner without an attempt. The limit keeps the auctions that
      * closed while payments were off from being charged when an environment turns them on.
      */
@@ -86,8 +92,19 @@ public class ChargeWinnerService implements ChargeWinnerUseCase {
         return sent;
     }
 
-    /** The same attempt always uses the same idempotency key, so a retry never charges twice. */
+    /**
+     * The same attempt always uses the same idempotency key, so a retry never charges twice while the
+     * provider remembers the key. Later than that a person has to check it.
+     */
     private boolean send(PaymentAttempt attempt) {
+        if (attempt.createdAt().isBefore(clock.instant().minus(SEND_WINDOW))) {
+            transactions.inTransaction(() -> {
+                attempts.recordSendError(attempt.id(), TOO_OLD, clock.instant());
+                return null;
+            });
+            LOG.log(System.Logger.Level.ERROR, "Payment attempt " + attempt.id() + " stopped: " + TOO_OLD);
+            return false;
+        }
         String providerReference;
         try {
             providerReference = provider.createPayment(attempt.toRequest());
