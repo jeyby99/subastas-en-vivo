@@ -1,0 +1,332 @@
+{
+  "info": {
+    "_postman_id": "40f82c82-4000-54ef-909b-827c7cd73874",
+    "name": "Stripe in test mode",
+    "description": "The calls that the API makes to Stripe, one by one (Jira GPW-237): save a card with a SetupIntent and charge it later without the buyer. They go straight to Stripe, not to our API.\n\nWrite your own test key (`sk_test_...`) in the current value of `stripeSecretKey`; it never goes to the repository. Any other key stops the run before the first request. See docs/api/postman/README.md.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{stripeSecretKey}}",
+        "type": "string"
+      }
+    ]
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Only a test key may reach Stripe. skipRequest() stops this request; setNextRequest(null) stops the run.",
+          "if (!/^sk_test_\\w+$/.test(pm.variables.get('stripeSecretKey') || '')) {",
+          "    console.error('Write a Stripe test key (sk_test_...) in the current value of stripeSecretKey.');",
+          "    pm.execution.setNextRequest(null);",
+          "    pm.execution.skipRequest();",
+          "}",
+          "if (!pm.collectionVariables.get('runId')) {",
+          "    pm.collectionVariables.set('runId', pm.variables.replaceIn('{{$guid}}'));",
+          "}"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "stripeSecretKey",
+      "value": "",
+      "type": "secret"
+    },
+    {
+      "key": "stripeVersion",
+      "value": "2026-12-16.endive"
+    },
+    {
+      "key": "runId",
+      "value": ""
+    },
+    {
+      "key": "customerId",
+      "value": ""
+    },
+    {
+      "key": "setupIntentId",
+      "value": ""
+    },
+    {
+      "key": "paymentMethodId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "id": "d8dc6f53-0cf6-5c35-bb2e-6ca208873653",
+      "name": "Create a customer",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Stripe-Version",
+            "value": "{{stripeVersion}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "customer-{{runId}}"
+          }
+        ],
+        "url": "https://api.stripe.com/v1/customers",
+        "description": "The API does this with the first card registration of a user. Only the user id is sent: no name and no e-mail.",
+        "body": {
+          "mode": "urlencoded",
+          "urlencoded": [
+            {
+              "key": "metadata[userId]",
+              "value": "postman-{{runId}}",
+              "type": "text"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('It is a test object, not a live one', () => pm.expect(body.livemode).to.eql(false));",
+              "pm.collectionVariables.set('customerId', body.id);"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "id": "73cfb78b-42a0-5227-a408-03c7ba42ee02",
+      "name": "Start a card registration",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Stripe-Version",
+            "value": "{{stripeVersion}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "setup-{{runId}}"
+          }
+        ],
+        "url": "https://api.stripe.com/v1/setup_intents",
+        "description": "What `POST /api/payments/card-registrations` does. Our API returns the `client_secret` to the browser and never saves it.",
+        "body": {
+          "mode": "urlencoded",
+          "urlencoded": [
+            {
+              "key": "customer",
+              "value": "{{customerId}}",
+              "type": "text"
+            },
+            {
+              "key": "usage",
+              "value": "off_session",
+              "type": "text"
+            },
+            {
+              "key": "allowed_payment_method_types[]",
+              "value": "card",
+              "type": "text"
+            },
+            {
+              "key": "metadata[registrationId]",
+              "value": "postman-{{runId}}",
+              "type": "text"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('It is a test object, not a live one', () => pm.expect(body.livemode).to.eql(false));",
+              "pm.test('It waits for a card', () => pm.expect(body.status).to.eql('requires_payment_method'));",
+              "pm.test('Only cards are accepted', () => pm.expect(body.payment_method_types).to.eql(['card']));",
+              "pm.collectionVariables.set('setupIntentId', body.id);"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "id": "f9e722df-3d2a-536d-8bcf-6e604765c531",
+      "name": "Confirm it with a test card",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Stripe-Version",
+            "value": "{{stripeVersion}}"
+          }
+        ],
+        "url": "https://api.stripe.com/v1/setup_intents/{{setupIntentId}}/confirm",
+        "description": "In the platform, Stripe.js does this in the browser with the card that the user types. Here the test card `pm_card_visa` takes its place, so no card number is written. With `stripe listen` running, our API receives `setup_intent.succeeded`.",
+        "body": {
+          "mode": "urlencoded",
+          "urlencoded": [
+            {
+              "key": "payment_method",
+              "value": "pm_card_visa",
+              "type": "text"
+            },
+            {
+              "key": "return_url",
+              "value": "https://example.com/return",
+              "type": "text"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('The card is verified', () => pm.expect(body.status).to.eql('succeeded'));",
+              "pm.collectionVariables.set('paymentMethodId', body.payment_method);"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "id": "84b5d431-4d12-55cf-ba8c-b8e043d8a635",
+      "name": "Read the registration",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Stripe-Version",
+            "value": "{{stripeVersion}}"
+          }
+        ],
+        "url": "https://api.stripe.com/v1/setup_intents/{{setupIntentId}}",
+        "description": "The card belongs to the customer, and only its id (`pm_...`) is needed to charge it."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('The card belongs to the customer', () => {",
+              "    pm.expect(body.customer).to.eql(pm.collectionVariables.get('customerId'));",
+              "    pm.expect(body.payment_method).to.eql(pm.collectionVariables.get('paymentMethodId'));",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "id": "59b9270b-b9cb-53a5-8925-340e4f363432",
+      "name": "Charge the saved card",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Stripe-Version",
+            "value": "{{stripeVersion}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "charge-{{runId}}"
+          }
+        ],
+        "url": "https://api.stripe.com/v1/payment_intents",
+        "description": "The charge of a winner with a saved card, USD 125.50 of test money. The second part of GPW-237 adds it to the platform.",
+        "body": {
+          "mode": "urlencoded",
+          "urlencoded": [
+            {
+              "key": "amount",
+              "value": "12550",
+              "type": "text"
+            },
+            {
+              "key": "currency",
+              "value": "usd",
+              "type": "text"
+            },
+            {
+              "key": "customer",
+              "value": "{{customerId}}",
+              "type": "text"
+            },
+            {
+              "key": "payment_method",
+              "value": "{{paymentMethodId}}",
+              "type": "text"
+            },
+            {
+              "key": "off_session",
+              "value": "true",
+              "type": "text"
+            },
+            {
+              "key": "confirm",
+              "value": "true",
+              "type": "text"
+            },
+            {
+              "key": "automatic_payment_methods[enabled]",
+              "value": "true",
+              "type": "text"
+            },
+            {
+              "key": "automatic_payment_methods[allow_redirects]",
+              "value": "never",
+              "type": "text"
+            },
+            {
+              "key": "description",
+              "value": "Live Auctions: Postman check",
+              "type": "text"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('It is a test object, not a live one', () => pm.expect(body.livemode).to.eql(false));",
+              "pm.test('The payment succeeded', () => pm.expect(body.status).to.eql('succeeded'));"
+            ]
+          }
+        }
+      ],
+      "response": []
+    }
+  ]
+}

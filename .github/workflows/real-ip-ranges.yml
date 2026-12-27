@@ -1,0 +1,24 @@
+# GPW-226: Nginx trusts X-Forwarded-For only from the servers of Cloudflare and CloudFront. Their lists
+# change a few times a year; this fails when the file is old. It opens no pull request, because the
+# repository does not let workflows create them.
+name: Real IP ranges
+
+on:
+  schedule:
+    - cron: '0 12 1 * *' # First day of each month, 07:00 in Ecuador
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Compare with the published lists
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: dev
+
+      - run: bash infra/nginx/update-real-ip-ranges.sh --check

@@ -387,6 +387,22 @@ describe('AuctionRoom', () => {
         winner: { id: 'buyer', displayName: 'Buyer' }, finalPrice: 260, paymentStatus: 'PENDING', ...fields,
       });
 
+    it('says the result inside the bar of the phones (GPW-232, criterion 11)', async () => {
+      const bar = () => container.querySelector('.bid-bar [role=status]')?.textContent;
+      Object.assign(auction, { closesAt: new Date(Date.now() - 1000).toISOString() });
+      await renderRoom();
+      expect(bar()).toContain('Cerrando la subasta…');
+
+      Object.assign(auction, { status: 'CLOSED', outcome: 'PENDING', finalPrice: 240, winner: { id: 'other', displayName: 'Carlos R.' } });
+      await rerenderRoom();
+      expect(bar()).toContain('Ganó Carlos R. con $240');
+
+      Object.assign(auction, { outcome: 'CLOSED_WITHOUT_SALE', finalPrice: null, winner: null });
+      await rerenderRoom();
+      expect(bar()).toContain('Cerró sin pujas: no hubo venta.');
+      expect(container.querySelector('.bid-bar form')).toBeNull();
+    });
+
     it('shows Closing and no bid form or winner while the server has not confirmed the close', async () => {
       Object.assign(auction, { closesAt: past });
       await renderRoom();
