@@ -16,7 +16,7 @@
     <bpmn:participant id="Stripe" name="Stripe, test mode (external)" />
     <bpmn:messageFlow id="M_E_no_CNo" name="STOMP .../status&#10;CLOSED_WITHOUT_SALE" sourceRef="E_no" targetRef="CNo" />
     <bpmn:messageFlow id="M_ThWin_CWin" name="STOMP /topic/auctions/{id}/status&#10;CLOSED, outcome PENDING" sourceRef="ThWin" targetRef="CWin" />
-    <bpmn:messageFlow id="M_T4_5_Stripe" name="PaymentIntent, test card pm_card_visa&#10;Idempotency-Key: one per attempt" sourceRef="T4_5" targetRef="Stripe" />
+    <bpmn:messageFlow id="M_T4_5_Stripe" name="PaymentIntent, test card of the winner&#10;Idempotency-Key: one per attempt" sourceRef="T4_5" targetRef="Stripe" />
     <bpmn:messageFlow id="M_Stripe_S_hook" name="POST /api/webhooks/stripe&#10;(answer 200)" sourceRef="Stripe" targetRef="S_hook" />
     <bpmn:messageFlow id="M_E_sig_Stripe" name="400 INVALID_SIGNATURE" sourceRef="E_sig" targetRef="Stripe" />
     <bpmn:messageFlow id="M_E_sold_CSold" name="STOMP .../status&#10;SUCCEEDED, SOLD" sourceRef="E_sold" targetRef="CSold" />

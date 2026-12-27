@@ -80,7 +80,7 @@ The last two answers are tested in the other collection, `live-auctions.postman_
 | 4.8 Save the payment result | In part | STOMP `/topic/auctions/{id}/status` | `ConfirmPaymentService` | writes `payment_attempts`, `auctions` | The amount and the currency must match | Paid: `SUCCEEDED` and `SOLD`. Declined: `FAILED`, and the outcome stays `PENDING` | |
 | 4.9 Recover the declined charge | Not built | | | | 24 hours to pay, then the next bidder | | |
 
-**Why the payment is amber.** The code runs only where the Stripe test keys are set. Without them, the auction closes and the outcome stays `PENDING`. Every winner pays with the Stripe test card `pm_card_visa`, because card verification (US-08) is not built.
+**Why the payment is amber.** The code runs only where the Stripe test keys are set. Without them, the auction closes and the outcome stays `PENDING`. A winner with a verified card pays with it. The others pay with the shared Stripe test card `pm_card_visa`, because bids do not ask for a card yet (US-08, GPW-66).
 
 ## Order of the Postman requests
 

@@ -3,10 +3,12 @@ package com.liveauctions.api.payment.application;
 import com.liveauctions.api.auction.application.port.out.Transactions;
 import com.liveauctions.api.payment.application.port.in.ChargeWinnerUseCase;
 import com.liveauctions.api.payment.application.port.out.PaymentAttempts;
+import com.liveauctions.api.payment.application.port.out.PaymentCards;
 import com.liveauctions.api.payment.application.port.out.PaymentProvider;
 import com.liveauctions.api.payment.application.port.out.PaymentProviderException;
 import com.liveauctions.api.payment.domain.PaymentAttempt;
 import com.liveauctions.api.payment.domain.PaymentStatus;
+import com.liveauctions.api.payment.domain.SavedCard;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -19,6 +21,10 @@ import java.util.UUID;
  * server, can be charged, for its own amount: no request carries a bidder or an amount. The attempt is
  * committed before the provider is called, and the provider call runs outside any transaction and
  * any lock, so a slow provider never blocks bids.
+ *
+ * <p>The winner pays with their verified card (GPW-237). The attempt keeps the card it started with, so a
+ * retry repeats the same request even if the winner has changed it. A winner without one pays with the
+ * shared test card until GPW-66 asks for a card before the bid.
  */
 public class ChargeWinnerService implements ChargeWinnerUseCase {
 
@@ -40,13 +46,15 @@ public class ChargeWinnerService implements ChargeWinnerUseCase {
     private static final System.Logger LOG = System.getLogger(ChargeWinnerService.class.getName());
 
     private final PaymentAttempts attempts;
+    private final PaymentCards cards;
     private final PaymentProvider provider;
     private final Transactions transactions;
     private final Clock clock;
 
-    public ChargeWinnerService(PaymentAttempts attempts, PaymentProvider provider, Transactions transactions,
-                               Clock clock) {
+    public ChargeWinnerService(PaymentAttempts attempts, PaymentCards cards, PaymentProvider provider,
+                               Transactions transactions, Clock clock) {
         this.attempts = attempts;
+        this.cards = cards;
         this.provider = provider;
         this.transactions = transactions;
         this.clock = clock;
@@ -62,7 +70,10 @@ public class ChargeWinnerService implements ChargeWinnerUseCase {
 
     private boolean charge(UUID auctionId) {
         Optional<PaymentAttempt> attempt = transactions.inTransaction(() -> attempts.findWinningBid(auctionId)
-                .map(winningBid -> attempts.saveFirstAttempt(winningBid, PaymentAttempt.CURRENCY, clock.instant())));
+                .map(winningBid -> {
+                    SavedCard card = cards.findCardInUse(winningBid.bidderId()).orElse(null);
+                    return attempts.saveFirstAttempt(winningBid, PaymentAttempt.CURRENCY, card, clock.instant());
+                }));
         return attempt.filter(a -> a.status() == PaymentStatus.PENDING && !a.isSent()).map(this::send).orElse(false);
     }
 

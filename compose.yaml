@@ -40,6 +40,8 @@ services:
       # Empty: auctions close without charging anybody. See apps/api/README.md.
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      # Public key of the same account, for the card form (GPW-237). Empty: nobody can register a card.
+      STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:-}
     depends_on:
       db:
         condition: service_healthy
