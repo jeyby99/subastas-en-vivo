@@ -1,6 +1,7 @@
 import { Link, useSearchParams } from 'react-router';
 import type { Category } from '../api';
 import { AuctionCard } from '../components/AuctionCard';
+import { Icon } from '../components/Icon';
 import { acceptsBids, categories, displayStatus } from '../lib/format';
 import { keys, useAuctions, useClosingFallback, useNow } from '../lib/queries';
 
@@ -73,8 +74,17 @@ export function AuctionList() {
         </div>
       )}
       {auctions && visible.length === 0 && (
-        <div className="empty">
+        <div className="empty no-results">
+          <div className="phone-only">
+            <Icon name="search" size={32} />
+          </div>
           <p>No hay subastas que coincidan con tu búsqueda.</p>
+          <div className="phone-only">
+            <p>Prueba con otra palabra o mira todas las subastas.</p>
+            <Link className="btn btn-secondary btn-block" to="/subastas">
+              Ver todas las subastas
+            </Link>
+          </div>
         </div>
       )}
 

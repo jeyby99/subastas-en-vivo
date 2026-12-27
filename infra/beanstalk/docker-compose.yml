@@ -58,6 +58,8 @@ services:
       # start with a key that is not sk_test_. Empty webhook secret: every webhook answers 400.
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      # Public key of the same account, for the card form (GPW-237). Empty: nobody can register a card.
+      STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:-}
       # Error monitoring (GPW-142). Empty SENTRY_DSN: nothing is sent. An environment that sets
       # SENTRY_DSN must also set SENTRY_ENVIRONMENT to its own name (PROD: prod).
       SENTRY_DSN: ${SENTRY_DSN:-}

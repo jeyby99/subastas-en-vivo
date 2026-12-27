@@ -29,6 +29,7 @@ info:
     | 409 | `BID_TOO_LOW` | `amount` is below the minimum; `params.minimum` carries it |
     | 429 | `TOO_MANY_ATTEMPTS` | Five failed sign-ins for the same email within 15 minutes |
     | 500 | `INTERNAL_ERROR` | An unexpected error on the server; the message never carries details. Any operation |
+    | 503 | `PAYMENTS_UNAVAILABLE` | Card registration only: payments are off in this environment, or Stripe did not answer |
 
     **Health check (not under `/api`).** `GET /actuator/health` on the API answers `200 {"status":"UP"}`,
     or `503 {"status":"DOWN"}` when the database is not reachable; it needs no token and shows no details.
@@ -52,12 +53,17 @@ info:
     appear once the auction is `CLOSED` with a winner. `outcome` stays `PENDING` until the payment.
 
     **Payments (GPW-133).** After a close with a winner, the server charges the winning bid with Stripe in
-    test mode, for the amount of that bid; no client sends an amount and no app calls a payment endpoint.
+    test mode, for the amount of that bid; no client sends an amount and no app asks for a charge.
     Stripe reports the result to `POST /api/webhooks/stripe`; `paymentStatus` then becomes `SUCCEEDED`
     (and `outcome` becomes `SOLD`) or `FAILED`, with a new `version` and a `StatusEvent`.
 
-    **Out of scope for now:** card verification and real cards, the 24-hour payment recovery (Flow 03),
-    photo upload, pagination of the auction list.
+    **Cards (GPW-237).** A signed-in user starts a registration with `POST /api/payments/card-registrations`
+    and types the card in Stripe's own fields: its number, expiry date and security code never reach this
+    API. `cardVerified` becomes `true` only when Stripe reports it to `POST /api/webhooks/stripe`. Bids do
+    not ask for a verified card yet, and every winner still pays with Stripe's shared test card.
+
+    **Out of scope for now:** real cards, the 24-hour payment recovery (Flow 03), photo upload, pagination
+    of the auction list.
 servers:
   - url: http://localhost:8080
     description: Local stack (Spring Boot default port)
@@ -69,7 +75,7 @@ tags:
   - name: Bids
     description: Bid history and bid placement
   - name: Payments
-    description: Payment provider callbacks (not called by the apps)
+    description: Card registration, and the callbacks of the payment provider (not called by the apps)
 
 paths:
   /api/auth/register:
@@ -80,7 +86,7 @@ paths:
       description: |
         Creates a user with the roles `BUYER` and `SELLER` and signs them in.
         The password is stored with BCrypt and never returned or logged.
-        Card verification (Stripe SetupIntent) is left for Sprint 3, so `cardVerified` is `false`.
+        `cardVerified` is `false`: the user registers a card later with `POST /api/payments/card-registrations`.
       security: []
       requestBody:
         required: true
@@ -263,6 +269,41 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /api/payments/card-registrations:
+    post:
+      tags: [Payments]
+      operationId: startCardRegistration
+      summary: Start the registration of the signed-in user's card
+      description: |
+        Creates a Stripe SetupIntent in test mode for the signed-in user. It takes no body: the browser
+        gives the two values of the answer to Stripe.js, and the user types the card in Stripe's fields.
+        Stripe tells the browser when a card is declined; the same `clientSecret` accepts another try.
+
+        The card is verified only when Stripe sends the signed event `setup_intent.succeeded`, a few
+        seconds later: read `GET /api/auth/me` until `cardVerified` is `true`. A new card replaces the
+        verified one only at that moment. The registration that started last wins.
+      responses:
+        '201':
+          description: Registration started. Do not store or log `clientSecret`; the API does not either.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CardRegistration'
+              example:
+                clientSecret: seti_example_secret_example
+                publishableKey: pk_test_example
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '503':
+          description: '`PAYMENTS_UNAVAILABLE`: payments are off here, or Stripe did not answer. Nothing was saved.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: PAYMENTS_UNAVAILABLE
+                message: Card registration is not available now. Try again later.
+
   /api/webhooks/stripe:
     post:
       tags: [Payments]
@@ -271,10 +312,11 @@ paths:
       description: |
         Called by Stripe, never by the apps. No JWT: the `Stripe-Signature` header, checked against the raw
         body with the webhook secret, is the authentication, and a timestamp older than 5 minutes is rejected.
-        Handles `payment_intent.succeeded` and `payment_intent.payment_failed`. Every verified event gets
-        `200`, also a repeated one (applied once) and one the platform does not know (logged), so Stripe
-        stops resending it. The exception is a payment event the API cannot read: it answers `500` without
-        recording the event, so Stripe sends it again.
+        Handles `payment_intent.succeeded`, `payment_intent.payment_failed` and `setup_intent.succeeded`,
+        which verifies the card of a registration. Every verified event gets `200`, also a repeated one
+        (applied once) and one the platform does not know (logged), so Stripe stops resending it. The
+        exception is a payment or card event the API cannot read: it answers `500` without recording the
+        event, so Stripe sends it again.
       security: []
       parameters:
         - name: Stripe-Signature
@@ -293,7 +335,7 @@ paths:
               additionalProperties: true
       responses:
         '200':
-          description: The event was verified. `result` says whether it changed a payment.
+          description: The event was verified. `result` says whether it changed a payment or a card.
           content:
             application/json:
               schema:
@@ -481,6 +523,17 @@ components:
       type: string
       enum: [PENDING, SUCCEEDED, FAILED]
       description: Status of the winner's latest payment attempt. Never carries provider ids or card data.
+    CardRegistration:
+      type: object
+      description: What Stripe.js needs to save the card. Never card data.
+      required: [clientSecret, publishableKey]
+      properties:
+        clientSecret:
+          type: string
+          description: Lets the browser complete this registration, and only this one.
+        publishableKey:
+          type: string
+          description: Public key of the Stripe account of this environment, always a test key (`pk_test_...`).
     WebhookReceipt:
       type: object
       required: [received, result]
@@ -529,6 +582,7 @@ components:
         - INVALID_CREDENTIALS
         - TOO_MANY_ATTEMPTS
         - INVALID_SIGNATURE
+        - PAYMENTS_UNAVAILABLE
         - INTERNAL_ERROR
     ApiError:
       type: object
@@ -607,7 +661,7 @@ components:
             $ref: '#/components/schemas/Role'
         cardVerified:
           type: boolean
-          description: Always `false` in Sprint 2; set by the Stripe card check in Sprint 3.
+          description: '`true` once Stripe has verified a card of the user (`POST /api/payments/card-registrations`).'
 
     NewAuction:
       type: object
