@@ -195,6 +195,26 @@ class CardRegistrationIntegrationTest {
                 .noneMatch(value -> String.valueOf(value).contains("_secret_"));
     }
 
+    /** BR-014: only the provider's ids are saved. A new column here has to be checked against that rule. */
+    @Test
+    void thePaymentTablesHaveNoPlaceForTheDataOfACard() {
+        assertThat(jdbc.queryForList("""
+                select table_name || '.' || column_name from information_schema.columns
+                where table_schema = current_schema()
+                  and table_name in ('payment_customers', 'card_registrations', 'payment_attempts')
+                """, String.class)).containsExactlyInAnyOrder(
+                "payment_customers.user_id", "payment_customers.customer_reference", "payment_customers.created_at",
+                "card_registrations.id", "card_registrations.user_id", "card_registrations.setup_reference",
+                "card_registrations.payment_method_reference", "card_registrations.created_at",
+                "card_registrations.verified_at",
+                "payment_attempts.id", "payment_attempts.bid_id", "payment_attempts.attempt_number",
+                "payment_attempts.status", "payment_attempts.amount", "payment_attempts.currency",
+                "payment_attempts.customer_reference", "payment_attempts.payment_method_reference",
+                "payment_attempts.provider_reference", "payment_attempts.recovery_deadline",
+                "payment_attempts.send_error",
+                "payment_attempts.created_at", "payment_attempts.updated_at");
+    }
+
     @Test
     void withoutATokenNothingStarts() throws Exception {
         mvc.perform(post("/api/payments/card-registrations"))
