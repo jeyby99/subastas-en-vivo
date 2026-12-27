@@ -19,6 +19,8 @@ body {
   line-height: 1.5;
   color: var(--color-text-primary);
   background: var(--color-bg-page);
+  /* The page covers the whole screen (viewport-fit=cover), so nothing goes under a notch on its side. */
+  padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
 }
 
 h1,
@@ -66,6 +68,7 @@ textarea {
 .navbar {
   position: sticky;
   top: 0;
+  padding-top: env(safe-area-inset-top);
   z-index: 20;
   background: var(--color-bg-inverse);
   color: var(--color-text-inverse);
@@ -212,7 +215,8 @@ main {
   grid-template-columns: repeat(4, 1fr);
   background: var(--color-bg-surface);
   border-top: 1px solid var(--color-border-default);
-  padding: var(--space-2) 0 calc(var(--space-2) + env(safe-area-inset-bottom));
+  padding: var(--space-2) env(safe-area-inset-right) calc(var(--space-2) + env(safe-area-inset-bottom))
+    env(safe-area-inset-left);
 }
 
 .tabbar a {
@@ -1206,6 +1210,318 @@ main {
   background: var(--color-accent-gold);
   color: var(--color-text-on-gold);
   font-weight: 800;
+}
+
+/* ---------- Phones ---------- */
+
+/* The bid panel is one element with two layouts (GPW-232): a card beside the photo from tablet up, and on
+   phones a bar with the price, the time and the bid form that stays above the navigation. */
+.bid-bar {
+  display: contents;
+}
+
+.room-header-title,
+.bid-bar-notice {
+  display: none;
+}
+
+.card-note {
+  order: 1;
+  /* The note belongs to the form, which is closer than the other blocks of the panel. */
+  margin-top: calc(var(--space-2) * -1);
+}
+
+.history {
+  order: 2;
+}
+
+.presenter {
+  order: 3;
+}
+
+@media (max-width: 767.98px) {
+  /* Touch targets of at least 44 px. */
+  .btn-sm,
+  .chip,
+  .mobile-search input {
+    min-height: 44px;
+  }
+
+  .navbar-icon {
+    width: 44px;
+    height: 44px;
+  }
+
+  .brand,
+  .back,
+  .presenter summary {
+    min-height: 44px;
+  }
+
+  .presenter summary {
+    align-content: center;
+  }
+
+  .tabbar a {
+    min-height: 44px;
+  }
+
+  /* The room has its own header, and its bar takes the place of the footer. */
+  .app:has(.room-header) .navbar,
+  .app:has(.room-header) .app-footer {
+    display: none;
+  }
+
+  main:has(.room-header) {
+    padding: 0 0 var(--tabbar-height);
+    display: flex;
+    flex-direction: column;
+  }
+
+  .room-header {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    min-height: calc(56px + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) var(--space-4) 0 var(--space-1);
+    background: var(--color-bg-inverse);
+    color: var(--color-text-inverse);
+  }
+
+  .room-header .back {
+    justify-content: center;
+    width: 44px;
+    margin: 0;
+    flex: none;
+    color: inherit;
+  }
+
+  .room-header .back svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .room-header .back span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .room-header-title {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    font-size: 17px;
+    font-weight: 700;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .room-header + .page-loading {
+    padding: var(--space-4);
+  }
+
+  main:has(.room-header) > .toast {
+    margin: var(--space-4) var(--space-4) 0;
+  }
+
+  .room {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .room-info {
+    padding: 0 var(--space-4);
+  }
+
+  .room-media {
+    margin: 0 calc(var(--space-4) * -1);
+  }
+
+  .room-media .thumb {
+    border-radius: 0;
+  }
+
+  .stat {
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  .stat strong {
+    font-size: 17px;
+  }
+
+  /* Its parts become items of .room, so the bar can stick while the whole room scrolls. */
+  .bid-panel {
+    display: contents;
+    color: inherit;
+  }
+
+  .bid-bar {
+    order: 4;
+    position: sticky;
+    bottom: var(--tabbar-height);
+    z-index: 10;
+    margin-top: auto;
+    display: grid;
+    gap: 10px;
+    padding: var(--space-3) var(--space-4);
+    background: var(--color-bg-inverse);
+    color: var(--color-text-inverse);
+    box-shadow: var(--shadow-raised);
+  }
+
+  /* A lost connection is explained next to the disabled button, not at the top of the page. */
+  .room-notice {
+    display: none;
+  }
+
+  .bid-bar-notice {
+    display: block;
+  }
+
+  .bid-bar-notice .toast {
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+    font-size: 14px;
+  }
+
+  .bid-bar .bid-panel-head {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 var(--space-3);
+  }
+
+  .bid-bar .price-xl {
+    font-size: 30px;
+  }
+
+  .bid-bar .label {
+    font-size: 12px;
+    color: var(--color-text-on-inverse-secondary);
+  }
+
+  .bid-bar .countdown {
+    font-size: 16px;
+    font-weight: 700;
+  }
+
+  .bid-bar .bid-form {
+    grid-template-columns: 120px 1fr;
+  }
+
+  .bid-bar .bid-form input,
+  .bid-bar .btn {
+    height: 48px;
+    font-size: 16px;
+  }
+
+  .bid-bar .bid-form input {
+    font-size: 18px;
+    font-weight: 700;
+  }
+
+  .bid-bar .btn:disabled {
+    opacity: 1;
+    background: var(--color-bg-inverse-raised);
+    color: var(--color-text-on-inverse-secondary);
+  }
+
+  .bid-bar .field-error {
+    grid-column: 1 / -1;
+    font-size: 14px;
+  }
+
+  .bid-bar .bid-note {
+    font-size: 14px;
+    color: var(--color-text-on-inverse-secondary);
+  }
+
+  .room .history,
+  .room .card-note,
+  .room .presenter {
+    margin: 0 var(--space-4);
+  }
+
+  .room .presenter {
+    margin-bottom: var(--space-4);
+    border-color: var(--color-border-default);
+  }
+
+  .room .card-note {
+    order: 2;
+    margin-bottom: var(--space-4);
+  }
+
+  .room .history {
+    padding: 0;
+    border: 0;
+  }
+
+  .history h2 {
+    font-size: 18px;
+  }
+
+  .history ol {
+    gap: 0;
+  }
+
+  .history li {
+    grid-template-columns: 1fr auto auto;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 44px;
+    border-top: 1px solid var(--color-border-default);
+    font-size: 15px;
+  }
+
+  .history li.mine span:first-child {
+    color: inherit;
+  }
+
+  .history time,
+  .history .bid-note,
+  .card-note,
+  .presenter summary,
+  .presenter .bid-note {
+    color: var(--color-text-secondary);
+  }
+
+  /* A focused control scrolls clear of the header and the bar (WCAG 2.2, 2.4.11). */
+  .history button,
+  .presenter summary,
+  .presenter button {
+    scroll-margin: 72px 0 300px;
+  }
+}
+
+/* A short screen: the keyboard is open, the phone is on its side or the text is very large. */
+@media (max-width: 767.98px) and (max-height: 500px) {
+  .bid-bar,
+  .room-header {
+    position: static;
+  }
+
+  /* While the buyer bids, the bar uses the space of the navigation. */
+  .app:has(.bid-form:focus-within) .tabbar {
+    display: none;
+  }
+
+  .bid-bar:has(.bid-form:focus-within) {
+    position: sticky;
+    bottom: 0;
+  }
+
+  main:has(.bid-form:focus-within) {
+    padding-bottom: 0;
+  }
 }
 
 /* ---------- Tablet ---------- */

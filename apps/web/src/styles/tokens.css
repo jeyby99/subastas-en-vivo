@@ -38,6 +38,9 @@
   --radius-xl: 24px;
   --radius-full: 999px;
 
+  /* Height of the bottom navigation on phones: what is fixed above it starts there (GPW-232). */
+  --tabbar-height: calc(61px + env(safe-area-inset-bottom));
+
 
   --font: 'Plus Jakarta Sans Variable', 'Segoe UI', system-ui, sans-serif;
 
