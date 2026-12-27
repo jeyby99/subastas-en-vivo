@@ -64,11 +64,11 @@ Not a domain change: layout and styles only.
 
 - [x] Frames in Figma, linked here and approved
 - [x] Frame of the bar without a connection (criterion 10)
-- [ ] Contrast of the field borders
+- [x] Contrast of the field borders
 - [x] Safe areas and touch targets
 - [x] Bar of the auction room
 - [x] Lost connection inside the bar (criterion 10)
-- [ ] Publish, sign-in and account
+- [x] List, publish, sign-in, sign-up and account
 - [ ] Check on a real Android phone; before and after screenshots
 
 ## Test plan
@@ -83,6 +83,8 @@ Not a domain change: layout and styles only.
 | 10, 11 | Room without a connection, closing, without bids and won by another person | Unit and E2E |
 | 12 | Tab through the room at 360 px, and text at 200 % | E2E and manual |
 | 13 | Contrast test of the tokens | Unit |
+
+**Differences with the frames, for the Spanish texts:** the starting price and the closing time go one under the other, because the date does not fit in half of a 360 px screen. The border of the fields is also darker on tablet and computer (criterion 13), the only visible change there with the underlined "Ingresar" link of the sign-up.
 
 ## Out of scope
 

@@ -100,6 +100,9 @@ export function Login() {
         <form className="form" onSubmit={submit} noValidate>
           {error && (
             <p className="toast error" role="alert">
+              <span className="phone-only">
+                <Icon name="info" />
+              </span>
               {error}
             </p>
           )}
@@ -128,7 +131,7 @@ export function Login() {
             {formState.isSubmitting ? 'Ingresando…' : 'Ingresar'}
           </button>
         </form>
-        <p className="muted" style={{ textAlign: 'center', marginTop: 16 }}>
+        <p className="muted auth-link">
           <Link to="/crear-cuenta">Crear una cuenta</Link>
         </p>
         {isDemo && (
@@ -184,6 +187,9 @@ export function SignUp() {
         <form className="form" onSubmit={submit} noValidate>
           {error && (
             <p className="toast error" role="alert">
+              <span className="phone-only">
+                <Icon name="info" />
+              </span>
               {error}
             </p>
           )}
@@ -260,7 +266,7 @@ export function SignUp() {
             {formState.isSubmitting ? 'Creando cuenta…' : 'Crear cuenta'}
           </button>
         </form>
-        <p className="muted" style={{ textAlign: 'center', marginTop: 16 }}>
+        <p className="muted auth-link">
           ¿Ya tienes cuenta? <Link to="/ingresar">Ingresar</Link>
         </p>
       </section>
