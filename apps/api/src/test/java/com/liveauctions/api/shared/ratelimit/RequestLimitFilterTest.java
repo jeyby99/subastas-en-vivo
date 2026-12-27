@@ -120,6 +120,43 @@ class RequestLimitFilterTest {
         }
     }
 
+    /** Spring decodes the path before it chooses the controller, so every spelling is the same request. */
+    @Test
+    void aPathWrittenInAnotherWayIsCountedToo() throws Exception {
+        for (int i = 0; i < 10; i++) {
+            assertThat(send("POST", "/api/auth/%6Cogin", "203.0.113.7").getStatus()).isEqualTo(200);
+        }
+        assertThat(send("POST", "/api/auth/%6Cogin", "203.0.113.7").getStatus()).isEqualTo(429);
+        assertThat(send("POST", "/api/auth/login", "203.0.113.7").getStatus()).isEqualTo(429);
+
+        for (int i = 0; i < 100; i++) {
+            assertThat(send(i % 2 == 0 ? "GET" : "HEAD", "/%61pi/auctions", "203.0.113.7").getStatus()).isEqualTo(200);
+        }
+        assertThat(send("GET", "/%61pi/auctions", "203.0.113.7").getStatus()).isEqualTo(429);
+        assertThat(send("HEAD", "/api/auctions", "203.0.113.7").getStatus()).isEqualTo(429);
+    }
+
+    @Test
+    void aUserCannotPassTheBidLimitWithAnotherSpellingOfThePath() throws Exception {
+        signIn("buyer-1");
+        for (int i = 0; i < 10; i++) {
+            assertThat(send("POST", "/api/auctions/a1/%62ids", "203.0.113." + i).getStatus()).isEqualTo(200);
+        }
+
+        assertThat(send("POST", "/api/auctions/a1/bids", "192.0.2.9").getStatus()).isEqualTo(429);
+        assertThat(lastRequest.getAttribute(RequestLimitFilter.GROUP_ATTRIBUTE)).isEqualTo("bids");
+    }
+
+    /** An endpoint that checks cards attracts abuse (GPW-237), so it shares the writes of the host. */
+    @Test
+    void theRegistrationOfACardCountsAsAWrite() throws Exception {
+        for (int i = 0; i < 10; i++) {
+            assertThat(send("POST", "/api/payments/card-registrations", "203.0.113.7").getStatus()).isEqualTo(200);
+        }
+
+        assertThat(send("POST", "/api/payments/card-registrations", "203.0.113.7").getStatus()).isEqualTo(429);
+    }
+
     @Test
     void theCountersOfAPastMinuteAreDropped() {
         InMemoryRequestCounter counter = new InMemoryRequestCounter();
