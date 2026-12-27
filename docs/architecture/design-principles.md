@@ -118,7 +118,7 @@ Decided in [ADR-0003](adr/0003-hexagonal-api.md).
 | Layer | Folder (per feature) | Content | Depends on |
 |---|---|---|---|
 | Domain | `domain/` | Records and rules: `Auction`, `Bid`, `UserAccount` and their exceptions | Nothing (plain Java) |
-| Application | `application/` and `application/port/in`, `application/port/out` | Use cases (`BiddingService`, `AuctionService`, `UserService`) and the ports | Domain |
+| Application | `application/` and `application/port/in`, `application/port/out` | Use cases (`BiddingService`, `AuctionCommandService`, `AuctionQueryService`, `UserService`) and the ports | Domain |
 | Inbound adapters | `adapter/in/web` | REST controllers and request and response records | Input ports |
 | Outbound adapters | `adapter/out/persistence`, `adapter/out/realtime`, `adapter/out/security` | JPA, STOMP, BCrypt and JWT | Output ports, frameworks |
 
