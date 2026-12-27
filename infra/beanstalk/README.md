@@ -93,7 +93,8 @@ Updates, monitoring, and logging > Environment properties**.
 
 ## Payments, monitoring and API docs in QA (GPW-170)
 
-The bundle passes eight more properties to the api container ([spec](../../docs/specs/GPW-170-qa-integrations.md)).
+The bundle passes nine more properties to the api container ([GPW-170](../../docs/specs/GPW-170-qa-integrations.md),
+[GPW-237](../../docs/specs/GPW-237-stripe-card.md)).
 Each default turns its feature **off**, so an environment that does not set the property runs as
 before. Only QA sets them (GPW-171, by the account owner); **PROD sets none of them**: payments stay
 off and Swagger UI stays off until PROD has HTTPS (GPW-167, GPW-121).
@@ -104,6 +105,7 @@ in CI, and both deployments wait for it.
 |---|---|---|---|
 | `STRIPE_SECRET_KEY` | empty: auctions close without a charge | Yes | Stripe Dashboard, **test mode**, Developers > API keys. Only `sk_test_…`: the API refuses to start with any other key |
 | `STRIPE_WEBHOOK_SECRET` | empty: every webhook answers `400` | Yes | Signing secret (`whsec_…`) of the QA endpoint below |
+| `STRIPE_PUBLISHABLE_KEY` | empty: nobody can register a card | No | Same page as the secret key, same account. Only `pk_test_…`: the API refuses to start with any other key |
 | `SENTRY_DSN` | empty: nothing is sent | Not a password, kept out of Git | Sentry project `live-auctions-api`, Settings > Client Keys (DSN) |
 | `SENTRY_ENVIRONMENT` | `qa` | No | Default. An environment that sets `SENTRY_DSN` and is not QA must set it too (PROD: `prod`) |
 | `APP_DOCS_ENABLED` | `false`: `/api/docs` answers `404` | No | `true` (already set by `create-environment.sh qa`) |
@@ -131,7 +133,8 @@ flowchart LR
 ```
 
 - **Stripe webhook endpoint (test mode):** `https://d3c4b42o70et93.cloudfront.net/api/webhooks/stripe`,
-  events `payment_intent.succeeded` and `payment_intent.payment_failed`. Stripe needs HTTPS, so it
+  events `payment_intent.succeeded`, `payment_intent.payment_failed` and, from GPW-237,
+  `setup_intent.succeeded` (without it no card is ever verified). Stripe needs HTTPS, so it
   uses the CloudFront address, never the fixed IP.
 - **Allowed origins:** QA already accepts the Android (`https://localhost`) and Windows (`app://web`)
   apps (GPW-196); nothing to change for GPW-170.
