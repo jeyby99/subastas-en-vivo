@@ -9,11 +9,15 @@ const worker = self as unknown as {
   postMessage(answer: PhotoAnswer, transfer?: Transferable[]): void;
 };
 
-worker.onmessage = async ({ data }) => {
+async function answer(original: ArrayBuffer): Promise<void> {
   try {
-    const photo = await processPhoto(data);
+    const photo = await processPhoto(original);
     worker.postMessage({ photo }, [photo.buffer]);
   } catch (caught) {
     worker.postMessage({ error: String(caught) });
   }
+}
+
+worker.onmessage = ({ data }) => {
+  void answer(data);
 };
