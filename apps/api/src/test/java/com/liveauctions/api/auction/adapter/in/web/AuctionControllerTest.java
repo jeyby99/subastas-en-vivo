@@ -160,9 +160,11 @@ class AuctionControllerTest {
 
     @Test
     void publishesTheHealthCheckForTheLoadBalancer() throws Exception {
-        mvc.perform(get("/actuator/health"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("UP"));
+        for (String path : new String[] {"/actuator/health", "/actuator/health/lb"}) {
+            mvc.perform(get(path))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value("UP"));
+        }
     }
     
     @Test
