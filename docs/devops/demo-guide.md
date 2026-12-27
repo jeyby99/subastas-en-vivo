@@ -78,7 +78,7 @@ WHERE b.auction_id = (SELECT id FROM auctions ORDER BY created_at DESC LIMIT 1) 
 
 ### Closing: the winner
 
-Nobody calls an endpoint: the server closes the auction within 2 seconds of its time. Run the query of the bids again: one is `WON` and the other `LOST`.
+Nobody calls an endpoint: the server closes the auction within 2 seconds of its time. Run the query of the bids again: the highest is `WON` and the rest are `LOST`.
 
 ```sql
 SELECT a.status, a.outcome, w.display_name AS winner, b.amount AS final_price
@@ -116,7 +116,7 @@ docker compose exec db psql -U live_auctions -c "ALTER SYSTEM SET log_statement 
 docker compose logs -f --tail 0 db
 ```
 
-Publish and bid again: each request appears as `insert into bids ...` followed by `update auctions ...`. To turn it off, use `ALTER SYSTEM RESET log_statement` in the first command.
+Publish and bid again: each bid appears as `insert into bids ...` followed by `update auctions ...`. To turn it off, use `ALTER SYSTEM RESET log_statement` in the first command.
 
 ## 5. Finish
 
