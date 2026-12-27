@@ -1,5 +1,6 @@
 package com.liveauctions.api.payment.adapter.in.web;
 
+import static com.liveauctions.api.payment.adapter.in.web.StripeSignatures.sign;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
@@ -22,17 +23,13 @@ import com.liveauctions.api.payment.application.port.out.PaymentProvider;
 import com.liveauctions.api.payment.application.port.out.PaymentProviderException;
 import com.liveauctions.api.payment.domain.PaymentRequest;
 import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -171,14 +168,6 @@ class StripeWebhookIntegrationTest {
                  "data":{"object":{"id":"%s","object":"payment_intent","amount":%d,"currency":"usd",
                  "status":"succeeded","metadata":{"attemptId":"%s"}}}}
                 """.formatted(eventId, Instant.now().getEpochSecond(), type, paymentIntent, amount, attemptId);
-    }
-
-    /** The header Stripe sends: t=timestamp,v1=HMAC-SHA256(secret, timestamp + "." + body). */
-    private static String sign(String payload, long timestamp, String secret) throws Exception {
-        Mac mac = Mac.getInstance("HmacSHA256");
-        mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
-        byte[] digest = mac.doFinal((timestamp + "." + payload).getBytes(StandardCharsets.UTF_8));
-        return "t=" + timestamp + ",v1=" + HexFormat.of().formatHex(digest);
     }
 
     private ResultActions deliver(String payload, String signature) throws Exception {
