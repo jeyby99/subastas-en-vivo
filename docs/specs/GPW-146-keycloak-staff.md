@@ -89,6 +89,6 @@ Two pull requests to `dev`: the first task, and then the API.
 
 ## Open questions for the Product Owner
 
-1. **Who does it?** It is 10 hours, assigned to Joel, who already has 58 hours of work for 40 (your estimate of 24/12). *Proposal:* start only after GPW-150 and GPW-200 stop needing him, or give it to somebody else.
+1. **Who does it?** It is 10 hours, assigned to Joel, who already has 39 of 40 hours planned (Sprint 5 record, section 10). *Proposal:* it starts only when GPW-200 is finished, or somebody else takes it.
 2. **Is it enough to show it on our computer?** Requirement 5 may ask for QA. *Proposal:* yes for the beta; the instructor confirms it (question 2 of GPW-208). In QA it needs its own server and database, with their cost.
 3. **May ADMIN see the e-mails of the seller and the winner?** *Proposal:* yes, only in this route and never in the log.
