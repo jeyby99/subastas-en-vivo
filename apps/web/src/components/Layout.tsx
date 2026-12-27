@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { isDemo } from '../api';
 import { initials } from '../lib/format';
@@ -9,13 +9,14 @@ import { Icon } from './Icon';
 import { ThemeToggle } from './ThemeToggle';
 
 /** On phones these screens show their own title in the header, with a way back, instead of the brand (GPW-232). */
-function phoneTitle(pathname: string): { title: string; back?: string } | null {
+function phoneTitle(pathname: string, from: string | undefined): { title: string; back?: string } | null {
   if (pathname.startsWith('/vender/publicada/')) return { title: 'Artículo publicado' };
   switch (pathname.replace(/\/$/, '')) {
     case '/vender':
       return { title: 'Vender un artículo', back: '/subastas' };
     case '/ingresar':
-      return { title: 'Ingresar', back: '/subastas' };
+      // Back to the auction that asked to sign in. Other origins need a session, so they would only return here.
+      return { title: 'Ingresar', back: from?.startsWith('/subastas/') ? from : '/subastas' };
     case '/crear-cuenta':
       return { title: 'Crear cuenta', back: '/ingresar' };
     case '/cuenta':
@@ -23,6 +24,27 @@ function phoneTitle(pathname: string): { title: string; back?: string } | null {
     default:
       return null;
   }
+}
+
+/** Large text makes the bottom navigation taller, so what is fixed above it follows its real height (GPW-232). */
+function useTabbarHeight() {
+  const tabbar = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const element = tabbar.current;
+    if (!element || typeof ResizeObserver === 'undefined') return undefined;
+    const root = document.documentElement;
+    const observer = new ResizeObserver(() => {
+      // 0 while it is hidden: from tablet up, or with the keyboard open.
+      const { height } = element.getBoundingClientRect();
+      if (height > 0) root.style.setProperty('--tabbar-height', `${height}px`);
+    });
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty('--tabbar-height');
+    };
+  }, []);
+  return tabbar;
 }
 
 /** Organisms / Nav Bar (Mobile Top + Mobile Tabs, Tablet, Desktop). */
@@ -51,7 +73,8 @@ export function Layout() {
     </form>
   );
 
-  const screen = phoneTitle(location.pathname);
+  const tabbar = useTabbarHeight();
+  const screen = phoneTitle(location.pathname, (location.state as { from?: string } | null)?.from);
   const onAccount = ['/cuenta', '/ingresar', '/crear-cuenta'].includes(location.pathname);
   const onAuctions = location.pathname === '/' || location.pathname.startsWith('/subastas');
 
@@ -67,7 +90,7 @@ export function Layout() {
           {screen && (
             <div className="screen-title phone-only">
               {screen.back && (
-                <Link className="back" to={screen.back} aria-label="Volver">
+                <Link className="back" to={screen.back} state={location.state} aria-label="Volver">
                   <Icon name="arrowLeft" size={22} />
                 </Link>
               )}
@@ -123,7 +146,7 @@ export function Layout() {
 
       <footer className="app-footer">{versionLabel()}</footer>
 
-      <nav className="tabbar" aria-label="Navegación inferior">
+      <nav className="tabbar" ref={tabbar} aria-label="Navegación inferior">
         <NavLink to="/como-funciona">
           <Icon name="home" size={22} />
           Inicio

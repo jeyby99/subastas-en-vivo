@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 
 // GPW-232: on a phone the price, the time and the bid form stay in sight above the navigation.
@@ -11,7 +11,7 @@ const panel = (page: Page) => page.getByRole('complementary', { name: 'Panel de 
 const amount = (page: Page) => page.getByLabel('Monto de tu puja en dólares');
 const bidButton = (page: Page) => panel(page).getByRole('button', { name: /^Pujar/ });
 
-async function openRoom(page: Page, account?: 'Comprador' | 'Vendedora de la cámara') {
+async function openRoom(page: Page, account?: 'Comprador' | 'Vendedora de la cámara', title = CAMERA) {
   if (account) {
     await page.goto('/ingresar');
     await page.getByRole('button', { name: account }).click();
@@ -20,9 +20,19 @@ async function openRoom(page: Page, account?: 'Comprador' | 'Vendedora de la cá
   } else {
     await page.goto('/subastas');
   }
-  await page.getByText(CAMERA).click();
-  await expect(page.getByRole('heading', { level: 1, name: CAMERA })).toBeVisible();
+  await page.getByText(title).click();
+  await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
 }
+
+/** The text of every element at double size, like the text setting of a phone. */
+const doubleText = (page: Page) =>
+  page.evaluate(() => {
+    const sizes = [...document.querySelectorAll<HTMLElement>('body *')].map((element) => ({
+      element,
+      size: Number.parseFloat(getComputedStyle(element).fontSize) * 2,
+    }));
+    for (const { element, size } of sizes) element.style.fontSize = `${size}px`;
+  });
 
 const scrollTo = (page: Page, end: 'top' | 'middle' | 'bottom') =>
   page.evaluate((to) => {
@@ -85,6 +95,64 @@ test('the bar shows the result of a closed auction (criterion 3)', { tag: '@mock
   await expect(result).toContainText('¡Ganaste! Pago pendiente de $150');
   await expect(result).toBeInViewport({ ratio: 1 });
   await expect(amount(page)).toHaveCount(0);
+});
+
+for (const { title, text } of [
+  { title: 'Guitarra acústica', text: 'Cerró sin pujas: no hubo venta.' },
+  { title: 'Bicicleta urbana', text: 'Ganó María S. con $240' },
+]) {
+  test(`the bar says "${text}" (criterion 11)`, { tag: '@mock-data' }, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 780 });
+    await openRoom(page, 'Comprador', title);
+    await page.getByText('Controles de demostración').click();
+    await page.getByRole('button', { name: 'Cerrar ahora' }).click();
+    await scrollTo(page, 'bottom');
+
+    const result = page.locator('.bid-bar').getByRole('status');
+    await expect(result).toContainText(text);
+    await expect(result).toBeInViewport({ ratio: 1 });
+    await expect(bidButton(page)).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+  });
+}
+
+test('with the text at 200 % the navigation does not cover the bid (criterion 12)', { tag: '@mock-data' }, async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await openRoom(page, 'Comprador');
+  await doubleText(page);
+
+  const bottomOf = async (locator: Locator) => {
+    const box = (await locator.boundingBox())!;
+    return box.y + box.height;
+  };
+  const navigation = page.getByRole('navigation', { name: 'Navegación inferior' });
+  await expect
+    .poll(async () => Math.round((await navigation.boundingBox())!.y - (await bottomOf(page.locator('.bid-bar')))))
+    .toBe(0);
+  expect(await bottomOf(bidButton(page))).toBeLessThanOrEqual((await navigation.boundingBox())!.y);
+  await expect(bidButton(page)).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+
+  await bidButton(page).click();
+  await expect(panel(page).getByRole('status')).toContainText('Vas ganando');
+});
+
+test('the way back from sign-in is the auction that asked for it', { tag: '@mock-data' }, async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openRoom(page);
+  const room = page.url();
+  await page.getByRole('link', { name: 'Ingresa para pujar' }).click();
+  await page.getByRole('link', { name: 'Crear una cuenta' }).click();
+  await expect(page).toHaveURL(/crear-cuenta$/);
+  await page.getByRole('link', { name: 'Volver' }).click();
+  await expect(page).toHaveURL(/ingresar$/);
+  await page.getByRole('link', { name: 'Volver' }).click();
+  await expect(page).toHaveURL(room);
+
+  await page.goto('/vender'); // needs a session, so it sends the visitor to sign in
+  await expect(page).toHaveURL(/ingresar$/);
+  await page.getByRole('link', { name: 'Volver' }).click();
+  await expect(page).toHaveURL(/\/subastas$/);
 });
 
 test('a lost connection is explained inside the bar (criterion 10)', { tag: '@mock-data' }, async ({ page, context }) => {

@@ -69,6 +69,7 @@ Not a domain change: layout and styles only.
 - [x] Bar of the auction room
 - [x] Lost connection inside the bar (criterion 10)
 - [x] List, publish, sign-in, sign-up and account
+- [x] Result in the bar (closing, without bids, won by another person) and text at 200 % (criteria 11 and 12)
 - [ ] Check on a real Android phone; before and after screenshots
 
 ## Test plan
