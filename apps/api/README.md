@@ -31,7 +31,7 @@ The generated document must match `docs/api/openapi.yaml`: `OpenApiContractTest`
 ## Payments with Stripe in test mode (GPW-133)
 
 When an auction closes with a winner, the API charges the winning bid with a Stripe PaymentIntent in
-**test mode** (test card `pm_card_visa`, amount taken from the winning bid) and waits for Stripe's signed
+**test mode** (amount taken from the winning bid) and waits for Stripe's signed
 webhook at `POST /api/webhooks/stripe`. `payment_intent.succeeded` turns the auction's `outcome` into
 `SOLD`; `payment_intent.payment_failed` leaves it `PENDING` with `paymentStatus` `FAILED`.
 
@@ -83,7 +83,6 @@ card's id (`pm_...`) and `GET /api/auth/me` answers `cardVerified: true`.
   order of the events.
 - It needs the secret key and the publishable key. Without one of them, or when Stripe does not answer
   within a few seconds, the answer is `503 PAYMENTS_UNAVAILABLE` and nothing is saved.
-- The charge does not use the saved card yet: it is the second part of GPW-237.
 - The saved ids belong to one Stripe account. After changing the keys to another account, the users who
   already had a Customer get `503` until their rows in `payment_customers` and `card_registrations` are
   deleted.
@@ -91,13 +90,23 @@ card's id (`pm_...`) and `GET /api/auth/me` answers `cardVerified: true`.
 To test it without the form, run the same SetupIntent from Postman: see
 [`docs/api/postman`](../../docs/api/postman/README.md#stripe-in-test-mode).
 
+### Which card the winner pays with (GPW-237)
+
+- **With a verified card:** their Stripe Customer and their card in use, with `off_session=true`, because
+  nobody is on the page when the auction closes. The attempt keeps both ids, so a retry always sends the
+  first card, even if the winner has changed it.
+- **Without one:** Stripe's shared test card `pm_card_visa`, until GPW-66 asks for a card before the bid.
+  These attempts have an empty `customer_reference`, and they do not prove that the winner's card works.
+- **If the bank declines the card,** Stripe answers `402` with the id of the payment. The API saves that id,
+  and the signed event `payment_intent.payment_failed` moves the attempt to `FAILED`. It is not sent again.
+
 ### When Stripe refuses a charge
 
 An attempt that does not reach Stripe stays `PENDING`. The API sends it again every 15 seconds with the
 same idempotency key only when the failure can change on its own (no answer, `409`, `429` or `5xx`). Any
-other answer (an invalid request, a wrong key, a key already used with other parameters) is logged once
-as an error and saved in `payment_attempts.send_error`, and the attempt is no longer sent. After fixing
-the cause, send it again by clearing the column:
+other answer except a declined card (an invalid request, a wrong key, a key already used with other
+parameters) is logged once as an error and saved in `payment_attempts.send_error`, and the attempt is
+no longer sent. After fixing the cause, send it again by clearing the column:
 
 ```sql
 select id, send_error from payment_attempts where send_error is not null;

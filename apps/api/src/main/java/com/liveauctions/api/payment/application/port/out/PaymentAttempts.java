@@ -2,6 +2,7 @@ package com.liveauctions.api.payment.application.port.out;
 
 import com.liveauctions.api.payment.domain.PaymentAttempt;
 import com.liveauctions.api.payment.domain.PaymentStatus;
+import com.liveauctions.api.payment.domain.SavedCard;
 import com.liveauctions.api.payment.domain.WinningBid;
 import java.time.Instant;
 import java.util.List;
@@ -14,8 +15,12 @@ public interface PaymentAttempts {
     /** The WON bid of a CLOSED auction whose outcome is still PENDING; empty for any other auction. */
     Optional<WinningBid> findWinningBid(UUID auctionId);
 
-    /** Saves attempt 1 of the bid, or returns the one that already exists (never two). */
-    PaymentAttempt saveFirstAttempt(WinningBid winningBid, String currency, Instant now);
+    /**
+     * Saves attempt 1 of the bid, or returns the one that already exists (never two), with its own card.
+     *
+     * @param card the winner's card in use, or null when they have none
+     */
+    PaymentAttempt saveFirstAttempt(WinningBid winningBid, String currency, SavedCard card, Instant now);
 
     /** Records the provider's id of an attempt that has none yet. */
     void recordProviderReference(UUID attemptId, String providerReference, Instant now);

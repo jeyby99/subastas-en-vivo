@@ -143,7 +143,7 @@ This table goes to the workbook of GPW-219.
 - [x] Contract and migration
 - [x] Registration
 - [x] Webhook
-- [ ] Charge on the saved card
+- [x] Charge on the saved card
 - [x] Postman collection with the calls to Stripe
 - [ ] Table for GPW-219
 - [ ] Content Security Policy, with Jhon

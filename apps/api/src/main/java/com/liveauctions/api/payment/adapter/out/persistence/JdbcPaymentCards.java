@@ -2,6 +2,7 @@ package com.liveauctions.api.payment.adapter.out.persistence;
 
 import com.liveauctions.api.payment.application.port.out.PaymentCards;
 import com.liveauctions.api.payment.domain.CardRegistration;
+import com.liveauctions.api.payment.domain.SavedCard;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Optional;
@@ -25,6 +26,21 @@ class JdbcPaymentCards implements PaymentCards {
     @Override
     public Optional<String> findCustomer(UUID userId) {
         return jdbc.queryForList("select customer_reference from payment_customers where user_id = ?", String.class,
+                userId).stream().findFirst();
+    }
+
+    @Override
+    public Optional<SavedCard> findCardInUse(UUID userId) {
+        return jdbc.query("""
+                        select c.customer_reference, r.payment_method_reference
+                        from card_registrations r
+                        join payment_customers c on c.user_id = r.user_id
+                        where r.user_id = ? and r.verified_at is not null
+                        order by r.created_at desc
+                        limit 1
+                        """,
+                (rs, row) -> new SavedCard(rs.getString("customer_reference"),
+                        rs.getString("payment_method_reference")),
                 userId).stream().findFirst();
     }
 

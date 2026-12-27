@@ -8,8 +8,10 @@ import com.liveauctions.api.payment.application.port.out.PaymentProviderExceptio
 import com.liveauctions.api.payment.application.port.out.ProviderEvents;
 import com.liveauctions.api.payment.domain.CardRegistration;
 import com.liveauctions.api.payment.domain.CardSetup;
+import com.liveauctions.api.payment.domain.SavedCard;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -27,8 +29,37 @@ final class InMemoryCards implements PaymentCards, ProviderEvents, CardVerificat
     final Map<UUID, String> verifiedCards = new HashMap<>();
     final Set<UUID> verifiedUsers = new HashSet<>();
     final Set<String> events = new HashSet<>();
-    final InMemoryPayments.Tx tx = new InMemoryPayments.Tx();
-    final Transactions transactions = tx;
+    final InMemoryPayments.Tx tx;
+    final Transactions transactions;
+
+    InMemoryCards() {
+        this(new InMemoryPayments.Tx());
+    }
+
+    /** Shares the transactions of another fake store, as one database does. */
+    InMemoryCards(InMemoryPayments.Tx tx) {
+        this.tx = tx;
+        this.transactions = tx;
+    }
+
+    /** Saves a card that the provider has already verified. */
+    void addVerifiedCard(UUID userId, SavedCard card, Instant startedAt) {
+        CardRegistration registration = new CardRegistration(UUID.randomUUID(), userId, card.customerReference(),
+                "seti_" + card.paymentMethodReference(), startedAt);
+        transactions.inTransaction(() -> {
+            save(registration);
+            return verify(registration.id(), card.paymentMethodReference(), startedAt);
+        });
+    }
+
+    @Override
+    public Optional<SavedCard> findCardInUse(UUID userId) {
+        requireTransaction();
+        return registrations.stream()
+                .filter(r -> r.userId().equals(userId) && verifiedCards.containsKey(r.id()))
+                .max(Comparator.comparing(CardRegistration::startedAt))
+                .map(r -> new SavedCard(r.customerReference(), verifiedCards.get(r.id())));
+    }
 
     @Override
     public Optional<String> findCustomer(UUID userId) {

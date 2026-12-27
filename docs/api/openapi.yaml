@@ -59,8 +59,9 @@ info:
 
     **Cards (GPW-237).** A signed-in user starts a registration with `POST /api/payments/card-registrations`
     and types the card in Stripe's own fields: its number, expiry date and security code never reach this
-    API. `cardVerified` becomes `true` only when Stripe reports it to `POST /api/webhooks/stripe`. Bids do
-    not ask for a verified card yet, and every winner still pays with Stripe's shared test card.
+    API. `cardVerified` becomes `true` only when Stripe reports it to `POST /api/webhooks/stripe`. A
+    winner pays with their verified card. Bids do not ask for one yet, so a winner without a card pays
+    with Stripe's shared test card.
 
     **Out of scope for now:** real cards, the 24-hour payment recovery (Flow 03), photo upload, pagination
     of the auction list.

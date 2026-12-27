@@ -1,6 +1,7 @@
 package com.liveauctions.api.payment.application.port.out;
 
 import com.liveauctions.api.payment.domain.CardRegistration;
+import com.liveauctions.api.payment.domain.SavedCard;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -9,6 +10,9 @@ import java.util.UUID;
 public interface PaymentCards {
 
     Optional<String> findCustomer(UUID userId);
+
+    /** The card to charge: the user's verified registration that started last. */
+    Optional<SavedCard> findCardInUse(UUID userId);
 
     /** Saves the registration, and the user's customer if it is their first one. */
     void save(CardRegistration registration);
