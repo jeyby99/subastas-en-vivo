@@ -1,7 +1,7 @@
 # ADR-0005: Staff sign in with Keycloak (OpenID Connect); buyers and sellers keep our own accounts
 
 - **Jira:** GPW-137 (study of Active Directory sign-in), GPW-146 (Keycloak)
-- **Status:** Proposed. It is accepted with the spec of [GPW-146](../../specs/GPW-146-keycloak-staff.md).
+- **Status:** Accepted with the spec of [GPW-146](../../specs/GPW-146-keycloak-staff.md), approved on 2026-12-27.
 - **Date:** 2026-12-08; changed on 2026-12-27
 
 > **What changed on 2026-12-27.** The first version proposed Microsoft Entra ID. The instructor's requirement 5 names Keycloak, and the Product Owner asked to write down which one we use and why (GPW-208). The options and the reasons against A and C stay; option D is new and is the decision.
