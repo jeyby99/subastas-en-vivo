@@ -1,8 +1,8 @@
 # Business rules and the tests that prove them
 
-Jira: GPW-236. Reviewed on 2026-12-24 against `dev` at `827f8fa`. The rules are the ones of the SRS, version 1.2 (GPW-27, Confluence).
+Jira: GPW-236. Reviewed on 2026-12-24 against `dev` at `827f8fa`. BR-010 and BR-014 were reviewed again on 2026-12-27, with GPW-237. The rules are the ones of the SRS, version 1.2 (GPW-27, Confluence).
 
-**13 of the 20 rules are built, and each one has a test.** One more is built in part, one has nothing to test yet, and five are not built.
+**14 of the 20 rules are built, and each one has a test.** One more is built in part, and five are not built.
 
 ## Built rules
 
@@ -18,7 +18,8 @@ Jira: GPW-236. Reviewed on 2026-12-24 against `dev` at `827f8fa`. The rules are 
 | BR-007 Title, description, category, price and closing time | `NewAuction` | `NewAuctionTest` | Category and closing time optional (**new test**) |
 | BR-008 One winner, the highest valid bid | `BiddingPersistenceAdapter.close` | `AuctionClosingIntegrationTest` | Every bid wins |
 | BR-009 No charge while the auction is open | `JdbcPaymentStore.findWinningBid` | `StripeWebhookIntegrationTest.nobodyIsChargedWhileTheAuctionIsOpen` (**new test**) | None: it is protected twice, see below |
-| BR-010 The winner pays the final price | `ChargeWinnerService` | `StripeWebhookIntegrationTest`, `ChargeWinnerServiceTest` | One dollar less |
+| BR-010 The winner pays the final price, with their own card | `ChargeWinnerService`, `JdbcPaymentCards.findCardInUse` | `StripeWebhookIntegrationTest`, `ChargeWinnerServiceTest` | One dollar less; always the shared test card; the oldest card instead of the one in use |
+| BR-014 Only the token of the card is stored | `V4__payment_cards.sql`, Stripe's own fields in the browser | `CardRegistrationIntegrationTest.thePaymentTablesHaveNoPlaceForTheDataOfACard` | A column for the card number |
 | BR-015 Every account buys and sells | `UserService` | `UserServiceTest` | New accounts only buy |
 | BR-016 Two bids at once are processed in order | Row lock in `AuctionJpaRepository` | `BiddingRulesIntegrationTest`, `BiddingPersistenceTest` | Lock removed |
 | BR-018 No bids: no winner and no charge | `Auction.outcomeWhenClosed` | `AuctionClosingTest`, `ClosingServiceTest` | Outcome left pending |
@@ -27,7 +28,7 @@ Jira: GPW-236. Reviewed on 2026-12-24 against `dev` at `827f8fa`. The rules are 
 **Differences with the text of the SRS**
 
 - **BR-007:** the description can be empty, and the API accepts one image address, not five photos.
-- **BR-010:** every winner pays with the Stripe test card, not with their own card (GPW-237).
+- **BR-010:** a winner without a verified card still pays with the shared Stripe test card. It ends when a bid asks for a card (GPW-66).
 
 **BR-009 is protected twice.** The query asks for a closed auction and for its winning bid, and an open auction has no winning bid. Removing the first condition alone changes nothing, so no test can fail.
 
@@ -40,19 +41,19 @@ Jira: GPW-236. Reviewed on 2026-12-24 against `dev` at `827f8fa`. The rules are 
 | Validations of a bid | `AuctionBiddingTest`, `BidControllerTest` | `auction-flow.spec.ts`, `real-api.spec.ts` |
 | Outbid notice, without reloading | `RealtimeEventsTest` | `real-api.spec.ts` |
 | Automatic closing and a single winner | `AuctionClosingIntegrationTest`, `ClosingServiceTest` | `real-api.spec.ts`, `closed-status.spec.ts` |
-| Charge and signed webhook | `ChargeWinnerServiceTest`, `StripeWebhookIntegrationTest` | `closed-status.spec.ts`, with sample data |
+| Register a card | `RegisterCardServiceTest`, `VerifyCardServiceTest`, `CardRegistrationIntegrationTest` | None: the form is GPW-66 |
+| Charge, declined card and signed webhook | `ChargeWinnerServiceTest`, `StripePaymentProviderTest`, `StripeWebhookIntegrationTest` | `closed-status.spec.ts`, with sample data |
 | Nothing counts twice: bid, charge and Stripe event | `BiddingRulesIntegrationTest`, `ConfirmPaymentServiceTest` | Retry of each bid in `k6-auctions.js` |
 | The seller cannot bid | `BidControllerTest`, `BiddingRulesIntegrationTest` | `real-api.spec.ts` |
 | Errors | `ApiExceptionHandlerTest`, `OpenApiContractTest` | `*.load.test.tsx` (Vitest) |
 
 **Not protected yet:** publishing the same auction twice (GPW-229).
 
-## Rules built in part or without a test
+## Rules built in part
 
 | Rule | State | Where it will be done |
 |---|---|---|
-| BR-001 Verified card to bid | In part: it asks for a session and the buyer role, not for the card | GPW-66 and GPW-237 |
-| BR-014 Only the token of the card is stored | Nothing to test yet: the database has no card data | GPW-237 |
+| BR-001 Verified card to bid | In part: it asks for a session and the buyer role, not for the card | GPW-66 |
 
 ## Rules not built
 
@@ -72,13 +73,14 @@ Each change of the table was made alone in a copy of `apps/api`, and the whole s
 
 - **15 changes, one at a time, on the 201 tests of `dev`:** 12 were caught. The two of BR-007 were not, because no test asked for the category or the closing time. The one of BR-009 is explained above.
 - **After the new tests:** the two of BR-007 are caught, and so is the one of BR-005. The suite has 203 tests, all passing.
+- **With GPW-237 (2026-12-27):** 4 more changes, checked with the tests of payments, and all were caught: the three of BR-010 and BR-014 in the table, and a declined card treated as an error of the platform.
 
 **Coverage of the services** (JaCoCo). CI fails if the lines go under 70 %.
 
 | Package | Lines | Branches |
 |---|---|---|
 | `auction.application` (bids, closing, publishing) | 97.0 % | 93.8 % |
-| `payment.application` | 97.9 % | 83.3 % |
+| `payment.application` (2026-12-27, with GPW-237) | 98.8 % | 91.9 % |
 
 **The whole flow in the browser.** `apps/web/e2e/real-api.spec.ts` signs in, publishes, bids, is outbid and waits for the server to close the auction, against the real API. The job `browser-flow` of `api-integration.yml` runs it on desktop and mobile sizes.
 

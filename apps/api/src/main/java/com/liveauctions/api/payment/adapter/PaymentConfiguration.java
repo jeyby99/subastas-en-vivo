@@ -22,9 +22,9 @@ import org.springframework.context.annotation.Configuration;
 class PaymentConfiguration {
 
     @Bean
-    ChargeWinnerService chargeWinnerService(PaymentAttempts attempts, PaymentProvider provider,
+    ChargeWinnerService chargeWinnerService(PaymentAttempts attempts, PaymentCards cards, PaymentProvider provider,
                                             Transactions transactions, Clock clock) {
-        return new ChargeWinnerService(attempts, provider, transactions, clock);
+        return new ChargeWinnerService(attempts, cards, provider, transactions, clock);
     }
 
     @Bean
