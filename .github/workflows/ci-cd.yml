@@ -208,6 +208,10 @@ jobs:
       - name: Check the database backup and its restore
         run: bash scripts/check-database-backup.sh
 
+      # GPW-200: the move to a managed database and back, with two temporary databases.
+      - name: Check the copy of the data between two databases
+        run: bash scripts/check-database-copy.sh
+
       # GPW-200: what it deletes and when it refuses, without AWS.
       - name: Check the script that goes back to one server
         run: bash scripts/check-scale-down.sh
