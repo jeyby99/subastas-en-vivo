@@ -115,6 +115,12 @@ in CI, and both deployments wait for it.
 | `APP_DOCS_PASSWORD` | empty | Yes | `openssl rand -base64 24`, run in CloudShell, so it never leaves the account |
 | `APP_MONITORING_STARTUP_CHECK` | `false` | No | `true` for one restart during the Sentry check, then `false` |
 
+One more property is only for an environment with an API Gateway (GPW-200): **`APP_GATEWAY_SECRET`**, the
+value of `/live-auctions/<env>/gateway-secret` in Parameter Store. With it, the API counts the failed
+sign-ins of each visitor by the address that the gateway writes. Without it, the API sees one address
+for all of them, and 20 failed sign-ins block everybody for 15 minutes. Set it **before** the web and
+the apps call the gateway.
+
 > [!IMPORTANT]
 > **Order in QA.** `create-environment.sh qa` already sets `APP_DOCS_ENABLED=true`, and with docs on
 > the API refuses to start without `APP_DOCS_USER` and `APP_DOCS_PASSWORD`. Set both (GPW-171)
