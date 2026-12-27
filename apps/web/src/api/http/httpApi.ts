@@ -10,7 +10,7 @@ export type CatalogApi = Pick<AuctionApi, 'listAuctions' | 'getAuction' | 'creat
 export type AccountsApi = Pick<AuctionApi, 'register' | 'login' | 'me'>;
 
 /** The Bidding part of AuctionApi: REST for bids, STOMP for what other people do (GPW-101). */
-export type BiddingApi = Pick<AuctionApi, 'bidHistory' | 'placeBid' | 'subscribe' | 'watchAuction'>;
+export type BiddingApi = Pick<AuctionApi, 'bidHistory' | 'placeBid' | 'subscribe' | 'watchAuction' | 'watchConnection'>;
 
 /** Photo upload comes in a later sprint, so only an image that is already a web address is sent. */
 function publicImageUrl(imageUrl: string | null | undefined): string | null {
@@ -77,5 +77,7 @@ export function createHttpBiddingApi(http: HttpClient, realtime: Realtime): Bidd
     subscribe: (listener) => realtime.subscribe(listener),
 
     watchAuction: (auctionId, onResync) => realtime.watchAuction(auctionId, onResync),
+
+    watchConnection: (listener) => realtime.watchConnection(listener),
   };
 }

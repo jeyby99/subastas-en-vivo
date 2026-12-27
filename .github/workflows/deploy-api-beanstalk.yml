@@ -93,7 +93,8 @@ jobs:
             > "$RUNNER_TEMP/bundle/docker-compose.yml"
           grep -q "live-auctions-api:$API_TAG" "$RUNNER_TEMP/bundle/docker-compose.yml"
           grep -q "live-auctions-web:$WEB_TAG" "$RUNNER_TEMP/bundle/docker-compose.yml"
-          (cd "$RUNNER_TEMP/bundle" && zip -q "$RUNNER_TEMP/$label.zip" docker-compose.yml)
+          cp -r infra/beanstalk/.platform "$RUNNER_TEMP/bundle/" # daily database backup (GPW-92)
+          (cd "$RUNNER_TEMP/bundle" && zip -qr "$RUNNER_TEMP/$label.zip" docker-compose.yml .platform)
           echo "label=$label" >> "$GITHUB_OUTPUT"
           echo "Images: api \`$API_TAG\`, web \`$WEB_TAG\`" >> "$GITHUB_STEP_SUMMARY"
 

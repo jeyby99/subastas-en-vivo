@@ -1,0 +1,63 @@
+{
+  "about": "Invented people and items. The mock server and seed-local-db.mjs read this file (GPW-234). Minutes are relative to the moment each one starts: negative is the past.",
+  "users": [
+    { "key": "ana", "id": "a0000000-0000-4000-8000-000000000001", "email": "ana@example.com", "displayName": "Ana M.", "city": "Quito" },
+    { "key": "sofia", "id": "a0000000-0000-4000-8000-000000000002", "email": "sofia@example.com", "displayName": "Sofía C.", "city": "Cuenca" },
+    { "key": "luis", "id": "a0000000-0000-4000-8000-000000000003", "email": "luis@example.com", "displayName": "Luis P.", "city": "Guayaquil" },
+    { "key": "carlos", "id": "a0000000-0000-4000-8000-000000000004", "email": "carlos@example.com", "displayName": "Carlos R.", "city": "Loja" }
+  ],
+  "signedIn": "luis",
+  "auctions": [
+    {
+      "key": "open", "id": "b0000000-0000-4000-8000-000000000001", "seller": "ana", "status": "OPEN",
+      "title": "Vintage film camera", "category": "CAMERAS", "startingPrice": 60, "watchers": 23,
+      "description": "35 mm rangefinder from 1978, tested with a new roll. Includes the original leather case.",
+      "createdInMinutes": -180, "closesInMinutes": 60,
+      "bids": [
+        { "bidder": "carlos", "amount": 110, "inMinutes": -30 },
+        { "bidder": "luis", "amount": 115, "inMinutes": -12 },
+        { "bidder": "carlos", "amount": 120, "inMinutes": -4 }
+      ]
+    },
+    {
+      "key": "openNoBids", "id": "b0000000-0000-4000-8000-000000000002", "seller": "sofia", "status": "OPEN",
+      "title": "Acoustic guitar", "category": "MUSIC", "startingPrice": 80, "watchers": 12,
+      "description": "Steel strings and a solid spruce top. Includes a padded bag.",
+      "createdInMinutes": -20, "closesInMinutes": 1440, "bids": []
+    },
+    {
+      "key": "sold", "id": "b0000000-0000-4000-8000-000000000003", "seller": "sofia", "status": "CLOSED",
+      "title": "City bike", "category": "BIKES", "startingPrice": 180, "watchers": 18,
+      "description": "28-inch wheels, seven speeds and a front basket. Serviced last month.",
+      "createdInMinutes": -2880, "closesInMinutes": -1500, "payment": "SUCCEEDED",
+      "bids": [
+        { "bidder": "luis", "amount": 230, "inMinutes": -1530 },
+        { "bidder": "carlos", "amount": 235, "inMinutes": -1520 },
+        { "bidder": "luis", "amount": 240, "inMinutes": -1510 }
+      ]
+    },
+    {
+      "key": "paymentPending", "id": "b0000000-0000-4000-8000-000000000004", "seller": "ana", "status": "CLOSED",
+      "title": "Espresso machine", "category": "HOME", "startingPrice": 120, "watchers": 9,
+      "description": "15-bar pump with a milk steamer. New, in its sealed box.",
+      "createdInMinutes": -3000, "closesInMinutes": -1600, "payment": "PENDING",
+      "bids": [{ "bidder": "carlos", "amount": 150, "inMinutes": -1605 }]
+    },
+    {
+      "key": "paymentDeclined", "id": "b0000000-0000-4000-8000-000000000005", "seller": "ana", "status": "CLOSED",
+      "title": "Belt-drive turntable", "category": "MUSIC", "startingPrice": 100, "watchers": 15,
+      "description": "Three speeds and built-in speakers.",
+      "createdInMinutes": -4000, "closesInMinutes": -1700, "payment": "FAILED",
+      "bids": [
+        { "bidder": "carlos", "amount": 110, "inMinutes": -1730 },
+        { "bidder": "luis", "amount": 115, "inMinutes": -1720 }
+      ]
+    },
+    {
+      "key": "closedWithoutSale", "id": "b0000000-0000-4000-8000-000000000006", "seller": "sofia", "status": "CLOSED",
+      "title": "Set of six ceramic mugs", "category": "HOME", "startingPrice": 20, "watchers": 6,
+      "description": "Handmade in Cuenca. Safe for the microwave.",
+      "createdInMinutes": -5000, "closesInMinutes": -1800, "bids": []
+    }
+  ]
+}

@@ -12,7 +12,7 @@ University Web Programming project: a real-time auction platform accessible from
 | `apps/cms` | Headless CMS (Strapi 5) | Local demo (GPW-8); the landing page no longer uses it |
 | `apps/web` | Auction web app (React + Vite, [ADR-0001](docs/architecture/adr/0001-web-app-react-vite.md)) | Mock or HTTP + STOMP adapter to the API (GPW-34, GPW-99 to GPW-101) |
 | `apps/mobile` | Android app (Capacitor) that packages the `apps/web` build | QA and signed PROD APKs built in CI (GPW-116) |
-| `apps/desktop` | Windows app (Electron) that packages the `apps/web` build | Portable `.exe` for QA and PROD built in CI (GPW-117) |
+| `apps/desktop` | Windows and macOS app (Electron) that packages the `apps/web` build | Installers for QA and PROD built in CI (GPW-117, GPW-221) |
 | `apps/api` | Backend API (Java 17, Spring Boot, hexagonal, [ADR-0003](docs/architecture/adr/0003-hexagonal-api.md)) | Accounts, auctions, bids and STOMP events (GPW-95 to GPW-98) |
 | `docs` | Requirements, architecture, diagrams, reports (English) | In progress |
 | `infra` | Containers and deployment (the CD pipeline deploys `beanstalk/`) | In progress |

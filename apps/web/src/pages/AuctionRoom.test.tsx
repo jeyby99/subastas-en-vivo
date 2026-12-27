@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuctionRoom } from './AuctionRoom';
 
-const { auction, history, user, placeBid, useWatchAuction, useClosingFallback } = vi.hoisted(() => ({
+const { auction, history, user, connection, placeBid, useWatchAuction, useClosingFallback } = vi.hoisted(() => ({
   auction: {
     id: 'auc-1', sellerId: 'seller', sellerName: 'Seller', sellerCity: 'Cuenca', title: 'Test bike',
     description: 'A test auction', category: 'BIKES', imageUrl: null, startingPrice: 180, currentPrice: 240,
@@ -13,6 +13,7 @@ const { auction, history, user, placeBid, useWatchAuction, useClosingFallback } 
     leaderId: 'other', winnerBidId: null, version: 3, createdAt: '2026-01-01T00:00:00.000Z',
   },
   history: [] as Array<Record<string, unknown>>,
+  connection: { online: true },
   user: { id: 'buyer', email: 'buyer@example.com', displayName: 'Buyer', city: 'Quito', roles: ['BUYER'], cardVerified: true },
   placeBid: vi.fn(),
   useWatchAuction: vi.fn(),
@@ -28,6 +29,7 @@ vi.mock('../lib/queries', () => ({
   useWatchAuction,
   useClosingFallback,
 }));
+vi.mock('../lib/connection', () => ({ useOnline: () => connection.online }));
 vi.mock('../lib/session', () => ({ useSession: () => ({ user, token: 'test-token' }) }));
 vi.mock('../api', () => ({
   api: { placeBid },
@@ -57,6 +59,7 @@ describe('AuctionRoom', () => {
     for (const key of Object.keys(auction)) delete (auction as Record<string, unknown>)[key];
     Object.assign(auction, structuredClone(openAuction));
     history.length = 0;
+    connection.online = true;
     if (root) await act(async () => root?.unmount());
     root = undefined;
     client?.clear();
@@ -294,6 +297,84 @@ describe('AuctionRoom', () => {
       await rerenderRoom();
 
       expect(toast()).toBe('');
+    });
+  });
+
+  describe('lost connection (GPW-78)', () => {
+    it('warns the buyer and blocks bidding while offline', async () => {
+      await renderRoom();
+
+      connection.online = false;
+      await rerenderRoom();
+      await bid(245);
+
+      expect(container.querySelector('[role="alert"]')?.textContent).toContain('Sin conexión');
+      expect(container.querySelector<HTMLButtonElement>('.bid-form button')?.disabled).toBe(true);
+      expect(placeBid).not.toHaveBeenCalled();
+    });
+
+    it('reloads the auction and says so when the connection is back', async () => {
+      await renderRoom();
+      const invalidate = vi.spyOn(client, 'invalidateQueries');
+      connection.online = false;
+      await rerenderRoom();
+
+      connection.online = true;
+      await rerenderRoom();
+
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['auction', 'auc-1'] }, { throwOnError: true });
+      expect(toast()).toContain('Conexión recuperada');
+      expect(container.textContent).not.toContain('Sin conexión');
+      expect(container.querySelector<HTMLButtonElement>('.bid-form button')?.disabled).toBe(false);
+    });
+
+    it('waits for the reload before it says the price is up to date and allows bids', async () => {
+      await renderRoom();
+      let finish!: () => void;
+      const reload = new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      const invalidate = vi.spyOn(client, 'invalidateQueries').mockReturnValue(reload);
+      connection.online = false;
+      await rerenderRoom();
+      connection.online = true;
+      await rerenderRoom();
+
+      await bid(245);
+      expect(container.textContent).not.toContain('El precio está actualizado');
+      expect(placeBid).not.toHaveBeenCalled();
+      // Without throwOnError, the promise also resolves when the reload fails.
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['auction', 'auc-1'] }, { throwOnError: true });
+
+      await act(async () => finish());
+      expect(toast()).toContain('El precio está actualizado');
+      expect(container.querySelector<HTMLButtonElement>('.bid-form button')?.disabled).toBe(false);
+    });
+
+    it('does not say the price is up to date, and keeps bidding blocked, when the reload fails', async () => {
+      await renderRoom();
+      vi.spyOn(client, 'invalidateQueries').mockRejectedValue(new Error('503'));
+      connection.online = false;
+      await rerenderRoom();
+      connection.online = true;
+      await rerenderRoom();
+
+      expect(container.textContent).not.toContain('El precio está actualizado');
+      expect(container.querySelector<HTMLButtonElement>('.bid-form button')?.disabled).toBe(true);
+    });
+
+    it('does not count a bid the server did not confirm', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      placeBid.mockImplementation(networkFailure);
+      await renderRoom();
+
+      await bid(245);
+      await settle();
+
+      expect(price()).toBe('$240');
+      expect(container.querySelector('.bid-status')).toBeNull();
+      expect(container.querySelector('.history')?.textContent).not.toContain('$245');
+      expect(bidError()).toContain('No pudimos enviar tu puja');
     });
   });
 

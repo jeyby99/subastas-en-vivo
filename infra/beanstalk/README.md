@@ -69,8 +69,17 @@ and its Cloudflare zone.
   domain; without it, every `POST` from the page answers `403`. `create-environment.sh` adds it: run it
   again on an existing environment. The API restarts once, so agree on the moment for PROD.
 - **Cloudflare stays in *Flexible* mode** while there is no certificate on the AWS side: the traffic is
-  encrypted up to Cloudflare, and plain HTTP from there to the fixed IP. Do not redirect HTTP to HTTPS
-  on the server in this mode, because it loops. GPW-200 and GPW-121 close this gap.
+  encrypted up to Cloudflare, and plain HTTP from there to the fixed IP. GPW-200 closes this gap.
+- **HTTP goes to HTTPS (GPW-121).** Nginx redirects a visitor who came to the domain over HTTP, and sends
+  HSTS to the ones over HTTPS. It reads the `CF-Visitor` header of Cloudflare. Do not redirect by
+  `$scheme` or `X-Forwarded-Proto`: Cloudflare always calls the server over HTTP, so it would loop.
+  - Use `https://` in every tool (Postman, Site24x7). A `POST` to `http://` also gets the redirect, and
+    most clients repeat it as `GET`.
+  - A browser remembers HSTS for one year, so the domains cannot go back to plain HTTP during the course.
+- **Each visitor counts on their own (GPW-226).** The sign-in limit is per address. Nginx takes the address
+  of the visitor from `X-Forwarded-For` when the request comes from a server of Cloudflare or CloudFront,
+  listed in `apps/web/nginx/real-ip-ranges.conf`. The workflow *Real IP ranges* fails on the first day of
+  a month if the lists changed: run `bash infra/nginx/update-real-ip-ranges.sh` and open a pull request.
 
 The fixed IPs still answer, for checks without Cloudflare. They go away with the load balancer of
 GPW-200. An Elastic IP stays while the environment exists, also across new versions and restarts. It changes
@@ -182,6 +191,31 @@ on Docker Hub:
 **Roll back:** Elastic Beanstalk > Applications > live-auctions > Application versions, select an
 earlier version, **Actions > Deploy** to the environment. The database volume is kept.
 
+## Database backups (GPW-92)
+
+Every day at 03:00 (Ecuador) the server copies its database with `pg_dump` to a private S3 bucket,
+which keeps the copies of the last 7 days ([spec](../../docs/specs/GPW-92-database-backups.md)). It is off
+until the account owner turns it on, once per environment, in CloudShell:
+
+```bash
+for f in enable-backups restore-backup; do
+  curl -fsSLO https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/infra/beanstalk/$f.sh
+done
+bash enable-backups.sh qa    # or prod; the app restarts, so agree on the time first
+bash restore-backup.sh qa    # the next day, and at least once per sprint
+```
+
+`restore-backup.sh` restores the newest copy into a temporary database, prints the rows of each table
+and the time it took, and fails if the copy is older than 25 hours. QA and PROD do not change.
+
+- **The copies have personal data** (e-mails and password hashes): only the account owner reads them.
+  The servers can add copies, not read or delete them. The bucket keeps the old version of an expired
+  copy for 7 more days, so the data is stored for up to 14 days.
+- **Only for the `db` container.** An environment on Amazon RDS leaves `BACKUP_TARGET` empty: RDS makes
+  its own backups (GPW-200).
+- **If a copy is missing:** read the log of the server (**Logs > Request logs**, or
+  `journalctl -u backup-database` on the server).
+
 ## Team access
 
 Nobody signs in with the owner's account. A teammate who needs the console gets an IAM user of their
@@ -210,13 +244,19 @@ created before this rule gets it when the account owner runs `bash team-access.s
 ```bash
 SITE=https://grupo2qa.programacionwebuce.net    # or https://grupo2prod.programacionwebuce.net
 curl -i "$SITE/health"          # Nginx of the web container
+curl -i "$SITE/health/api"      # the API of that instance and its database (GPW-200)
 curl -i "$SITE/api/auctions"    # Nginx, API and database
 # 200: the page can sign in. 403: the domain is missing in the allowed origins. It writes nothing
 curl -i -X OPTIONS "$SITE/api/auth/login" -H "Origin: $SITE" \
   -H "Access-Control-Request-Method: POST" -H "Access-Control-Request-Headers: content-type"
 ```
 
-After a restart, `/api` answers `502` for about a minute while the API starts; `/health` answers at once.
+After a restart, `/api` and `/health/api` answer `502` for about a minute while the API starts; `/health`
+answers at once.
+
+`/health/api` is the check of the load balancer (GPW-199). It answers `503` when the database fails, and it
+does not read the cache or the read replica, because an instance works without them. Until the load balancer
+exists, nothing depends on it. The header `X-Instance` of the web says which container answered.
 
 **What to run after a deployment:**
 
@@ -233,7 +273,7 @@ curl -i -N --max-time 5 --http1.1 "$SITE/ws" -H "Origin: $SITE" \
   -H "Sec-WebSocket-Version: 13" -H "Sec-WebSocket-Key: $(openssl rand -base64 16)"
 ```
 
-Logs: environment page > **Logs > Request logs > Last 100 lines** (includes the container output).
+Logs: environment page > **Logs > Request logs > Last 100 lines** (includes the container output). The API writes one JSON object per line. Search for `SIGN_IN_FAILED`, `ACCESS_DENIED` or `RATE_LIMITED` to find security events, or for the `X-Request-Id` of an answer to find every line of that request (GPW-127).
 
 ## Cost
 

@@ -13,25 +13,26 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
-    "@sentry/react": "11.26.0",
+    "@fontsource-variable/plus-jakarta-sans": "5.3.1",
+    "@sentry/react": "11.28.0",
     "@stomp/stompjs": "7.5.0",
-    "@tanstack/react-query": "5.108.7",
+    "@tanstack/react-query": "5.108.9",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "react-hook-form": "7.93.0",
-    "react-router": "8.5.4",
+    "react-hook-form": "7.94.0",
+    "react-router": "8.5.5",
     "zustand": "5.1.0"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
-    "@playwright/test": "1.66.0",
-    "@types/react": "19.3.3",
+    "@playwright/test": "1.66.1",
+    "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
     "@vitest/coverage-v8": "5.1.2",
-    "jsdom": "31.2.0",
-    "typescript": "6.0.3",
-    "vite": "8.4.2",
+    "jsdom": "31.3.0",
+    "typescript": "7.1.2",
+    "vite": "8.4.4",
     "vitest": "5.1.2"
   }
 }

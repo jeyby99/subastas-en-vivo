@@ -11,7 +11,11 @@ function fakeHttp(result: unknown = {}) {
 
 function fakeRealtime() {
   const stop = vi.fn();
-  const realtime = { subscribe: vi.fn().mockReturnValue(stop), watchAuction: vi.fn().mockReturnValue(stop) };
+  const realtime = {
+    subscribe: vi.fn().mockReturnValue(stop),
+    watchAuction: vi.fn().mockReturnValue(stop),
+    watchConnection: vi.fn().mockReturnValue(stop),
+  };
   return { realtime: realtime as Realtime, stop, ...realtime };
 }
 
@@ -137,7 +141,7 @@ describe('createHttpBiddingApi', () => {
   });
 
   it('passes subscriptions and watches to the realtime client', () => {
-    const { realtime, subscribe, watchAuction, stop } = fakeRealtime();
+    const { realtime, subscribe, watchAuction, watchConnection, stop } = fakeRealtime();
     const api = createHttpBiddingApi(fakeHttp().http, realtime);
     const listener = vi.fn();
     const onResync = vi.fn();
@@ -146,5 +150,7 @@ describe('createHttpBiddingApi', () => {
     expect(api.watchAuction('a1', onResync)).toBe(stop);
     expect(subscribe).toHaveBeenCalledWith(listener);
     expect(watchAuction).toHaveBeenCalledWith('a1', onResync);
+    expect(api.watchConnection(listener)).toBe(stop);
+    expect(watchConnection).toHaveBeenCalledWith(listener);
   });
 });

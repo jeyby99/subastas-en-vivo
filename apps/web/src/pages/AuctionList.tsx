@@ -63,7 +63,7 @@ export function AuctionList() {
         ))}
       </div>
 
-      {isPending && <p className="muted">Cargando subastas…</p>}
+      {isPending && <p className="muted page-loading">Cargando subastas…</p>}
       {isError && (
         <div className="empty">
           <p>No pudimos cargar las subastas.</p>

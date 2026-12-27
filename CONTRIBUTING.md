@@ -41,7 +41,7 @@ The `PR checks` workflow blocks a PR whose title or branch name does not follow 
 `test` and `main` are protected branches (GPW-124):
 
 - Changes arrive only through a pull request with at least one approval.
-- These checks must pass: `validate-pr`, web unit tests, API tests, the web and API Docker images, the Android and Windows builds, Playwright and k6. The SonarCloud quality gate is reported but not required.
+- These checks must pass: `validate-pr`, web unit tests, API tests, the web and API Docker images, the Android and Windows builds, Playwright and k6. The SonarCloud quality gate is reported but not required to merge; after the merge into `main` it must pass, or PROD is not deployed.
 - Direct pushes, force pushes and deleting the branch are blocked.
 - Repository admins can still merge without the approval in an emergency (for example a hotfix). Say why in the PR when you do.
 
@@ -51,7 +51,7 @@ The `PR checks` workflow blocks a PR whose title or branch name does not follow 
 |---|---|
 | `dev` | Checks only: build, unit tests, SonarCloud, E2E and load tests on the Docker image, Android APKs |
 | `test` | The same checks, then the image is pushed to Docker Hub as `:qa` and `:sha-<commit>`, QA is deployed, and a pre-release `vX.Y.Z-qa.<run>` gets the QA APK and Windows app |
-| `main` | The same for PROD with the `:prod` tag, after a reviewer approves the `production` deployment; the release `vX.Y.Z` gets the PROD APK and Windows app |
+| `main` | The same for PROD with the `:prod` tag, if the SonarCloud quality gate passes and after a reviewer approves the `production` deployment; the release `vX.Y.Z` gets the PROD APK and Windows app |
 
 After each deployment to QA or PROD, run the [release checklist](docs/release/checklist.md) and record the result in `docs/release/`.
 

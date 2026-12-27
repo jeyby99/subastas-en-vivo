@@ -202,8 +202,8 @@ flowchart LR
 Other workflows: `pr-checks.yml` (title and branch name of each pull request), `api-integration.yml`
 (the Postman collection with Newman), `notify-main-pr.yml` (a WhatsApp notice for pull requests to
 `main`), and the reusable `deploy-web-s3.yml` and `deploy-api-beanstalk.yml`. `aws-environment.yml` and
-`deploy-web.yml` belong to the retired lab and are no longer called. The landing page is not built by
-Actions: Cloudflare Pages builds `apps/landing` on each commit to `dev`.
+`deploy-web.yml` belong to the retired lab and are no longer called. `landing.yml` checks the landing page
+in the pull requests that change it; Cloudflare Pages publishes it on each commit to `dev`.
 
 ## 4. Software, high level
 
