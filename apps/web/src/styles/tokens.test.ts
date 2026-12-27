@@ -64,6 +64,7 @@ const pairs: Array<[string, string[], number]> = [
   ['--color-status-danger-on-inverse', ['--color-bg-inverse'], 4.5],
   ['--color-accent-gold', ['--color-bg-inverse'], 4.5],
   ['--color-text-on-gold', ['--color-accent-gold'], 4.5],
+  ['--color-qa-text', ['--color-qa-bg'], 4.5],
   ['--color-chip-selected-text', ['--color-chip-selected-bg'], 4.5],
   // The border of a field (WCAG 1.4.11): against the field and what is around it.
   ['--color-border-strong', ['--color-bg-input', '--color-bg-surface', '--color-bg-page', '--color-bg-inverse'], 3],

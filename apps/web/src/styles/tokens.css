@@ -84,6 +84,9 @@
   --color-status-danger-text: #b42318;
   --color-status-danger-border: #fbc5c0;
   --color-status-danger-on-inverse: #ff7a70;
+  /* The strip of QA (GPW-218). A colour that no other part uses, the same in both themes. */
+  --color-qa-bg: #6d28d9;
+  --color-qa-text: var(--white);
   --color-chip-selected-bg: var(--navy-900);
   --color-chip-selected-text: var(--white);
   --color-thumb-icon: rgba(255, 255, 255, 0.92);
