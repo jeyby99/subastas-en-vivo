@@ -8,6 +8,23 @@ import { versionLabel } from '../lib/version';
 import { Icon } from './Icon';
 import { ThemeToggle } from './ThemeToggle';
 
+/** On phones these screens show their own title in the header, with a way back, instead of the brand (GPW-232). */
+function phoneTitle(pathname: string): { title: string; back?: string } | null {
+  if (pathname.startsWith('/vender/publicada/')) return { title: 'Artículo publicado' };
+  switch (pathname.replace(/\/$/, '')) {
+    case '/vender':
+      return { title: 'Vender un artículo', back: '/subastas' };
+    case '/ingresar':
+      return { title: 'Ingresar', back: '/subastas' };
+    case '/crear-cuenta':
+      return { title: 'Crear cuenta', back: '/ingresar' };
+    case '/cuenta':
+      return { title: 'Mi cuenta' };
+    default:
+      return null;
+  }
+}
+
 /** Organisms / Nav Bar (Mobile Top + Mobile Tabs, Tablet, Desktop). */
 export function Layout() {
   useRealtime();
@@ -29,10 +46,13 @@ export function Layout() {
       <label className="sr-only" htmlFor={id}>
         Buscar subastas
       </label>
+      <Icon name="search" />
       <input id={id} name="q" type="search" placeholder="Buscar subastas" defaultValue={query} key={query} />
     </form>
   );
 
+  const screen = phoneTitle(location.pathname);
+  const onAccount = ['/cuenta', '/ingresar', '/crear-cuenta'].includes(location.pathname);
   const onAuctions = location.pathname === '/' || location.pathname.startsWith('/subastas');
 
   return (
@@ -44,7 +64,18 @@ export function Layout() {
       )}
       <header className="navbar">
         <div className="navbar-inner">
-          <Link className="brand" to="/">
+          {screen && (
+            <div className="screen-title phone-only">
+              {screen.back && (
+                <Link className="back" to={screen.back} aria-label="Volver">
+                  <Icon name="arrowLeft" size={22} />
+                </Link>
+              )}
+              {/* The heading of the page already says it to a screen reader. */}
+              <span aria-hidden="true">{screen.title}</span>
+            </div>
+          )}
+          <Link className={screen ? 'brand wide-only' : 'brand'} to="/">
             <Icon name="gavel" size={20} />
             Subastas en vivo
           </Link>
@@ -71,17 +102,19 @@ export function Layout() {
             </Link>
           </nav>
           <ThemeToggle />
-          <button
-            className="navbar-icon"
-            type="button"
-            aria-label="Buscar"
-            aria-expanded={searchOpen}
-            onClick={() => setSearchOpen((open) => !open)}
-          >
-            <Icon name="search" size={20} />
-          </button>
+          {!screen && (
+            <button
+              className="navbar-icon"
+              type="button"
+              aria-label="Buscar"
+              aria-expanded={searchOpen}
+              onClick={() => setSearchOpen((open) => !open)}
+            >
+              <Icon name="search" size={20} />
+            </button>
+          )}
         </div>
-        {searchOpen && <div className="mobile-search">{searchField('search-mobile')}</div>}
+        {searchOpen && !screen && <div className="mobile-search">{searchField('search-mobile')}</div>}
       </header>
 
       <main>
@@ -103,10 +136,10 @@ export function Layout() {
           <Icon name="plus" size={22} />
           Vender
         </NavLink>
-        <NavLink to={user ? '/cuenta' : '/ingresar'}>
+        <Link to={user ? '/cuenta' : '/ingresar'} aria-current={onAccount ? 'page' : undefined}>
           <Icon name="user" size={22} />
           Cuenta
-        </NavLink>
+        </Link>
       </nav>
     </div>
   );
