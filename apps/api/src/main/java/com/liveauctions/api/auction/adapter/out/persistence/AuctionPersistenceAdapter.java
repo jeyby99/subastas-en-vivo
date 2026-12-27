@@ -1,6 +1,5 @@
 package com.liveauctions.api.auction.adapter.out.persistence;
 
-import com.liveauctions.api.auction.application.port.in.AuctionFilter;
 import com.liveauctions.api.auction.application.port.out.AuctionRepository;
 import com.liveauctions.api.auction.domain.Auction;
 import com.liveauctions.api.auction.domain.AuctionStatus;
@@ -9,7 +8,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Limit;
@@ -29,15 +27,6 @@ class AuctionPersistenceAdapter implements AuctionRepository {
         this.auctions = auctions;
         this.users = users;
         this.clock = clock;
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public List<Auction> search(AuctionFilter filter) {
-        return auctions.search(filter.status(), filter.category(), likePattern(filter.q()))
-                .stream()
-                .map(AuctionEntity::toDomain)
-                .toList();
     }
 
     @Override
@@ -69,17 +58,5 @@ class AuctionPersistenceAdapter implements AuctionRepository {
     @Transactional(readOnly = true)
     public List<UUID> findDueIds(Instant now, int limit) {
         return auctions.findDueIds(AuctionStatus.OPEN, now, Limit.of(limit));
-    }
-
-    /** Builds a case-insensitive LIKE pattern; %, _ and ! typed by the user are matched literally. */
-    static String likePattern(String q) {
-        if (q == null) {
-            return null;
-        }
-        String escaped = q.toLowerCase(Locale.ROOT)
-                .replace("!", "!!")
-                .replace("%", "!%")
-                .replace("_", "!_");
-        return "%" + escaped + "%";
     }
 }
