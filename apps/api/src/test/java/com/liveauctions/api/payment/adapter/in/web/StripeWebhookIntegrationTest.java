@@ -1,5 +1,6 @@
 package com.liveauctions.api.payment.adapter.in.web;
 
+import static com.liveauctions.api.payment.adapter.in.web.StripeSignatures.sign;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
@@ -21,18 +22,18 @@ import com.liveauctions.api.payment.application.port.in.ChargeWinnerUseCase;
 import com.liveauctions.api.payment.application.port.out.PaymentProvider;
 import com.liveauctions.api.payment.application.port.out.PaymentProviderException;
 import com.liveauctions.api.payment.domain.PaymentRequest;
+import com.liveauctions.api.payment.domain.SavedCard;
 import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -77,6 +78,8 @@ class StripeWebhookIntegrationTest {
 
         final List<PaymentRequest> requests = new CopyOnWriteArrayList<>();
         volatile boolean refuseForGood;
+        /** Runs while Stripe "works", before its answer reaches the platform. */
+        volatile Consumer<PaymentRequest> beforeAnswer;
 
         @Override
         public boolean isEnabled() {
@@ -90,6 +93,13 @@ class StripeWebhookIntegrationTest {
                 throw PaymentProviderException.permanent("simulated invalid request", "HTTP 400 parameter_unknown",
                         null);
             }
+            if (beforeAnswer != null) {
+                beforeAnswer.accept(request);
+            }
+            return paymentId(request);
+        }
+
+        static String paymentId(PaymentRequest request) {
             return "pi_sim_" + request.idempotencyKey().replace("-", "");
         }
     }
@@ -122,6 +132,7 @@ class StripeWebhookIntegrationTest {
         mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
         stripe.requests.clear();
         stripe.refuseForGood = false;
+        stripe.beforeAnswer = null;
     }
 
     private UUID createUser(String name) {
@@ -145,8 +156,12 @@ class StripeWebhookIntegrationTest {
 
     /** Closes an auction won by Sara at 125.50, over a lower bid of Luis. */
     private BidPlacement closeWithWinner(Auction auction) {
+        return closeWithWinner(auction, createUser("Sara Buyer"));
+    }
+
+    private BidPlacement closeWithWinner(Auction auction, UUID winner) {
         bidding.place(auction.id(), createUser("Luis Buyer"), new NewBid(new BigDecimal("120"), "key-1"));
-        BidPlacement winning = bidding.place(auction.id(), createUser("Sara Buyer"),
+        BidPlacement winning = bidding.place(auction.id(), winner,
                 new NewBid(new BigDecimal("125.50"), "key-1"));
         close(auction.id());
         // The charge runs on its own thread: wait until the simulated Stripe has answered.
@@ -155,6 +170,27 @@ class StripeWebhookIntegrationTest {
                 where bid_id = ? and (provider_reference is not null or send_error is not null)
                 """, Integer.class, winning.bid().id()) == 1);
         return winning;
+    }
+
+    /** A buyer whose newest registration was never finished, so their verified card stays in use. */
+    private UUID createBuyerWithCard(SavedCard card) {
+        UUID user = createUser("Sara Buyer");
+        jdbc.update("insert into payment_customers (user_id, customer_reference, created_at) values (?, ?, now())",
+                user, card.customerReference());
+        insertRegistration(user, "pm_old_" + user, Duration.ofHours(3));
+        insertRegistration(user, card.paymentMethodReference(), Duration.ofHours(2));
+        insertRegistration(user, null, Duration.ofHours(1));
+        return user;
+    }
+
+    private void insertRegistration(UUID user, String verifiedCard, Duration age) {
+        Timestamp createdAt = Timestamp.from(Instant.now().minus(age));
+        jdbc.update("""
+                insert into card_registrations (id, user_id, setup_reference, payment_method_reference, verified_at,
+                                                created_at)
+                values (?, ?, ?, ?, ?, ?)
+                """, UUID.randomUUID(), user, "seti_" + UUID.randomUUID(), verifiedCard,
+                verifiedCard == null ? null : createdAt, createdAt);
     }
 
     private Map<String, Object> attemptOf(UUID bidId) {
@@ -171,14 +207,6 @@ class StripeWebhookIntegrationTest {
                  "data":{"object":{"id":"%s","object":"payment_intent","amount":%d,"currency":"usd",
                  "status":"succeeded","metadata":{"attemptId":"%s"}}}}
                 """.formatted(eventId, Instant.now().getEpochSecond(), type, paymentIntent, amount, attemptId);
-    }
-
-    /** The header Stripe sends: t=timestamp,v1=HMAC-SHA256(secret, timestamp + "." + body). */
-    private static String sign(String payload, long timestamp, String secret) throws Exception {
-        Mac mac = Mac.getInstance("HmacSHA256");
-        mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
-        byte[] digest = mac.doFinal((timestamp + "." + payload).getBytes(StandardCharsets.UTF_8));
-        return "t=" + timestamp + ",v1=" + HexFormat.of().formatHex(digest);
     }
 
     private ResultActions deliver(String payload, String signature) throws Exception {
@@ -211,6 +239,58 @@ class StripeWebhookIntegrationTest {
             assertThat(request.idempotencyKey()).isEqualTo(attempt.get("id").toString());
         });
         assertThat(attempt.get("provider_reference")).isEqualTo("pi_sim_" + attempt.get("id").toString().replace("-", ""));
+    }
+
+    @Test
+    void theWinnerIsChargedOnTheirVerifiedCardAndTheAttemptKeepsIt() {
+        SavedCard card = new SavedCard("cus_" + UUID.randomUUID(), "pm_" + UUID.randomUUID());
+
+        BidPlacement winning = closeWithWinner(publish(), createBuyerWithCard(card));
+
+        assertThat(stripe.requests).extracting(PaymentRequest::card).containsExactly(card);
+        assertThat(attemptOf(winning.bid().id()))
+                .containsEntry("customer_reference", card.customerReference())
+                .containsEntry("payment_method_reference", card.paymentMethodReference());
+    }
+
+    @Test
+    void aWinnerWithoutACardLeavesNoCardInTheAttempt() {
+        BidPlacement winning = closeWithWinner(publish());
+
+        assertThat(stripe.requests).singleElement().satisfies(request -> assertThat(request.card()).isNull());
+        assertThat(attemptOf(winning.bid().id())).containsEntry("customer_reference", null)
+                .containsEntry("payment_method_reference", null);
+    }
+
+    /** Stripe sends the event of a declined card on its own: it can arrive before the answer of the charge. */
+    @Test
+    void aDeclineReportedBeforeTheAnswerOfTheChargeFailsThePaymentOnce() {
+        Auction auction = publish();
+        BidPlacement winning = closeWithWinner(auction,
+                createBuyerWithCard(new SavedCard("cus_" + UUID.randomUUID(), "pm_" + UUID.randomUUID())));
+        // Charged again by the retry, which runs on this thread: nothing here depends on timing.
+        jdbc.update("delete from payment_attempts where bid_id = ?", winning.bid().id());
+        jdbc.update("update auctions set closes_at = now() - interval '1 minute' where id = ?", auction.id());
+        stripe.requests.clear();
+        AtomicReference<String> eventResult = new AtomicReference<>();
+        stripe.beforeAnswer = request -> {
+            try {
+                eventResult.set(deliver(event("evt_" + UUID.randomUUID(), "payment_intent.payment_failed",
+                        RecordingProvider.paymentId(request), request.attemptId(), request.amountInCents()))
+                        .andReturn().getResponse().getContentAsString());
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        };
+
+        chargeWinner.retryUnsentAttempts();
+        chargeWinner.retryUnsentAttempts();
+
+        assertThat(eventResult.get()).contains("APPLIED");
+        assertThat(stripe.requests).hasSize(1);
+        assertThat(attemptOf(winning.bid().id())).containsEntry("status", "FAILED").containsEntry("send_error", null)
+                .containsEntry("provider_reference", RecordingProvider.paymentId(stripe.requests.get(0)));
+        assertThat(auctionRow(auction.id())).containsEntry("outcome", "PENDING");
     }
 
     @Test
@@ -247,6 +327,20 @@ class StripeWebhookIntegrationTest {
             assertThat(request.amountInCents()).isEqualTo(12_550L);
         });
         assertThat((String) attemptOf(winning.bid().id()).get("provider_reference")).startsWith("pi_sim_");
+    }
+
+    /** BR-009: bidding is free. Even a charge asked for by mistake does nothing before the closing. */
+    @Test
+    void nobodyIsChargedWhileTheAuctionIsOpen() {
+        Auction auction = publish();
+        BidPlacement leading = bidding.place(auction.id(), createUser("Luis Buyer"),
+                new NewBid(new BigDecimal("120"), "key-1"));
+
+        chargeWinner.chargeWinner(auction.id());
+
+        assertThat(stripe.requests).isEmpty();
+        assertThat(jdbc.queryForObject("select count(*) from payment_attempts where bid_id = ?", Integer.class,
+                leading.bid().id())).isZero();
     }
 
     @Test

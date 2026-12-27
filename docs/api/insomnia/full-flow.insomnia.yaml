@@ -1,5 +1,6 @@
-# The full flow of docs/api/postman for Insomnia (GPW-220). How to use it: README.md of this folder.
 type: collection.insomnia.rest/5.0
+# Keep `type:` as the first line: Insomnia does not recognise the file with anything above it.
+# The full flow of docs/api/postman for Insomnia (GPW-220). How to use it: README.md of this folder.
 schema_version: "5.1"
 name: Live Auctions - Full flow
 meta:
