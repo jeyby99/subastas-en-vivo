@@ -53,6 +53,8 @@ services:
       dockerfile: apps/web/Dockerfile
       args:
         BUILD_MODE: qa
+        # The web app uses the API of this stack, not its in-browser sample data (GPW-100).
+        VITE_API_MODE: http
     depends_on:
       api:
         condition: service_healthy
