@@ -1,12 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState, type ChangeEvent } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, Navigate, useNavigate, useParams } from 'react-router';
-import { api, isApiError, type Auction, type Category } from '../api';
+import { api, isApiError, isDemo, type Auction, type Category } from '../api';
 import { AuctionCard } from '../components/AuctionCard';
 import { Icon } from '../components/Icon';
 import { categories, formatPrice } from '../lib/format';
-import { shrinkPhoto } from '../lib/image';
+import { shrinkPhoto, type ShrunkPhoto } from '../lib/image';
 import { keys, useAuction, useNow } from '../lib/queries';
 import { useSession } from '../lib/session';
 
@@ -30,7 +30,9 @@ export function Sell() {
   const client = useQueryClient();
   const now = useNow(30_000);
   const [error, setError] = useState<string | null>(null);
-  const [photo, setPhoto] = useState<string | null>(null);
+  const [photo, setPhoto] = useState<ShrunkPhoto | null>(null);
+  const [preparing, setPreparing] = useState(false);
+  const lastChoice = useRef(0);
   const { register, handleSubmit, watch, formState } = useForm<SellForm>({
     defaultValues: {
       title: '',
@@ -53,7 +55,7 @@ export function Sell() {
     title: values.title || 'Título del artículo',
     description: values.description,
     category: values.category,
-    imageUrl: photo,
+    imageUrl: photo?.url ?? null,
     startingPrice: Number(values.startingPrice) || 0,
     currentPrice: Number(values.startingPrice) || 0,
     minimumRaise: 5,
@@ -70,6 +72,23 @@ export function Sell() {
     createdAt: new Date(now).toISOString(),
   };
 
+  const choosePhoto = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = ''; // so the same file can be chosen again after an error
+    if (!file) return;
+    const choice = ++lastChoice.current;
+    setError(null);
+    setPreparing(true);
+    try {
+      const result = await shrinkPhoto(file);
+      if (choice === lastChoice.current) setPhoto(result);
+    } catch {
+      if (choice === lastChoice.current) setError('No pudimos leer esa imagen. Prueba con otra foto.');
+    } finally {
+      if (choice === lastChoice.current) setPreparing(false);
+    }
+  };
+
   const submit = handleSubmit(async (form) => {
     setError(null);
     try {
@@ -79,7 +98,7 @@ export function Sell() {
         category: form.category,
         startingPrice: Number(form.startingPrice),
         closesAt: new Date(form.closesAt).toISOString(),
-        imageUrl: photo,
+        imageUrl: photo?.url ?? null,
       });
       await client.invalidateQueries({ queryKey: keys.auctions });
       navigate(`/vender/publicada/${auction.id}`);
@@ -108,29 +127,27 @@ export function Sell() {
                 className="sr-only"
                 type="file"
                 accept="image/*"
-                onChange={async (event) => {
-                  const file = event.target.files?.[0];
-                  if (!file) return;
-                  try {
-                    setPhoto(await shrinkPhoto(file));
-                  } catch {
-                    setError('No pudimos leer esa imagen. Prueba con otra foto.');
-                  }
-                }}
+                onChange={(event) => void choosePhoto(event)}
               />
               {photo ? (
                 <>
-                  <img src={photo} alt="Foto elegida" />
-                  <span>Cambiar foto</span>
+                  <img src={photo.url} alt="Foto elegida" data-engine={photo.engine} />
+                  <span>{preparing ? 'Preparando la foto…' : 'Cambiar foto'}</span>
                 </>
               ) : (
                 <>
                   <Icon name="plus" />
-                  Agregar foto
-                  <span className="hint">JPG o PNG. En el prototipo se guarda solo en este navegador.</span>
+                  {preparing ? 'Preparando la foto…' : 'Agregar foto'}
+                  <span className="hint">JPG o PNG.{isDemo && ' En el prototipo se guarda solo en este navegador.'}</span>
                 </>
               )}
             </label>
+            {photo && !isDemo && (
+              <p className="photo-notice" role="status">
+                <Icon name="info" />
+                Es solo una vista previa: los compradores todavía no verán esta foto.
+              </p>
+            )}
             <label className="field">
               Título
               <input
@@ -185,7 +202,7 @@ export function Sell() {
               </label>
             </div>
             <p className="hint">Cada puja suma al menos $5. El servidor cierra la subasta a la hora indicada.</p>
-            <button className="btn btn-primary btn-block" type="submit" disabled={formState.isSubmitting}>
+            <button className="btn btn-primary btn-block" type="submit" disabled={formState.isSubmitting || preparing}>
               {formState.isSubmitting ? 'Publicando…' : 'Publicar artículo'}
             </button>
           </form>

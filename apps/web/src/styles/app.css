@@ -1067,6 +1067,22 @@ main {
   outline-offset: 2px;
 }
 
+.photo-notice {
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-accent-gold-subtle);
+  color: var(--color-accent-gold-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.photo-notice svg {
+  flex: none;
+  margin-top: 2px;
+}
+
 .preview {
   display: grid;
   gap: var(--space-3);
