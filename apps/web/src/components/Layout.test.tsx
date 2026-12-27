@@ -77,4 +77,34 @@ describe('Layout', () => {
     expect(height()).toBe('');
     expect(disconnect).toHaveBeenCalled();
   });
+
+  describe('QA strip (GPW-218)', () => {
+    afterEach(() => vi.unstubAllEnvs());
+    const strip = () => container.querySelector('.qa-bar')?.textContent;
+
+    it('is above the header in a QA build', async () => {
+      vi.stubEnv('VITE_APP_VERSION', '1.2.0-qa.509');
+      await open('/subastas');
+      expect(strip()).toBe('QA · Entorno de pruebas');
+      expect(container.querySelector('.qa-bar')?.nextElementSibling?.className).toBe('navbar');
+    });
+
+    it('is not in a PROD build', async () => {
+      vi.stubEnv('VITE_APP_VERSION', '1.1.0');
+      await open('/subastas');
+      expect(strip()).toBeUndefined();
+    });
+  });
+
+  it('starts a new screen at the top, but not when only the search changes', async () => {
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    await open('/subastas');
+    const search = container.querySelector<HTMLFormElement>('form[role=search]')!;
+    search.querySelector('input')!.value = 'guitarra';
+    await act(async () => search.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    expect(scrollTo).not.toHaveBeenCalled();
+
+    await act(async () => container.querySelector<HTMLAnchorElement>('.tabbar a[href="/vender"]')!.click());
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 0);
+  });
 });

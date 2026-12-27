@@ -258,6 +258,25 @@ main {
   padding: 6px var(--space-4);
 }
 
+/*
+ * QA only (GPW-218). It is above the header and leaves with the scroll. It reserves the top safe area and
+ * covers the space that the header reserves, so that space is added once and is still there after the scroll.
+ */
+.qa-bar {
+  position: relative;
+  z-index: 21;
+  padding: calc(var(--space-1) + env(safe-area-inset-top)) var(--space-4) var(--space-1);
+  background: var(--color-qa-bg);
+  color: var(--color-qa-text);
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.qa-bar + .navbar {
+  margin-top: calc(env(safe-area-inset-top) * -1);
+}
+
 /* ---------- Atoms ---------- */
 
 .btn {
@@ -1322,6 +1341,10 @@ main {
     padding: env(safe-area-inset-top) var(--space-4) 0 var(--space-1);
     background: var(--color-bg-inverse);
     color: var(--color-text-inverse);
+  }
+
+  .app:has(.qa-bar) .room-header {
+    margin-top: calc(env(safe-area-inset-top) * -1);
   }
 
   .room-header .back {

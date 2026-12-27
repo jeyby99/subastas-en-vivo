@@ -39,14 +39,14 @@ Not a domain change. It touches the layout of the web app, which Android and Win
 - `styles/tokens.css`: one background and one text colour for the strip, added to the contrast test of the tokens.
 - When a new route opens, the page starts at the top. Android has no tab title, so there the strip is the only signal.
 - Screen readers announce the strip once, not in each change of route.
-- When the strip exists, it reserves the top safe area and the header does not add it again. Whoever arrives second, this task or GPW-232, checks both together.
+- When the strip exists, it reserves the top safe area and the header does not add it again. The strip covers the space of the header instead of removing it, because the header needs it once the strip has left with the scroll. Whoever arrives second, this task or GPW-232, checks both together.
 - **Risk:** on Android the strip may sit under the status bar. It is checked on the phone, together with the safe areas of GPW-232.
 
 ## Tasks
 
-- [ ] `isQa` and its tests
-- [ ] Strip, title and colours
-- [ ] Playwright check in QA and PROD builds; screenshots in light and dark mode
+- [x] `isQa` and its tests
+- [x] Strip, title and colours
+- [x] Playwright check in QA and PROD builds; screenshots in light and dark mode
 - [ ] Check of the QA APK and the QA Windows app
 
 ## Test plan

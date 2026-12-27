@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router';
+import { Link, NavLink, Outlet, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router';
 import { isDemo } from '../api';
 import { initials } from '../lib/format';
 import { useRealtime } from '../lib/queries';
 import { useSession } from '../lib/session';
-import { versionLabel } from '../lib/version';
+import { isQa, versionLabel } from '../lib/version';
 import { Icon } from './Icon';
 import { ThemeToggle } from './ThemeToggle';
 
@@ -47,12 +47,24 @@ function useTabbarHeight() {
   return tabbar;
 }
 
+/** A new screen starts at the top, where the QA strip is. Going back keeps the place where the person was. */
+function useStartAtTop(pathname: string) {
+  const navigation = useNavigationType();
+  const shown = useRef(pathname);
+  useEffect(() => {
+    if (shown.current === pathname) return; // only the search or a filter changed
+    shown.current = pathname;
+    if (navigation !== 'POP') window.scrollTo(0, 0);
+  }, [pathname, navigation]);
+}
+
 /** Organisms / Nav Bar (Mobile Top + Mobile Tabs, Tablet, Desktop). */
 export function Layout() {
   useRealtime();
   const { user } = useSession();
   const navigate = useNavigate();
   const location = useLocation();
+  useStartAtTop(location.pathname);
   const [params] = useSearchParams();
   const [searchOpen, setSearchOpen] = useState(false);
   const query = params.get('q') ?? '';
@@ -80,6 +92,11 @@ export function Layout() {
 
   return (
     <div className="app">
+      {isQa() && (
+        <div className="qa-bar" role="region" aria-label="Aviso del entorno">
+          QA · Entorno de pruebas
+        </div>
+      )}
       {isDemo && (
         <div className="demo-bar" role="region" aria-label="Aviso del prototipo">
           Prototipo Sprint 1: datos de ejemplo guardados en este navegador. Abre dos pestañas para ver las pujas en vivo.
