@@ -314,6 +314,8 @@ paths:
         seconds later: read `GET /api/auth/me` until `cardVerified` is `true`. A new card replaces the
         verified one only at that moment. The registration that started last wins.
       responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
         '201':
           description: Registration started. Do not store or log `clientSecret`; the API does not either.
           content:
