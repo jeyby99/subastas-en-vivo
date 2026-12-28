@@ -11,6 +11,7 @@ import re
 import secrets
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -28,9 +29,16 @@ os.environ.update(
     KEYCLOAK_ADMIN_PASSWORD=secrets.token_hex(16), KEYCLOAK_STAFF_PASSWORD=secrets.token_hex(16))
 
 
+# The log as JSON with every field, as in QA and PROD. The text of the local stack shows only the message.
+JSON_LOG = {"services": {"api": {"environment": {"LOGGING_STRUCTURED_FORMAT_CONSOLE": "logstash"}}}}
+FILES = tempfile.TemporaryDirectory()
+Path(FILES.name, "log.json").write_text(json.dumps(JSON_LOG))
+COMPOSE = ["docker", "compose", "--env-file", os.devnull, "-p", "staff-route-check", "--profile", "staff",
+           "-f", str(HERE.parent.parent / "compose.yaml"), "-f", str(Path(FILES.name, "log.json"))]
+
+
 def compose(*args):
-    command = ["docker", "compose", "--env-file", os.devnull, "-p", "staff-route-check", "--profile", "staff", *args]
-    done = subprocess.run(command, cwd=HERE.parent.parent, capture_output=True, text=True)
+    done = subprocess.run([*COMPOSE, *args], capture_output=True, text=True)
     check(done.returncode == 0, f"docker compose {args[0]} failed: {done.stderr[-1500:]}")
     return done.stdout
 
@@ -105,6 +113,8 @@ def main():
     log = compose("logs", "--no-log-prefix", "api")
     denied = [line for line in log.splitlines() if "ACCESS_DENIED" in line]
     check(len(denied) == 1, f"Expected one ACCESS_DENIED line, but there are {len(denied)}")
+    line = json.loads(denied[0])
+    check((line["path"], str(line["status"])) == (STAFF_ROUTE, "401"), "The line is not the one of the staff route")
     check(buyer_email not in denied[0] and not re.search(r"\d+\.\d+\.\d+\.\d+", denied[0]), "The line has an e-mail or an IP")
     check(not any(token in log for token in (staff, buyer, seller)), "The log of the API has a token")
     print(f"Criterion 3, its only line in the log, without token, e-mail or IP: {denied[0]}")
@@ -124,5 +134,4 @@ def main():
 try:
     main()
 finally:
-    subprocess.run(["docker", "compose", "--env-file", os.devnull, "-p", "staff-route-check", "--profile", "staff",
-                    "down", "-v"], cwd=HERE.parent.parent, capture_output=True)
+    subprocess.run([*COMPOSE, "down", "-v"], capture_output=True)
