@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# E-mails the team when failed sign-ins grow in QA or PROD (GPW-127). The account owner runs it once per
-# environment in AWS CloudShell (us-east-1), after the environment runs a version with GPW-127:
+# E-mails the team when failed sign-ins grow in QA or PROD (GPW-127), when a charge fails and when too many
+# requests fail (GPW-91). The account owner runs it once per environment in AWS CloudShell (us-east-1),
+# after the environment runs a version with both tasks:
 #
 #   bash enable-alerts.sh qa|prod <e-mail> [<e-mail>...]
 #   bash enable-alerts.sh qa --test     # later: fails to sign in 20 times and waits for the alarm
@@ -30,6 +31,15 @@ fi
 export AWS_DEFAULT_REGION=us-east-1 AWS_PAGER=""
 ALARM=live-auctions-$TARGET-failed-sign-ins TOPIC=live-auctions-$TARGET-alerts
 WAIT_SECONDS=${WAIT_SECONDS:-15}
+
+# GPW-91: one line in 5 minutes is enough for an e-mail. Each event of the API is one row here, with the
+# name of its metric and a description. BID_LIMIT_REPEATED is the next row, when the API writes it (after #257).
+EVENTS=(
+  "CHARGE_FAILED|ChargeFailed|A charge failed"
+  "ERROR_RATE_HIGH|ErrorRateHigh|More than 5% of the requests failed"
+)
+# CHARGE_FAILED -> charge-failed. It is in the name of the alarm, and AWS puts that name in the subject.
+name_of() { local name=${1,,}; echo "${name//_/-}"; }
 
 # After the move to two instances (GPW-200), move-data.sh writes here which environment is in use.
 if marker=$(aws ssm get-parameter --name "/live-auctions/$TARGET/current-environment" \
@@ -97,9 +107,15 @@ for _ in $(seq 20); do
 done
 [ "$log" != None ] || stop "The log of the containers is not in CloudWatch. See the events of $ENV_NAME in the console."
 
-echo "2/4 Counts the failed sign-ins"
+echo "2/4 Counts the failed sign-ins and the events of GPW-91"
 aws logs put-metric-filter --log-group-name "$log" --filter-name sign-in-failed --filter-pattern '"SIGN_IN_FAILED"' \
   --metric-transformations "metricName=SignInFailed-$TARGET,metricNamespace=LiveAuctions,metricValue=1,defaultValue=0"
+for row in "${EVENTS[@]}"; do
+  IFS='|' read -r event metric _ <<< "$row"
+  # The phrase of the message, not only the event: a visitor who asks for /CHARGE_FAILED is also in this log.
+  aws logs put-metric-filter --log-group-name "$log" --filter-name "$(name_of "$event")" --filter-pattern "\"event $event\"" \
+    --metric-transformations "metricName=$metric-$TARGET,metricNamespace=LiveAuctions,metricValue=1,defaultValue=0"
+done
 
 echo "3/4 E-mails: $# addresses. Each one must confirm the message that AWS sends now"
 topic=$(aws sns create-topic --name "$TOPIC" --query TopicArn --output text)
@@ -107,10 +123,20 @@ for address in "$@"; do
   aws sns subscribe --topic-arn "$topic" --protocol email --notification-endpoint "$address" > /dev/null
 done
 
-echo "4/4 Alarm $ALARM"
+echo "4/4 Alarms"
 aws cloudwatch put-metric-alarm --alarm-name "$ALARM" \
   --alarm-description "20 or more failed sign-ins in 5 minutes in ${TARGET^^} (GPW-127)" \
   --namespace LiveAuctions --metric-name "SignInFailed-$TARGET" --statistic Sum --period 300 --evaluation-periods 1 \
   --threshold 20 --comparison-operator GreaterThanOrEqualToThreshold --treat-missing-data notBreaching \
   --alarm-actions "$topic"
+echo "  $ALARM"
+for row in "${EVENTS[@]}"; do
+  IFS='|' read -r event metric description <<< "$row"
+  alarm=live-auctions-$TARGET-$(name_of "$event")
+  aws cloudwatch put-metric-alarm --alarm-name "$alarm" --alarm-description "$description in ${TARGET^^} (GPW-91)" \
+    --namespace LiveAuctions --metric-name "$metric-$TARGET" --statistic Sum --period 300 --evaluation-periods 1 \
+    --threshold 1 --comparison-operator GreaterThanOrEqualToThreshold --treat-missing-data notBreaching \
+    --alarm-actions "$topic"
+  echo "  $alarm"
+done
 echo "Done.$([ "$TARGET" = prod ] || echo " When everybody has confirmed: bash enable-alerts.sh qa --test")"
