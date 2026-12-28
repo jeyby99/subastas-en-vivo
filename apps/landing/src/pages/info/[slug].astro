@@ -1,0 +1,86 @@
+---
+import type { GetStaticPaths } from 'astro';
+import { getCollection } from 'astro:content';
+import InfoLayout from '../../layouts/InfoLayout.astro';
+
+export const getStaticPaths = (async () => {
+  const pages = (await getCollection('infoPages')).sort((a, b) => a.data.position - b.data.position);
+  return pages.map(({ id, data }) => ({ params: { slug: id }, props: { page: data, pages } }));
+}) satisfies GetStaticPaths;
+
+const { page, pages } = Astro.props;
+---
+
+<InfoLayout title={page.title} summary={page.summary}>
+  <div class="columns">
+    <nav aria-label="Information">
+      <ul>
+        {pages.map(({ id, data }) => (
+          <li><a href={`/info/${id}/`} aria-current={id === page.slug ? 'page' : undefined}>{data.title}</a></li>
+        ))}
+      </ul>
+    </nav>
+
+    <article>
+      {page.sections.map(({ heading, body }) => (
+        <section>
+          <h2>{heading}</h2>
+          <p>{body}</p>
+        </section>
+      ))}
+    </article>
+  </div>
+</InfoLayout>
+
+<style>
+  .columns {
+    display: grid;
+    gap: 32px 64px;
+  }
+
+  ul {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+
+  nav a {
+    display: block;
+    padding: 10px 16px;
+    border-left: 3px solid var(--line);
+    text-decoration: none;
+  }
+
+  nav a:hover {
+    color: var(--blue);
+  }
+
+  nav a[aria-current] {
+    border-color: var(--blue);
+    color: var(--blue);
+    font-weight: 700;
+  }
+
+  article {
+    max-width: 65ch;
+  }
+
+  h2 {
+    margin: 0 0 8px;
+    font-size: 1.35rem;
+    line-height: 1.25;
+  }
+
+  /* The text of the CMS is plain, so its line breaks are kept here. */
+  p {
+    margin: 0 0 32px;
+    white-space: pre-line;
+  }
+
+  @media (min-width: 900px) {
+    .columns {
+      grid-template-columns: 260px 1fr;
+      align-items: start;
+    }
+  }
+</style>
