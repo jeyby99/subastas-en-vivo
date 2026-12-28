@@ -50,6 +50,8 @@ curl -sI -X GET http://localhost:8081/api/auctions | grep -i x-read-source    # 
 docker compose start db-replica                                               # used again after 30 seconds
 ```
 
+To measure the reads, run [`k6-api-reads.js`](../apps/web/load/k6-api-reads.js) with the replica on, stop it, and run it again: `k6 run apps/web/load/k6-api-reads.js`. The workflow [`api-integration.yml`](../.github/workflows/api-integration.yml) does the same.
+
 The database password in `compose.yaml` is for local use only. The web app still uses the in-browser mock until GPW-99 to GPW-101 connect it to the API.
 
 If an image pull fails with `401 Unauthorized`, Docker has an old Docker Hub login stored. Run `docker logout` (public images do not need a login) or `docker login` again, then retry.
