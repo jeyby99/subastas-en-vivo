@@ -35,7 +35,7 @@ class ConfirmPaymentServiceTest {
         WinningBid winningBid = new WinningBid(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
                 new BigDecimal("125.50"));
         store.winningBids.put(winningBid.auctionId(), winningBid);
-        new ChargeWinnerService(store, provider, store.transactions, CLOCK).chargeWinner(winningBid.auctionId());
+        new ChargeWinnerService(store, new InMemoryCards(store.transactions), provider, store.transactions, CLOCK).chargeWinner(winningBid.auctionId());
         auctionId = winningBid.auctionId();
         attempt = store.only();
     }
@@ -132,7 +132,7 @@ class ConfirmPaymentServiceTest {
     void aSoldAuctionHasNoBidLeftToCharge() {
         service.confirm(event("evt_1", ProviderEvent.PAYMENT_SUCCEEDED));
 
-        new ChargeWinnerService(store, provider, store.transactions, CLOCK).chargeWinner(auctionId);
+        new ChargeWinnerService(store, new InMemoryCards(store.transactions), provider, store.transactions, CLOCK).chargeWinner(auctionId);
 
         assertThat(provider.requests).hasSize(1);
         assertThat(store.attempts).hasSize(1);
