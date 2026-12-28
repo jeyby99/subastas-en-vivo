@@ -8,7 +8,7 @@ Something is broken and people are waiting. Choose your case, follow the steps i
 | The server or the environment is gone, or the auctions and users are gone | [B. Create the server again and restore the data](#b-create-the-server-again-and-restore-the-data) |
 
 **Goals:** at most **24 hours of data lost**, and the service back **within 4 hours**. **Time measured in a drill: pending.** Nobody has done the drill in QA yet.\
-**Who:** Jhon owns the AWS account and is the only one who can run the AWS commands of this guide. Call him first. The others can read the health, the events and the logs in AWS, restart the app, and use GitHub.\
+**Who:** Jhon owns the AWS account and is the only one who can run the AWS commands of this guide. Call Jhon first. The others can read the health, the events and the logs in AWS, restart the app, and use GitHub.\
 **What has been tested:** each step says it. **[CI]** means that a check runs it on GitHub with a temporary database. **[NEVER RUN IN AWS]** means that nobody has done it on a real server: read the answer of each command before the next one.
 
 > [!WARNING]
