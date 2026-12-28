@@ -53,33 +53,21 @@ The data stays: the database is in a volume that a new version does not touch. T
 
 ## B. Create the server again and restore the data
 
-If the environment exists but its server was lost, Beanstalk should start a new one alone, with the same version and an **empty** database: skip steps 3 and 4. All of this case is **[NEVER RUN IN AWS]**, except where it says [CI].
+[`restore-server.sh`](../../infra/beanstalk/restore-server.sh) puts the data back. A check runs it with a pretend AWS, and its restore command with real temporary databases **[CI]**. **All of this case is [NEVER RUN IN AWS].**
 
-1. Get the scripts and test the newest copy **[CI]**. It prints the name of the copy and its rows.
+If the environment exists but its server was lost, Beanstalk should start a new one alone, with the same version and an **empty** database: skip steps 2 and 3.
+
+1. Get the scripts, and look at the dates of the copies. The newest one says how much data is lost.
 
    ```bash
-   for f in restore-backup create-environment enable-backups; do
+   for f in create-environment restore-backup restore-server enable-backups; do
      curl -fsSLO https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/infra/beanstalk/$f.sh
    done
-   bash restore-backup.sh "$TARGET"
-   BUCKET=live-auctions-backups-$(aws sts get-caller-identity --query Account --output text)
-   aws s3 ls "s3://$BUCKET/$TARGET/"
-   COPY=2026-...dump    # the newest copy that has your data
+   aws s3 ls "s3://live-auctions-backups-$(aws sts get-caller-identity --query Account --output text)/$TARGET/"
    ```
 
-   **Look at the rows.** A new server with an empty database also makes a copy at 03:00, and that one is the newest. If the rows are 0, use the copy before it.
-2. Let the servers receive commands, **before** step 3: a server that starts without this permission can take an hour to see it. QA and PROD share the role, so step 7 removes it.
-
-   ```bash
-   ROLE=aws-elasticbeanstalk-ec2-role
-   aws iam put-role-policy --role-name $ROLE --policy-name recovery-remote-commands --policy-document '{
-     "Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Resource": "*", "Action": [
-       "ssm:UpdateInstanceInformation", "ssmmessages:CreateControlChannel", "ssmmessages:CreateDataChannel",
-       "ssmmessages:OpenControlChannel", "ssmmessages:OpenDataChannel"]}]}'
-   ```
-
-3. Create the environment, 5 to 10 minutes: `bash create-environment.sh "$TARGET"`. It makes a new database password and a new JWT key, so everybody signs in again.
-4. Deploy the last good version, found as in case A. The first version of a new environment does not have the restore command. In QA the API does not start with the docs on and no docs password, so this also turns them off:
+2. Create the environment, 5 to 10 minutes: `bash create-environment.sh "$TARGET"`. It makes a new database password and a new JWT key, so everybody signs in again.
+3. Deploy the last good version, found as in case A. The first version of a new environment does not have the restore command. In QA the API does not start with the docs on and no docs password, so this also turns them off:
 
    ```bash
    VERSION=sha-...
@@ -88,27 +76,13 @@ If the environment exists but its server was lost, Beanstalk should start a new 
    aws elasticbeanstalk wait environment-updated --environment-names "$ENV_NAME"
    ```
 
-5. Make an address for the copy, valid for 10 minutes. It opens personal data: do not share it. Then enter the server. If it says that the server is not connected, try again: it can take up to an hour.
-
-   ```bash
-   aws s3 presign "s3://$BUCKET/$TARGET/$COPY" --expires-in 600
-   aws ssm start-session --target "$(aws elasticbeanstalk describe-environment-resources \
-     --environment-name "$ENV_NAME" --query 'EnvironmentResources.Instances[0].Id' --output text)"
-   ```
-
-6. On the server, stop the API, restore and start it. `restore-database` **[CI]** changes nothing if it fails, and prints the rows: compare them with step 1. If it says that the database already has data, stop and ask why before you use `--replace`, which deletes that data.
-
-   ```bash
-   sudo -i
-   api=$(docker ps -aq --filter label=com.docker.compose.service=api)
-   docker stop $api
-   curl -fsS '<address of step 5>' | restore-database
-   docker start $api; exit
-   ```
-
-7. Remove the permission, and turn the backups on again: `aws iam delete-role-policy --role-name $ROLE --policy-name recovery-remote-commands`, then `bash enable-backups.sh "$TARGET"`.
-8. **If the IP changed**, ask the instructor to change the record of the domain in Cloudflare, and in QA check the origin of CloudFront. Ask early: this wait counts in the 4 hours, and it does not depend on us.
-9. In QA, Jhon sets the Stripe, Sentry and docs properties again ([list](../../infra/beanstalk/README.md#payments-monitoring-and-api-docs-in-qa-gpw-170)). Then [check that it works](#c-check-that-it-works).
+4. Restore the data: `bash restore-server.sh "$TARGET"`. Nothing changes until you type the name of the environment.
+   - It takes the newest copy that has users: a new, empty server also makes a copy at 03:00. For another one, add its name: `bash restore-server.sh "$TARGET" 2026-...dump`.
+   - If it fails or you press Ctrl+C, it starts the API and removes its temporary permission. Read the message and run it again.
+   - If it says that the database already has rows, **stop and ask whose data it is**. `--replace` deletes that data, after a copy to S3.
+5. Turn the backups on again: `bash enable-backups.sh "$TARGET"`.
+6. **If the IP changed**, ask the instructor to change the record of the domain in Cloudflare, and in QA check the origin of CloudFront. Ask early: this wait counts in the 4 hours, and it does not depend on us.
+7. In QA, Jhon sets the Stripe, Sentry and docs properties again ([list](../../infra/beanstalk/README.md#payments-monitoring-and-api-docs-in-qa-gpw-170)). Then [check that it works](#c-check-that-it-works).
 
 ## C. Check that it works
 

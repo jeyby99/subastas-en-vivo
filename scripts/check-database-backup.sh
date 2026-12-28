@@ -50,4 +50,5 @@ grep -qx "items: 3 rows" "$work/restored.txt" || fail "The restored copy must ha
 
 mv "$work"/s3/qa/*.dump "$work/s3/qa/2026-01-01T08-00-00Z.dump"
 if bash "$restore" qa; then fail "A copy older than 25 hours must be reported"; fi
+bash "$restore" qa 2026-01-01T08-00-00Z.dump | grep -qx "users: 25 rows" || fail "A copy that is given can have any age"
 echo "Backup and restore: ok"

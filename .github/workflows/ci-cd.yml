@@ -212,6 +212,10 @@ jobs:
       - name: Check the database backup and its restore
         run: bash scripts/check-database-backup.sh
 
+      # GPW-92: the same copy, put in a new server. With a pretend AWS, so it changes nothing.
+      - name: Check the script that restores a server
+        run: bash scripts/check-restore-server.sh
+
       # GPW-200: the move to a managed database and back, with two temporary databases.
       - name: Check the copy of the data between two databases
         run: bash scripts/check-database-copy.sh
