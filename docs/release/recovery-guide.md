@@ -57,7 +57,7 @@ The data stays: the database is in a volume that a new version does not touch. T
 
 If the environment exists but its server was lost, Beanstalk should start a new one alone, with the same version and an **empty** database: skip steps 2 and 3.
 
-1. Get the scripts, and look at the dates of the copies. The newest one says how much data is lost.
+1. Get the scripts, and look at the dates of the copies. The last one before the problem says how much data is lost.
 
    ```bash
    for f in create-environment restore-backup restore-server enable-backups; do
