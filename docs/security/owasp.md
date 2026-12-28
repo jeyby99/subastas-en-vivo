@@ -73,6 +73,9 @@ SSRF, category A10 in 2021, is now part of A01. Live Auctions makes no server-si
     inline or `eval` code. `/api` and `/ws` are on that same origin. The font is part of
     the build (GPW-233); only `data:` images are added. Plugins are blocked and no other site can frame the app.
     Every E2E test fails if a page reports a violation (`apps/web/e2e/fixtures.ts`).
+  - `script-src` also has `'wasm-unsafe-eval'`, for the photo codecs (GPW-155, ADR-0004 update). It allows
+    WebAssembly only: `eval`, inline scripts and other sites stay blocked. CloudFront sends the same policy, and
+    `csp.test.ts` compares the three copies.
   - The build adds the same policy as a `<meta>` tag (`apps/web/src/csp.ts`, ADR-0004), because the
     Android and desktop apps load the files without Nginx. Its `connect-src` also allows the API Gateway
     address of the apps. A unit test keeps it equal to the Nginx header.

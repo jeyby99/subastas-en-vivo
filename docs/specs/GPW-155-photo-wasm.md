@@ -56,10 +56,10 @@ This task covers requirement 24 with the module, the measurements and the phone 
 ## Tasks
 
 - [x] Decision of the first open question
-- [ ] Worker with the codecs, and its tests
-- [ ] Notice of the preview in the form and in the "Photo ready" frame of GPW-232
-- [ ] CSP in the three places, with the test that compares them
-- [ ] Measurements in `docs/release/`, on a computer and a phone
+- [x] Worker with the codecs, and its tests
+- [x] Notice of the preview in the form and in the "Photo ready" frame of GPW-232
+- [x] CSP in the three places, with the test that compares them (Joel still has to apply the CloudFront one in AWS)
+- [ ] Measurements in `docs/release/`: the computer is done, the Android phone is missing
 
 ## Test plan
 

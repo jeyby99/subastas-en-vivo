@@ -23,10 +23,11 @@ test('the web image sends a strict Content-Security-Policy', async ({ request })
   test.skip(!process.env.E2E_BASE_URL, 'Only the web image (Nginx) sends the header, not vite preview.');
   for (const path of ['/subastas', '/health', '/assets/missing-chunk-0000.js']) {
     const policy = (await request.get(path)).headers()['content-security-policy'] ?? '';
-    expect(policy, path).toContain("script-src 'self';");
+    expect(policy, path).toContain("script-src 'self' 'wasm-unsafe-eval';");
     expect(policy, path).toContain("object-src 'none'");
     expect(policy, path).toContain("frame-ancestors 'none'");
-    expect(policy, path).not.toContain('unsafe');
+    // WebAssembly is the only exception (GPW-155).
+    expect(policy.replace("'wasm-unsafe-eval'", ''), path).not.toContain('unsafe');
   }
 });
 
