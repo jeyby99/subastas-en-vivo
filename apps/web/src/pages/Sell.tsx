@@ -2,13 +2,14 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, Navigate, useNavigate, useParams } from 'react-router';
-import { api, isApiError, type Auction, type Category } from '../api';
+import { api, isApiError, type Auction, type Category, type NewAuction } from '../api';
 import { AuctionCard } from '../components/AuctionCard';
 import { Icon } from '../components/Icon';
 import { categories, formatPrice } from '../lib/format';
 import { shrinkPhoto } from '../lib/image';
 import { keys, useAuction, useNow } from '../lib/queries';
 import { useSession } from '../lib/session';
+import { useSubmitOnce } from '../lib/submitOnce';
 
 interface SellForm {
   title: string;
@@ -41,6 +42,15 @@ export function Sell() {
     },
   });
   const errors = formState.errors;
+  const publish = useSubmitOnce({
+    mutationFn: (input: NewAuction) => api.createAuction(token!, input),
+    onMutate: () => setError(null),
+    onSuccess: (auction) => {
+      void client.invalidateQueries({ queryKey: keys.auctions });
+      navigate(`/vender/publicada/${auction.id}`);
+    },
+    onError: (caught) => setError(isApiError(caught) ? caught.message : 'No pudimos publicar el artículo.'),
+  });
   const wrongFields = Object.keys(errors).length;
 
   if (ready && !user) return <Navigate to="/ingresar" state={{ from: '/vender' }} replace />;
@@ -71,23 +81,16 @@ export function Sell() {
     createdAt: new Date(now).toISOString(),
   };
 
-  const submit = handleSubmit(async (form) => {
-    setError(null);
-    try {
-      const auction = await api.createAuction(token!, {
-        title: form.title,
-        description: form.description,
-        category: form.category,
-        startingPrice: Number(form.startingPrice),
-        closesAt: new Date(form.closesAt).toISOString(),
-        imageUrl: photo,
-      });
-      await client.invalidateQueries({ queryKey: keys.auctions });
-      navigate(`/vender/publicada/${auction.id}`);
-    } catch (caught) {
-      setError(isApiError(caught) ? caught.message : 'No pudimos publicar el artículo.');
-    }
-  });
+  const submit = handleSubmit((form) =>
+    publish.submit({
+      title: form.title,
+      description: form.description,
+      category: form.category,
+      startingPrice: Number(form.startingPrice),
+      closesAt: new Date(form.closesAt).toISOString(),
+      imageUrl: photo,
+    }),
+  );
 
   return (
     <>
@@ -207,8 +210,8 @@ export function Sell() {
               <span className="phone-only"> El precio no puede cambiar después de la primera puja.</span>
             </p>
             <div className="form-actions">
-              <button className="btn btn-primary btn-block" type="submit" disabled={formState.isSubmitting}>
-                {formState.isSubmitting ? 'Publicando…' : 'Publicar artículo'}
+              <button className="btn btn-primary btn-block" type="submit" disabled={publish.isPending}>
+                {publish.isPending ? 'Publicando…' : 'Publicar artículo'}
               </button>
             </div>
           </form>

@@ -6,6 +6,7 @@ import { DEMO_BUYER_EMAIL, DEMO_PASSWORD, DEMO_SELLER_EMAIL } from '../api/mock/
 import { ProductThumb } from '../components/AuctionCard';
 import { Icon } from '../components/Icon';
 import { useSession } from '../lib/session';
+import { useSubmitOnce } from '../lib/submitOnce';
 import { useSessionStore } from '../stores/session';
 
 function useRedirectBack() {
@@ -77,15 +78,13 @@ export function Login() {
   const [error, setError] = useState<string | null>(expired ? 'Tu sesión expiró. Ingresa de nuevo.' : null);
   const { register, handleSubmit, setValue, setError: setFieldError, formState } = useForm<{ email: string; password: string }>();
 
-  const submit = handleSubmit(async ({ email, password }) => {
-    setError(null);
-    try {
-      await login(email, password);
-      back();
-    } catch (caught) {
-      setError(placeApiError(caught, ['email', 'password'], setFieldError, 'No pudimos iniciar sesión.'));
-    }
+  const signIn = useSubmitOnce({
+    mutationFn: ({ email, password }: { email: string; password: string }) => login(email, password),
+    onMutate: () => setError(null),
+    onSuccess: back,
+    onError: (caught) => setError(placeApiError(caught, ['email', 'password'], setFieldError, 'No pudimos iniciar sesión.')),
   });
+  const submit = handleSubmit(signIn.submit);
 
   const fillDemo = (email: string) => {
     setValue('email', email);
@@ -128,8 +127,8 @@ export function Login() {
             />
             {formState.errors.password && <span className="field-error">{formState.errors.password.message}</span>}
           </label>
-          <button className="btn btn-primary btn-block" type="submit" disabled={formState.isSubmitting}>
-            {formState.isSubmitting ? 'Ingresando…' : 'Ingresar'}
+          <button className="btn btn-primary btn-block" type="submit" disabled={signIn.isPending}>
+            {signIn.isPending ? 'Ingresando…' : 'Ingresar'}
           </button>
         </form>
         <p className="muted auth-link">
@@ -172,15 +171,14 @@ export function SignUp() {
   const { register, handleSubmit, getValues, setError: setFieldError, formState } = useForm<SignUpForm>({ defaultValues: { city: 'Quito' } });
   const errors = formState.errors;
 
-  const submit = handleSubmit(async ({ displayName, email, city, password }) => {
-    setError(null);
-    try {
-      await session.register({ displayName, email, city, password });
-      back();
-    } catch (caught) {
-      setError(placeApiError(caught, ['displayName', 'email', 'city', 'password'], setFieldError, 'No pudimos crear tu cuenta.'));
-    }
+  const signUp = useSubmitOnce({
+    mutationFn: ({ displayName, email, city, password }: SignUpForm) => session.register({ displayName, email, city, password }),
+    onMutate: () => setError(null),
+    onSuccess: back,
+    onError: (caught) =>
+      setError(placeApiError(caught, ['displayName', 'email', 'city', 'password'], setFieldError, 'No pudimos crear tu cuenta.')),
   });
+  const submit = handleSubmit(signUp.submit);
 
   return (
     <div className="auth">
@@ -266,8 +264,8 @@ export function SignUp() {
             Acepto los términos y la penalización del 10 % si me retiro después de ganar.
           </label>
           {errors.terms && <span className="field-error">{errors.terms.message}</span>}
-          <button className="btn btn-primary btn-block" type="submit" disabled={formState.isSubmitting}>
-            {formState.isSubmitting ? 'Creando cuenta…' : 'Crear cuenta'}
+          <button className="btn btn-primary btn-block" type="submit" disabled={signUp.isPending}>
+            {signUp.isPending ? 'Creando cuenta…' : 'Crear cuenta'}
           </button>
         </form>
         <p className="muted auth-link">

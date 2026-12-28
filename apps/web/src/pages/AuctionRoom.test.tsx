@@ -22,7 +22,8 @@ const { auction, history, user, connection, placeBid, useWatchAuction, useClosin
 const openAuction = structuredClone(auction);
 
 vi.mock('../lib/queries', () => ({
-  keys: { auction: (id: string) => ['auction', id] },
+  keys: { auction: (id: string) => ['auction', id], bids: (id: string) => ['auction', id, 'bids'] },
+  addBid: (bids: unknown) => bids,
   useAuction: () => ({ data: auction, isPending: false, isError: false }),
   useBidHistory: () => ({ data: history }),
   useNow: () => Date.now(),

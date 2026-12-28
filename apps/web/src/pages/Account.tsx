@@ -5,7 +5,7 @@ import { ProductThumb } from '../components/AuctionCard';
 import { Icon } from '../components/Icon';
 import { formatPrice, initials } from '../lib/format';
 import { auctionResult } from '../lib/result';
-import { keys, useAuctions, useClosingFallback, useNow } from '../lib/queries';
+import { isStoredCopy, keys, useAuctions, useClosingFallback, useNow } from '../lib/queries';
 import { useSession } from '../lib/session';
 
 function LoadError({ text, onRetry }: { text: string; onRetry: () => void }) {
@@ -42,7 +42,11 @@ const STATUS_TONES: Record<string, string> = { 'Vas ganando': 'good', Ganada: 'g
 
 export function Account() {
   const { user, ready, logout } = useSession();
-  const { data, isPending, isError, refetch } = useAuctions();
+  const list = useAuctions();
+  const { isError, refetch } = list;
+  // The stored copy does not say who sells or who leads: with it, a winning buyer would read "Te superaron" (GPW-231).
+  const data = isStoredCopy(list) ? undefined : list.data;
+  const isPending = !data && !isError;
   const auctions = data ?? [];
   const client = useQueryClient();
   const navigate = useNavigate();

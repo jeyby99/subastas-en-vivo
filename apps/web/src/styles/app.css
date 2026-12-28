@@ -896,6 +896,25 @@ main {
   font-weight: 700;
 }
 
+/* A bid with no answer yet (GPW-231): dashed and muted, so nobody takes it as an accepted one. */
+.bid-pending {
+  display: grid;
+  grid-template-columns: 1fr auto 72px;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border: 1px dashed var(--color-text-on-inverse-muted);
+  border-radius: var(--radius-md);
+  color: var(--color-text-on-inverse-muted);
+  font-size: 14px;
+}
+
+.bid-pending span:last-child {
+  font-size: 12px;
+  text-align: right;
+}
+
 .history time {
   font-size: 12px;
   color: var(--color-text-on-inverse-muted);
@@ -936,6 +955,10 @@ main {
   background: var(--color-status-success-subtle);
   color: var(--color-status-success-text);
   font-weight: 600;
+}
+
+.toast > svg {
+  flex-shrink: 0;
 }
 
 .toast.error,
