@@ -15,6 +15,8 @@ fail() { echo "::error::$1"; compose --profile staff logs keycloak 2> /dev/null 
 
 services=$(compose config --services) || fail "Without .env the stack must work as before"
 if grep -qx keycloak <<< "$services"; then fail "Keycloak must start only with the profile staff"; fi
+issuer=$(compose config --format json | python3 -Ic 'import json, sys; print(json.load(sys.stdin)["services"]["api"]["environment"]["APP_STAFF_ISSUER"])')
+[ -z "$issuer" ] || fail "Without .env the staff routes of the API must stay off"
 echo "The rest of the stack needs no .env: ok"
 
 for missing in KEYCLOAK_ADMIN_PASSWORD KEYCLOAK_STAFF_PASSWORD; do

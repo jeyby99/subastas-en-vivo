@@ -42,6 +42,10 @@ services:
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
       # Public key of the same account, for the card form (GPW-237). Empty: nobody can register a card.
       STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:-}
+      # Staff routes (GPW-146). Without an issuer in .env they answer 404: see infra/keycloak/README.md.
+      # The API reads the public keys inside Docker, so that address is not the one of the browser.
+      APP_STAFF_ISSUER: ${APP_STAFF_ISSUER:-}
+      APP_STAFF_JWKS_URL: http://keycloak:8080/realms/live-auctions/protocol/openid-connect/certs
     depends_on:
       db:
         condition: service_healthy

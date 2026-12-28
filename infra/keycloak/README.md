@@ -42,6 +42,16 @@ In the **Authorization** tab choose **OAuth 2.0**, mark **Authorize using browse
 
 Press **Get New Access Token** and sign in as `staff`. The token lasts 5 minutes.
 
+## Open the staff routes of the API
+
+Add this line to the same `.env` file and start the API again. With another `KEYCLOAK_PORT`, write that port here too:
+
+```
+APP_STAFF_ISSUER=http://localhost:8180/realms/live-auctions
+```
+
+Send the token to `GET http://localhost:8081/api/admin/auctions`. Without that line the staff routes answer `404`, as in QA and PROD.
+
 ## What the realm has
 
 - The role `ADMIN` and the account `staff`. Nobody can register.
