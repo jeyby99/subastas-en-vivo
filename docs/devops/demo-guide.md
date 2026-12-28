@@ -12,7 +12,7 @@ How to show, in under 10 minutes, the containers, the full flow and the rows tha
 |---|---|---|
 | Web app | <http://localhost:8080> in three separate sessions: a normal window for the seller, a private window for Ana and another browser for Luis | Showing the live prices |
 | Postman | Import `docs/api/postman/full-flow.postman_collection.json` and `local.postman_environment.json`, and choose **Live Auctions local** | Showing the requests, the repeated bid and the late bid |
-| Insomnia | [`docs/api/insomnia/README.md`](../api/insomnia/README.md), environment **Local** | The same as Postman |
+| Insomnia | [`docs/api/insomnia/README.md`](../api/insomnia/README.md), environment **Local**. Skip its `docker compose` command: the stack of step 2 is already running, and two of them cannot share the port | The same as Postman |
 
 Rehearse with the same way that you will use. The queries are the same for the three.
 
@@ -30,7 +30,7 @@ curl.exe http://localhost:8080/api/auctions
 | `db` | PostgreSQL 17. Keeps the data in the volume `db-data`, so it survives a restart |
 | `api` | Spring Boot. REST under `/api`, live prices under `/ws`, and the scheduler that closes auctions. Flyway creates the tables when it starts |
 
-The three must say `healthy`. The first address answers `"status":"UP"`, and the second returns the auctions through Nginx: the same path as the web app.
+The three must say `healthy`. The first address answers `"status":"UP"`, and the second returns the auctions through Nginx: the same path as the web app. On a new database it returns `[]`, which is correct: there are no auctions yet.
 
 ## 2. A read-only window on the database
 
