@@ -1,6 +1,6 @@
 # Ports and adapters of the API, as built
 
-Jira: GPW-228. The real input ports, services, output ports and adapters of `apps/api`, module by module, taken from the code of `dev` on 2026-12-22 and updated by GPW-227. The rules that keep this shape are in [ADR-0003](adr/0003-hexagonal-api.md) and are checked on every build by `HexagonalArchitectureTest`. Since GPW-227 (ADR-0007) the auction module separates commands and queries: queries use only the port `AuctionQueries`, and commands never use it.
+Jira: GPW-228. The real input ports, services, output ports and adapters of `apps/api`, module by module, taken from the code of `dev` on 2026-12-22 and updated by GPW-227. The rules that keep this shape are in [ADR-0003](adr/0003-hexagonal-api.md) and are checked on every build by `HexagonalArchitectureTest`. Since GPW-227 (ADR-0007) the auction module separates commands and queries: queries use only the port `AuctionQueries`, and commands never use it. With `APP_READ_DATASOURCE_URL` the queries read a replica of the database, and the primary when it does not answer.
 
 How to read the diagrams: on the left, the inbound adapters (who calls); in the middle, the input ports (interfaces) and the service that implements them; on the right, the output ports and the adapter that implements each one. Arrows go in the direction of the call.
 
@@ -27,7 +27,9 @@ flowchart LR
         CLS[ClosingService]
     end
     subgraph OUT[Output ports and adapters]
-        AQ([AuctionQueries]) --> AQA[AuctionQueryAdapter]
+        AQ([AuctionQueries]) --> RFQ[ReplicaFirstAuctionQueries]
+        RFQ --> RAQ[ReplicaAuctionQueries]
+        RFQ --> AQA[AuctionQueryAdapter]
         AR([AuctionRepository]) --> APA[AuctionPersistenceAdapter]
         BR([BidRepository]) --> BPA[BidPersistenceAdapter]
         TX([Transactions]) --> ST[SpringTransactions]
@@ -45,7 +47,8 @@ flowchart LR
     ACS --> AR & TX & AE
     BS --> AR & BR & TX & AE
     CLS --> AR & BR & TX & AE & WP
-    AQA & APA & BPA --> DB[(PostgreSQL)]
+    RAQ --> RDB[(PostgreSQL read replica)]
+    AQA & APA & BPA --> DB[(PostgreSQL, primary)]
     SAE --> WS[/STOMP clients/]
 ```
 
