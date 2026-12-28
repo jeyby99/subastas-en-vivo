@@ -38,6 +38,9 @@ class SecurityEventLog extends OncePerRequestFilter {
     /** Decodes the path like the controllers do: {@code /api/auth/%6Cogin} is also a sign-in. */
     private static final RequestMatcher SIGN_IN =
             PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/auth/login");
+    /** Few people use these routes, so each refused token is worth a line (GPW-146). */
+    private static final RequestMatcher STAFF =
+            PathPatternRequestMatcher.withDefaults().matcher(StaffSecurityConfiguration.STAFF_PATHS);
     private static final Logger log = LoggerFactory.getLogger(SecurityEventLog.class);
 
     @Override
@@ -58,7 +61,7 @@ class SecurityEventLog extends OncePerRequestFilter {
     private static String eventOf(HttpServletRequest request, int status) {
         return switch (status) {
             case HttpServletResponse.SC_UNAUTHORIZED ->
-                    SIGN_IN.matches(request) ? "SIGN_IN_FAILED" : null;
+                    SIGN_IN.matches(request) ? "SIGN_IN_FAILED" : STAFF.matches(request) ? "ACCESS_DENIED" : null;
             case HttpServletResponse.SC_FORBIDDEN -> "ACCESS_DENIED";
             case 429 -> "RATE_LIMITED";
             default -> null;
