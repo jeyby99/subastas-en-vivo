@@ -4,8 +4,6 @@
 
 **Only for your computer.** It runs in development mode, over HTTP and without a volume. QA and PROD do not have it.
 
-The staff route of the API (`GET /api/admin/auctions`) comes in the next pull request. Until then you can start Keycloak and get a token, but no route of the API accepts it.
-
 ## Start it
 
 1. Write two passwords in the `.env` file next to `compose.yaml`. Git ignores that file. Use only letters and digits: other characters can break the realm file. `openssl rand -hex 16` gives a good one.
@@ -66,7 +64,13 @@ Keycloak reads `live-auctions-realm.json` only when the realm does not exist. Af
 bash infra/keycloak/check.sh
 ```
 
-It starts another Keycloak with random passwords, signs in as a browser does and removes it. It needs Docker and Python 3. The pipeline runs it in `api-integration.yml`.
+It starts another Keycloak with random passwords, signs in as a browser does and removes it. The second check also starts the database and the API, and calls the staff route with the token of a real sign-in:
+
+```bash
+python3 -IB infra/keycloak/check_staff_route.py
+```
+
+Both need Docker and Python 3. The pipeline runs them in `api-integration.yml`.
 
 ## Common problems
 

@@ -61,6 +61,22 @@ jobs:
       - name: Start Keycloak and sign in
         run: bash infra/keycloak/check.sh
 
+      - uses: docker/setup-buildx-action@v4
+
+      # Reuses the layers of ci-cd.yml, as the job below. The tag is the name that Compose gives to the image.
+      - name: Build the API image
+        uses: docker/build-push-action@v7
+        with:
+          context: apps/api
+          tags: staff-route-check-api
+          load: true
+          cache-from: type=gha,scope=api-image
+
+      - name: Call the staff route with a real token
+        run: python3 -IB infra/keycloak/check_staff_route.py
+        env:
+          API_IMAGE_READY: 'true'
+
   newman:
     name: API - integration tests (Postman and Newman)
     runs-on: ubuntu-latest
