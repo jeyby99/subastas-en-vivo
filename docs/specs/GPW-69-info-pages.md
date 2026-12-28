@@ -79,7 +79,7 @@ It needs (b) first, because Cloudflare must reach the CMS to read the pages. The
 
 ## Tasks
 
-- [ ] (a) Collection in Strapi, pages in Astro, links and tests, in one pull request
+- [ ] (a) Collection in Strapi, pages in Astro, links and tests, in two pull requests
 - [ ] (b) PostgreSQL in `apps/cms`, after question 2
 - [ ] (c) Deploy hook, webhook and the change of criterion 4, after (b)
 
