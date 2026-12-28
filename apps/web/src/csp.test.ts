@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import nginxConf from '../nginx.conf?raw';
 import { appContentSecurityPolicy } from './csp';
 
@@ -30,13 +32,24 @@ describe('appContentSecurityPolicy', () => {
     expect(directives(appContentSecurityPolicy())).toEqual(header);
   });
 
+  it('matches the policy of CloudFront, which replaces the one of Nginx', () => {
+    const file = resolve(__dirname, '../../../infra/aws/cloudfront/security-headers.json');
+    const cloudFront = JSON.parse(readFileSync(file, 'utf8')).SecurityHeadersConfig.ContentSecurityPolicy;
+
+    expect(directives(cloudFront.ContentSecurityPolicy)).toEqual(nginxPolicy());
+  });
+
+  it('allows WebAssembly for the photos, but not eval, inline scripts or other sites (GPW-155)', () => {
+    expect(nginxPolicy().get('script-src')).toBe("'self' 'wasm-unsafe-eval'");
+  });
+
   it('lets the Android and desktop apps reach the API Gateway over https and wss', () => {
     const policy = directives(appContentSecurityPolicy('https://abc123.execute-api.us-east-1.amazonaws.com/qa'));
 
     expect(policy.get('connect-src')).toBe(
       "'self' https://*.sentry.io https://abc123.execute-api.us-east-1.amazonaws.com wss://abc123.execute-api.us-east-1.amazonaws.com",
     );
-    expect(policy.get('script-src')).toBe("'self'");
+    expect(policy.get('script-src')).toBe("'self' 'wasm-unsafe-eval'");
   });
 
   it('uses ws for a plain http API address, as in the local Android build', () => {

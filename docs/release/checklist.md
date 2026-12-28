@@ -71,7 +71,7 @@ If an item fails, fix it on the spot in a `hotfix/GPW-<n>-<short-name>` branch, 
 | 6.2 | No secret (database password, JWT secret, AWS or Docker Hub keys) is in the repository or in the images | | |
 | 6.3 | QA and PROD use different secrets and different databases | | |
 | 6.4 | Only the load balancer can reach the API containers (security group) | | |
-| 6.5 | Request limits (GPW-226): the 11th write within one minute from one computer returns `429 TOO_MANY_REQUESTS` with `Retry-After`; the limits are the defaults, or the classroom values with the dates they were raised and set back | | |
+| 6.5 | Request limits (GPW-226): the 11th write within one minute from one computer returns `429 TOO_MANY_REQUESTS` with `Retry-After`; the limits are the defaults, or the classroom values (QA only, raised after the `429` was shown, set back the same day) with the dates they were raised and set back | | |
 
 ## Sign-off
 

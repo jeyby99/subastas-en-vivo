@@ -84,3 +84,13 @@ request. What it opens: a script that already runs in the page could post data t
 its own. It does not change the main barrier: `script-src 'self'` still stops injected scripts, and no
 other host is allowed. Sending the reports through the API instead (Sentry's `tunnel` option) would
 keep `connect-src` as it was; it was left for later because it needs a new endpoint.
+
+## Update 2026-12-27 (GPW-155)
+
+`script-src` is now `'self' 'wasm-unsafe-eval'`, in the Nginx header, in the `<meta>` tag and in the policy
+of CloudFront, so the photo codecs can run. The browser needs this word to compile any WebAssembly module.
+It does not turn text into code: `eval`, inline scripts and scripts of other sites stay blocked, so an
+injected script still does not run. What it opens: a script that already runs in the page could also compile
+a WebAssembly module. That gives it no new permission, because `connect-src` limits it in the same way. The
+codecs are files of our own build, with exact versions in `package.json`. If CloudFront keeps the old policy,
+the form still works: the canvas makes the photo smaller.

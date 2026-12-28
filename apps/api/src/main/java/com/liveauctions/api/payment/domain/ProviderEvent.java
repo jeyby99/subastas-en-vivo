@@ -9,7 +9,7 @@ import java.util.UUID;
  * @param attemptId the attempt id the platform put in the payment's metadata, or null
  */
 public record ProviderEvent(String id, String type, String paymentReference, UUID attemptId,
-                            Long amountInCents, String currency) {
+                            Long amountInCents, String currency) implements VerifiedEvent {
 
     public static final String PAYMENT_SUCCEEDED = "payment_intent.succeeded";
     public static final String PAYMENT_FAILED = "payment_intent.payment_failed";

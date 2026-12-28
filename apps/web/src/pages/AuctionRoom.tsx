@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useLocation, useParams } from 'react-router';
 import { api, isApiError, isDemo, type Auction, type Bid, type User } from '../api';
@@ -10,14 +10,59 @@ import { describeBidError } from '../lib/bidError';
 import { bidStatusView } from '../lib/bidStatus';
 import { useOnline } from '../lib/connection';
 import { formatAgo, formatPrice, newIdempotencyKey } from '../lib/format';
-import { keys, useAuction, useBidHistory, useClosingFallback, useNow, useWatchAuction } from '../lib/queries';
+import { addBid, keys, useAuction, useBidHistory, useClosingFallback, useNow, useWatchAuction } from '../lib/queries';
 import { auctionResult } from '../lib/result';
 import { useSession } from '../lib/session';
+import { useLiveStore } from '../stores/live';
 
 /** One room per auction: the key drops the notices and the bid attempt of the previous room. */
 export function AuctionRoom() {
   const { id = '' } = useParams();
   return <Room key={id} id={id} />;
+}
+
+/** The way back to the list. On phones it takes the place of the site header, also while the room loads. */
+function RoomHeader({ title }: { title?: string }) {
+  return (
+    <div className="room-header">
+      <Link className="back" to="/subastas">
+        <Icon name="arrowLeft" size={16} /> <span>Todas las subastas</span>
+      </Link>
+      {/* Hidden from screen readers: the h1 already names the page. */}
+      <span className="room-header-title" aria-hidden="true">
+        {title}
+      </span>
+    </div>
+  );
+}
+
+/** Why bidding waits after a lost connection (GPW-78). */
+function ConnectionNotice({ online, failed, onRetry }: { online: boolean; failed: boolean; onRetry(): void }) {
+  if (!online) {
+    return (
+      <div className="toast error" role="alert">
+        <Icon name="info" />
+        Sin conexión. Estamos reconectando; mientras tanto no puedes pujar.
+      </div>
+    );
+  }
+  if (!failed) {
+    return (
+      <div className="toast" role="status">
+        <Icon name="info" />
+        Conexión recuperada. Actualizando el precio; mientras tanto no puedes pujar.
+      </div>
+    );
+  }
+  return (
+    <div className="toast error" role="alert">
+      <Icon name="info" />
+      <span>No pudimos actualizar la subasta. El precio puede haber cambiado, así que no puedes pujar.</span>
+      <button className="btn btn-secondary btn-sm" type="button" onClick={onRetry}>
+        Reintentar
+      </button>
+    </div>
+  );
 }
 
 function Room({ id }: { id: string }) {
@@ -65,7 +110,14 @@ function Room({ id }: { id: string }) {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  if (isPending) return <p className="muted page-loading">Cargando subasta…</p>;
+  if (isPending) {
+    return (
+      <>
+        <RoomHeader />
+        <p className="muted page-loading">{online ? 'Cargando subasta…' : 'Sin conexión. Cargaremos la subasta cuando vuelva.'}</p>
+      </>
+    );
+  }
   if (isApiError(error) && error.code === 'NOT_FOUND') {
     return (
       <div className="empty">
@@ -86,32 +138,15 @@ function Room({ id }: { id: string }) {
     );
   }
 
+  const upToDate = online && data === 'fresh';
+  const notice = upToDate ? null : (
+    <ConnectionNotice online={online} failed={data === 'failed'} onRetry={() => setData('stale')} />
+  );
+
   return (
     <>
-      <Link className="back" to="/subastas">
-        <Icon name="arrowLeft" size={16} /> Todas las subastas
-      </Link>
-      {!online && (
-        <div className="toast error" role="alert">
-          <Icon name="info" />
-          Sin conexión. Estamos reconectando; mientras tanto no puedes pujar.
-        </div>
-      )}
-      {online && data === 'stale' && (
-        <div className="toast" role="status">
-          <Icon name="info" />
-          Conexión recuperada. Actualizando el precio; mientras tanto no puedes pujar.
-        </div>
-      )}
-      {online && data === 'failed' && (
-        <div className="toast error" role="alert">
-          <Icon name="info" />
-          <span>No pudimos actualizar la subasta. El precio puede haber cambiado, así que no puedes pujar.</span>
-          <button className="btn btn-secondary btn-sm" type="button" onClick={() => setData('stale')}>
-            Reintentar
-          </button>
-        </div>
-      )}
+      <RoomHeader title={auction.title} />
+      {notice && <div className="room-notice">{notice}</div>}
       {toast && (
         <div className={toast.kind === 'ok' ? 'toast' : `toast ${toast.kind}`} role={toast.kind === 'outbid' ? 'alert' : 'status'}>
           <Icon name={toast.kind === 'ok' ? 'check' : 'info'} />
@@ -147,7 +182,7 @@ function Room({ id }: { id: string }) {
           </div>
         </div>
 
-        <BidPanel auction={auction} history={history} user={user} now={now} upToDate={online && data === 'fresh'} onResult={setToast} />
+        <BidPanel auction={auction} history={history} user={user} now={now} upToDate={upToDate} notice={notice} onResult={setToast} />
       </div>
     </>
   );
@@ -169,6 +204,8 @@ interface BidPanelProps {
   now: number;
   /** False while the room may show a stale price: bidding waits for the connection and the reload (GPW-78). */
   upToDate: boolean;
+  /** The reason, repeated in the bar of the phones, where the top of the page may be out of sight (GPW-232). */
+  notice: ReactNode;
   onResult(toast: Toast): void;
 }
 
@@ -192,8 +229,11 @@ function HistoryPending({ auctionId }: { auctionId: string }) {
   );
 }
 
-/** Organisms / Bid Panel. States: Open, Pending, Leading, Outbid, Won, Closed. */
-function BidPanel({ auction, history, user, now, upToDate, onResult }: BidPanelProps) {
+/**
+ * Organisms / Bid Panel. States: Open, Pending, Leading, Outbid, Won, Closed.
+ * On phones `.bid-bar` stays above the navigation and the rest scrolls with the page (GPW-232, app.css).
+ */
+function BidPanel({ auction, history, user, now, upToDate, notice, onResult }: BidPanelProps) {
   const { token } = useSession();
   const client = useQueryClient();
   const location = useLocation();
@@ -202,6 +242,7 @@ function BidPanel({ auction, history, user, now, upToDate, onResult }: BidPanelP
   // The browser clock only stops new bids; the result itself comes from the server (GPW-134).
   const closed = result.kind !== 'live' && result.kind !== 'ending';
   const isSeller = user?.id === auction.sellerId;
+  const canBid = !closed && !!user && !isSeller;
   const leading = !!user && auction.leaderId === user.id;
   const myLastBid = user ? history?.find((bid) => bid.bidderId === user.id) : undefined;
 
@@ -229,8 +270,18 @@ function BidPanel({ auction, history, user, now, upToDate, onResult }: BidPanelP
     // A retry sends the same variables, so the same key. Contract errors are final answers.
     retry: (failures, error) => failures < 1 && !isApiError(error),
     retryDelay: 1000,
-    onMutate: () => setBidError(null),
+    // Without a connection it fails at once. By default it would wait and be sent later, for an old price.
+    networkMode: 'always',
+    // The pending bid stays out of the TanStack cache: going back to a copy taken before the bid would
+    // erase the events that arrived in between (GPW-231).
+    onMutate: ({ amount, key }) => {
+      setBidError(null);
+      if (user) useLiveStore.getState().startBid(auction.id, { key, amount, bidderId: user.id });
+    },
+    onSettled: (_bid, _error, { key }) => useLiveStore.getState().endBid(auction.id, key),
     onSuccess: (bid) => {
+      // It takes the place of the pending one at once, without waiting for the event or the reload.
+      client.setQueryData<Bid[]>(keys.bids(auction.id), (bids) => addBid(bids, bid));
       attempt.current = null;
       onResult({ kind: 'ok', text: `Puja registrada. Eres el mejor postor con ${formatPrice(bid.amount)}.` });
       void client.invalidateQueries({ queryKey: keys.auction(auction.id) });
@@ -247,6 +298,16 @@ function BidPanel({ auction, history, user, now, upToDate, onResult }: BidPanelP
       void client.invalidateQueries({ queryKey: keys.auction(auction.id) });
     },
   });
+
+  const pending = useLiveStore((state) => state.pendingBid[auction.id]);
+  // The event can arrive before the answer: then the real bid is already in the history. While the room is
+  // not up to date nobody knows what happened with the bid, so it is not shown as on its way.
+  const pendingBid =
+    pending && upToDate && pending.bidderId === user?.id && !history?.some((bid) => bid.idempotencyKey === pending.key)
+      ? pending
+      : null;
+  // The store also knows about a bid sent before leaving the room and coming back.
+  const sending = placeBid.isPending || (!!pending && pending.bidderId === user?.id);
 
   const rival = useMutation({
     mutationFn: () => api.simulateRivalBid(auction.id),
@@ -266,7 +327,7 @@ function BidPanel({ auction, history, user, now, upToDate, onResult }: BidPanelP
 
   const status = bidStatusView({
     closed: closed && result.panel ? { tone: result.tone, panel: result.panel } : null,
-    sending: placeBid.isPending,
+    sending,
     leading,
     hasBid: !!myLastBid,
     currentPrice: auction.currentPrice,
@@ -284,86 +345,94 @@ function BidPanel({ auction, history, user, now, upToDate, onResult }: BidPanelP
 
   return (
     <aside className="bid-panel" aria-label="Panel de pujas">
-      <div className="bid-panel-head">
-        <div>
-          <p className="label">
-            {result.kind === 'closed' || result.kind === 'sold'
-              ? 'Precio final'
-              : auction.bidCount > 0
-                ? 'Puja actual'
-                : 'Precio inicial'}
-          </p>
-          <p className="price-xl" aria-live="polite">
-            {formatPrice(auction.currentPrice)}
-          </p>
+      <div className="bid-bar">
+        {/* CSS shows only one of the two copies, so a screen reader finds one too. */}
+        {notice && <div className="bid-bar-notice">{notice}</div>}
+        <div className="bid-panel-head">
+          <div>
+            <p className="label">
+              {result.kind === 'closed' || result.kind === 'sold'
+                ? 'Precio final'
+                : auction.bidCount > 0
+                  ? 'Puja actual'
+                  : 'Precio inicial'}
+            </p>
+            <p className="price-xl" aria-live="polite">
+              {formatPrice(auction.currentPrice)}
+            </p>
+          </div>
+          <Countdown closesAt={auction.closesAt} now={now} />
         </div>
-        <Countdown closesAt={auction.closesAt} now={now} />
-      </div>
 
-      {status && (
-        <p className={`bid-status ${status.className}`} role="status">
-          {['leading', 'won', 'sold'].includes(status.className) ? <Icon name="check" size={16} /> : null}
-          {status.text}
-        </p>
-      )}
-
-      {!closed && !user && (
-        <Link className="btn btn-gold btn-block" to="/ingresar" state={{ from: location.pathname }}>
-          Ingresa para pujar
-        </Link>
-      )}
-      {!closed && isSeller && <p className="bid-note">Es tu subasta: no puedes pujar en ella.</p>}
-      {!closed && user && !isSeller && (
-        <form
-          className="bid-form"
-          noValidate
-          onSubmit={handleSubmit(({ amount }) => {
-            if (upToDate) placeBid.mutate({ amount, key: keyFor(amount) });
-          })}
-        >
-          <label className="sr-only" htmlFor="bid-amount">
-            Monto de tu puja en dólares
-          </label>
-          <input
-            id="bid-amount"
-            type="number"
-            inputMode="decimal"
-            step="1"
-            min={minimum}
-            aria-invalid={!!formState.errors.amount}
-            aria-describedby={describedBy(!!formState.errors.amount, !!bidError)}
-            {...register('amount', {
-              valueAsNumber: true,
-              required: 'Ingresa un monto.',
-              min: { value: minimum, message: `La puja mínima es ${formatPrice(minimum)}.` },
-              onChange: () => setBidError(null),
-            })}
-          />
-          <button className="btn btn-gold" type="submit" disabled={placeBid.isPending || !upToDate}>
-            {placeBid.isPending ? 'Enviando…' : `Pujar ${formatPrice(form.watch('amount') || minimum)}`}
-          </button>
-          {formState.errors.amount && (
-            <p id="bid-amount-error" className="field-error" role="alert">
-              {formState.errors.amount.message}
-            </p>
-          )}
-          {bidError && (
-            <p id="bid-error" className="field-error" role="alert">
-              {bidError}
-            </p>
-          )}
-          <p className="bid-note">
-            <Icon name="lock" size={14} /> Solo se cobra a tu tarjeta si ganas.
+        {status && (
+          <p className={`bid-status ${status.className}`} role="status">
+            {['leading', 'won', 'sold'].includes(status.className) ? <Icon name="check" size={16} /> : null}
+            {status.text}
           </p>
-        </form>
-      )}
+        )}
+
+        {!closed && !user && (
+          <Link className="btn btn-gold btn-block" to="/ingresar" state={{ from: location.pathname }}>
+            Ingresa para pujar
+          </Link>
+        )}
+        {!closed && isSeller && <p className="bid-note">Es tu subasta: no puedes pujar en ella.</p>}
+        {canBid && (
+          <form
+            className="bid-form"
+            noValidate
+            onSubmit={handleSubmit(({ amount }) => {
+              if (upToDate) placeBid.mutate({ amount, key: keyFor(amount) });
+            })}
+          >
+            <label className="sr-only" htmlFor="bid-amount">
+              Monto de tu puja en dólares
+            </label>
+            <input
+              id="bid-amount"
+              type="number"
+              inputMode="decimal"
+              step="1"
+              min={minimum}
+              aria-invalid={!!formState.errors.amount}
+              aria-describedby={describedBy(!!formState.errors.amount, !!bidError)}
+              {...register('amount', {
+                valueAsNumber: true,
+                required: 'Ingresa un monto.',
+                min: { value: minimum, message: `La puja mínima es ${formatPrice(minimum)}.` },
+                onChange: () => setBidError(null),
+              })}
+            />
+            <button className="btn btn-gold" type="submit" disabled={sending || !upToDate}>
+              {sending ? 'Enviando…' : `Pujar ${formatPrice(form.watch('amount') || minimum)}`}
+            </button>
+            {formState.errors.amount && (
+              <p id="bid-amount-error" className="field-error" role="alert">
+                {formState.errors.amount.message}
+              </p>
+            )}
+            {bidError && (
+              <p id="bid-error" className="field-error" role="alert">
+                {bidError}
+              </p>
+            )}
+          </form>
+        )}
+      </div>
 
       <section className="history">
         <h2>Historial de pujas</h2>
+        {pendingBid && (
+          <p className="bid-pending">
+            <span>Tú</span>
+            <strong>{formatPrice(pendingBid.amount)}</strong>
+            <span>Enviando</span>
+          </p>
+        )}
         {!history ? (
           <HistoryPending auctionId={auction.id} />
         ) : history.length === 0 ? (
-          <p className="bid-note">Aún no hay pujas. ¡Sé el primero!</p>
+          !pendingBid && <p className="bid-note">Aún no hay pujas. ¡Sé el primero!</p>
         ) : (
           <ol>
             {history.slice(0, 8).map((bid) => {
@@ -379,6 +448,12 @@ function BidPanel({ auction, history, user, now, upToDate, onResult }: BidPanelP
           </ol>
         )}
       </section>
+
+      {canBid && (
+        <p className="bid-note card-note">
+          <Icon name="lock" size={14} /> Solo se cobra a tu tarjeta si ganas.
+        </p>
+      )}
 
       {isDemo && !closed && (
         <details className="presenter">
