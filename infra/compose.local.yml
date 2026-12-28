@@ -19,6 +19,11 @@ services:
       # For IDE database tools: localhost:5432, database, user and password "live_auctions".
       - "127.0.0.1:${DB_PORT:-5432}:5432"
 
+  db-replica:
+    extends:
+      file: ../compose.yaml
+      service: db-replica
+
   api:
     # Built from apps/api. Published on http://localhost:8081 (API_PORT), as in ../compose.yaml.
     extends:
@@ -27,3 +32,4 @@ services:
 
 volumes:
   db-data:
+  db-replica-data:
