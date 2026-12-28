@@ -15,8 +15,8 @@
 set -euo pipefail
 
 bundle="$(dirname "$0")/../infra/beanstalk/docker-compose.yml"
-names=(APP_DOCS_ENABLED APP_DOCS_USER APP_DOCS_PASSWORD STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET
-  SENTRY_DSN SENTRY_ENVIRONMENT APP_MONITORING_STARTUP_CHECK)
+names=(APP_GATEWAY_SECRET APP_DOCS_ENABLED APP_DOCS_USER APP_DOCS_PASSWORD STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET
+  STRIPE_PUBLISHABLE_KEY SENTRY_DSN SENTRY_ENVIRONMENT APP_MONITORING_STARTUP_CHECK)
 # The properties every environment already has; their values do not matter here.
 base=(POSTGRES_DB=check POSTGRES_USER=check POSTGRES_PASSWORD=check APP_JWT_SECRET=check
   APP_CORS_ALLOWED_ORIGINS=http://check)
@@ -57,17 +57,20 @@ check() {
 }
 
 render | check "No property set (PROD)" '{
+  "APP_GATEWAY_SECRET": "",
   "APP_DOCS_ENABLED": "false", "APP_DOCS_USER": "", "APP_DOCS_PASSWORD": "",
-  "STRIPE_SECRET_KEY": "", "STRIPE_WEBHOOK_SECRET": "",
+  "STRIPE_SECRET_KEY": "", "STRIPE_WEBHOOK_SECRET": "", "STRIPE_PUBLISHABLE_KEY": "",
   "SENTRY_DSN": "", "SENTRY_ENVIRONMENT": "qa", "APP_MONITORING_STARTUP_CHECK": "false"
 }'
 
-render APP_DOCS_ENABLED=true APP_DOCS_USER=dummy-user APP_DOCS_PASSWORD=dummy-password \
-  STRIPE_SECRET_KEY=dummy-key STRIPE_WEBHOOK_SECRET=dummy-webhook \
+render APP_GATEWAY_SECRET=dummy-gateway APP_DOCS_ENABLED=true APP_DOCS_USER=dummy-user APP_DOCS_PASSWORD=dummy-password \
+  STRIPE_SECRET_KEY=dummy-key STRIPE_WEBHOOK_SECRET=dummy-webhook STRIPE_PUBLISHABLE_KEY=dummy-public \
   SENTRY_DSN=dummy-dsn SENTRY_ENVIRONMENT=dummy-env APP_MONITORING_STARTUP_CHECK=true \
   | check "Every property set (QA)" '{
+  "APP_GATEWAY_SECRET": "dummy-gateway",
   "APP_DOCS_ENABLED": "true", "APP_DOCS_USER": "dummy-user", "APP_DOCS_PASSWORD": "dummy-password",
   "STRIPE_SECRET_KEY": "dummy-key", "STRIPE_WEBHOOK_SECRET": "dummy-webhook",
+  "STRIPE_PUBLISHABLE_KEY": "dummy-public",
   "SENTRY_DSN": "dummy-dsn", "SENTRY_ENVIRONMENT": "dummy-env", "APP_MONITORING_STARTUP_CHECK": "true"
 }'
 

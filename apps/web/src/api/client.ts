@@ -22,6 +22,8 @@ export interface AuctionApi {
    * the subscription starts on a new connection, so the caller reloads what it may have missed.
    */
   watchAuction(auctionId: string, onResync: () => void): () => void;
+  /** Tells `listener` when the realtime connection drops (false) and comes back (true), GPW-78. */
+  watchConnection(listener: (up: boolean) => void): () => void;
 
   /** Prototype only: lets the presenter show what happens when someone else bids. */
   simulateRivalBid(auctionId: string): Promise<Bid>;

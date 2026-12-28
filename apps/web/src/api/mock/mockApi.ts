@@ -191,6 +191,11 @@ export function createMockApi(options: MockOptions = {}): AuctionApi {
       return () => undefined;
     },
 
+    // The mock has no connection of its own: the room still sees the browser going offline.
+    watchConnection() {
+      return () => undefined;
+    },
+
     async simulateRivalBid(auctionId) {
       await delay(latency);
       return transaction((state) => engine.rivalBid(state, auctionId, now()));
