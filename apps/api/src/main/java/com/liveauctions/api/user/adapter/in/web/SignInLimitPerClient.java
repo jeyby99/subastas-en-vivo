@@ -15,7 +15,7 @@ import org.springframework.stereotype.Component;
  *
  * <p>The IP is {@code request.getRemoteAddr()}. With {@code server.forward-headers-strategy=native},
  * Tomcat reads {@code X-Forwarded-For} only from private proxies such as Nginx, so a client cannot
- * fake it. Kept in memory: each API replica counts on its own.
+ * fake it; behind the API Gateway, GatewayClientAddressFilter sets it. Kept in memory: each API replica counts on its own.
  */
 @Component
 class SignInLimitPerClient {

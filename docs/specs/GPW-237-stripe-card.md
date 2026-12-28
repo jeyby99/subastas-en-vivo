@@ -2,11 +2,11 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Julián Guevara |
 | With | Jhon Avila (card form, GPW-66) |
 | Reviewer | Steven Morales |
-| Approved by and date | Pending. The owner is the Product Owner of Sprint 5, so the reviewer approves this spec |
+| Approved by and date | Steven Morales, 2026-12-26 ([#244](https://github.com/jeyby99/subastas-en-vivo/pull/244)). The owner is the Product Owner of Sprint 5, so the reviewer approves this spec |
 | Jira | GPW-237 (story GPW-66, US-08) |
 | Requirements | Instructor's feedback of 2026-12-22 (use the Stripe endpoints); FR-029, FR-030, FR-031, BR-010, BR-014, NFR-013. BR-001 stays open, see [Transitional behaviour](#transitional-behaviour-a-winner-without-a-verified-card) |
 
@@ -54,7 +54,7 @@ sequenceDiagram
 2. **Given** a registration in progress, **when** Stripe sends `setup_intent.succeeded` with a valid signature, **then** the payment method id is saved and `GET /api/auth/me` answers `cardVerified: true`.
 3. **Given** a declined test card, **when** the user confirms it, **then** Stripe gives the error to the browser, no payment method is saved, and `cardVerified` does not change.
 4. **Given** the same event twice, or an event of a SetupIntent that the platform did not create, **then** the API answers `200` and changes nothing.
-5. **Given** a user with a verified card who registers another one, **then** the new card replaces the old one only when Stripe confirms it. If the events arrive in the wrong order, the registration started last wins.
+5. **Given** a user with a verified card who registers another one, **then** the new card replaces the old one only when Stripe confirms it. If the events arrive in the wrong order, the registration started last wins: the API compares the `created_at` of the registrations, not the arrival of the events.
 6. **Given** a winner with a verified card, **when** the auction closes, **then** the PaymentIntent uses their Customer and their card, and it appears in the Stripe test dashboard.
 7. **Given** a charge that Stripe did not answer, **when** the winner changes the card before the retry, **then** the retry uses the first card with the same idempotency key.
 8. **Given** a card that Stripe accepts and later declines (`4000 0000 0000 0341`), **when** its owner wins, **then** the payment becomes `FAILED`.
@@ -89,7 +89,7 @@ It stays for one release because, without it, every current user, the Postman fl
 | `ErrorCode` | New: `PAYMENTS_UNAVAILABLE` |
 | Database, next free migration | `payment_customers` (`user_id` primary key, `customer_reference` unique). `card_registrations` (`id`, `user_id`, `setup_reference` unique, `payment_method_reference` nullable, `created_at`, `verified_at` nullable). `payment_attempts` gains `customer_reference` and `payment_method_reference`, both nullable |
 | Environment | New `STRIPE_PUBLISHABLE_KEY`. The API does not start if it is set and is not `pk_test_…`. It is public, but it goes in the environment so that each one uses its own account |
-| Content Security Policy | `script-src` and `frame-src`: `https://js.stripe.com https://*.js.stripe.com`; `frame-src` also `https://hooks.stripe.com`; `connect-src`: `https://api.stripe.com`. In the three places that hold the policy: `apps/web/nginx.conf`, `apps/web/src/csp.ts` (the `<meta>` tag of every build) and `infra/aws/cloudfront/security-headers.json` |
+| Content Security Policy | `script-src` and `frame-src`: `https://js.stripe.com https://*.js.stripe.com`; `frame-src` also `https://hooks.stripe.com`; `connect-src`: `https://api.stripe.com`. Stripe also lists `https://*.stripe.com` for `img-src`: check the browser console in QA before adding it. In the three places that hold the policy: `apps/web/nginx.conf`, `apps/web/src/csp.ts` (the `<meta>` tag of every build) and `infra/aws/cloudfront/security-headers.json` |
 
 GPW-229 also plans a migration. The second one to merge takes the next number.
 
@@ -132,7 +132,7 @@ This table goes to the workbook of GPW-219.
 
 **Risks**
 
-- **Card testing.** An endpoint that checks cards attracts abuse. It needs a token, and the request limit of GPW-226 must cover it.
+- **Card testing.** An endpoint that checks cards attracts abuse. It needs a token, and the request limit of GPW-226 must cover it: `POST /api/payments/card-registrations` goes in its list of write endpoints.
 - **Off-session authentication.** A bank can ask the buyer to confirm while they are away. The charge then fails, and the recovery is GPW-85.
 - **An error that Stripe remembers.** Stripe repeats its first answer to a key for 24 hours, also a `500`. If that happens to the first Customer, that user gets `503` until the next day. It is accepted for the beta.
 - **Work outside the code.** The Stripe endpoint must be subscribed to `setup_intent.succeeded`, the publishable key must be set in QA, and the CloudFront policy must be updated. Whoever runs the QA release does it. PROD is not part of this task.
@@ -140,11 +140,12 @@ This table goes to the workbook of GPW-219.
 
 ## Tasks
 
-- [ ] Contract and migration
-- [ ] Registration
-- [ ] Webhook
-- [ ] Charge on the saved card
-- [ ] Postman folder and table for GPW-219
+- [x] Contract and migration
+- [x] Registration
+- [x] Webhook
+- [x] Charge on the saved card
+- [x] Postman collection with the calls to Stripe
+- [ ] Table for GPW-219
 - [ ] Content Security Policy, with Jhon
 
 ## Test plan

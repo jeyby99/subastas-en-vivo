@@ -1,6 +1,7 @@
 import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { Link, Navigate, useNavigate } from 'react-router';
-import { api, isDemo } from '../api';
+import { api, isDemo, type Auction } from '../api';
+import { ProductThumb } from '../components/AuctionCard';
 import { Icon } from '../components/Icon';
 import { formatPrice, initials } from '../lib/format';
 import { auctionResult } from '../lib/result';
@@ -17,6 +18,27 @@ function LoadError({ text, onRetry }: { text: string; onRetry: () => void }) {
     </div>
   );
 }
+
+/** One auction: a line of text from tablet up; on phones a row with the photo and the status apart (GPW-232). */
+function AuctionRow({ auction, line, detail, status }: { auction: Auction; line: string; detail: string; status: string }) {
+  return (
+    <li>
+      <Link to={`/subastas/${auction.id}`}>
+        <div className="row-photo phone-only">
+          <ProductThumb auction={{ category: auction.category, imageUrl: auction.imageUrl }} size={20} />
+        </div>
+        <div className="row-text">
+          <span>{auction.title}</span>
+          <span className="row-detail phone-only">{detail}</span>
+        </div>
+        <span className="wide-only">{line}</span>
+        <span className={`row-status phone-only ${STATUS_TONES[status] ?? ''}`}>{status}</span>
+      </Link>
+    </li>
+  );
+}
+
+const STATUS_TONES: Record<string, string> = { 'Vas ganando': 'good', Ganada: 'good', 'Te superaron': 'bad' };
 
 export function Account() {
   const { user, ready, logout } = useSession();
@@ -62,7 +84,11 @@ export function Account() {
         <div>
           <h1>{user.displayName}</h1>
           <p className="muted">
-            {user.email} · {user.city} · Tarjeta {user.cardVerified ? 'verificada' : 'pendiente'}
+            {user.email} · {user.city}
+            <span className="wide-only"> · </span>
+            <span className={user.cardVerified ? 'account-card verified' : 'account-card'}>
+              Tarjeta {user.cardVerified ? 'verificada' : 'pendiente'}
+            </span>
           </p>
         </div>
       </div>
@@ -78,19 +104,25 @@ export function Account() {
             )}
             {biddedOn.length === 0 ? (
               failedHistories.length === 0 && (
-                <p className="muted">{loadingHistories ? 'Cargando tus pujas…' : 'Todavía no has pujado.'}</p>
+                <>
+                  <p className="muted">{loadingHistories ? 'Cargando tus pujas…' : 'Todavía no has pujado.'}</p>
+                  {!loadingHistories && (
+                    <Link className="btn btn-primary btn-block phone-only" to="/subastas">
+                      Ver subastas
+                    </Link>
+                  )}
+                </>
               )
             ) : (
               <ul className="rows">
                 {biddedOn.map((auction) => (
-                  <li key={auction.id}>
-                    <Link to={`/subastas/${auction.id}`}>
-                      <span>{auction.title}</span>
-                      <span>
-                        {formatPrice(auction.currentPrice)} · {statusText(auction)}
-                      </span>
-                    </Link>
-                  </li>
+                  <AuctionRow
+                    key={auction.id}
+                    auction={auction}
+                    line={`${formatPrice(auction.currentPrice)} · ${statusText(auction)}`}
+                    detail={formatPrice(auction.currentPrice)}
+                    status={statusText(auction)}
+                  />
                 ))}
               </ul>
             )}
@@ -101,29 +133,39 @@ export function Account() {
             {isPending ? (
               <p className="muted">Cargando tus subastas…</p>
             ) : mine.length === 0 ? (
-              <p className="muted">
-                No has publicado artículos. <Link to="/vender">Vender un artículo</Link>
-              </p>
+              <>
+                <p className="muted">
+                  No has publicado artículos.{' '}
+                  <Link className="wide-only" to="/vender">
+                    Vender un artículo
+                  </Link>
+                </p>
+                <Link className="btn btn-secondary btn-block phone-only" to="/vender">
+                  Vender un artículo
+                </Link>
+              </>
             ) : (
               <ul className="rows">
-                {mine.map((auction) => (
-                  <li key={auction.id}>
-                    <Link to={`/subastas/${auction.id}`}>
-                      <span>{auction.title}</span>
-                      <span>
-                        {auctionResult(auction, now, user.id).card ??
-                          `${formatPrice(auction.currentPrice)} · ${auction.bidCount} pujas`}
-                      </span>
-                    </Link>
-                  </li>
-                ))}
+                {mine.map((auction) => {
+                  const result = auctionResult(auction, now, user.id);
+                  const price = formatPrice(auction.finalPrice ?? auction.currentPrice);
+                  return (
+                    <AuctionRow
+                      key={auction.id}
+                      auction={auction}
+                      line={result.card ?? `${formatPrice(auction.currentPrice)} · ${auction.bidCount} pujas`}
+                      detail={`${price} · ${auction.bidCount} ${auction.bidCount === 1 ? 'puja' : 'pujas'}`}
+                      status={result.badge}
+                    />
+                  );
+                })}
               </ul>
             )}
           </div>
         </>
       )}
 
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
+      <div className="account-actions">
         <button className="btn btn-secondary" type="button" onClick={logout}>
           Cerrar sesión
         </button>

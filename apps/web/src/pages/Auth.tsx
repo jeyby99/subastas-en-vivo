@@ -72,6 +72,7 @@ function Promo() {
 /** Organisms / Sign In Form. */
 export function Login() {
   const { login } = useSession();
+  const { state } = useLocation();
   const back = useRedirectBack();
   const expired = useSessionStore((state) => state.expired);
   const [error, setError] = useState<string | null>(expired ? 'Tu sesión expiró. Ingresa de nuevo.' : null);
@@ -99,6 +100,9 @@ export function Login() {
         <form className="form" onSubmit={submit} noValidate>
           {error && (
             <p className="toast error" role="alert">
+              <span className="phone-only">
+                <Icon name="info" />
+              </span>
               {error}
             </p>
           )}
@@ -127,8 +131,10 @@ export function Login() {
             {signIn.isPending ? 'Ingresando…' : 'Ingresar'}
           </button>
         </form>
-        <p className="muted" style={{ textAlign: 'center', marginTop: 16 }}>
-          <Link to="/crear-cuenta">Crear una cuenta</Link>
+        <p className="muted auth-link">
+          <Link to="/crear-cuenta" state={state}>
+            Crear una cuenta
+          </Link>
         </p>
         {isDemo && (
           <div className="demo-accounts">
@@ -159,6 +165,7 @@ interface SignUpForm {
 
 export function SignUp() {
   const session = useSession();
+  const { state } = useLocation();
   const back = useRedirectBack();
   const [error, setError] = useState<string | null>(null);
   const { register, handleSubmit, getValues, setError: setFieldError, formState } = useForm<SignUpForm>({ defaultValues: { city: 'Quito' } });
@@ -182,6 +189,9 @@ export function SignUp() {
         <form className="form" onSubmit={submit} noValidate>
           {error && (
             <p className="toast error" role="alert">
+              <span className="phone-only">
+                <Icon name="info" />
+              </span>
               {error}
             </p>
           )}
@@ -258,8 +268,8 @@ export function SignUp() {
             {signUp.isPending ? 'Creando cuenta…' : 'Crear cuenta'}
           </button>
         </form>
-        <p className="muted" style={{ textAlign: 'center', marginTop: 16 }}>
-          ¿Ya tienes cuenta? <Link to="/ingresar">Ingresar</Link>
+        <p className="muted auth-link">
+          ¿Ya tienes cuenta? <Link to="/ingresar" state={state}>Ingresar</Link>
         </p>
       </section>
     </div>

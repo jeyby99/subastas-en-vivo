@@ -46,6 +46,16 @@ class NewAuctionTest {
     }
 
     @Test
+    void rejectsAnAuctionWithoutACategoryOrWithoutAClosingTime() {
+        assertThatThrownBy(() -> new NewAuction("Vintage camera", "A description", null, new BigDecimal("120"), NOW, null))
+                .isInstanceOf(InvalidAuctionException.class)
+                .extracting("field").isEqualTo("category");
+        assertThatThrownBy(() -> auction("Vintage camera", "120", null, null))
+                .isInstanceOf(InvalidAuctionException.class)
+                .extracting("field").isEqualTo("closesAt");
+    }
+
+    @Test
     void acceptsTheMaximumPriceAndRejectsMoreAtOnce() {
         assertThat(auction("Vintage camera", "999999.99", NOW, null).startingPrice()).isEqualByComparingTo("999999.99");
         assertThatThrownBy(() -> auction("Vintage camera", "1000000.00", NOW, null))
