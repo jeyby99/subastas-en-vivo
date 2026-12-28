@@ -796,12 +796,12 @@ jobs:
   # GPW-92: the way back after a deployment. With the migrations of this commit already applied, the
   # version that runs today (QA, or PROD in a pull request to main) must still start and work.
   # Every pull request, not only the ones with a migration: the data that the new code writes matters
-  # too, and it reuses the image built above. Only pull requests: on test and main, "qa" and "prod"
+  # too, and it reuses the image built above. Not after a push: on test and main, "qa" and "prod"
   # become the new version, and it was already checked in the promotion.
   api-rollback:
     name: API - go back to the previous version
     needs: api-image
-    if: github.event_name == 'pull_request' && needs.api-image.outputs.built == 'true'
+    if: github.event_name != 'push' && needs.api-image.outputs.built == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

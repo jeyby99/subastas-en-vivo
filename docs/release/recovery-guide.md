@@ -91,7 +91,7 @@ Anyone can run this. It only reads, so it is safe in PROD.
 ```bash
 SITE=https://grupo2qa.programacionwebuce.net    # PROD: https://grupo2prod.programacionwebuce.net
 curl -fsS "$SITE/health/api"                    # {"status":"UP"}: the API and its database
-curl -fsS "$SITE/api/auctions" | head -c 300    # the auctions, not [] and not a web page
+curl -fsS "$SITE/api/auctions" | cut -c 1-300    # the auctions, not [] and not a web page
 ```
 
 - `/health/api` shows a **web page**: that version is older than this address (PROD 1.1.0 is). Trust `/api/auctions`.
