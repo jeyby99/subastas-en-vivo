@@ -6,14 +6,16 @@ is a PaaS: it receives an application bundle (here a Docker Compose file) and ta
 the security group, the health monitoring, the logs and the switch to each new version.
 
 Both environments run in the team AWS account (Jhon's), so they stay on when the lab session ends.
-Each one has a **fixed IP** (an Elastic IP) that serves the whole app: the web files, `/api` and `/ws`.
+Each one has a **course domain** that serves the whole app: the web files, `/api` and `/ws`. Behind the
+domain, Cloudflare sends the traffic to the fixed IP (an Elastic IP) of the environment.
 
 ## What runs
 
 ```mermaid
 flowchart LR
-    U[Instructor and team<br/>browser] -->|"http://QA IP"| QA
-    U -->|"http://PROD IP"| PR
+    U[Instructor and team<br/>browser] -->|HTTPS| DNS[Cloudflare<br/>grupo2qa and grupo2prod<br/>.programacionwebuce.net]
+    DNS -->|"QA fixed IP (HTTP 80)"| QA
+    DNS -->|"PROD fixed IP (HTTP 80)"| PR
     B[Browser] -->|HTTPS| CF[CloudFront<br/>d3c4b42o70et93.cloudfront.net]
     CF -->|"* (web app)"| S3[(S3 bucket)]
     CF -->|"/api/*, /ws* (HTTP 80)"| QA
@@ -30,7 +32,8 @@ flowchart LR
 | | QA | PROD |
 |---|---|---|
 | Environment | `live-auctions-api-qa` | `live-auctions-prod` |
-| Fixed IP | `184.196.224.172` | `32.198.246.37` |
+| Address | `grupo2qa.programacionwebuce.net` | `grupo2prod.programacionwebuce.net` |
+| Fixed IP (behind the domain) | `184.196.224.172` | `32.198.246.37` |
 | Images | Built from `test` (`sha-<commit>`, first version `qa`) | Built from `main` (`sha-<commit>`, first version `prod`) |
 | Deployed by | Job **Deploy QA to Beanstalk**, every push to `test` | Job **Deploy PROD to Beanstalk**, every push to `main`, after the reviewer of the `production` environment approves it |
 | GitHub environment and IAM role | `qa`, `live-auctions-web-qa-deploy` | `production`, `live-auctions-prod-deploy` |
@@ -56,10 +59,30 @@ Compose network, and the security group that Beanstalk creates opens port 80 onl
 
 | Environment | Address | Check |
 |---|---|---|
-| QA | http://184.196.224.172 | `curl -i http://184.196.224.172/api/auctions` |
-| PROD | http://32.198.246.37 | `curl -i http://32.198.246.37/api/auctions` |
+| QA | https://grupo2qa.programacionwebuce.net | `curl -i https://grupo2qa.programacionwebuce.net/api/auctions` |
+| PROD | https://grupo2prod.programacionwebuce.net | `curl -i https://grupo2prod.programacionwebuce.net/api/auctions` |
 
-An Elastic IP stays while the environment exists, also across new versions and restarts. It changes
+These are the official addresses since GPW-202: share these, not an IP. The instructor owns the domain
+and its Cloudflare zone.
+
+- **Allowed origins.** Sign-in and bids work on `https://` only if `APP_CORS_ALLOWED_ORIGINS` has the
+  domain; without it, every `POST` from the page answers `403`. `create-environment.sh` adds it: run it
+  again on an existing environment. The API restarts once, so agree on the moment for PROD.
+- **Cloudflare stays in *Flexible* mode** while there is no certificate on the AWS side: the traffic is
+  encrypted up to Cloudflare, and plain HTTP from there to the fixed IP. GPW-200 closes this gap.
+- **HTTP goes to HTTPS (GPW-121).** Nginx redirects a visitor who came to the domain over HTTP, and sends
+  HSTS to the ones over HTTPS. It reads the `CF-Visitor` header of Cloudflare. Do not redirect by
+  `$scheme` or `X-Forwarded-Proto`: Cloudflare always calls the server over HTTP, so it would loop.
+  - Use `https://` in every tool (Postman, Site24x7). A `POST` to `http://` also gets the redirect, and
+    most clients repeat it as `GET`.
+  - A browser remembers HSTS for one year, so the domains cannot go back to plain HTTP during the course.
+- **Each visitor counts on their own (GPW-226).** The sign-in limit is per address. Nginx takes the address
+  of the visitor from `X-Forwarded-For` when the request comes from a server of Cloudflare or CloudFront,
+  listed in `apps/web/nginx/real-ip-ranges.conf`. The workflow *Real IP ranges* fails on the first day of
+  a month if the lists changed: run `bash infra/nginx/update-real-ip-ranges.sh` and open a pull request.
+
+The fixed IPs still answer, for checks without Cloudflare. They go away with the load balancer of
+GPW-200. An Elastic IP stays while the environment exists, also across new versions and restarts. It changes
 only if the environment is terminated or rebuilt.
 
 ## Secrets
@@ -74,7 +97,8 @@ Updates, monitoring, and logging > Environment properties**.
 
 ## Payments, monitoring and API docs in QA (GPW-170)
 
-The bundle passes eight more properties to the api container ([spec](../../docs/specs/GPW-170-qa-integrations.md)).
+The bundle passes nine more properties to the api container ([GPW-170](../../docs/specs/GPW-170-qa-integrations.md),
+[GPW-237](../../docs/specs/GPW-237-stripe-card.md)).
 Each default turns its feature **off**, so an environment that does not set the property runs as
 before. Only QA sets them (GPW-171, by the account owner); **PROD sets none of them**: payments stay
 off and Swagger UI stays off until PROD has HTTPS (GPW-167, GPW-121).
@@ -85,12 +109,19 @@ in CI, and both deployments wait for it.
 |---|---|---|---|
 | `STRIPE_SECRET_KEY` | empty: auctions close without a charge | Yes | Stripe Dashboard, **test mode**, Developers > API keys. Only `sk_test_…`: the API refuses to start with any other key |
 | `STRIPE_WEBHOOK_SECRET` | empty: every webhook answers `400` | Yes | Signing secret (`whsec_…`) of the QA endpoint below |
+| `STRIPE_PUBLISHABLE_KEY` | empty: nobody can register a card | No | Same page as the secret key, same account. Only `pk_test_…`: the API refuses to start with any other key |
 | `SENTRY_DSN` | empty: nothing is sent | Not a password, kept out of Git | Sentry project `live-auctions-api`, Settings > Client Keys (DSN) |
 | `SENTRY_ENVIRONMENT` | `qa` | No | Default. An environment that sets `SENTRY_DSN` and is not QA must set it too (PROD: `prod`) |
 | `APP_DOCS_ENABLED` | `false`: `/api/docs` answers `404` | No | `true` (already set by `create-environment.sh qa`) |
 | `APP_DOCS_USER` | empty | No | A user name chosen by the account owner |
 | `APP_DOCS_PASSWORD` | empty | Yes | `openssl rand -base64 24`, run in CloudShell, so it never leaves the account |
 | `APP_MONITORING_STARTUP_CHECK` | `false` | No | `true` for one restart during the Sentry check, then `false` |
+
+One more property is only for an environment with an API Gateway (GPW-200): **`APP_GATEWAY_SECRET`**, the
+value of `/live-auctions/<env>/gateway-secret` in Parameter Store. With it, the API counts the failed
+sign-ins of each visitor by the address that the gateway writes. Without it, the API sees one address
+for all of them, and 20 failed sign-ins block everybody for 15 minutes. Set it **before** the web and
+the apps call the gateway.
 
 > [!IMPORTANT]
 > **Order in QA.** `create-environment.sh qa` already sets `APP_DOCS_ENABLED=true`, and with docs on
@@ -112,7 +143,8 @@ flowchart LR
 ```
 
 - **Stripe webhook endpoint (test mode):** `https://d3c4b42o70et93.cloudfront.net/api/webhooks/stripe`,
-  events `payment_intent.succeeded` and `payment_intent.payment_failed`. Stripe needs HTTPS, so it
+  events `payment_intent.succeeded`, `payment_intent.payment_failed` and, from GPW-237,
+  `setup_intent.succeeded` (without it no card is ever verified). Stripe needs HTTPS, so it
   uses the CloudFront address, never the fixed IP.
 - **Allowed origins:** QA already accepts the Android (`https://localhost`) and Windows (`app://web`)
   apps (GPW-196); nothing to change for GPW-170.
@@ -146,9 +178,9 @@ To turn one feature off in QA without a new version, clear its property: empty `
    ```
 
 3. Wait until **Health** is **Green** (5 to 10 minutes). The script prints the fixed IP. It also adds
-   that IP and the origins of the Android (`https://localhost`) and Windows (`app://web`) apps to the
+   that IP, the course domain and the origins of the Android (`https://localhost`) and Windows (`app://web`) apps to the
    allowed origins of the API, and creates the GitHub deploy role of the environment,
-   which can only deploy that environment.
+   which can only deploy that environment and the one with two instances (GPW-200).
 
 Running it again on an existing environment only refreshes the allowed origins and the deploy role.
 
@@ -162,11 +194,158 @@ on Docker Hub:
 2. Gets temporary AWS credentials through OIDC (no AWS keys in GitHub). The trust policy of each role
    accepts GitHub's immutable subject; see [Deployment (CI)](../aws/cloudfront/README.md#deployment-ci).
 3. Uploads the zip, creates the application version and switches the environment to it.
-4. Fails if Beanstalk rolled back to the previous version, then checks `/health` and `/api/auctions`
-   on the fixed IP.
+4. Fails if Beanstalk rolled back to the previous version or if one server still runs it, then checks
+   `/health` and `/api/auctions` on the fixed IP.
+
+### Deploy to the environment with two instances (GPW-200)
+
+Three repository variables (Settings > Secrets and variables > Actions > Variables) move the deployment
+without a change in the code. While they do not exist, it goes to the current environment. For PROD the
+names end in `_PROD`.
+
+| Variable | Value | When |
+|---|---|---|
+| `BEANSTALK_ENVIRONMENT_QA` | `live-auctions-qa-ha` | Just before the final copy of the data. Merge nothing into `test` until that copy ends |
+| `APP_DOMAIN_QA` | `grupo2qa.programacionwebuce.net` | When the domain points to the new environment. The job then checks `https://<domain>/health/api` |
+| `API_GATEWAY_URL_QA` | The address of the API Gateway, `https://...` | Before `/api` is closed on the load balancer, or the job fails with `403` |
+
+Before the first one, the account owner runs `create-environment.sh` again: it lets the deploy role reach
+the new environment. To go back, delete the three variables. A deployment starts the API of its
+environment, so never deploy to one that must stay stopped.
 
 **Roll back:** Elastic Beanstalk > Applications > live-auctions > Application versions, select an
 earlier version, **Actions > Deploy** to the environment. The database volume is kept.
+
+## Environment with two instances (GPW-200)
+
+[`create-ha-environment.sh`](create-ha-environment.sh) creates `live-auctions-qa-ha` or `live-auctions-prod-ha`:
+two instances in two zones behind an Application Load Balancer. The current environment keeps serving and
+does not change. The account owner runs it in CloudShell, in this order:
+
+1. Confirm the credit, the plan and its expiry date, and take a checked [backup](#database-backups-gpw-92).
+2. Deploy a version that answers `/health/api` and set `COMPOSE_PROFILES=local-db` in the current environment.
+3. Run `create-data-services.sh`, which creates the shared database.
+4. Create the environment:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/infra/beanstalk/create-ha-environment.sh
+bash create-ha-environment.sh qa            # what is missing and the cost; creates nothing
+bash create-ha-environment.sh qa --apply    # creates it, 10 to 15 minutes
+```
+
+It prints the record that the instructor adds to Cloudflare to validate the certificate. When it is issued,
+run the last command again: it adds HTTPS to the load balancer.
+
+- **Keys:** the new environment gets the properties of the current one, without printing them. Only the
+  ones of the database change.
+- **Its own role:** `live-auctions-qa-server` or `live-auctions-prod-server`, also as instance profile. Its
+  servers can add backups only in the folder of their environment, and cannot replace the versions that
+  Beanstalk deploys. The current environments still share `aws-elasticbeanstalk-ec2-role`, which can write in
+  both folders, so PROD is separate from QA only when the current ones are terminated.
+- **Not public yet.** Its database is empty until the data is copied, and the domain still points to the
+  current environment. Its own address has no HTTPS: sign in there only with test accounts.
+- **Before the domain moves** to it, three things that are not in this script must be ready:
+  - Live events shared through Valkey. Without them, a buyer connected to one instance does not see the
+    bids that the other one accepts.
+  - The load balancer among the servers that Nginx trusts for the address of the visitor (GPW-226).
+    Without it, visitors share the limit of sign-in attempts again.
+  - `ci-cd.yml` deploying to this environment.
+
+## Database backups (GPW-92)
+
+Every day at 03:00 (Ecuador) the server copies its database with `pg_dump` to a private S3 bucket,
+which keeps the copies of the last 7 days ([spec](../../docs/specs/GPW-92-database-backups.md)). It is off
+until the account owner turns it on, once per environment, in CloudShell:
+
+```bash
+for f in enable-backups restore-backup; do
+  curl -fsSLO https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/infra/beanstalk/$f.sh
+done
+bash enable-backups.sh qa    # or prod; the app restarts, so agree on the time first
+bash restore-backup.sh qa    # the next day, and at least once per sprint
+```
+
+`restore-backup.sh` restores the newest copy into a temporary database, prints the rows of each table
+and the time it took, and fails if the copy is older than 25 hours. QA and PROD do not change.
+
+- **The copies have personal data** (e-mails and password hashes): only the account owner reads them.
+  The servers can add copies, not read or delete them. The bucket keeps the old version of an expired
+  copy for 7 more days, so the data is stored for up to 14 days.
+- **On Amazon RDS (GPW-200)** leave `BACKUP_TARGET` empty: RDS makes its own daily backups. For a copy by
+  hand, `BACKUP_TARGET=s3://<bucket>/<qa|prod> backup-database` on a server copies the RDS database.
+- **If a copy is missing:** read the log of the server (**Logs > Request logs**, or
+  `journalctl -u backup-database` on the server).
+
+### Moving the data to another database (GPW-200)
+
+Each server has three commands, for root. They use the managed database of `SPRING_DATASOURCE_URL` or,
+without it, the `db` container, so the same ones serve to move to RDS and to go back:
+
+| Command | What it does |
+|---|---|
+| `backup-database` | Copies the database to S3 (needs `BACKUP_TARGET`) |
+| `restore-database [--replace] < copy.dump` | Puts a copy in the database, in one transaction, and prints the rows of each table |
+| `count-rows` | Prints the rows of each table, to compare the two databases |
+
+1. Agree on the time: nobody can use the environment meanwhile. Stop the `api` container of every server
+   of both environments. What is written after the copy is lost.
+2. Copy the old database, restore it in the new one, and compare `count-rows` in both.
+3. Start the API of the new environment (Flyway checks the schema) and test it before moving the domain.
+
+`restore-database` refuses a database that already has data. `--replace` **deletes that data**: use it only
+to repeat a move, or to go back.
+
+## Managed database and cache (GPW-200)
+
+High availability needs one database and one cache for both instances ([GPW-199](https://github.com/jeyby99/subastas-en-vivo/pull/183)).
+[`create-data-services.sh`](create-data-services.sh) creates them. **Nothing in AWS changes before** the
+account owner confirms the credit, the plan and its expiry date, and QA has a checked backup. Then, in CloudShell:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/infra/beanstalk/create-data-services.sh
+bash create-data-services.sh qa            # what is missing and the cost; creates nothing
+bash create-data-services.sh qa --apply    # creates it, 10 to 15 minutes
+```
+
+- **Only the instances reach them.** The instances of the new environment use the security group
+  `live-auctions-<env>-app`; the database and the cache accept connections from that group only.
+- **The password is never printed.** It is generated there and stored encrypted in Parameter Store, in
+  `/live-auctions/<env>/database-password`.
+- **If AWS rejects the 7 days of backups** or a service because of the account plan, stop: that is part
+  of the credit check, not something to work around.
+- **PROD in two zones (Multi-AZ)**, only if the credit check of GPW-199 allows it (about USD 0.46 more a
+  day): `aws rds modify-db-instance --db-instance-identifier live-auctions-prod --multi-az --apply-immediately`.
+- **They cost money while they exist**, also with the app stopped. The database is protected against
+  deletion; the steps to remove both after the grading come with `scale-down.sh` (GPW-199, point 11).
+
+## Move the data to the environment with two instances (GPW-200)
+
+[`move-data.sh`](move-data.sh) copies the database of the current environment to the new one, compares the
+rows of every table, and can go back. The account owner runs it in CloudShell, at a time agreed with the
+team: the API of **both** environments stops for a few minutes. If something fails, the origin starts again.
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/infra/beanstalk/move-data.sh
+bash move-data.sh qa                             # what it would do; changes nothing
+bash move-data.sh qa --apply                     # a trial
+bash move-data.sh qa --apply --replace --final   # the real one; then move the domain at once
+```
+
+- **`--replace` deletes the data of the destination**, after copying it to the folder `<env>-replaced` of the
+  bucket. To go back with the new data: `--apply --replace --final --back`. The script copies only from the
+  environment that has the good data: a final move writes its name in Parameter Store, in
+  `/live-auctions/<env>/current-environment`.
+- **`--final`** leaves the API of the origin stopped, so that nobody writes there after the copy. **Before it,**
+  change the environment that `ci-cd.yml` deploys to: a deployment starts the old API again. **Right after it,**
+  move the domain and, in QA, the origins `/api/*` and `/ws*` of CloudFront, which also carry the Stripe webhook.
+- **It needs** the backups turned on, the same version in both environments, and a version with
+  `restore-database` on the servers.
+- **Permission:** the servers accept no remote commands. The script lets the roles of both environments
+  receive them and removes it at the end. The current QA and PROD share one, so PROD has it too meanwhile. It
+  gives no access to passwords.
+  The first time, the servers can take up to an hour to answer: the script then says that nothing changed.
+- **A trial leaves the API of the destination stopped.** With both running, each one would close the same
+  auctions and charge them with its own key. Start it only to test, away from the end of an auction.
 
 ## Team access
 
@@ -182,35 +361,72 @@ The teammate changes the one-time password on the first sign-in and must turn on
 else works. The MFA device must have the same name as the IAM user: each user can manage only that one. The group can see both environments, read their logs and restart the app, read the web
 bucket and invalidate the CloudFront cache. It cannot change or terminate an environment, touch IAM or
 see billing. CloudTrail records every action under the teammate's name. Changes to the app go through
-the pipeline, and environment properties stay with the account owner.
+the pipeline.
+
+**The group cannot read the environment properties**, because they hold the database password and the
+JWT and Stripe keys. AWS's `AWSElasticBeanstalkReadOnly` policy does show them, so the script denies
+the calls that return them, or that may keep a copy: the environment settings, the CloudFormation
+stacks, the CloudTrail history and the saved configurations. The **Configuration** page of the
+console therefore gives an error to the group; the account owner reads and changes it. A group
+created before this rule gets it when the account owner runs `bash team-access.sh` again.
+
+## API Gateway of the environment with two instances (GPW-200)
+
+[`create-gateway.sh`](create-gateway.sh) puts an API Gateway in front of `/api`, with at most 50 requests a
+second. The account owner runs it in CloudShell when the load balancer already has HTTPS:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/infra/beanstalk/create-gateway.sh
+bash create-gateway.sh qa            # what is missing; creates nothing
+bash create-gateway.sh qa --apply    # creates it and prints its address
+bash create-gateway.sh qa --close    # later: /api answers only through the gateway
+```
+
+- **`--close` comes last**, when the web and the apps already call the gateway (GPW-205). Before that it
+  would leave them without an API: the script checks the web, and you check the apps, CloudFront (with the
+  Stripe webhook) and the deployment job, which calls `/api` directly. If it fails or is interrupted, it
+  undoes itself. Later, `--open` undoes it. To repeat `--apply` after that, use `--open` first.
+- **The address of the client** arrives in `X-Client-Ip`. The API may trust it only with the secret of
+  `X-Origin-Verify`, stored in Parameter Store in `/live-auctions/<env>/gateway-secret`.
+- **To check in QA first:** AWS documents this private connection without saying if it works with a public
+  load balancer like ours. If it does not, `--apply` fails and the old way keeps working; the alternative is
+  in [GPW-199](https://github.com/jeyby99/subastas-en-vivo/pull/183), point 1.
 
 ## Check them
 
-Replace `<IP>` with the address of the environment.
-
 ```bash
-curl -i http://<IP>/health          # Nginx of the web container
-curl -i http://<IP>/api/auctions    # Nginx, API and database
+SITE=https://grupo2qa.programacionwebuce.net    # or https://grupo2prod.programacionwebuce.net
+curl -i "$SITE/health"          # Nginx of the web container
+curl -i "$SITE/health/api"      # the API of that instance and its database (GPW-200)
+curl -i "$SITE/api/auctions"    # Nginx, API and database
+# 200: the page can sign in. 403: the domain is missing in the allowed origins. It writes nothing
+curl -i -X OPTIONS "$SITE/api/auth/login" -H "Origin: $SITE" \
+  -H "Access-Control-Request-Method: POST" -H "Access-Control-Request-Headers: content-type"
 ```
 
-After a restart, `/api` answers `502` for about a minute while the API starts; `/health` answers at once.
+After a restart, `/api` and `/health/api` answer `502` for about a minute while the API starts; `/health`
+answers at once.
+
+`/health/api` is the check of the load balancer (GPW-199). It answers `503` when the database fails, and it
+does not read the cache or the read replica, because an instance works without them. Until the load balancer
+exists, nothing depends on it. The header `X-Instance` of the web says which container answered.
 
 **What to run after a deployment:**
 
 | Environment | Checks |
 |---|---|
-| QA | The two commands above, the full Postman collection and a bid in the browser |
+| QA | The commands above, the full Postman collection and a bid in the browser |
 | PROD | **Read-only checks only**: `/`, `/health`, `/api/auctions` and the `/ws` handshake. Never the Postman collection or any test that writes: its folders create users, auctions and bids, which stay in the PROD database |
 
 The `/ws` handshake, which must answer `101 Switching Protocols`, writes nothing:
 
 ```bash
-curl -i -N --max-time 5 --http1.1 http://<IP>/ws -H "Origin: http://<IP>" \
+curl -i -N --max-time 5 --http1.1 "$SITE/ws" -H "Origin: $SITE" \
   -H "Connection: Upgrade" -H "Upgrade: websocket" \
   -H "Sec-WebSocket-Version: 13" -H "Sec-WebSocket-Key: $(openssl rand -base64 16)"
 ```
 
-Logs: environment page > **Logs > Request logs > Last 100 lines** (includes the container output).
+Logs: environment page > **Logs > Request logs > Last 100 lines** (includes the container output). The API writes one JSON object per line. Search for `SIGN_IN_FAILED`, `ACCESS_DENIED` or `RATE_LIMITED` to find security events, or for the `X-Request-Id` of an answer to find every line of that request (GPW-127).
 
 ## Cost
 
@@ -219,6 +435,31 @@ environment on `t3.small` (USD 0.0208 an hour), its public IPv4 address (USD 0.0
 8 GiB disk; about USD 0.37 a day on `t3.micro`. There is no load balancer, no RDS database and no NAT
 gateway, which are the expensive parts of a Beanstalk setup. An AWS Budgets alert e-mails the account
 owner if a month goes over USD 50.
+
+## After the grading: back to one server (GPW-200)
+
+The load balancer, the managed database and the cache cost about USD 67 a month in each environment, also with
+one server. [`scale-down.sh`](scale-down.sh) deletes them. The account owner runs it in CloudShell, in this order:
+
+1. Create the environment with one server again if it was terminated: `create-environment.sh`.
+2. Bring the data back: `bash move-data.sh qa --apply --replace --final --back`.
+3. Point the domain to the environment with one server and, in QA, the origins of CloudFront. If its IP is new,
+   the instructor changes the record.
+4. In GitHub, delete `BEANSTALK_ENVIRONMENT_QA`, `APP_DOMAIN_QA` and `API_GATEWAY_URL_QA`, take the gateway out of
+   the addresses of the web and the apps, and deploy again.
+5. Delete what is left:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/infra/beanstalk/scale-down.sh
+bash scale-down.sh qa            # checks that nobody uses it and shows what it would delete
+bash scale-down.sh qa --apply    # deletes it, 20 to 30 minutes; it cannot be undone
+```
+
+- **It stops before deleting anything** if the data was not brought back, if an address does not reach the
+  environment with one server, or if the web still calls the gateway. It cannot check the installed apps.
+- **A last copy of the database stays** in RDS > Snapshots, for a few cents a month. The script prints the
+  command that deletes it, for when the data has been checked.
+- **What is free stays:** certificate, roles, security groups and the secrets of Parameter Store.
 
 ## Stop them
 
@@ -229,6 +470,7 @@ owner if a month goes over USD 50.
    the versions), and empty and delete the versions bucket if nothing else uses it.
 3. **IAM > Roles**: delete `live-auctions-prod-deploy`; on `live-auctions-web-qa-deploy`, detach
    `AdministratorAccess-AWSElasticBeanstalk` and delete the inline policy `only-own-beanstalk-environment`.
+   Of the environments with two instances, delete `live-auctions-qa-server` and `live-auctions-prod-server`.
 4. In `ci-cd.yml`, remove the job of the terminated environment, or it fails on the next push. The
    GitHub release of that environment (`release-apps`) depends on it.
 5. If the CloudFront distribution stays and QA is terminated, point its `/api/*` and `/ws*` behaviors

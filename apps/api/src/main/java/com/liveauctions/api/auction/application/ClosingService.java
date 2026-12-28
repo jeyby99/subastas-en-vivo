@@ -14,8 +14,8 @@ import java.util.UUID;
 /**
  * Closes due auctions (GPW-130) and records their single winner (GPW-131). Each auction is closed in
  * its own short transaction under the same row lock as bids (ADR-0002), so a bid and the close never
- * run at the same time. The status event goes out only after the commit, and then the winner is
- * charged (GPW-133), outside the lock.
+ * run at the same time. The status event goes out only after the commit, and then the charge of the
+ * winner is requested (GPW-133), outside the lock and without waiting for it.
  */
 public class ClosingService implements CloseAuctionUseCase {
 

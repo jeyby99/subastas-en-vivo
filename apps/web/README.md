@@ -24,6 +24,7 @@ Open http://127.0.0.1:5173. Other commands:
 | `npm.cmd run typecheck` | TypeScript only |
 | `npm.cmd run test:coverage` | Unit tests with a coverage report in `coverage/` |
 | `npm.cmd run test:e2e` | E2E tests with Playwright (desktop and mobile) against `npm run preview`, or against `E2E_BASE_URL` |
+| `npm.cmd run test:e2e -- real-api` | The whole flow, from sign-in to the closing, against the real API. Start the local stack, build with `VITE_API_MODE=http` and set `E2E_REAL_API=true` first; without it the test is skipped |
 
 `npm run dev` and `npm run preview` send `/api` and `/ws` to the local API on http://127.0.0.1:8081, like Nginx does in the web image. Start it with `docker compose -f infra/compose.local.yml up --build -d` from the repository root, or point the proxy elsewhere with `DEV_API_PROXY_TARGET`. See [Run the full stack locally](../../README.md#run-the-full-stack-locally).
 
@@ -71,7 +72,7 @@ To start over, go to *Cuenta > Reiniciar datos de demostración*.
 | `src/api/mock/seed.ts` | Sample auctions from the Figma file |
 | `src/lib/queries.ts` | TanStack Query hooks and realtime cache updates |
 | `src/lib/session.ts` | `useSession()`: token from the session store, signed-in user from TanStack Query |
-| `src/stores/` | Zustand stores of browser-owned state: `session` (token) and `ui` (theme) |
+| `src/stores/` | Zustand stores of browser-owned state: `session` (token), `ui` (theme) and `live` (the live session, in memory) |
 | `src/components/` | Icon, Auction Card, Badge, Countdown, Nav Bar |
 | `src/pages/` | One file per flow |
 | `src/styles/tokens.css` | Figma variables: colors, spacing, radius, shadows, font. Components use only the semantic `--color-*` tokens, which have light and dark values (GPW-143); `tokens.test.ts` checks their contrast |
@@ -80,7 +81,7 @@ To start over, go to *Cuenta > Reiniciar datos de demostración*.
 
 ## State: where each piece lives (GPW-135)
 
-Each kind of state has one owner. Data that the server owns stays in TanStack Query; Zustand keeps only what the browser owns. Nothing from the server is copied into Zustand, so there is never a second copy to go stale.
+Each kind of state has one owner. Data that the server owns stays in TanStack Query; Zustand keeps only what the browser owns: its preferences, its token and its live session (GPW-231). No price, bid or result is copied into Zustand, so there is never a second copy to go stale.
 
 | State | Owner | Why |
 |---|---|---|
@@ -88,9 +89,28 @@ Each kind of state has one owner. Data that the server owns stays in TanStack Qu
 | Signed-in user | TanStack Query `['me', token]` | Server data (`GET /api/auth/me`); sign-in seeds it with the user the API returns |
 | Auctions, bids, results | TanStack Query (`src/lib/queries.ts`) | Server data. STOMP price, bid and status events patch these caches in place (`applyEvent`), with no extra `GET` |
 | Theme preference | Zustand `ui` store, persisted (`live-auctions.ui`) | The browser owns it. `src/lib/theme.ts` mirrors it onto `<html data-theme>`; with no choice, CSS follows the system (GPW-143) |
+| Live session: realtime connection, last event and its version per auction, bid on its way | Zustand `live` store, in memory (`src/stores/live.ts`) | Only this browser knows it. `useOnline()` and the room read it |
 | Filters and search | URL (`?q=`, `?categoria=`) | Links can be shared and the Back button works |
 
 Rule for new state: if the server can answer it, it is a query; if only this browser knows it, it is a store; if it should be shareable as a link, it is the URL.
+
+### A bid on its way (GPW-231)
+
+The room shows a bid as *Enviando* from the moment it is sent. It is not an accepted bid, so it does not change the price, the number of bids or the leader. It lives in the `live` store and not in the TanStack cache: undoing it there would mean going back to a copy taken before the bid, which would erase the events that arrived in between. The real bid has the same `Idempotency-Key`, so it is never drawn twice.
+
+### The last catalogue (GPW-231)
+
+`src/lib/catalogCache.ts` keeps the query `['auctions']` in `localStorage` (`live-auctions.catalog`), so the list is on screen, marked as old, when the API does not answer.
+
+- Only that exact key: no rooms, bids, user, token or mutations. The fields about people (`sellerId`, `sellerName`, `leaderId`, `winner`, `winnerBidId`) are removed first.
+- It is ignored after 24 hours, counted from the answer of the API, or when the version of the app changes.
+- It is always asked again. *Mi cuenta* waits for that answer, because the copy does not say who sells or who leads.
+
+### Forms and Devtools
+
+Publishing, sign-in and register use `useSubmitOnce` (`src/lib/submitOnce.ts`): a mutation that sends one request for a double click, and fails at once without a connection instead of being sent later.
+
+TanStack Query Devtools load only with `npm run dev`. Their inline styles are blocked by our Content-Security-Policy, so no build has them, QA included.
 
 ## Design mapping
 

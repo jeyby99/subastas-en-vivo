@@ -6,6 +6,8 @@ export interface HttpClientOptions {
   /** API address without a trailing slash, or '' to call the page's own origin. */
   baseUrl: string;
   fetch?: Fetch;
+  /** Called with the token of a request the API answered with `UNAUTHORIZED`: that session is over. */
+  onUnauthorized?(token: string): void;
 }
 
 export interface RequestOptions {
@@ -56,7 +58,7 @@ async function readJson(response: Response): Promise<unknown> {
  * A contract error becomes an `ApiError`; anything else (network failure, 5xx without a contract
  * body) becomes a plain `Error`, which the screens already show as a generic failure.
  */
-export function createHttpClient({ baseUrl, fetch: fetchImpl }: HttpClientOptions): HttpClient {
+export function createHttpClient({ baseUrl, fetch: fetchImpl, onUnauthorized }: HttpClientOptions): HttpClient {
   const send: Fetch = fetchImpl ?? ((input, init) => fetch(input, init));
 
   async function request<T>(method: 'GET' | 'POST', path: string, { token, body, headers: extra }: RequestOptions = {}): Promise<T> {
@@ -73,6 +75,7 @@ export function createHttpClient({ baseUrl, fetch: fetchImpl }: HttpClientOption
 
     if (response.ok) return payload as T;
     if (isApiError(payload) && isContractCode(payload.code)) {
+      if (token && payload.code === 'UNAUTHORIZED') onUnauthorized?.(token);
       const error: ApiError = { code: payload.code, message: MESSAGES[payload.code], params: payload.params };
       throw error;
     }

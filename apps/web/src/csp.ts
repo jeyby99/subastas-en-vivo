@@ -11,6 +11,9 @@
  *   `wss:` for STOMP. In the browser the header still limits it to 'self' and Sentry.
  * - `frame-ancestors` is left out: browsers ignore it in a meta tag.
  *
+ * Both allow `'wasm-unsafe-eval'` in `script-src`: the photo codecs are WebAssembly (GPW-155). `eval` stays
+ * blocked.
+ *
  * Both allow `https://*.sentry.io` in `connect-src`: the error reports of GPW-142 go there.
  */
 /** Where the Sentry SDK sends the error reports (GPW-142); any region and organisation of sentry.io. */
@@ -24,9 +27,9 @@ export function appContentSecurityPolicy(apiBaseUrl?: string): string {
   }
   return [
     "default-src 'self'",
-    "script-src 'self'",
-    "style-src 'self' https://fonts.googleapis.com",
-    "font-src 'self' https://fonts.gstatic.com",
+    "script-src 'self' 'wasm-unsafe-eval'",
+    "style-src 'self'",
+    "font-src 'self'",
     "img-src 'self' data:",
     `connect-src ${connect.join(' ')}`,
     "manifest-src 'self'",

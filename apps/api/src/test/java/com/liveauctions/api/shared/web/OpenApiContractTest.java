@@ -8,12 +8,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.liveauctions.api.TestcontainersConfiguration;
 import com.liveauctions.api.shared.security.DocsEnabledTest;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,7 +31,8 @@ import org.yaml.snakeyaml.Yaml;
  * GPW-132, criterion 2: the document generated from the controllers matches the hand-written
  * contract, docs/api/openapi.yaml. If a controller or the contract changes alone, this test fails.
  * Schema names differ on purpose (AuctionResponse in Java, Auction in the contract); their fields
- * must be the same.
+ * must be the same. GPW-225 adds the error codes: each error status shows the same codes as the
+ * contract, and the codes that the code can return are the ErrorCode enum of the contract.
  */
 @SpringBootTest(properties = {
         "app.docs.enabled=true",
@@ -38,6 +43,10 @@ class OpenApiContractTest {
 
     private static final Path CONTRACT_FILE = Path.of("..", "..", "docs", "api", "openapi.yaml");
     private static final Set<String> METHODS = Set.of("get", "post", "put", "patch", "delete");
+    private static final Path MAIN_SOURCES = Path.of("src", "main", "java");
+    /** The code of an error answer: ApiError.of("X", ...), new ApiError("X", ...) or writeError(response, status, "X", ...). */
+    private static final Pattern ERROR_CODE =
+            Pattern.compile("(?:ApiError\\.of\\(|new ApiError\\(|writeError\\([^,()]+,[^,()]+,)\\s*\"([A-Z_]+)\"");
 
     @Autowired
     private WebApplicationContext context;
@@ -90,6 +99,67 @@ class OpenApiContractTest {
                 }
             }
         }
+    }
+
+    @Test
+    void eachErrorStatusShowsTheErrorCodesOfTheContractAsExamples() {
+        for (String key : operations(contract)) {
+            Map<String, Object> expected = operation(contract, key);
+            Map<String, Object> actual = operation(generated, key);
+
+            for (String status : statuses(expected)) {
+                if (!status.startsWith("2")) {
+                    Set<String> codes = errorCodes(contract, expected, status);
+                    assertThat(codes).as(key + " " + status + " has an example in the contract").isNotEmpty();
+                    assertThat(errorCodes(generated, actual, status)).as(key + " " + status + " error codes")
+                            .isEqualTo(codes);
+                }
+            }
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void theErrorCodesThatTheCodeReturnsAreTheErrorCodeEnumOfTheContract() throws IOException {
+        Set<String> inContract = new TreeSet<>((List<String>) map(map(map(contract, "components"), "schemas"),
+                "ErrorCode").get("enum"));
+        Set<String> inCode = new TreeSet<>();
+        try (Stream<Path> files = Files.walk(MAIN_SOURCES)) {
+            for (Path file : files.filter(path -> path.toString().endsWith(".java")).toList()) {
+                Matcher matcher = ERROR_CODE.matcher(Files.readString(file));
+                while (matcher.find()) {
+                    inCode.add(matcher.group(1));
+                }
+            }
+        }
+
+        assertThat(inCode).as("error codes in " + MAIN_SOURCES).isEqualTo(inContract);
+        assertThat(inContract).containsAll(OpenApiConfiguration.ERRORS.keySet());
+    }
+
+    /** Codes of the example or examples of one response, following a $ref to components/responses. */
+    @SuppressWarnings("unchecked")
+    private static Set<String> errorCodes(Map<String, Object> document, Map<String, Object> operation, String status) {
+        Map<?, ?> responses = (Map<?, ?>) operation.get("responses");
+        Map<String, Object> response = (Map<String, Object>) (responses.containsKey(status)
+                ? responses.get(status) : responses.get(Integer.valueOf(status)));
+        if (response.get("$ref") instanceof String ref) {
+            response = map(map(map(document, "components"), "responses"), ref.substring(ref.lastIndexOf('/') + 1));
+        }
+        Map<String, Object> json = map(map(response, "content"), "application/json");
+        Set<String> codes = new TreeSet<>();
+        if (json == null) {
+            return codes;
+        }
+        Map<String, Object> example = map(json, "example");
+        if (example != null) {
+            codes.add((String) example.get("code"));
+        }
+        Map<String, Object> examples = map(json, "examples");
+        if (examples != null) {
+            examples.values().forEach(named -> codes.add((String) map((Map<String, Object>) named, "value").get("code")));
+        }
+        return codes;
     }
 
     @SuppressWarnings("unchecked")

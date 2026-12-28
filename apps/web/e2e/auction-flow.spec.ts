@@ -10,15 +10,48 @@ test('the health endpoint reports UP', async ({ request }) => {
   expect(await response.json()).toEqual({ status: 'UP' });
 });
 
+// GPW-200: the load balancer must see that the API of an instance is down.
+test('the health check of the load balancer fails without an API', async ({ request }) => {
+  test.skip(!process.env.E2E_BASE_URL, 'Only the web image (Nginx) has this address, not vite preview.');
+  // No API runs next to the image here. The app page with a 200 would look like a healthy instance.
+  const response = await request.get('/health/api');
+  expect(response.status()).toBe(502);
+  expect(response.headers()['x-instance']).toMatch(/^\w+/);
+});
+
 test('the web image sends a strict Content-Security-Policy', async ({ request }) => {
   test.skip(!process.env.E2E_BASE_URL, 'Only the web image (Nginx) sends the header, not vite preview.');
   for (const path of ['/subastas', '/health', '/assets/missing-chunk-0000.js']) {
     const policy = (await request.get(path)).headers()['content-security-policy'] ?? '';
-    expect(policy, path).toContain("script-src 'self';");
+    expect(policy, path).toContain("script-src 'self' 'wasm-unsafe-eval';");
     expect(policy, path).toContain("object-src 'none'");
     expect(policy, path).toContain("frame-ancestors 'none'");
-    expect(policy, path).not.toContain('unsafe');
+    // WebAssembly is the only exception (GPW-155).
+    expect(policy.replace("'wasm-unsafe-eval'", ''), path).not.toContain('unsafe');
   }
+});
+
+// GPW-121: Cloudflare calls the server over HTTP and says in CF-Visitor what the visitor used.
+const cloudflareVisitor = (scheme: 'http' | 'https') => ({ 'CF-Visitor': JSON.stringify({ scheme }) });
+
+test('a visitor who comes to the domain over HTTP is sent to HTTPS', async ({ request }) => {
+  test.skip(!process.env.E2E_BASE_URL, 'Only the web image (Nginx) redirects, not vite preview.');
+  const response = await request.get('/subastas?q=bici', { headers: cloudflareVisitor('http'), maxRedirects: 0 });
+
+  expect(response.status()).toBe(301);
+  expect(response.headers()['location']).toMatch(/^https:\/\/[^/]+\/subastas\?q=bici$/);
+});
+
+test('only a visitor over HTTPS gets HSTS, and nobody else is redirected', async ({ request }) => {
+  test.skip(!process.env.E2E_BASE_URL, 'Only the web image (Nginx) sends the header, not vite preview.');
+  const secure = await request.get('/subastas', { headers: cloudflareVisitor('https'), maxRedirects: 0 });
+  expect(secure.status()).toBe(200);
+  expect(secure.headers()['strict-transport-security']).toBe('max-age=31536000');
+
+  // The health checks, CloudFront and the fixed IP do not send CF-Visitor.
+  const direct = await request.get('/subastas', { maxRedirects: 0 });
+  expect(direct.status()).toBe(200);
+  expect(direct.headers()['strict-transport-security']).toBeUndefined();
 });
 
 test('the policy lets the page reach /api and /ws on its own origin', async ({ page }) => {

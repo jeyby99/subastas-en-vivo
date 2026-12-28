@@ -4,6 +4,7 @@
 import { getImage } from 'astro:assets';
 import { getCollection } from 'astro:content';
 import AuctionExplorer from './AuctionExplorer';
+import Section from './Section.astro';
 
 const live = await getCollection('liveAuctions');
 const isLive = live.length > 0;
@@ -19,35 +20,29 @@ const auctions = await Promise.all(
 );
 ---
 
-<section id="auctions">
-  <h2>{isLive ? 'From our auctions' : 'What you can bid on'}</h2>
-  <p>
-    {isLive
-      ? 'Items published on Live Auctions, read from our API when this page was built.'
-      : 'Sample items that show how auctions look on Live Auctions.'}
-  </p>
-  <AuctionExplorer client:visible auctions={auctions} />
-</section>
+<Section
+  id="auctions"
+  title={isLive ? 'From our auctions' : 'What you can bid on'}
+  intro={isLive
+    ? 'Items published on Live Auctions, read from our API when this page was built.'
+    : 'Sample items that show how auctions look on Live Auctions.'}
+  stacked
+>
+  <div class="explorer">
+    <AuctionExplorer client:visible auctions={auctions} />
+  </div>
+</Section>
 
 <style>
-  section {
-    margin-bottom: 40px;
-  }
-
-  h2 {
-    font-size: 1.6rem;
-    margin: 0 0 12px;
-  }
-
-  section :global(.auction-filters) {
+  .explorer :global(.auction-filters) {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
     margin-bottom: 16px;
   }
 
-  section :global(.auction-filters button) {
-    background: var(--card);
+  .explorer :global(.auction-filters button) {
+    background: var(--surface);
     color: var(--ink);
     font: inherit;
     border: 1px solid var(--muted);
@@ -56,12 +51,12 @@ const auctions = await Promise.all(
     cursor: pointer;
   }
 
-  section :global(.auction-filters button[aria-pressed='true']) {
-    background: var(--ink);
-    color: var(--cream);
+  .explorer :global(.auction-filters button[aria-pressed='true']) {
+    background: var(--navy);
+    color: var(--on-navy);
   }
 
-  section :global(.auction-list) {
+  .explorer :global(.auction-list) {
     list-style: none;
     padding: 0;
     margin: 0;
@@ -70,21 +65,21 @@ const auctions = await Promise.all(
     grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
   }
 
-  section :global(.auction-list li) {
-    background: var(--card);
+  .explorer :global(.auction-list li) {
+    background: var(--surface);
     border: 1px solid var(--line);
-    border-radius: 12px;
+    border-radius: 16px;
     overflow: hidden;
   }
 
-  section :global(.auction-list img) {
+  .explorer :global(.auction-list img) {
     display: block;
     width: 100%;
     height: auto;
   }
 
-  section :global(.auction-list h3),
-  section :global(.auction-list p) {
+  .explorer :global(.auction-list h3),
+  .explorer :global(.auction-list p) {
     margin: 12px 16px;
   }
 </style>

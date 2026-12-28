@@ -12,6 +12,9 @@ public interface ChargeWinnerUseCase {
      */
     void chargeWinner(UUID auctionId);
 
-    /** Sends again the attempts that never reached the provider, with the same idempotency key. */
+    /**
+     * Sends again the attempts that never reached the provider, with the same idempotency key, and
+     * charges the winners whose attempt was never saved. Returns how many reached the provider.
+     */
     int retryUnsentAttempts();
 }

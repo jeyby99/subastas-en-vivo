@@ -48,6 +48,29 @@ describe('createHttpClient', () => {
     });
   });
 
+  it('tells which token the API rejected, so the session can end', async () => {
+    const onUnauthorized = vi.fn();
+    const fetch = vi.fn().mockImplementation(async () => jsonResponse(401, { code: 'UNAUTHORIZED', message: 'Sign in' }));
+    const http = createHttpClient({ baseUrl: '', fetch, onUnauthorized });
+
+    await failure(http.get('/api/auctions'));
+    expect(onUnauthorized).not.toHaveBeenCalled();
+
+    const caught = (await failure(http.post('/api/auctions', { token: 'jwt-1', body: {} }))) as ApiError;
+    expect(caught.code).toBe('UNAUTHORIZED');
+    expect(onUnauthorized).toHaveBeenCalledExactlyOnceWith('jwt-1');
+  });
+
+  it('keeps the session on any other error', async () => {
+    const onUnauthorized = vi.fn();
+    const fetch = vi.fn().mockResolvedValue(jsonResponse(403, { code: 'FORBIDDEN', message: 'No' }));
+    const http = createHttpClient({ baseUrl: '', fetch, onUnauthorized });
+
+    await failure(http.post('/api/auctions', { token: 'jwt-1', body: {} }));
+
+    expect(onUnauthorized).not.toHaveBeenCalled();
+  });
+
   it('adds extra headers without letting them replace the ones it sets', async () => {
     const fetch = vi.fn().mockResolvedValue(jsonResponse(201, { id: 'b1' }));
     const http = createHttpClient({ baseUrl: '', fetch });

@@ -18,6 +18,7 @@ case "$TARGET" in
     ENV_NAME=live-auctions-api-qa
     GITHUB_ENVIRONMENT=qa
     DEPLOY_ROLE=live-auctions-web-qa-deploy
+    DOMAIN=grupo2qa.programacionwebuce.net
     EXTRA_ORIGINS=https://d3c4b42o70et93.cloudfront.net
     DOCS_ENABLED=true
     ;;
@@ -25,12 +26,17 @@ case "$TARGET" in
     ENV_NAME=live-auctions-prod
     GITHUB_ENVIRONMENT=production
     DEPLOY_ROLE=live-auctions-prod-deploy
+    DOMAIN=grupo2prod.programacionwebuce.net
     EXTRA_ORIGINS=
     # Swagger UI stays off in PROD until PROD serves HTTPS (GPW-167, GPW-121).
     DOCS_ENABLED=false
     ;;
   *) echo "Usage: bash create-environment.sh qa|prod" >&2; exit 2 ;;
 esac
+
+# The course domain (GPW-202). Cloudflare answers on HTTPS and calls the environment over HTTP, so the
+# API cannot tell that the page came from its own domain: both addresses must be allowed.
+EXTRA_ORIGINS=https://$DOMAIN,http://$DOMAIN${EXTRA_ORIGINS:+,$EXTRA_ORIGINS}
 
 REGION=us-east-1
 APP=live-auctions
@@ -46,6 +52,8 @@ COMPOSE_URL=https://raw.githubusercontent.com/$REPOSITORY/${BRANCH:-dev}/infra/b
 export AWS_DEFAULT_REGION=$REGION AWS_PAGER=""
 account=$(aws sts get-caller-identity --query Account --output text)
 env_arn="arn:aws:elasticbeanstalk:$REGION:$account:environment/$APP/$ENV_NAME"
+# The one with two instances that replaces it (GPW-200).
+ha_arn="arn:aws:elasticbeanstalk:$REGION:$account:environment/$APP/live-auctions-$TARGET-ha"
 
 echo "1/8 Service role: Beanstalk uses it to watch the health and apply platform updates"
 if ! aws iam get-role --role-name "$SERVICE_ROLE" > /dev/null 2>&1; then
@@ -142,7 +150,7 @@ PY
 fi
 aws elasticbeanstalk wait environment-exists --environment-names "$ENV_NAME"
 
-echo "7/8 Allowed origins: the Elastic IP, the Android and Windows apps (and CloudFront for QA)"
+echo "7/8 Allowed origins: the course domain, the Elastic IP, the Android and Windows apps (and CloudFront for QA)"
 ip=$(aws elasticbeanstalk describe-environments --environment-names "$ENV_NAME" \
   --query 'Environments[0].EndpointURL' --output text)
 origins="http://$ip${EXTRA_ORIGINS:+,$EXTRA_ORIGINS},$APP_ORIGINS"
@@ -155,7 +163,7 @@ if [ "$current" != "$origins" ]; then
   aws elasticbeanstalk wait environment-updated --environment-names "$ENV_NAME"
 fi
 
-echo "8/8 GitHub deploy role $DEPLOY_ROLE: trusted only by the $GITHUB_ENVIRONMENT environment, deploys only $ENV_NAME"
+echo "8/8 GitHub deploy role $DEPLOY_ROLE: trusted only by the $GITHUB_ENVIRONMENT environment, deploys only $ENV_NAME and live-auctions-$TARGET-ha"
 if ! aws iam get-role --role-name "$DEPLOY_ROLE" > /dev/null 2>&1; then
   # The repository uses GitHub's immutable OIDC subject (owner and repository IDs); both forms are
   # accepted, as in the QA role (infra/aws/cloudfront/README.md, Deployment).
@@ -177,7 +185,7 @@ if ! aws iam get-role --role-name "$DEPLOY_ROLE" > /dev/null 2>&1; then
 fi
 aws iam attach-role-policy --role-name "$DEPLOY_ROLE" \
   --policy-arn arn:aws:iam::aws:policy/AdministratorAccess-AWSElasticBeanstalk
-# The managed policy reaches every environment; this keeps each role on its own environment.
+# The managed policy reaches every environment; this keeps each role on its own environments.
 aws iam put-role-policy --role-name "$DEPLOY_ROLE" --policy-name only-own-beanstalk-environment \
   --policy-document "{
   \"Version\": \"2012-10-17\",
@@ -185,7 +193,7 @@ aws iam put-role-policy --role-name "$DEPLOY_ROLE" --policy-name only-own-beanst
     \"Action\": [\"elasticbeanstalk:CreateEnvironment\", \"elasticbeanstalk:UpdateEnvironment\",
       \"elasticbeanstalk:TerminateEnvironment\", \"elasticbeanstalk:RebuildEnvironment\",
       \"elasticbeanstalk:RestartAppServer\", \"elasticbeanstalk:SwapEnvironmentCNAMEs\"],
-    \"NotResource\": \"$env_arn\"}]
+    \"NotResource\": [\"$env_arn\", \"$ha_arn\"]}]
 }"
 
 aws elasticbeanstalk describe-environments --environment-names "$ENV_NAME" \

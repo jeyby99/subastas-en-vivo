@@ -2,6 +2,7 @@
 import { hashKey, useQuery, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { api, isDemo, type Auction, type AuctionEvent, type Bid } from '../api';
+import { useLiveStore } from '../stores/live';
 import { displayStatus } from './format';
 
 export const keys = {
@@ -12,7 +13,23 @@ export const keys = {
   me: (token: string) => ['me', token] as const,
 };
 
-export const useAuctions = () => useQuery({ queryKey: keys.auctions, queryFn: () => api.listAuctions() });
+/** How long the last catalogue is kept, in memory and in localStorage (lib/catalogCache.ts, GPW-231). */
+export const CATALOG_MAX_AGE_MS = 24 * 60 * 60_000;
+
+const startedAt = Date.now();
+
+/** True while the list on screen comes from a previous visit and the API has not answered in this one. */
+export const isStoredCopy = (list: { data?: unknown; dataUpdatedAt: number }): boolean =>
+  list.data !== undefined && list.dataUpdatedAt < startedAt;
+
+export const useAuctions = () =>
+  useQuery({
+    queryKey: keys.auctions,
+    queryFn: () => api.listAuctions(),
+    gcTime: CATALOG_MAX_AGE_MS,
+    // A copy of a previous visit is always asked again, even one stored a second ago.
+    staleTime: ({ state }) => (isStoredCopy(state) ? 0 : 5_000),
+  });
 
 export const useAuction = (id: string) =>
   useQuery({ queryKey: keys.auction(id), queryFn: () => api.getAuction(id), retry: false });
@@ -48,19 +65,35 @@ function patchAuction(auction: Auction | undefined, event: AuctionEvent): Auctio
   }
 }
 
+/**
+ * Adds a bid to the history, newest first. Two events can arrive in the wrong order, but each accepted
+ * bid is higher than the one before, so the amount gives its place: a late, lower bid was already outbid.
+ */
+export function addBid(history: Bid[] | undefined, added: Bid): Bid[] | undefined {
+  if (!history || history.some((bid) => bid.id === added.id)) return history;
+  const outbid = (bid: Bid): Bid => (bid.status === 'ACCEPTED' ? { ...bid, status: 'OUTBID' } : bid);
+  const position = history.findIndex((bid) => bid.amount < added.amount);
+  const place = position === -1 ? history.length : position;
+  return [
+    ...history.slice(0, place),
+    place === 0 ? added : outbid(added),
+    ...history.slice(place).map(outbid),
+  ];
+}
+
 export function applyEvent(client: QueryClient, event: AuctionEvent) {
+  useLiveStore.getState().recordEvent(event);
   if (event.type === 'created') {
     void client.invalidateQueries({ queryKey: keys.auctions });
     return;
   }
   client.setQueryData<Auction>(keys.auction(event.auctionId), (current) => patchAuction(current, event));
-  client.setQueryData<Auction[]>(keys.auctions, (list) => list?.map((item) => patchAuction(item, event) ?? item));
+  // One auction changed, not the whole list: it keeps its age, so a stored copy is still taken as old (GPW-231).
+  client.setQueryData<Auction[]>(keys.auctions, (list) => list?.map((item) => patchAuction(item, event) ?? item), {
+    updatedAt: client.getQueryState(keys.auctions)?.dataUpdatedAt,
+  });
   if (event.type === 'bid') {
-    client.setQueryData<Bid[]>(keys.bids(event.auctionId), (history) =>
-      history && !history.some((bid) => bid.id === event.bid.id)
-        ? [event.bid, ...history.map((bid) => (bid.status === 'ACCEPTED' ? { ...bid, status: 'OUTBID' as const } : bid))]
-        : history,
-    );
+    client.setQueryData<Bid[]>(keys.bids(event.auctionId), (history) => addBid(history, event.bid));
   }
   if (event.type === 'status') void client.invalidateQueries({ queryKey: keys.bids(event.auctionId) });
 }

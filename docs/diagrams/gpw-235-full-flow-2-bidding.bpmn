@@ -1,0 +1,425 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:bioc="http://bpmn.io/schema/bpmn/biocolor/1.0" xmlns:color="http://www.omg.org/spec/BPMN/non-normative/color/1.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definitions_2-bidding" targetNamespace="https://live-auctions/gpw-235">
+  <bpmn:message id="Msg_OKT3_2" name="Room shown" />
+  <bpmn:message id="Msg_S_room" name="Room request" />
+  <bpmn:message id="Msg_E_room" name="Data sent" />
+  <bpmn:message id="Msg_S_bid" name="Bid received" />
+  <bpmn:message id="Msg_RRep" name="First bid sent" />
+  <bpmn:message id="Msg_CRep" name="Same bid again" />
+  <bpmn:message id="Msg_RClo" name="Refused, closed" />
+  <bpmn:message id="Msg_CClo" name="Too late" />
+  <bpmn:message id="Msg_RSel" name="Refused, seller" />
+  <bpmn:message id="Msg_CSel" name="Own auction" />
+  <bpmn:message id="Msg_RLow" name="Refused, too low" />
+  <bpmn:message id="Msg_CLow" name="Too low" />
+  <bpmn:message id="Msg_E_bid" name="Bid confirmed" />
+  <bpmn:message id="Msg_CAcc" name="Bid accepted" />
+  <bpmn:message id="Msg_E_pub" name="Everyone in the room is told" />
+  <bpmn:message id="Msg_CPrice" name="A bid arrives" />
+  <bpmn:message id="Msg_CStat" name="The auction closes" />
+  <bpmn:collaboration id="Collab_2-bidding">
+    <bpmn:participant id="Client" name="Marketplace in the browser" processRef="Proc_Client" />
+    <bpmn:participant id="Api" name="Live Auctions API" processRef="Proc_Api" />
+    <bpmn:messageFlow id="M_T3_2_S_room" name="GET /api/auctions/{id}&#10;GET /api/auctions/{id}/bids&#10;SUBSCRIBE /topic/auctions/{id}/*" sourceRef="T3_2" targetRef="S_room" />
+    <bpmn:messageFlow id="M_E_room_OKT3_2" name="200 and the data" sourceRef="E_room" targetRef="OKT3_2" />
+    <bpmn:messageFlow id="M_T3_5_S_bid" name="POST /api/auctions/{id}/bids&#10;Header Idempotency-Key" sourceRef="T3_5" targetRef="S_bid" />
+    <bpmn:messageFlow id="M_RRep_CRep" name="200 and the&#10;first bid" sourceRef="RRep" targetRef="CRep" />
+    <bpmn:messageFlow id="M_RClo_CClo" name="409&#10;AUCTION_CLOSED" sourceRef="RClo" targetRef="CClo" />
+    <bpmn:messageFlow id="M_RSel_CSel" name="403&#10;SELLER_CANNOT_BID" sourceRef="RSel" targetRef="CSel" />
+    <bpmn:messageFlow id="M_RLow_CLow" name="409 BID_TOO_LOW&#10;and the minimum" sourceRef="RLow" targetRef="CLow" />
+    <bpmn:messageFlow id="M_E_bid_CAcc" name="201 and the bid" sourceRef="E_bid" targetRef="CAcc" />
+    <bpmn:messageFlow id="M_E_pub_CPrice" name="STOMP /topic/auctions/{id}/price&#10;STOMP /topic/auctions/{id}/bids" sourceRef="E_pub" targetRef="CPrice" />
+    <bpmn:textAnnotation id="Title"><bpmn:text>Live Auctions: full flow, sheet 2 of 3. The room and the bids
+GPW-235, version 1.0, 23 December 2026. Checked against dev 9003632</bpmn:text></bpmn:textAnnotation>
+    <bpmn:textAnnotation id="LegendDone"><bpmn:text>Green: works today</bpmn:text></bpmn:textAnnotation>
+    <bpmn:textAnnotation id="LegendPart"><bpmn:text>Amber: works in part</bpmn:text></bpmn:textAnnotation>
+    <bpmn:textAnnotation id="LegendTodo"><bpmn:text>Grey: not built yet</bpmn:text></bpmn:textAnnotation>
+  </bpmn:collaboration>
+  <bpmn:process id="Proc_Client" name="Marketplace in the browser" isExecutable="false">
+    <bpmn:laneSet>
+      <bpmn:lane id="LaneBuyer" name="Buyer">
+        <bpmn:flowNodeRef>Start</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T3_1</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Enter</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>InRoom</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>LCRoom</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T3_4</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>LCBid</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="LaneWeb" name="Web app">
+        <bpmn:flowNodeRef>T3_2</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>OKT3_2</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T3_5</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>GT3_5</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>CRep</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>NRep</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>CClo</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>NClo</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>CSel</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>NSel</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>CLow</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>LTBid</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>CAcc</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>NLead</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Listen</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>CPrice</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T3_8</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>LTRoom</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>CStat</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>End2</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="Start" name="From sheet 1">
+      <bpmn:outgoing>F_Start_T3_1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="T3_1" name="3.1 Open the auction room">
+      <bpmn:incoming>F_Start_T3_1</bpmn:incoming>
+      <bpmn:outgoing>F_T3_1_T3_2</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:sendTask id="T3_2" name="3.2 Load the room">
+      <bpmn:incoming>F_T3_1_T3_2</bpmn:incoming>
+      <bpmn:outgoing>F_T3_2_OKT3_2</bpmn:outgoing>
+    </bpmn:sendTask>
+    <bpmn:intermediateCatchEvent id="OKT3_2" name="Room shown">
+      <bpmn:incoming>F_T3_2_OKT3_2</bpmn:incoming>
+      <bpmn:outgoing>F_OKT3_2_Enter</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="E_OKT3_2" messageRef="Msg_OKT3_2" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:exclusiveGateway id="Enter" name="">
+      <bpmn:incoming>F_OKT3_2_Enter</bpmn:incoming>
+      <bpmn:incoming>F_LCRoom_Enter</bpmn:incoming>
+      <bpmn:outgoing>F_Enter_InRoom</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:parallelGateway id="InRoom" name="">
+      <bpmn:incoming>F_Enter_InRoom</bpmn:incoming>
+      <bpmn:outgoing>F_InRoom_T3_4</bpmn:outgoing>
+      <bpmn:outgoing>F_InRoom_Listen</bpmn:outgoing>
+    </bpmn:parallelGateway>
+    <bpmn:intermediateCatchEvent id="LCRoom" name="Room">
+      <bpmn:outgoing>F_LCRoom_Enter</bpmn:outgoing>
+      <bpmn:linkEventDefinition id="E_LCRoom" name="Room" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:userTask id="T3_4" name="3.4 Enter the amount">
+      <bpmn:incoming>F_InRoom_T3_4</bpmn:incoming>
+      <bpmn:incoming>F_LCBid_T3_4</bpmn:incoming>
+      <bpmn:outgoing>F_T3_4_T3_5</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:intermediateCatchEvent id="LCBid" name="Bid again">
+      <bpmn:outgoing>F_LCBid_T3_4</bpmn:outgoing>
+      <bpmn:linkEventDefinition id="E_LCBid" name="Bid again" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:sendTask id="T3_5" name="3.5 Send the bid">
+      <bpmn:incoming>F_T3_4_T3_5</bpmn:incoming>
+      <bpmn:outgoing>F_T3_5_GT3_5</bpmn:outgoing>
+    </bpmn:sendTask>
+    <bpmn:eventBasedGateway id="GT3_5" name="">
+      <bpmn:incoming>F_T3_5_GT3_5</bpmn:incoming>
+      <bpmn:outgoing>F_GT3_5_CRep</bpmn:outgoing>
+      <bpmn:outgoing>F_GT3_5_CClo</bpmn:outgoing>
+      <bpmn:outgoing>F_GT3_5_CSel</bpmn:outgoing>
+      <bpmn:outgoing>F_GT3_5_CLow</bpmn:outgoing>
+      <bpmn:outgoing>F_GT3_5_CAcc</bpmn:outgoing>
+    </bpmn:eventBasedGateway>
+    <bpmn:intermediateCatchEvent id="CRep" name="Same bid again">
+      <bpmn:incoming>F_GT3_5_CRep</bpmn:incoming>
+      <bpmn:outgoing>F_CRep_NRep</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="E_CRep" messageRef="Msg_CRep" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:endEvent id="NRep" name="Nothing changes">
+      <bpmn:incoming>F_CRep_NRep</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:intermediateCatchEvent id="CClo" name="Too late">
+      <bpmn:incoming>F_GT3_5_CClo</bpmn:incoming>
+      <bpmn:outgoing>F_CClo_NClo</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="E_CClo" messageRef="Msg_CClo" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:endEvent id="NClo" name="No more bids">
+      <bpmn:incoming>F_CClo_NClo</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:intermediateCatchEvent id="CSel" name="Own auction">
+      <bpmn:incoming>F_GT3_5_CSel</bpmn:incoming>
+      <bpmn:outgoing>F_CSel_NSel</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="E_CSel" messageRef="Msg_CSel" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:endEvent id="NSel" name="Bid refused">
+      <bpmn:incoming>F_CSel_NSel</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:intermediateCatchEvent id="CLow" name="Too low">
+      <bpmn:incoming>F_GT3_5_CLow</bpmn:incoming>
+      <bpmn:outgoing>F_CLow_LTBid</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="E_CLow" messageRef="Msg_CLow" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:intermediateThrowEvent id="LTBid" name="Bid again">
+      <bpmn:incoming>F_CLow_LTBid</bpmn:incoming>
+      <bpmn:linkEventDefinition id="E_LTBid" name="Bid again" />
+    </bpmn:intermediateThrowEvent>
+    <bpmn:intermediateCatchEvent id="CAcc" name="Bid accepted">
+      <bpmn:incoming>F_GT3_5_CAcc</bpmn:incoming>
+      <bpmn:outgoing>F_CAcc_NLead</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="E_CAcc" messageRef="Msg_CAcc" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:endEvent id="NLead" name="Buyer leads">
+      <bpmn:incoming>F_CAcc_NLead</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:eventBasedGateway id="Listen" name="Next event in&#10;the room">
+      <bpmn:incoming>F_InRoom_Listen</bpmn:incoming>
+      <bpmn:outgoing>F_Listen_CPrice</bpmn:outgoing>
+      <bpmn:outgoing>F_Listen_CStat</bpmn:outgoing>
+    </bpmn:eventBasedGateway>
+    <bpmn:intermediateCatchEvent id="CPrice" name="A bid arrives">
+      <bpmn:incoming>F_Listen_CPrice</bpmn:incoming>
+      <bpmn:outgoing>F_CPrice_T3_8</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="E_CPrice" messageRef="Msg_CPrice" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:serviceTask id="T3_8" name="3.8 Show price and outbid notice">
+      <bpmn:incoming>F_CPrice_T3_8</bpmn:incoming>
+      <bpmn:outgoing>F_T3_8_LTRoom</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:intermediateThrowEvent id="LTRoom" name="Room">
+      <bpmn:incoming>F_T3_8_LTRoom</bpmn:incoming>
+      <bpmn:linkEventDefinition id="E_LTRoom" name="Room" />
+    </bpmn:intermediateThrowEvent>
+    <bpmn:intermediateCatchEvent id="CStat" name="The auction closes">
+      <bpmn:incoming>F_Listen_CStat</bpmn:incoming>
+      <bpmn:outgoing>F_CStat_End2</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="E_CStat" messageRef="Msg_CStat" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:endEvent id="End2" name="Go to sheet 3">
+      <bpmn:incoming>F_CStat_End2</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="F_Start_T3_1" sourceRef="Start" targetRef="T3_1" />
+    <bpmn:sequenceFlow id="F_T3_1_T3_2" sourceRef="T3_1" targetRef="T3_2" />
+    <bpmn:sequenceFlow id="F_T3_2_OKT3_2" sourceRef="T3_2" targetRef="OKT3_2" />
+    <bpmn:sequenceFlow id="F_OKT3_2_Enter" sourceRef="OKT3_2" targetRef="Enter" />
+    <bpmn:sequenceFlow id="F_Enter_InRoom" sourceRef="Enter" targetRef="InRoom" />
+    <bpmn:sequenceFlow id="F_LCRoom_Enter" sourceRef="LCRoom" targetRef="Enter" />
+    <bpmn:sequenceFlow id="F_InRoom_T3_4" sourceRef="InRoom" targetRef="T3_4" />
+    <bpmn:sequenceFlow id="F_LCBid_T3_4" sourceRef="LCBid" targetRef="T3_4" />
+    <bpmn:sequenceFlow id="F_T3_4_T3_5" sourceRef="T3_4" targetRef="T3_5" />
+    <bpmn:sequenceFlow id="F_T3_5_GT3_5" sourceRef="T3_5" targetRef="GT3_5" />
+    <bpmn:sequenceFlow id="F_GT3_5_CRep" sourceRef="GT3_5" targetRef="CRep" />
+    <bpmn:sequenceFlow id="F_CRep_NRep" sourceRef="CRep" targetRef="NRep" />
+    <bpmn:sequenceFlow id="F_GT3_5_CClo" sourceRef="GT3_5" targetRef="CClo" />
+    <bpmn:sequenceFlow id="F_CClo_NClo" sourceRef="CClo" targetRef="NClo" />
+    <bpmn:sequenceFlow id="F_GT3_5_CSel" sourceRef="GT3_5" targetRef="CSel" />
+    <bpmn:sequenceFlow id="F_CSel_NSel" sourceRef="CSel" targetRef="NSel" />
+    <bpmn:sequenceFlow id="F_GT3_5_CLow" sourceRef="GT3_5" targetRef="CLow" />
+    <bpmn:sequenceFlow id="F_CLow_LTBid" sourceRef="CLow" targetRef="LTBid" />
+    <bpmn:sequenceFlow id="F_GT3_5_CAcc" sourceRef="GT3_5" targetRef="CAcc" />
+    <bpmn:sequenceFlow id="F_CAcc_NLead" sourceRef="CAcc" targetRef="NLead" />
+    <bpmn:sequenceFlow id="F_InRoom_Listen" sourceRef="InRoom" targetRef="Listen" />
+    <bpmn:sequenceFlow id="F_Listen_CPrice" sourceRef="Listen" targetRef="CPrice" />
+    <bpmn:sequenceFlow id="F_CPrice_T3_8" sourceRef="CPrice" targetRef="T3_8" />
+    <bpmn:sequenceFlow id="F_T3_8_LTRoom" sourceRef="T3_8" targetRef="LTRoom" />
+    <bpmn:sequenceFlow id="F_Listen_CStat" sourceRef="Listen" targetRef="CStat" />
+    <bpmn:sequenceFlow id="F_CStat_End2" sourceRef="CStat" targetRef="End2" />
+  </bpmn:process>
+  <bpmn:process id="Proc_Api" name="Live Auctions API" isExecutable="false">
+    <bpmn:startEvent id="S_room" name="Room request">
+      <bpmn:outgoing>F_S_room_T3_3</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="E_S_room" messageRef="Msg_S_room" />
+    </bpmn:startEvent>
+    <bpmn:serviceTask id="T3_3" name="3.3 Read auction and bids">
+      <bpmn:incoming>F_S_room_T3_3</bpmn:incoming>
+      <bpmn:outgoing>F_T3_3_E_room</bpmn:outgoing>
+      <bpmn:property id="P_T3_3_DB_r" name="__targetRef_placeholder" />
+      <bpmn:dataInputAssociation id="D_T3_3_DB_r"><bpmn:sourceRef>DB_r</bpmn:sourceRef><bpmn:targetRef>P_T3_3_DB_r</bpmn:targetRef></bpmn:dataInputAssociation>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="E_room" name="Data sent">
+      <bpmn:incoming>F_T3_3_E_room</bpmn:incoming>
+      <bpmn:messageEventDefinition id="E_E_room" messageRef="Msg_E_room" />
+    </bpmn:endEvent>
+    <bpmn:dataStoreReference id="DB_r" name="auctions, items, bids" />
+    <bpmn:startEvent id="S_bid" name="Bid received">
+      <bpmn:outgoing>F_S_bid_T3_6</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="E_S_bid" messageRef="Msg_S_bid" />
+    </bpmn:startEvent>
+    <bpmn:serviceTask id="T3_6" name="3.6 Lock the auction">
+      <bpmn:incoming>F_S_bid_T3_6</bpmn:incoming>
+      <bpmn:outgoing>F_T3_6_XRep</bpmn:outgoing>
+      <bpmn:property id="P_T3_6_DB_l" name="__targetRef_placeholder" />
+      <bpmn:dataInputAssociation id="D_T3_6_DB_l"><bpmn:sourceRef>DB_l</bpmn:sourceRef><bpmn:targetRef>P_T3_6_DB_l</bpmn:targetRef></bpmn:dataInputAssociation>
+    </bpmn:serviceTask>
+    <bpmn:dataStoreReference id="DB_l" name="auctions, bids" />
+    <bpmn:exclusiveGateway id="XRep" name="Same key&#10;used before?">
+      <bpmn:incoming>F_T3_6_XRep</bpmn:incoming>
+      <bpmn:outgoing>F_XRep_RRep</bpmn:outgoing>
+      <bpmn:outgoing>F_XRep_XClo</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:endEvent id="RRep" name="First bid sent">
+      <bpmn:incoming>F_XRep_RRep</bpmn:incoming>
+      <bpmn:messageEventDefinition id="E_RRep" messageRef="Msg_RRep" />
+    </bpmn:endEvent>
+    <bpmn:exclusiveGateway id="XClo" name="Still open?">
+      <bpmn:incoming>F_XRep_XClo</bpmn:incoming>
+      <bpmn:outgoing>F_XClo_RClo</bpmn:outgoing>
+      <bpmn:outgoing>F_XClo_XSel</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:endEvent id="RClo" name="Refused, closed">
+      <bpmn:incoming>F_XClo_RClo</bpmn:incoming>
+      <bpmn:messageEventDefinition id="E_RClo" messageRef="Msg_RClo" />
+    </bpmn:endEvent>
+    <bpmn:exclusiveGateway id="XSel" name="Bidder is&#10;the seller?">
+      <bpmn:incoming>F_XClo_XSel</bpmn:incoming>
+      <bpmn:outgoing>F_XSel_RSel</bpmn:outgoing>
+      <bpmn:outgoing>F_XSel_XLow</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:endEvent id="RSel" name="Refused, seller">
+      <bpmn:incoming>F_XSel_RSel</bpmn:incoming>
+      <bpmn:messageEventDefinition id="E_RSel" messageRef="Msg_RSel" />
+    </bpmn:endEvent>
+    <bpmn:exclusiveGateway id="XLow" name="At least the&#10;minimum?">
+      <bpmn:incoming>F_XSel_XLow</bpmn:incoming>
+      <bpmn:outgoing>F_XLow_RLow</bpmn:outgoing>
+      <bpmn:outgoing>F_XLow_T3_7</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:endEvent id="RLow" name="Refused, too low">
+      <bpmn:incoming>F_XLow_RLow</bpmn:incoming>
+      <bpmn:messageEventDefinition id="E_RLow" messageRef="Msg_RLow" />
+    </bpmn:endEvent>
+    <bpmn:serviceTask id="T3_7" name="3.7 Save the bid and the new price">
+      <bpmn:incoming>F_XLow_T3_7</bpmn:incoming>
+      <bpmn:outgoing>F_T3_7_Both</bpmn:outgoing>
+      <bpmn:dataOutputAssociation id="D_T3_7_DB_b"><bpmn:targetRef>DB_b</bpmn:targetRef></bpmn:dataOutputAssociation>
+    </bpmn:serviceTask>
+    <bpmn:dataStoreReference id="DB_b" name="bids, auctions" />
+    <bpmn:parallelGateway id="Both" name="">
+      <bpmn:incoming>F_T3_7_Both</bpmn:incoming>
+      <bpmn:outgoing>F_Both_E_bid</bpmn:outgoing>
+      <bpmn:outgoing>F_Both_E_pub</bpmn:outgoing>
+    </bpmn:parallelGateway>
+    <bpmn:endEvent id="E_bid" name="Bid confirmed">
+      <bpmn:incoming>F_Both_E_bid</bpmn:incoming>
+      <bpmn:messageEventDefinition id="E_E_bid" messageRef="Msg_E_bid" />
+    </bpmn:endEvent>
+    <bpmn:endEvent id="E_pub" name="Everyone in the&#10;room is told">
+      <bpmn:incoming>F_Both_E_pub</bpmn:incoming>
+      <bpmn:messageEventDefinition id="E_E_pub" messageRef="Msg_E_pub" />
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="F_S_room_T3_3" sourceRef="S_room" targetRef="T3_3" />
+    <bpmn:sequenceFlow id="F_T3_3_E_room" sourceRef="T3_3" targetRef="E_room" />
+    <bpmn:sequenceFlow id="F_S_bid_T3_6" sourceRef="S_bid" targetRef="T3_6" />
+    <bpmn:sequenceFlow id="F_T3_6_XRep" sourceRef="T3_6" targetRef="XRep" />
+    <bpmn:sequenceFlow id="F_XRep_RRep" name="Yes" sourceRef="XRep" targetRef="RRep" />
+    <bpmn:sequenceFlow id="F_XRep_XClo" name="No" sourceRef="XRep" targetRef="XClo" />
+    <bpmn:sequenceFlow id="F_XClo_RClo" name="No" sourceRef="XClo" targetRef="RClo" />
+    <bpmn:sequenceFlow id="F_XClo_XSel" name="Yes" sourceRef="XClo" targetRef="XSel" />
+    <bpmn:sequenceFlow id="F_XSel_RSel" name="Yes" sourceRef="XSel" targetRef="RSel" />
+    <bpmn:sequenceFlow id="F_XSel_XLow" name="No" sourceRef="XSel" targetRef="XLow" />
+    <bpmn:sequenceFlow id="F_XLow_RLow" name="No" sourceRef="XLow" targetRef="RLow" />
+    <bpmn:sequenceFlow id="F_XLow_T3_7" name="Yes" sourceRef="XLow" targetRef="T3_7" />
+    <bpmn:sequenceFlow id="F_T3_7_Both" sourceRef="T3_7" targetRef="Both" />
+    <bpmn:sequenceFlow id="F_Both_E_bid" sourceRef="Both" targetRef="E_bid" />
+    <bpmn:sequenceFlow id="F_Both_E_pub" sourceRef="Both" targetRef="E_pub" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="Diagram_2-bidding" name="GPW-235 sheet 2: room and bids"><bpmndi:BPMNPlane id="Plane_2-bidding" bpmnElement="Collab_2-bidding">
+    <bpmndi:BPMNShape id="Client_di" bpmnElement="Client" isHorizontal="true"><dc:Bounds x="160" y="130" width="2530" height="565" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="LaneBuyer_di" bpmnElement="LaneBuyer" isHorizontal="true"><dc:Bounds x="190" y="130" width="2500" height="270" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="LaneWeb_di" bpmnElement="LaneWeb" isHorizontal="true"><dc:Bounds x="190" y="400" width="2500" height="295" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="Api_di" bpmnElement="Api" isHorizontal="true"><dc:Bounds x="160" y="805" width="2530" height="440" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="Start_di" bpmnElement="Start" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="244" y="237" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="207" y="278" width="110" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="T3_1_di" bpmnElement="T3_1" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="303" y="215" width="110" height="80" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="T3_2_di" bpmnElement="T3_2" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="385" y="450" width="110" height="80" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="OKT3_2_di" bpmnElement="OKT3_2" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="647" y="597" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="670" y="636" width="70" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="S_room_di" bpmnElement="S_room" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="422" y="982" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="385" y="1023" width="110" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="T3_3_di" bpmnElement="T3_3" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="500" y="960" width="110" height="80" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="E_room_di" bpmnElement="E_room" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="647" y="982" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="610" y="1023" width="110" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="DB_r_di" bpmnElement="DB_r" bioc:stroke="#1F2A44" bioc:fill="#FFFFFF" color:border-color="#1F2A44" color:background-color="#FFFFFF"><dc:Bounds x="530" y="1125" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="500" y="1180" width="110" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="Enter_di" bpmnElement="Enter" isMarkerVisible="true" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="730" y="230" width="50" height="50" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="InRoom_di" bpmnElement="InRoom" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="805" y="230" width="50" height="50" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="LCRoom_di" bpmnElement="LCRoom" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="737" y="327" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="777" y="338" width="40" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="T3_4_di" bpmnElement="T3_4" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="877" y="215" width="110" height="80" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="LCBid_di" bpmnElement="LCBid" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="914" y="335" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="950" y="346" width="60" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="T3_5_di" bpmnElement="T3_5" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="960" y="450" width="110" height="80" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="GT3_5_di" bpmnElement="GT3_5" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="1095" y="465" width="50" height="50" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="S_bid_di" bpmnElement="S_bid" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="997" y="982" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="960" y="1023" width="110" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="T3_6_di" bpmnElement="T3_6" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="1065" y="960" width="110" height="80" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="DB_l_di" bpmnElement="DB_l" bioc:stroke="#1F2A44" bioc:fill="#FFFFFF" color:border-color="#1F2A44" color:background-color="#FFFFFF"><dc:Bounds x="1095" y="1125" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="1065" y="1180" width="110" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="XRep_di" bpmnElement="XRep" isMarkerVisible="true" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="1215" y="975" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="1185" y="1030" width="110" height="28" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="RRep_di" bpmnElement="RRep" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="1222" y="852" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1260" y="856" width="55" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="CRep_di" bpmnElement="CRep" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="1222" y="597" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1245" y="636" width="92" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="NRep_di" bpmnElement="NRep" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="1302" y="597" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1272" y="579" width="96" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="XClo_di" bpmnElement="XClo" isMarkerVisible="true" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="1375" y="975" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="1345" y="1030" width="110" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="RClo_di" bpmnElement="RClo" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="1382" y="852" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1420" y="856" width="55" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="CClo_di" bpmnElement="CClo" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="1382" y="597" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1405" y="636" width="92" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="NClo_di" bpmnElement="NClo" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="1462" y="597" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1432" y="579" width="96" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="XSel_di" bpmnElement="XSel" isMarkerVisible="true" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="1535" y="975" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="1505" y="1030" width="110" height="28" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="RSel_di" bpmnElement="RSel" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="1542" y="852" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1580" y="856" width="55" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="CSel_di" bpmnElement="CSel" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="1542" y="597" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1565" y="636" width="92" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="NSel_di" bpmnElement="NSel" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="1622" y="597" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1592" y="579" width="96" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="XLow_di" bpmnElement="XLow" isMarkerVisible="true" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="1715" y="975" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="1685" y="1030" width="110" height="28" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="RLow_di" bpmnElement="RLow" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="1722" y="852" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1760" y="856" width="55" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="CLow_di" bpmnElement="CLow" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="1722" y="597" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1745" y="636" width="92" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="LTBid_di" bpmnElement="LTBid" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="1802" y="597" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1785" y="579" width="70" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="T3_7_di" bpmnElement="T3_7" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="1815" y="960" width="110" height="80" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="DB_b_di" bpmnElement="DB_b" bioc:stroke="#1F2A44" bioc:fill="#FFFFFF" color:border-color="#1F2A44" color:background-color="#FFFFFF"><dc:Bounds x="1845" y="1125" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="1815" y="1180" width="110" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="Both_di" bpmnElement="Both" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="1965" y="975" width="50" height="50" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="E_bid_di" bpmnElement="E_bid" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="1972" y="852" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="2010" y="856" width="60" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="CAcc_di" bpmnElement="CAcc" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="1972" y="597" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1995" y="636" width="80" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="NLead_di" bpmnElement="NLead" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="2052" y="597" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="2030" y="579" width="80" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="E_pub_di" bpmnElement="E_pub" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="2222" y="982" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="2185" y="1023" width="110" height="28" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="Listen_di" bpmnElement="Listen" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="2125" y="465" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="2095" y="520" width="90" height="28" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="CPrice_di" bpmnElement="CPrice" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="2222" y="597" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="2245" y="636" width="72" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="T3_8_di" bpmnElement="T3_8" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="2320" y="575" width="110" height="80" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="LTRoom_di" bpmnElement="LTRoom" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="2452" y="597" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="2415" y="638" width="110" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="CStat_di" bpmnElement="CStat" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="2532" y="597" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="2505" y="636" width="90" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="End2_di" bpmnElement="End2" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="2612" y="597" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="2592" y="579" width="80" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="Title_di" bpmnElement="Title" bioc:stroke="#1F2A44" bioc:fill="#FFFFFF" color:border-color="#1F2A44" color:background-color="#FFFFFF"><dc:Bounds x="160" y="30" width="620" height="44" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="LegendDone_di" bpmnElement="LegendDone" bioc:stroke="#2E7D4F" bioc:fill="#E8F5EC" color:border-color="#2E7D4F" color:background-color="#E8F5EC"><dc:Bounds x="820" y="30" width="170" height="24" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="LegendPart_di" bpmnElement="LegendPart" bioc:stroke="#A86A00" bioc:fill="#FFF1CF" color:border-color="#A86A00" color:background-color="#FFF1CF"><dc:Bounds x="1010" y="30" width="170" height="24" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="LegendTodo_di" bpmnElement="LegendTodo" bioc:stroke="#5B6472" bioc:fill="#E6E9EE" color:border-color="#5B6472" color:background-color="#E6E9EE"><dc:Bounds x="1200" y="30" width="170" height="24" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNEdge id="F_Start_T3_1_di" bpmnElement="F_Start_T3_1"><di:waypoint x="280" y="255" /><di:waypoint x="303" y="255" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_T3_1_T3_2_di" bpmnElement="F_T3_1_T3_2"><di:waypoint x="413" y="255" /><di:waypoint x="440" y="255" /><di:waypoint x="440" y="450" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_T3_2_OKT3_2_di" bpmnElement="F_T3_2_OKT3_2"><di:waypoint x="495" y="490" /><di:waypoint x="665" y="490" /><di:waypoint x="665" y="597" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_S_room_T3_3_di" bpmnElement="F_S_room_T3_3"><di:waypoint x="458" y="1000" /><di:waypoint x="500" y="1000" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_T3_3_E_room_di" bpmnElement="F_T3_3_E_room"><di:waypoint x="610" y="1000" /><di:waypoint x="647" y="1000" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_OKT3_2_Enter_di" bpmnElement="F_OKT3_2_Enter"><di:waypoint x="683" y="615" /><di:waypoint x="706" y="615" /><di:waypoint x="706" y="255" /><di:waypoint x="730" y="255" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_Enter_InRoom_di" bpmnElement="F_Enter_InRoom"><di:waypoint x="780" y="255" /><di:waypoint x="805" y="255" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_LCRoom_Enter_di" bpmnElement="F_LCRoom_Enter"><di:waypoint x="755" y="327" /><di:waypoint x="755" y="280" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_InRoom_T3_4_di" bpmnElement="F_InRoom_T3_4"><di:waypoint x="855" y="255" /><di:waypoint x="877" y="255" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_LCBid_T3_4_di" bpmnElement="F_LCBid_T3_4"><di:waypoint x="932" y="335" /><di:waypoint x="932" y="295" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_T3_4_T3_5_di" bpmnElement="F_T3_4_T3_5"><di:waypoint x="987" y="255" /><di:waypoint x="1015" y="255" /><di:waypoint x="1015" y="450" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_T3_5_GT3_5_di" bpmnElement="F_T3_5_GT3_5"><di:waypoint x="1070" y="490" /><di:waypoint x="1095" y="490" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_S_bid_T3_6_di" bpmnElement="F_S_bid_T3_6"><di:waypoint x="1033" y="1000" /><di:waypoint x="1065" y="1000" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_T3_6_XRep_di" bpmnElement="F_T3_6_XRep"><di:waypoint x="1175" y="1000" /><di:waypoint x="1215" y="1000" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_XRep_RRep_di" bpmnElement="F_XRep_RRep"><di:waypoint x="1240" y="975" /><di:waypoint x="1240" y="888" /><bpmndi:BPMNLabel><dc:Bounds x="1245" y="957" width="26" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_GT3_5_CRep_di" bpmnElement="F_GT3_5_CRep"><di:waypoint x="1145" y="490" /><di:waypoint x="1240" y="490" /><di:waypoint x="1240" y="597" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_CRep_NRep_di" bpmnElement="F_CRep_NRep"><di:waypoint x="1258" y="615" /><di:waypoint x="1302" y="615" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_XRep_XClo_di" bpmnElement="F_XRep_XClo"><di:waypoint x="1265" y="1000" /><di:waypoint x="1375" y="1000" /><bpmndi:BPMNLabel><dc:Bounds x="1269" y="982" width="26" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_XClo_RClo_di" bpmnElement="F_XClo_RClo"><di:waypoint x="1400" y="975" /><di:waypoint x="1400" y="888" /><bpmndi:BPMNLabel><dc:Bounds x="1405" y="957" width="26" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_GT3_5_CClo_di" bpmnElement="F_GT3_5_CClo"><di:waypoint x="1145" y="490" /><di:waypoint x="1400" y="490" /><di:waypoint x="1400" y="597" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_CClo_NClo_di" bpmnElement="F_CClo_NClo"><di:waypoint x="1418" y="615" /><di:waypoint x="1462" y="615" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_XClo_XSel_di" bpmnElement="F_XClo_XSel"><di:waypoint x="1425" y="1000" /><di:waypoint x="1535" y="1000" /><bpmndi:BPMNLabel><dc:Bounds x="1429" y="982" width="26" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_XSel_RSel_di" bpmnElement="F_XSel_RSel"><di:waypoint x="1560" y="975" /><di:waypoint x="1560" y="888" /><bpmndi:BPMNLabel><dc:Bounds x="1565" y="957" width="26" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_GT3_5_CSel_di" bpmnElement="F_GT3_5_CSel"><di:waypoint x="1145" y="490" /><di:waypoint x="1560" y="490" /><di:waypoint x="1560" y="597" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_CSel_NSel_di" bpmnElement="F_CSel_NSel"><di:waypoint x="1578" y="615" /><di:waypoint x="1622" y="615" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_XSel_XLow_di" bpmnElement="F_XSel_XLow"><di:waypoint x="1585" y="1000" /><di:waypoint x="1715" y="1000" /><bpmndi:BPMNLabel><dc:Bounds x="1589" y="982" width="26" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_XLow_RLow_di" bpmnElement="F_XLow_RLow"><di:waypoint x="1740" y="975" /><di:waypoint x="1740" y="888" /><bpmndi:BPMNLabel><dc:Bounds x="1745" y="957" width="26" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_GT3_5_CLow_di" bpmnElement="F_GT3_5_CLow"><di:waypoint x="1145" y="490" /><di:waypoint x="1740" y="490" /><di:waypoint x="1740" y="597" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_CLow_LTBid_di" bpmnElement="F_CLow_LTBid"><di:waypoint x="1758" y="615" /><di:waypoint x="1802" y="615" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_XLow_T3_7_di" bpmnElement="F_XLow_T3_7"><di:waypoint x="1765" y="1000" /><di:waypoint x="1815" y="1000" /><bpmndi:BPMNLabel><dc:Bounds x="1769" y="982" width="26" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_T3_7_Both_di" bpmnElement="F_T3_7_Both"><di:waypoint x="1925" y="1000" /><di:waypoint x="1965" y="1000" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_Both_E_bid_di" bpmnElement="F_Both_E_bid"><di:waypoint x="1990" y="975" /><di:waypoint x="1990" y="888" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_GT3_5_CAcc_di" bpmnElement="F_GT3_5_CAcc"><di:waypoint x="1145" y="490" /><di:waypoint x="1990" y="490" /><di:waypoint x="1990" y="597" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_CAcc_NLead_di" bpmnElement="F_CAcc_NLead"><di:waypoint x="2008" y="615" /><di:waypoint x="2052" y="615" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_Both_E_pub_di" bpmnElement="F_Both_E_pub"><di:waypoint x="2015" y="1000" /><di:waypoint x="2222" y="1000" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_InRoom_Listen_di" bpmnElement="F_InRoom_Listen"><di:waypoint x="830" y="230" /><di:waypoint x="830" y="155" /><di:waypoint x="2150" y="155" /><di:waypoint x="2150" y="465" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_Listen_CPrice_di" bpmnElement="F_Listen_CPrice"><di:waypoint x="2175" y="490" /><di:waypoint x="2240" y="490" /><di:waypoint x="2240" y="597" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_CPrice_T3_8_di" bpmnElement="F_CPrice_T3_8"><di:waypoint x="2258" y="615" /><di:waypoint x="2320" y="615" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_T3_8_LTRoom_di" bpmnElement="F_T3_8_LTRoom"><di:waypoint x="2430" y="615" /><di:waypoint x="2452" y="615" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_Listen_CStat_di" bpmnElement="F_Listen_CStat"><di:waypoint x="2175" y="490" /><di:waypoint x="2550" y="490" /><di:waypoint x="2550" y="597" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_CStat_End2_di" bpmnElement="F_CStat_End2"><di:waypoint x="2568" y="615" /><di:waypoint x="2612" y="615" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="M_T3_2_S_room_di" bpmnElement="M_T3_2_S_room"><di:waypoint x="440" y="530" /><di:waypoint x="440" y="982" /><bpmndi:BPMNLabel><dc:Bounds x="446" y="715" width="200" height="42" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="M_E_room_OKT3_2_di" bpmnElement="M_E_room_OKT3_2"><di:waypoint x="665" y="982" /><di:waypoint x="665" y="633" /><bpmndi:BPMNLabel><dc:Bounds x="671" y="755" width="104.4" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="M_T3_5_S_bid_di" bpmnElement="M_T3_5_S_bid"><di:waypoint x="1015" y="530" /><di:waypoint x="1015" y="982" /><bpmndi:BPMNLabel><dc:Bounds x="1021" y="715" width="175" height="28" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="M_RRep_CRep_di" bpmnElement="M_RRep_CRep"><di:waypoint x="1240" y="852" /><di:waypoint x="1240" y="633" /><bpmndi:BPMNLabel><dc:Bounds x="1246" y="737" width="74.9" height="28" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="M_RClo_CClo_di" bpmnElement="M_RClo_CClo"><di:waypoint x="1400" y="852" /><di:waypoint x="1400" y="633" /><bpmndi:BPMNLabel><dc:Bounds x="1406" y="737" width="124.8" height="28" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="M_RSel_CSel_di" bpmnElement="M_RSel_CSel"><di:waypoint x="1560" y="852" /><di:waypoint x="1560" y="633" /><bpmndi:BPMNLabel><dc:Bounds x="1566" y="737" width="140" height="28" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="M_RLow_CLow_di" bpmnElement="M_RLow_CLow"><di:waypoint x="1740" y="852" /><di:waypoint x="1740" y="633" /><bpmndi:BPMNLabel><dc:Bounds x="1746" y="737" width="123.8" height="28" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="M_E_bid_CAcc_di" bpmnElement="M_E_bid_CAcc"><di:waypoint x="1990" y="852" /><di:waypoint x="1990" y="633" /><bpmndi:BPMNLabel><dc:Bounds x="1996" y="751" width="98.5" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="M_E_pub_CPrice_di" bpmnElement="M_E_pub_CPrice"><di:waypoint x="2240" y="982" /><di:waypoint x="2240" y="633" /><bpmndi:BPMNLabel><dc:Bounds x="2246" y="737" width="200" height="28" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="D_T3_3_DB_r_di" bpmnElement="D_T3_3_DB_r"><di:waypoint x="555" y="1125" /><di:waypoint x="555" y="1040" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="D_T3_6_DB_l_di" bpmnElement="D_T3_6_DB_l"><di:waypoint x="1120" y="1125" /><di:waypoint x="1120" y="1040" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="D_T3_7_DB_b_di" bpmnElement="D_T3_7_DB_b"><di:waypoint x="1870" y="1040" /><di:waypoint x="1870" y="1125" /></bpmndi:BPMNEdge>
+  </bpmndi:BPMNPlane></bpmndi:BPMNDiagram>
+</bpmn:definitions>

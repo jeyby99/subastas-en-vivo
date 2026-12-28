@@ -63,3 +63,25 @@ if (!placement.replayed()) {
 ## Evidence
 
 GPW-95 (PR #62), GPW-96 (PRs #49 and #62), GPW-97 (PR #65) and GPW-98 (PR #66) follow this layout; 66 API tests pass.
+
+## Automated check (GPW-228)
+
+Since GPW-228, `apps/api/src/test/java/com/liveauctions/api/HexagonalArchitectureTest.java` (ArchUnit) checks these rules on every build, so the review rule above no longer depends on a reviewer noticing:
+
+1. Classes in `domain` depend only on Java and on other `domain` classes.
+2. Classes in `application` depend only on Java, the domain and the application layer (services and ports).
+3. The adapters of one module do not use the adapters of another module.
+4. Inbound adapters (`adapter.in`) do not use outbound adapters (`adapter.out`), and the other way round.
+5. Controllers (`adapter.in.web`) call input ports only: never a service class or an output port.
+6. Services are created only by the configuration class of their module (`<module>.adapter`).
+7. `shared` does not depend on the use cases or the adapters of any module.
+
+**Allowed exceptions**, all through ports and checked against the code of 2026-12-22:
+
+- `payment.adapter.in.auction.ChargeWinnerOnClose` implements the auction output port `WinnerPayments`: closing an auction asks for a charge without knowing Stripe.
+- `payment.adapter.out.realtime.AuctionStatusNotifier` uses the auction input port `GetAuctionUseCase` and output port `AuctionEvents`, so a payment result goes out with the same status event as a closing.
+- The payment services use the auction output port `Transactions`, the one transaction helper of the API.
+- `auction.domain.Auction` uses `payment.domain.PaymentStatus`, because an auction shows the status of its payment.
+- `shared.web.ApiExceptionHandler` knows the domain exceptions of the auction and user modules, to turn them into the error shape of the contract.
+
+The ports and adapters of each module, as built, are drawn in [`hexagonal-ports.md`](../hexagonal-ports.md).

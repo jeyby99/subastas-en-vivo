@@ -69,3 +69,18 @@ Note on the Postman evidence: the 57-of-57 run attached to GPW-164 was made agai
 ## Decisions at the review
 
 To be filled in at the review: the final result of each story, who confirmed it in QA, and any change to the proposals above.
+
+## Final result after the QA release checklist
+
+Checked by Steven (Product Owner of Sprint 3) on 2026-12-17 in QA, version `v1.1.0-qa.371` (`test` @ `1d3dfd3`), during the release checklist of GPW-175. The full evidence is in [docs/release/2026-12-17-qa.md](../release/2026-12-17-qa.md). Acceptances that need the instructor's approval of the pull request `test` → `main` stay pending until that approval exists.
+
+| Story | Final result | Evidence in QA |
+|---|---|---|
+| GPW-59 US-01 Delivery pipeline | **Met (4 of 4)**; AC5 pending the instructor's approval of `test` → `main` | AC2 is on: `dev` requires one approval, and pull requests without it are blocked. The CI/CD run of `1d3dfd3` is green and deployed QA. |
+| GPW-60 US-02 Create an account | **Met** | Two new accounts were created from the QA web app and got BUYER and SELLER. |
+| GPW-62 US-04 Validate the token on every request | **Met** | AC2: a token with `exp` in the past answers `401 UNAUTHORIZED`. |
+| GPW-72 US-14 Place a bid | **Met** | AC1: the form shows "Enviando tu puja…" until the server confirms the bid, about 170 ms later. The 1-second and 2-click targets stay unmeasured. |
+| GPW-81 US-23 Automatic closing | **Met** | AC1: auctions created from Postman, with no web client, were closed by the server at their closing time. |
+| GPW-82 US-24 Single winner | **Met** | Auction "QA 371 checklist camera" closed with one winner and its final price. |
+| GPW-83 US-25 Closed status and final price | **Met** | AC1: an open room changed to closed and then sold without reloading. The case with two rooms is covered by Playwright in CI. |
+| GPW-84 US-26 Automatic charge | **Partial (4 of 5)** | QA has the Stripe test keys: the winner was charged and the auction ended `SOLD` with payment `SUCCEEDED`. AC4 (declined-charge process) stays out, as agreed. |

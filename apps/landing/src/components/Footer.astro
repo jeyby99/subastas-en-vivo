@@ -1,0 +1,55 @@
+---
+import { APP_URL, REPOSITORY_URL } from '../lib/links';
+---
+
+<footer>
+  <div class="wrap">
+    <p>
+      <strong>Live Auctions</strong><br />
+      Final project of Group 2, Web Programming<br />
+      Universidad Central del Ecuador, 2026
+    </p>
+    <nav aria-label="Project links">
+      <a href={APP_URL}>Open the app</a>
+      <a href={REPOSITORY_URL}>Source code on GitHub</a>
+      <a href={`${REPOSITORY_URL}/issues`}>Contact the team on GitHub</a>
+    </nav>
+    <p class="note">Academic project: payments run in Stripe test mode and no real money is charged. Item photos from Unsplash.</p>
+  </div>
+</footer>
+
+<style>
+  footer {
+    --focus: var(--gold);
+    background: var(--navy);
+    color: var(--on-navy-muted);
+    padding-block: 40px;
+    font-size: 0.95rem;
+  }
+
+  .wrap {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 24px 48px;
+  }
+
+  p {
+    margin: 0;
+  }
+
+  strong {
+    color: var(--on-navy);
+  }
+
+  nav {
+    display: grid;
+    gap: 8px;
+  }
+
+  .note {
+    flex-basis: 100%;
+    padding-top: 20px;
+    border-top: 1px solid var(--navy-light);
+  }
+</style>

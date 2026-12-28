@@ -1,0 +1,135 @@
+asyncapi: 3.0.0
+info:
+  title: Live Auctions realtime events
+  version: 1.1.0
+  description: |
+    Realtime contract of `apps/api` (GPW-225). OpenAPI cannot model STOMP, so the WebSocket part of the API
+    is described here; the REST part is [`openapi.yaml`](openapi.yaml), and the payloads are its schemas
+    `PriceEvent`, `BidEvent` and `StatusEvent`.
+
+    **How a client uses it.** Open a WebSocket to `/ws` on the same address as the API, send a STOMP
+    `CONNECT` (no token: the events are public, like `GET /api/auctions/{id}`) and `SUBSCRIBE` to the
+    topics of the auction on screen. The server is the only publisher: a client `SEND` is refused.
+
+    **Order and gaps.** The server publishes after the transaction commits. Every event carries the
+    auction `version`; the client ignores an event older than the version it shows. After a reconnect it
+    reloads `GET /api/auctions/{id}` and `GET /api/auctions/{id}/bids`, because events sent while it was
+    away are not replayed.
+
+    `RealtimeContractTest` fails if the topics or the fields of an event change in the code and not here.
+servers:
+  local:
+    host: localhost:8081
+    pathname: /ws
+    protocol: stomp
+    description: Local stack. QA and PROD use `/ws` on their own address, behind the same Nginx as `/api`.
+channels:
+  price:
+    address: /topic/auctions/{auctionId}/price
+    description: The new price after each accepted bid.
+    parameters:
+      auctionId:
+        description: Auction id, as in `GET /api/auctions/{id}`.
+    messages:
+      priceEvent:
+        $ref: '#/components/messages/priceEvent'
+  bids:
+    address: /topic/auctions/{auctionId}/bids
+    description: Each accepted bid, sent right after its price event.
+    parameters:
+      auctionId:
+        description: Auction id, as in `GET /api/auctions/{id}`.
+    messages:
+      bidEvent:
+        $ref: '#/components/messages/bidEvent'
+  status:
+    address: /topic/auctions/{auctionId}/status
+    description: The close of the auction (GPW-130) and each payment result of its winner (GPW-133).
+    parameters:
+      auctionId:
+        description: Auction id, as in `GET /api/auctions/{id}`.
+    messages:
+      statusEvent:
+        $ref: '#/components/messages/statusEvent'
+operations:
+  receivePrice:
+    action: receive
+    channel:
+      $ref: '#/channels/price'
+  receiveBids:
+    action: receive
+    channel:
+      $ref: '#/channels/bids'
+  receiveStatus:
+    action: receive
+    channel:
+      $ref: '#/channels/status'
+components:
+  messages:
+    priceEvent:
+      contentType: application/json
+      payload:
+        schemaFormat: application/vnd.oai.openapi;version=3.0.0
+        schema:
+          $ref: 'openapi.yaml#/components/schemas/PriceEvent'
+      examples:
+        - payload:
+            type: price
+            auctionId: 2b1f6c0e-3c4a-4f7e-9d1a-6e2f8a9b0c11
+            currentPrice: 105.00
+            bidCount: 4
+            leaderId: 7d3e9a42-1b5c-4e8f-a0d6-3c9b2e1f4a77
+            version: 6
+    bidEvent:
+      contentType: application/json
+      payload:
+        schemaFormat: application/vnd.oai.openapi;version=3.0.0
+        schema:
+          $ref: 'openapi.yaml#/components/schemas/BidEvent'
+      examples:
+        - payload:
+            type: bid
+            auctionId: 2b1f6c0e-3c4a-4f7e-9d1a-6e2f8a9b0c11
+            bid:
+              id: 9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d
+              auctionId: 2b1f6c0e-3c4a-4f7e-9d1a-6e2f8a9b0c11
+              bidderId: 7d3e9a42-1b5c-4e8f-a0d6-3c9b2e1f4a77
+              bidderName: Ana M.
+              amount: 105.00
+              status: ACCEPTED
+              idempotencyKey: 3f6c2b1e-8a4d-4c1f-9b7e-2d5a6e8f0c13
+              createdAt: '2026-12-22T20:15:04Z'
+            version: 6
+    statusEvent:
+      contentType: application/json
+      payload:
+        schemaFormat: application/vnd.oai.openapi;version=3.0.0
+        schema:
+          $ref: 'openapi.yaml#/components/schemas/StatusEvent'
+      examples:
+        - name: closedWithWinner
+          payload:
+            type: status
+            auctionId: 2b1f6c0e-3c4a-4f7e-9d1a-6e2f8a9b0c11
+            status: CLOSED
+            outcome: PENDING
+            winnerBidId: 9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d
+            winner:
+              id: 7d3e9a42-1b5c-4e8f-a0d6-3c9b2e1f4a77
+              displayName: Ana M.
+            finalPrice: 105.00
+            paymentStatus: null
+            version: 7
+        - name: paid
+          payload:
+            type: status
+            auctionId: 2b1f6c0e-3c4a-4f7e-9d1a-6e2f8a9b0c11
+            status: CLOSED
+            outcome: SOLD
+            winnerBidId: 9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d
+            winner:
+              id: 7d3e9a42-1b5c-4e8f-a0d6-3c9b2e1f4a77
+              displayName: Ana M.
+            finalPrice: 105.00
+            paymentStatus: SUCCEEDED
+            version: 8

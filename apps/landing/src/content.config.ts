@@ -33,6 +33,20 @@ const technologies = defineCollection({
   }),
 });
 
+const sections = defineCollection({
+  loader: glob({ pattern: '*.md', base: './src/content/sections' }),
+  schema: z.object({ title: z.string() }),
+});
+
+const benefits = defineCollection({
+  loader: glob({ pattern: '*.md', base: './src/content/benefits' }),
+  schema: z.object({
+    title: z.string(),
+    audience: z.enum(['Buyers', 'Sellers']),
+    order: z.number().int(),
+  }),
+});
+
 const auctionFields = { title: z.string(), category: z.string(), startingPrice: z.number() };
 
 // The "API" of Jamstack: these entries come from the Live Auctions API at build time. If it does not
@@ -61,4 +75,4 @@ const sampleAuctions = defineCollection({
   schema: ({ image }) => z.object({ ...auctionFields, photo: image() }),
 });
 
-export const collections = { features, team, technologies, liveAuctions, sampleAuctions };
+export const collections = { sections, benefits, features, team, technologies, liveAuctions, sampleAuctions };

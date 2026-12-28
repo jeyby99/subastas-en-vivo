@@ -1,0 +1,116 @@
+# Ports and adapters of the API, as built
+
+Jira: GPW-228. The real input ports, services, output ports and adapters of `apps/api`, module by module, taken from the code of `dev` on 2026-12-22. The rules that keep this shape are in [ADR-0003](adr/0003-hexagonal-api.md) and are checked on every build by `HexagonalArchitectureTest`. When CQRS arrives (GPW-227, [ADR-0007](adr/0007-cqrs-read-side.md)), the auction module gets a query port, `AuctionQueries`, and this page changes with it.
+
+How to read the diagrams: on the left, the inbound adapters (who calls); in the middle, the input ports (interfaces) and the service that implements them; on the right, the output ports and the adapter that implements each one. Arrows go in the direction of the call.
+
+## Auction
+
+```mermaid
+flowchart LR
+    subgraph IN[Inbound adapters]
+        AC[AuctionController]
+        BC[BidController]
+        CS[ClosingScheduler]
+    end
+    subgraph APP[Application]
+        LA([ListAuctionsUseCase])
+        GA([GetAuctionUseCase])
+        PA([PublishAuctionUseCase])
+        PB([PlaceBidUseCase])
+        BH([BidHistoryUseCase])
+        CA([CloseAuctionUseCase])
+        AS[AuctionService]
+        BS[BiddingService]
+        CLS[ClosingService]
+    end
+    subgraph OUT[Output ports and adapters]
+        AR([AuctionRepository]) --> APA[AuctionPersistenceAdapter]
+        BR([BidRepository]) --> BPA[BidPersistenceAdapter]
+        TX([Transactions]) --> ST[SpringTransactions]
+        AE([AuctionEvents]) --> SAE[StompAuctionEvents]
+        WP([WinnerPayments]) --> CWO[ChargeWinnerOnClose, payment module]
+    end
+    AC --> LA & GA & PA
+    BC --> PB & BH
+    CS --> CA
+    LA & GA & PA -.-> AS
+    PB & BH -.-> BS
+    CA -.-> CLS
+    AS --> AR
+    BS --> AR & BR & TX & AE
+    CLS --> AR & BR & TX & AE & WP
+    APA & BPA --> DB[(PostgreSQL)]
+    SAE --> WS[/STOMP clients/]
+```
+
+## Payment
+
+```mermaid
+flowchart LR
+    subgraph IN[Inbound adapters]
+        CWO[ChargeWinnerOnClose]
+        PRS[PaymentRetryScheduler]
+        SWC[StripeWebhookController]
+    end
+    subgraph APP[Application]
+        CW([ChargeWinnerUseCase])
+        CP([ConfirmPaymentUseCase])
+        CWS[ChargeWinnerService]
+        CPS[ConfirmPaymentService]
+    end
+    subgraph OUT[Output ports and adapters]
+        PP([PaymentProvider]) --> SPP[StripePaymentProvider or DisabledPaymentProvider]
+        PAT([PaymentAttempts]) --> JPS[JdbcPaymentStore]
+        PE([ProviderEvents]) --> JPS
+        ASE([AuctionSettlement]) --> JPS
+        PN([PaymentNotifications]) --> ASN[AuctionStatusNotifier]
+        TX([Transactions, auction module]) --> ST[SpringTransactions]
+    end
+    CWO --> CW
+    PRS --> CW
+    SWC --> CP
+    CW -.-> CWS
+    CP -.-> CPS
+    CWS --> PP & PAT & TX
+    CPS --> PE & PAT & ASE & PN & TX
+    SPP --> STRIPE[/Stripe/]
+    JPS --> DB[(PostgreSQL)]
+    ASN --> AUC[auction GetAuctionUseCase and AuctionEvents]
+```
+
+## User
+
+```mermaid
+flowchart LR
+    subgraph IN[Inbound adapters]
+        AUC[AuthController]
+    end
+    subgraph APP[Application]
+        RU([RegisterUseCase])
+        LU([LoginUseCase])
+        CU([CurrentUserUseCase])
+        US[UserService]
+    end
+    subgraph OUT[Output ports and adapters]
+        UA([UserAccounts]) --> UAA[UserAccountsAdapter]
+        PH([PasswordHasher]) --> BCR[BCryptPasswordHasher]
+        TI([TokenIssuer]) --> JWT[JwtTokenIssuer]
+        LAT([LoginAttempts]) --> IML[InMemoryLoginAttempts]
+    end
+    AUC --> RU & LU & CU
+    RU & LU & CU -.-> US
+    US --> UA & PH & TI & LAT
+    UAA --> DB[(PostgreSQL)]
+```
+
+## Between modules
+
+| From | To | Through | Why it is allowed |
+|---|---|---|---|
+| Auction (`ClosingService`) | Payment | Auction's output port `WinnerPayments`, implemented by payment's `ChargeWinnerOnClose` | The auction module says "charge this winner" without knowing Stripe |
+| Payment (`AuctionStatusNotifier`) | Auction | Auction's input port `GetAuctionUseCase` and output port `AuctionEvents` | A payment result is announced with the same status event as a closing |
+| Payment (`ChargeWinnerService`, `ConfirmPaymentService`) | Auction | Auction's output port `Transactions` | One transaction helper for both modules, behind a port |
+| Auction domain | Payment domain | `PaymentStatus` | The auction shows the status of its payment |
+
+The wiring of each module (which adapter goes behind each port) is in its configuration class: `AuctionConfiguration`, `PaymentConfiguration` and `UserConfiguration`.

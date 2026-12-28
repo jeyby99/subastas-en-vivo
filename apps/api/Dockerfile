@@ -7,8 +7,10 @@ FROM eclipse-temurin:17-jdk-alpine AS build
 WORKDIR /app
 COPY .mvn .mvn
 COPY mvnw pom.xml ./
-# A Windows checkout may turn the wrapper into CRLF, which /bin/sh cannot run.
-RUN sed -i 's/\r$//' mvnw && chmod +x mvnw && ./mvnw -B -q dependency:go-offline
+COPY scripts/download-dependencies.sh scripts/
+# A Windows checkout may turn the scripts into CRLF, which /bin/sh cannot run.
+RUN sed -i 's/\r$//' mvnw scripts/download-dependencies.sh && chmod +x mvnw \
+  && sh scripts/download-dependencies.sh
 COPY src src
 RUN ./mvnw -B -q package -DskipTests && cp target/*.jar app.jar
 

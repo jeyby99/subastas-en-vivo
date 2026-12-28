@@ -105,8 +105,27 @@ US-26 asks that the winner be charged automatically when the auction closes. Thi
   `payment_attempts.send_error` (`V3__payment_send_errors.sql`), logged once, and the attempt is not
   sent again until the column is cleared. The attempt stays `PENDING`, so the winner is not told that a
   payment was declined because of a platform error.
+- **A winner is never left without a charge (GPW-84, 2026-12-22).** The close and the attempt are saved
+  in two transactions, so an API that stopped between them left a winner with no attempt, and the retry
+  did not see it. The retry now also charges the auctions that closed between 30 seconds and 24 hours ago
+  with a winner and no attempt. The 24-hour limit keeps auctions that closed while payments were off from
+  being charged when an environment turns them on. The attempt is still unique per bid, so nobody pays
+  twice.
+- **The charge does not hold the closing run (GPW-84, 2026-12-22).** It was called inside the loop that
+  closes the due auctions, so a Stripe that did not answer delayed the others. `ChargeWinnerOnClose` now
+  runs it on its own threads.
+- **No retry after 23 hours (2026-12-24).** Stripe can remove an idempotency key after 24 hours. If it
+  charged, its answer and its events were lost, and the retry came later than that, the winner would pay
+  twice. An unsent attempt older than 23 hours is not sent again: it stays `PENDING` with the reason in
+  `send_error`, and the log has one error line. A person then looks for its `attemptId` in the metadata of
+  the Stripe payments. If there is a payment, its event can be sent again from Stripe. If there is none,
+  clear `send_error` and set `created_at` to the current time, and the retry charges it.
 - **Webhook answer.** `200` carries `{ "received": true, "result": "APPLIED" | "DUPLICATE" | "IGNORED" }`
   (schema `WebhookReceipt`), which Stripe ignores and the tests and the Stripe CLI log use.
+- **Unreadable payment event.** A verified `payment_intent.succeeded` or `payment_intent.payment_failed`
+  whose payment cannot be read gets `500` and its id is not stored in `provider_events`, so Stripe sends it
+  again. Before, it was stored and answered with `200`: every later delivery was a duplicate and the payment
+  stayed `PENDING`.
 
 ## Test plan
 

@@ -4,9 +4,11 @@ Integration tests of the contract in [`docs/api/openapi.yaml`](../openapi.yaml),
 
 | File | Content |
 |---|---|
-| `live-auctions.postman_collection.json` | The collection: six folders, 26 requests, each with tests |
+| `live-auctions.postman_collection.json` | The collection: six folders, 27 requests, each with tests |
+| `stripe-test-api.postman_collection.json` | The five calls to Stripe itself, in test mode: see [Stripe in test mode](#stripe-in-test-mode) |
 | `local.postman_environment.json` | `baseUrl` of the local stack (`http://localhost:8081`) |
-| `qa.postman_environment.json` | `baseUrl` of QA (`http://32.199.131.132:8091`), usable once QA runs the API |
+| `qa.postman_environment.json` | `baseUrl` of QA (`https://grupo2qa.programacionwebuce.net`, GPW-202) |
+| `mock.postman_environment.json` | `baseUrl` of the [mock server](../../../infra/mock/README.md) (`http://localhost:4010`, GPW-234), to send single requests without the API. The collections need the real API, because the mock server has no memory |
 
 ## What it checks
 
@@ -17,7 +19,7 @@ Integration tests of the contract in [`docs/api/openapi.yaml`](../openapi.yaml),
 | 3. Bidding | Seller bids, first bid, retry with the same key, bid too low, missing `Idempotency-Key`, history, new price | `SELLER_CANNOT_BID`, `201` then `200` with the same bid, `BID_TOO_LOW` with `params.minimum`, one bid in the history, `version = 2` |
 | 4. Closed auction | Publish an auction that closes in 61 seconds, then bid after it closes | `AUCTION_CLOSED`. Slow on purpose: it waits about one minute |
 | 5. SOAP example | `NumberToWords` of a public SOAP service | XML envelope answer. Not run in CI; see the [SOAP vs REST study](../../training/soap-vs-rest/README.md) |
-| 6. Payments webhook and health | Stripe webhook with a false signature, health check | `INVALID_SIGNATURE`; `200` with `status` `UP`. Every endpoint of the contract has at least one request |
+| 6. Payments webhook and health | Start a card registration, Stripe webhook with a false signature, health check | `201`, or `503` `PAYMENTS_UNAVAILABLE` without Stripe keys; `INVALID_SIGNATURE`; `200` with `status` `UP`. Every endpoint of the contract has at least one request |
 
 How the variables work:
 
@@ -45,6 +47,18 @@ How the variables work:
 
 Import the file and run it from top to bottom with the same environments; no step is manual and it takes about 90 seconds. With payments off, as in the local stack without Stripe keys, the last step checks that nobody was charged. Every run creates three users and one auction: do not run it against PROD without the team's agreement. With Newman: `npx newman run docs/api/postman/full-flow.postman_collection.json --environment docs/api/postman/local.postman_environment.json`.
 
+The same flow for Insomnia is in [`docs/api/insomnia`](../insomnia/README.md).
+
+## Stripe in test mode
+
+`stripe-test-api.postman_collection.json` makes the same calls to Stripe as our API, one by one (GPW-237): create a customer, start a card registration (SetupIntent), confirm it with a test card, read it, and charge the saved card. It goes straight to `api.stripe.com`, so it needs no local stack, and CI does not run it.
+
+1. Import the file and open the **Variables** of the collection.
+2. Write your own test key (`sk_test_...`, from the Stripe Dashboard in test mode) in the **Current value** of `stripeSecretKey`. Leave the initial value empty: the current one stays on your computer.
+3. Run the five requests in order. The objects appear in the Stripe test dashboard.
+
+A key that is empty or does not start with `sk_test_` stops the run before anything is sent. No request contains a card number: `pm_card_visa` is the name of Stripe's test card.
+
 ## Team workspace
 
 Each member keeps the collection in a Postman workspace with the same name, **Live Auctions (Grupo 2)**, on their own account. The free Postman plan cannot invite people to a workspace, so every member imports the files from this repository, and the repository stays the source of truth.
@@ -54,9 +68,9 @@ Each member keeps the collection in a Postman workspace with the same name, **Li
    - `https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/docs/api/postman/live-auctions.postman_collection.json`
    - `https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/docs/api/postman/local.postman_environment.json`
    - `https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/docs/api/postman/qa.postman_environment.json`
-3. Check that the workspace shows the collection **Live Auctions API** (six folders, 26 requests) and the environments **Live Auctions local** and **Live Auctions QA**.
+3. Check that the workspace shows the collection **Live Auctions API** (six folders, 27 requests) and the environments **Live Auctions local** and **Live Auctions QA**.
 4. Leave the **Initial value** of `testPassword` empty. If you want a fixed password, write it only in **Current value**, which stays on your computer.
-5. Run it as in the previous section. **Live Auctions QA** answers only while the AWS lab is running.
+5. Run it as in the previous section. **Live Auctions QA** uses the course domain and does not depend on the AWS lab. Every run creates test users and auctions in QA; never point it at PROD.
 
 The links point to `dev`, which always has the newest collection. To bring a change into your workspace, import the links again and replace the old items. To change the collection, follow [Keep it up to date](#keep-it-up-to-date); an edit that stays only in a workspace is never run by CI.
 

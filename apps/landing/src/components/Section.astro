@@ -1,0 +1,82 @@
+---
+// Every section of the page: a title on the left and, through the slot, any content on the right.
+interface Props {
+  id: string;
+  title: string;
+  intro?: string;
+  tone?: 'page' | 'surface' | 'navy';
+  /** Puts the title above the content, for sections that need the full width. */
+  stacked?: boolean;
+}
+
+const { id, title, intro, tone = 'page', stacked = false } = Astro.props;
+---
+
+<section id={id} class:list={[tone, { stacked }]} aria-labelledby={`${id}-title`}>
+  <div class="wrap">
+    <div class="heading">
+      <h2 id={`${id}-title`}>{title}</h2>
+      {intro && <p>{intro}</p>}
+    </div>
+    <div class="content"><slot /></div>
+  </div>
+</section>
+
+<style>
+  section {
+    padding-block: clamp(48px, 8vw, 88px);
+    scroll-margin-top: 64px;
+    /* The browser skips the layout of a section until it comes near the screen. Do not add
+       smooth scrolling with this: the menu links would stop at the wrong place. */
+    content-visibility: auto;
+    contain-intrinsic-size: auto 640px;
+  }
+
+  .page {
+    background: var(--page);
+  }
+
+  .surface {
+    background: var(--surface);
+  }
+
+  .navy {
+    --focus: var(--gold);
+    background: var(--navy);
+    color: var(--on-navy);
+  }
+
+  .wrap {
+    display: grid;
+    gap: 28px;
+  }
+
+  h2 {
+    font-size: clamp(1.7rem, 3.4vw, 2.4rem);
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    margin: 0;
+    text-wrap: balance;
+  }
+
+  .heading p {
+    margin: 12px 0 0;
+    max-width: 60ch;
+    color: var(--muted);
+  }
+
+  .navy .heading p {
+    color: var(--on-navy-muted);
+  }
+
+  .content {
+    min-width: 0;
+  }
+
+  @media (min-width: 900px) {
+    section:not(.stacked) .wrap {
+      grid-template-columns: 4fr 7fr;
+      gap: 64px;
+    }
+  }
+</style>

@@ -38,8 +38,11 @@
   --radius-xl: 24px;
   --radius-full: 999px;
 
+  /* Height of the bottom navigation on phones: what is fixed above it starts there (GPW-232). */
+  --tabbar-height: calc(61px + env(safe-area-inset-bottom));
 
-  --font: 'Plus Jakarta Sans', 'Segoe UI', system-ui, sans-serif;
+
+  --font: 'Plus Jakarta Sans Variable', 'Segoe UI', system-ui, sans-serif;
 
   /* Product thumb gradients per category (Organisms / Product Thumb). */
   --thumb-cameras: linear-gradient(135deg, #3b5bff 0%, #8a5cff 100%);
@@ -63,7 +66,7 @@
   --color-text-on-gold: var(--navy-900);
   --color-text-link: var(--blue-600);
   --color-border-default: var(--slate-200);
-  --color-border-strong: var(--slate-400);
+  --color-border-strong: #7f8a9d;
   --color-border-on-inverse: var(--navy-700);
   --color-action-primary: var(--blue-600);
   --color-action-primary-hover: var(--blue-700);
@@ -81,6 +84,9 @@
   --color-status-danger-text: #b42318;
   --color-status-danger-border: #fbc5c0;
   --color-status-danger-on-inverse: #ff7a70;
+  /* The strip of QA (GPW-218). A colour that no other part uses, the same in both themes. */
+  --color-qa-bg: #6d28d9;
+  --color-qa-text: var(--white);
   --color-chip-selected-bg: var(--navy-900);
   --color-chip-selected-text: var(--white);
   --color-thumb-icon: rgba(255, 255, 255, 0.92);
@@ -108,7 +114,7 @@
   --color-text-on-gold: #0b1530;
   --color-text-link: #8aa4ff;
   --color-border-default: #2b3a68;
-  --color-border-strong: #4a5a8a;
+  --color-border-strong: #6476ab;
   --color-border-on-inverse: #1d2b53;
   --color-action-primary: #2e5bff;
   --color-action-primary-hover: #1f45d6;
@@ -153,7 +159,7 @@
     --color-text-on-gold: #0b1530;
     --color-text-link: #8aa4ff;
     --color-border-default: #2b3a68;
-    --color-border-strong: #4a5a8a;
+    --color-border-strong: #6476ab;
     --color-border-on-inverse: #1d2b53;
     --color-action-primary: #2e5bff;
     --color-action-primary-hover: #1f45d6;

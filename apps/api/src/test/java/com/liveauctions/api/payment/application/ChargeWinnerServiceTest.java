@@ -5,28 +5,35 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.liveauctions.api.payment.domain.PaymentAttempt;
 import com.liveauctions.api.payment.domain.PaymentRequest;
 import com.liveauctions.api.payment.domain.PaymentStatus;
+import com.liveauctions.api.payment.domain.SavedCard;
 import com.liveauctions.api.payment.domain.WinningBid;
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
-/** GPW-133, criteria 1, 7 and 8: who is charged, for how much, and how a failed call is retried. */
+/**
+ * GPW-133, criteria 1, 7 and 8: who is charged, for how much, and how a failed call is retried. GPW-237,
+ * criteria 6, 7 and 10: on which card.
+ */
 class ChargeWinnerServiceTest {
 
     private static final Instant NOW = Instant.parse("2026-12-08T15:00:00Z");
 
     private final InMemoryPayments store = new InMemoryPayments();
     private final InMemoryPayments.SimulatedProvider provider = new InMemoryPayments.SimulatedProvider(store);
-    private final ChargeWinnerService service = new ChargeWinnerService(store, provider, store.transactions,
+    private final InMemoryCards cards = new InMemoryCards(store.transactions);
+    private final ChargeWinnerService service = new ChargeWinnerService(store, cards, provider, store.transactions,
             Clock.fixed(NOW, ZoneOffset.UTC));
 
     private WinningBid closedWithWinner(String finalPrice) {
         WinningBid winningBid = new WinningBid(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
                 new BigDecimal(finalPrice));
         store.winningBids.put(winningBid.auctionId(), winningBid);
+        store.closedAt.put(winningBid.auctionId(), NOW.minusSeconds(60));
         return winningBid;
     }
 
@@ -120,6 +127,34 @@ class ChargeWinnerServiceTest {
     }
 
     @Test
+    void anAttemptOlderThanTheMemoryOfTheProviderIsNeverSentAgain() {
+        // Stripe may have charged it and lost the answer; after 24 h it no longer recognises the key.
+        WinningBid winningBid = closedWithWinner("120.00");
+        provider.failuresLeft = 1;
+        service.chargeWinner(winningBid.auctionId());
+        PaymentAttempt unsent = store.only();
+        store.makeOlder(unsent.id(), NOW.minus(Duration.ofHours(24)));
+
+        assertThat(service.retryUnsentAttempts()).isZero();
+        service.chargeWinner(winningBid.auctionId());
+
+        assertThat(provider.requests).hasSize(1);
+        assertThat(store.only().status()).isEqualTo(PaymentStatus.PENDING);
+        assertThat(store.sendErrors.get(unsent.id())).contains("check it in the provider");
+    }
+
+    @Test
+    void anAttemptTheProviderStillRemembersIsSentAgain() {
+        WinningBid winningBid = closedWithWinner("120.00");
+        provider.failuresLeft = 1;
+        service.chargeWinner(winningBid.auctionId());
+        store.makeOlder(store.only().id(), NOW.minus(Duration.ofHours(22)));
+
+        assertThat(service.retryUnsentAttempts()).isEqualTo(1);
+        assertThat(store.sendErrors).isEmpty();
+    }
+
+    @Test
     void aRetryableFailureRecordsNoReason() {
         WinningBid winningBid = closedWithWinner("120.00");
         provider.failuresLeft = 1;
@@ -137,6 +172,83 @@ class ChargeWinnerServiceTest {
 
         assertThat(service.retryUnsentAttempts()).isZero();
         assertThat(provider.requests).hasSize(1);
+    }
+
+    @Test
+    void aWinnerWithoutASavedAttemptIsChargedByTheNextRetry() {
+        // The API stopped between the close and the first save: the auction has a winner and no attempt.
+        WinningBid winningBid = closedWithWinner("120.00");
+
+        assertThat(service.retryUnsentAttempts()).isEqualTo(1);
+
+        assertThat(store.only().bidId()).isEqualTo(winningBid.bidId());
+        assertThat(store.only().isSent()).isTrue();
+        assertThat(service.retryUnsentAttempts()).isZero();
+        assertThat(provider.requests).hasSize(1);
+    }
+
+    @Test
+    void theRetryLeavesAWinnerWhoseChargeMayBeOnItsWayOrThatClosedLongAgo() {
+        WinningBid justClosed = closedWithWinner("120.00");
+        store.closedAt.put(justClosed.auctionId(), NOW.minusSeconds(5));
+        WinningBid closedWithPaymentsOff = closedWithWinner("130.00");
+        store.closedAt.put(closedWithPaymentsOff.auctionId(),
+                NOW.minus(ChargeWinnerService.MISSING_ATTEMPT_WINDOW).minusSeconds(1));
+
+        assertThat(service.retryUnsentAttempts()).isZero();
+        assertThat(store.attempts).isEmpty();
+    }
+
+    @Test
+    void theWinnerPaysWithTheirOwnCardInUse() {
+        WinningBid winningBid = closedWithWinner("120.00");
+        cards.addVerifiedCard(UUID.randomUUID(), new SavedCard("cus_other", "pm_other"), NOW);
+        cards.addVerifiedCard(winningBid.bidderId(), new SavedCard("cus_sara", "pm_second"), NOW.minusSeconds(60));
+        cards.addVerifiedCard(winningBid.bidderId(), new SavedCard("cus_sara", "pm_first"), NOW.minusSeconds(120));
+
+        service.chargeWinner(winningBid.auctionId());
+
+        SavedCard expected = new SavedCard("cus_sara", "pm_second");
+        assertThat(store.only().card()).isEqualTo(expected);
+        assertThat(provider.requests).extracting(PaymentRequest::card).containsExactly(expected);
+    }
+
+    @Test
+    void aWinnerWithoutAVerifiedCardKeepsNoCardInTheAttempt() {
+        WinningBid winningBid = closedWithWinner("120.00");
+
+        service.chargeWinner(winningBid.auctionId());
+
+        assertThat(store.only().card()).isNull();
+        assertThat(provider.requests).singleElement().satisfies(request -> assertThat(request.card()).isNull());
+    }
+
+    @Test
+    void theRetryUsesTheFirstCardEvenIfTheWinnerChangedIt() {
+        WinningBid winningBid = closedWithWinner("120.00");
+        SavedCard first = new SavedCard("cus_sara", "pm_first");
+        cards.addVerifiedCard(winningBid.bidderId(), first, NOW.minusSeconds(60));
+
+        assertTheRetryRepeatsTheRequest(winningBid, first);
+    }
+
+    @Test
+    void theRetryOfAChargeWithoutACardStaysWithoutItEvenIfTheWinnerRegistersOne() {
+        assertTheRetryRepeatsTheRequest(closedWithWinner("120.00"), null);
+    }
+
+    /** The first call fails, the winner verifies a new card, and the retry runs. */
+    private void assertTheRetryRepeatsTheRequest(WinningBid winningBid, SavedCard expected) {
+        provider.failuresLeft = 1;
+        service.chargeWinner(winningBid.auctionId());
+        cards.addVerifiedCard(winningBid.bidderId(), new SavedCard("cus_sara", "pm_new"), NOW);
+        store.makeOlder(store.only().id(), NOW.minus(ChargeWinnerService.RETRY_AFTER).minusSeconds(1));
+
+        assertThat(service.retryUnsentAttempts()).isEqualTo(1);
+
+        assertThat(provider.requests).hasSize(2);
+        assertThat(provider.requests.get(1)).isEqualTo(provider.requests.get(0));
+        assertThat(provider.requests.get(1).card()).isEqualTo(expected);
     }
 
     @Test
