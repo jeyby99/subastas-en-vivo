@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import com.liveauctions.api.payment.domain.PaymentsUnavailableException;
 import com.liveauctions.api.user.domain.EmailTakenException;
 import com.liveauctions.api.user.domain.InvalidCredentialsException;
 import com.liveauctions.api.user.domain.InvalidUserException;
@@ -111,6 +112,13 @@ class ApiExceptionHandler {
     @ResponseStatus(HttpStatus.TOO_MANY_REQUESTS)
     ApiError tooManyLoginAttempts(TooManyLoginAttemptsException e) {
         return ApiError.of("TOO_MANY_ATTEMPTS", e.getMessage());
+    }
+
+    /** The payment provider is off or did not answer (GPW-237). The use case already logged the reason. */
+    @ExceptionHandler(PaymentsUnavailableException.class)
+    @ResponseStatus(HttpStatus.SERVICE_UNAVAILABLE)
+    ApiError paymentsUnavailable(PaymentsUnavailableException e) {
+        return ApiError.of("PAYMENTS_UNAVAILABLE", e.getMessage());
     }
 
     /**

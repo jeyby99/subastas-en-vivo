@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { initMonitoring, monitoringRootOptions } from './monitoring';
 import { startThemeSync } from './lib/theme';
+import { markedTitle } from './lib/version';
 import '@fontsource-variable/plus-jakarta-sans/wght.css';
 import './styles/tokens.css';
 import './styles/app.css';
@@ -19,6 +20,7 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 }
 
 startThemeSync();
+document.title = markedTitle(document.title);
 
 createRoot(document.getElementById('root')!, monitoringRootOptions(monitoring)).render(
   <StrictMode>

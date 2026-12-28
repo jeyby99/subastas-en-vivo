@@ -122,7 +122,7 @@ One load balancer, API Gateway, VPC link, RDS primary and replica, Valkey node, 
 
 ### 8. STOMP connections through the load balancer
 
-The client already sends and expects heartbeats every 10 seconds. The server's simple broker gets the same values (`setHeartbeatValue(10000, 10000)` with a task scheduler), and the load balancer's idle timeout is 120 seconds, so a quiet room is not disconnected. A disconnected client reconnects after 5 seconds and reloads what it missed (GPW-78).
+The client already sends and expects heartbeats every 10 seconds. The server's simple broker sends one every 10 seconds too, and expects one from the client every 60 (`setHeartbeatValue(10000, 60000)` with a task scheduler): a browser may slow the timers of a background tab to one a minute, and the server disconnects a client after three silent intervals. Also, the load balancer's idle timeout is 120 seconds, so a quiet room is not disconnected. A disconnected client reconnects after 5 seconds and reloads what it missed (GPW-78).
 
 ### 9. CQRS read database, read cache and request limit
 

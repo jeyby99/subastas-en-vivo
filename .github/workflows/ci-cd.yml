@@ -189,12 +189,40 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # GPW-200: with a pretend AWS, so it needs no account and changes nothing.
+      - name: Check the script that moves the data to the environment with two instances
+        run: bash scripts/check-move-data.sh
+
+      # GPW-200: with a pretend AWS, so it needs no account and creates nothing.
+      - name: Check the script that creates the API Gateway
+        run: bash scripts/check-gateway.sh
+
       - name: Check the Compose file of QA and PROD
         run: bash scripts/check-beanstalk-bundle.sh
+
+      # GPW-200: with one server and with two, and without AWS.
+      - name: Check the deployment script
+        run: bash scripts/check-beanstalk-deploy.sh
+
+      # GPW-200: with a pretend AWS, so it needs no account and creates nothing.
+      - name: Check the script that creates the managed database and the cache
+        run: bash scripts/check-data-services.sh
 
       # GPW-92: the daily backup and its restore, with a temporary database and without AWS.
       - name: Check the database backup and its restore
         run: bash scripts/check-database-backup.sh
+
+      # GPW-200: the move to a managed database and back, with two temporary databases.
+      - name: Check the copy of the data between two databases
+        run: bash scripts/check-database-copy.sh
+
+      # GPW-200: what it deletes and when it refuses, without AWS.
+      - name: Check the script that goes back to one server
+        run: bash scripts/check-scale-down.sh
+
+      # GPW-200: with a pretend AWS, so it needs no account and creates nothing.
+      - name: Check the script that creates the environment with two instances
+        run: bash scripts/check-ha-environment.sh
 
   sonarcloud:
     name: SonarCloud analysis
@@ -699,6 +727,10 @@ jobs:
 
       - uses: ./.github/actions/start-web-container
 
+      # GPW-226: the sign-in limit must count each visitor, not the server of Cloudflare or CloudFront.
+      - name: Check the visitor address that the API gets
+        run: bash scripts/check-client-address.sh live-auctions-web:ci
+
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -867,7 +899,9 @@ jobs:
       web-image: ${{ needs.publish-image.outputs.image }}
       image-tag: qa
       application: live-auctions
-      beanstalk-environment: live-auctions-api-qa
+      beanstalk-environment: ${{ vars.BEANSTALK_ENVIRONMENT_QA || 'live-auctions-api-qa' }}
+      app-domain: ${{ vars.APP_DOMAIN_QA }}
+      api-gateway-url: ${{ vars.API_GATEWAY_URL_QA }}
       bucket: elasticbeanstalk-us-east-1-876875539579
 
   # GPW-196: PROD on Beanstalk in the team AWS account, with the images built from main. The
@@ -888,7 +922,9 @@ jobs:
       web-image: ${{ needs.publish-image.outputs.image }}
       image-tag: prod
       application: live-auctions
-      beanstalk-environment: live-auctions-prod
+      beanstalk-environment: ${{ vars.BEANSTALK_ENVIRONMENT_PROD || 'live-auctions-prod' }}
+      app-domain: ${{ vars.APP_DOMAIN_PROD }}
+      api-gateway-url: ${{ vars.API_GATEWAY_URL_PROD }}
       bucket: elasticbeanstalk-us-east-1-876875539579
 
   # ---------------------------------------------------------------- 6. Release

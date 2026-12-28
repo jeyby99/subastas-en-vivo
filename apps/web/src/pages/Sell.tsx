@@ -2,13 +2,14 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState, type ChangeEvent } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, Navigate, useNavigate, useParams } from 'react-router';
-import { api, isApiError, isDemo, type Auction, type Category } from '../api';
+import { api, isApiError, isDemo, type Auction, type Category, type NewAuction } from '../api';
 import { AuctionCard } from '../components/AuctionCard';
 import { Icon } from '../components/Icon';
 import { categories, formatPrice } from '../lib/format';
 import { shrinkPhoto, type ShrunkPhoto } from '../lib/image';
 import { keys, useAuction, useNow } from '../lib/queries';
 import { useSession } from '../lib/session';
+import { useSubmitOnce } from '../lib/submitOnce';
 
 interface SellForm {
   title: string;
@@ -43,6 +44,16 @@ export function Sell() {
     },
   });
   const errors = formState.errors;
+  const publish = useSubmitOnce({
+    mutationFn: (input: NewAuction) => api.createAuction(token!, input),
+    onMutate: () => setError(null),
+    onSuccess: (auction) => {
+      void client.invalidateQueries({ queryKey: keys.auctions });
+      navigate(`/vender/publicada/${auction.id}`);
+    },
+    onError: (caught) => setError(isApiError(caught) ? caught.message : 'No pudimos publicar el artículo.'),
+  });
+  const wrongFields = Object.keys(errors).length;
 
   if (ready && !user) return <Navigate to="/ingresar" state={{ from: '/vender' }} replace />;
 
@@ -89,27 +100,20 @@ export function Sell() {
     }
   };
 
-  const submit = handleSubmit(async (form) => {
-    setError(null);
-    try {
-      const auction = await api.createAuction(token!, {
-        title: form.title,
-        description: form.description,
-        category: form.category,
-        startingPrice: Number(form.startingPrice),
-        closesAt: new Date(form.closesAt).toISOString(),
-        imageUrl: photo?.url ?? null,
-      });
-      await client.invalidateQueries({ queryKey: keys.auctions });
-      navigate(`/vender/publicada/${auction.id}`);
-    } catch (caught) {
-      setError(isApiError(caught) ? caught.message : 'No pudimos publicar el artículo.');
-    }
-  });
+  const submit = handleSubmit((form) =>
+    publish.submit({
+      title: form.title,
+      description: form.description,
+      category: form.category,
+      startingPrice: Number(form.startingPrice),
+      closesAt: new Date(form.closesAt).toISOString(),
+      imageUrl: photo?.url ?? null,
+    }),
+  );
 
   return (
     <>
-      <Link className="back" to="/subastas">
+      <Link className="back wide-only" to="/subastas">
         <Icon name="arrowLeft" size={16} /> Cancelar
       </Link>
       <div className="sell">
@@ -117,8 +121,17 @@ export function Sell() {
           <h1>Publicar un artículo</h1>
           <p className="muted">Define un precio inicial y la hora de cierre. Los compradores pujan en vivo hasta el cierre.</p>
           <form className="form" onSubmit={submit} noValidate>
+            {wrongFields > 0 && (
+              <p className="toast error phone-only" role="alert">
+                <Icon name="info" />
+                Revisa {wrongFields} {wrongFields === 1 ? 'campo' : 'campos'} antes de publicar.
+              </p>
+            )}
             {error && (
               <p className="toast error" role="alert">
+                <span className="phone-only">
+                  <Icon name="info" />
+                </span>
                 {error}
               </p>
             )}
@@ -132,11 +145,19 @@ export function Sell() {
               {photo ? (
                 <>
                   <img src={photo.url} alt="Foto elegida" data-engine={photo.engine} />
-                  <span>{preparing ? 'Preparando la foto…' : 'Cambiar foto'}</span>
+                  <div>
+                    {!preparing && <strong className="phone-only">Foto lista</strong>}
+                    <span>{preparing ? 'Preparando la foto…' : 'Cambiar foto'}</span>
+                  </div>
                 </>
               ) : (
                 <>
-                  <Icon name="plus" />
+                  <div className="wide-only">
+                    <Icon name="plus" />
+                  </div>
+                  <div className="phone-only">
+                    <Icon name="camera" size={28} />
+                  </div>
                   {preparing ? 'Preparando la foto…' : 'Agregar foto'}
                   <span className="hint">JPG o PNG.{isDemo && ' En el prototipo se guarda solo en este navegador.'}</span>
                 </>
@@ -201,14 +222,19 @@ export function Sell() {
                 {errors.closesAt && <span className="field-error">{errors.closesAt.message}</span>}
               </label>
             </div>
-            <p className="hint">Cada puja suma al menos $5. El servidor cierra la subasta a la hora indicada.</p>
-            <button className="btn btn-primary btn-block" type="submit" disabled={formState.isSubmitting || preparing}>
-              {formState.isSubmitting ? 'Publicando…' : 'Publicar artículo'}
-            </button>
+            <p className="hint">
+              Cada puja suma al menos $5. El servidor cierra la subasta a la hora indicada.
+              <span className="phone-only"> El precio no puede cambiar después de la primera puja.</span>
+            </p>
+            <div className="form-actions">
+              <button className="btn btn-primary btn-block" type="submit" disabled={publish.isPending || preparing}>
+                {publish.isPending ? 'Publicando…' : 'Publicar artículo'}
+              </button>
+            </div>
           </form>
         </section>
 
-        <aside className="preview" aria-label="Vista previa para compradores">
+        <aside className="preview wide-only" aria-label="Vista previa para compradores">
           <h2 className="label">Vista del comprador</h2>
           <div inert>
             <AuctionCard auction={preview} now={now} />

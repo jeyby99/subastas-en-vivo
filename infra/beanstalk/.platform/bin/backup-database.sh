@@ -11,18 +11,12 @@ if [[ "$target" != s3://* ]]; then
   exit 0
 fi
 
-db=$(docker ps -q --filter label=com.docker.compose.service=db | head -n 1)
-if [ -z "$db" ]; then
-  echo "The db container is not running: no backup" >&2
-  exit 1
-fi
-
+source "$(dirname "$0")/database-client.sh"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 file=$(date -u +%Y-%m-%dT%H-%M-%SZ).dump
 
-# Inside the container PostgreSQL trusts the local user, so no password is needed here.
-docker exec "$db" sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > "$work/$file"
-docker exec -i "$db" pg_restore --list < "$work/$file" > /dev/null
+client pg_dump -Fc < /dev/null > "$work/$file"
+client pg_restore --list < "$work/$file" > /dev/null
 aws s3 cp --only-show-errors "$work/$file" "$target/$file"
 echo "Backup $target/$file: $(stat -c %s "$work/$file") bytes"
