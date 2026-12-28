@@ -12,8 +12,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Outbound adapter of the query side (ADR-0007). It still reads the primary database; the read replica
- * comes in the next pull request of GPW-227.
+ * The queries on the primary database (ADR-0007), for when there is no replica or it cannot answer.
+ * ReplicaFirstAuctionQueries decides.
  */
 @Component
 @Transactional(readOnly = true)
