@@ -39,6 +39,7 @@ SSRF, category A10 in 2021, is now part of A01. Live Auctions makes no server-si
 **Control.**
 - Deny by default. The Spring Security filter chain requires a valid JWT on every endpoint, except those marked `security: []` in [`openapi.yaml`](../api/openapi.yaml): register, login, list auctions, auction detail and bid history.
 - Role checks: `SELLER` to publish, `BUYER` to bid. A missing role returns `403 FORBIDDEN`.
+- Staff routes (`/api/admin/**`) have their own chain and accept only Keycloak tokens with `ADMIN` (GPW-146). Without `APP_STAFF_ISSUER` they answer `404`.
 - Ownership checks inside the domain:
   - The `Auction` aggregate rejects a bid from its own seller with `403 SELLER_CANNOT_BID`.
   - Editing or cancelling an auction checks that the caller is its seller.
