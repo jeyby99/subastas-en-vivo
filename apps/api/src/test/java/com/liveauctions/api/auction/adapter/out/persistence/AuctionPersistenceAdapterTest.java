@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.liveauctions.api.TestcontainersConfiguration;
 import com.liveauctions.api.auction.application.port.in.AuctionFilter;
+import com.liveauctions.api.auction.application.port.out.AuctionQueries;
 import com.liveauctions.api.auction.application.port.out.AuctionRepository;
 import com.liveauctions.api.auction.domain.Auction;
 import com.liveauctions.api.auction.domain.AuctionStatus;
@@ -21,13 +22,16 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** Runs the adapter against PostgreSQL 17 in Docker, with the Flyway V1 schema applied. */
+/** Runs the command and query adapters against PostgreSQL 17 in Docker, with the Flyway V1 schema applied. */
 @SpringBootTest
 @Import(TestcontainersConfiguration.class)
 class AuctionPersistenceAdapterTest {
 
     @Autowired
     private AuctionRepository auctions;
+
+    @Autowired
+    private AuctionQueries queries;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -69,9 +73,9 @@ class AuctionPersistenceAdapterTest {
         Auction camera = publish("Vintage camera", Category.CAMERAS, 5);
         Auction guitar = publish("Acoustic guitar", Category.MUSIC, 1);
 
-        List<Auction> byTag = auctions.search(new AuctionFilter(null, null, tag));
-        List<Auction> music = auctions.search(new AuctionFilter(null, Category.MUSIC, tag));
-        List<Auction> byWord = auctions.search(new AuctionFilter(AuctionStatus.OPEN, null, "GUITAR " + tag));
+        List<Auction> byTag = queries.search(new AuctionFilter(null, null, tag));
+        List<Auction> music = queries.search(new AuctionFilter(null, Category.MUSIC, tag));
+        List<Auction> byWord = queries.search(new AuctionFilter(AuctionStatus.OPEN, null, "GUITAR " + tag));
 
         assertThat(byTag).extracting(Auction::id).containsExactly(guitar.id(), camera.id());
         assertThat(music).extracting(Auction::id).containsExactly(guitar.id());
@@ -82,8 +86,8 @@ class AuctionPersistenceAdapterTest {
     void treatsLikeWildcardsTypedByTheUserAsPlainText() {
         publish("Vintage camera", Category.CAMERAS, 2);
 
-        assertThat(auctions.search(new AuctionFilter(null, null, tag + "%"))).isEmpty();
-        assertThat(auctions.search(new AuctionFilter(null, null, "_" + tag.substring(1)))).isEmpty();
+        assertThat(queries.search(new AuctionFilter(null, null, tag + "%"))).isEmpty();
+        assertThat(queries.search(new AuctionFilter(null, null, "_" + tag.substring(1)))).isEmpty();
     }
 
     /** GPW-120, OWASP A05: the search text is a bound parameter, never part of the SQL. */
@@ -91,8 +95,8 @@ class AuctionPersistenceAdapterTest {
     void treatsSqlTypedByTheUserAsPlainText() {
         publish("Vintage camera", Category.CAMERAS, 2);
 
-        assertThat(auctions.search(new AuctionFilter(null, null, "' or '1'='1"))).isEmpty();
-        assertThat(auctions.search(new AuctionFilter(null, null, "'; drop table auctions; --"))).isEmpty();
-        assertThat(auctions.search(new AuctionFilter(null, null, tag))).hasSize(1);
+        assertThat(queries.search(new AuctionFilter(null, null, "' or '1'='1"))).isEmpty();
+        assertThat(queries.search(new AuctionFilter(null, null, "'; drop table auctions; --"))).isEmpty();
+        assertThat(queries.search(new AuctionFilter(null, null, tag))).hasSize(1);
     }
 }

@@ -36,7 +36,7 @@ Each feature (`auction`, `user`) has the same four parts; `shared` holds what th
 
 ### How the principles show in the code
 
-- **Single responsibility (S):** `BiddingService` and `AuctionService` change for different reasons, so they are different classes. Rules live in `Auction`, not in the controller.
+- **Single responsibility (S):** `BiddingService` and `AuctionCommandService` change for different reasons, so they are different classes. Rules live in `Auction`, not in the controller.
 - **Open/closed (O):** realtime events were added in GPW-98 with a new adapter (`StompAuctionEvents`) and one constructor argument; no rule changed.
 - **Liskov substitution (L):** the unit tests replace `BidRepository` and `Transactions` with in-memory fakes, and the service behaves the same.
 - **Interface segregation (I):** one small interface per use case. A reader of the bid history never sees the method that places a bid.
@@ -75,11 +75,12 @@ Since GPW-228, `apps/api/src/test/java/com/liveauctions/api/HexagonalArchitectur
 5. Controllers (`adapter.in.web`) call input ports only: never a service class or an output port.
 6. Services are created only by the configuration class of their module (`<module>.adapter`).
 7. `shared` does not depend on the use cases or the adapters of any module.
+8. Command services do not use `AuctionQueries`, and query services do not use `AuctionRepository` or `BidRepository` (GPW-227, ADR-0007).
 
 **Allowed exceptions**, all through ports and checked against the code of 2026-12-22:
 
 - `payment.adapter.in.auction.ChargeWinnerOnClose` implements the auction output port `WinnerPayments`: closing an auction asks for a charge without knowing Stripe.
-- `payment.adapter.out.realtime.AuctionStatusNotifier` uses the auction input port `GetAuctionUseCase` and output port `AuctionEvents`, so a payment result goes out with the same status event as a closing.
+- `payment.adapter.out.realtime.AuctionStatusNotifier` uses the auction input port `CurrentAuctionUseCase` (a read of the command side, GPW-227) and output port `AuctionEvents`, so a payment result goes out with the same status event as a closing.
 - The payment services use the auction output port `Transactions`, the one transaction helper of the API.
 - `auction.domain.Auction` uses `payment.domain.PaymentStatus`, because an auction shows the status of its payment.
 - `shared.web.ApiExceptionHandler` knows the domain exceptions of the auction and user modules, to turn them into the error shape of the contract.

@@ -14,7 +14,8 @@ export interface AuctionApi {
   listAuctions(): Promise<Auction[]>;
   getAuction(id: string): Promise<Auction>;
   bidHistory(id: string): Promise<Bid[]>;
-  createAuction(token: string, input: NewAuction): Promise<Auction>;
+  /** The same `idempotencyKey` with the same data returns the first auction instead of a second one (GPW-229). */
+  createAuction(token: string, input: NewAuction, idempotencyKey?: string): Promise<Auction>;
   placeBid(token: string, auctionId: string, amount: number, idempotencyKey: string): Promise<Bid>;
 
   /** Receives the realtime events (STOMP /topic/auctions/{id}/...). Returns an unsubscribe function. */

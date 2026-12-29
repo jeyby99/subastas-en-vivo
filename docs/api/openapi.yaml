@@ -27,9 +27,17 @@ info:
     | 409 | `EMAIL_TAKEN` | An account with that email already exists |
     | 409 | `AUCTION_CLOSED` | The auction is not `OPEN` or the server time is past `closesAt` |
     | 409 | `BID_TOO_LOW` | `amount` is below the minimum; `params.minimum` carries it |
+    | 409 | `IDEMPOTENCY_KEY_REUSED` | The `Idempotency-Key` of a publication or a bid came back with other data; nothing changed |
     | 429 | `TOO_MANY_ATTEMPTS` | Five failed sign-ins for the same email within 15 minutes |
+    | 429 | `TOO_MANY_REQUESTS` | A request limit was reached; `Retry-After` and `params.retryAfterSeconds` say how many seconds to wait |
     | 500 | `INTERNAL_ERROR` | An unexpected error on the server; the message never carries details. Any operation |
     | 503 | `PAYMENTS_UNAVAILABLE` | Card registration only: payments are off in this environment, or Stripe did not answer |
+
+    **Request limits (GPW-226).** Per host (client IP), in fixed minutes: 10 writes shared by
+    `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auctions` and `POST /api/auctions/{id}/bids`,
+    and 100 reads (`GET /api/**`). A signed-in user also places at most 10 bids a minute. Over a limit the API
+    answers `429 TOO_MANY_REQUESTS` with `Retry-After`; nothing is changed. The Stripe webhook, the health
+    checks, `/ws` and `OPTIONS` are not limited. Each environment can change the limits.
 
     **Health check (not under `/api`).** `GET /actuator/health` on the API answers `200 {"status":"UP"}`,
     or `503 {"status":"DOWN"}` when the database is not reachable; it needs no token and shows no details.
@@ -40,6 +48,18 @@ info:
     the auction is open by server time, the bidder is not the seller, and
     `amount >= currentPrice + minimumRaise` (the first bid may equal `startingPrice`).
     A retry with the same `Idempotency-Key` by the same bidder returns the original bid with `200` and creates nothing.
+
+    **Idempotency (GPW-229).** A repeated request never does its work twice:
+
+    | Operation | Key | Stored in | A repeat returns |
+    |---|---|---|---|
+    | Publish an auction | `Idempotency-Key` header, per seller (optional) | `items (seller_id, idempotency_key)` | `200` with the first auction; `409 IDEMPOTENCY_KEY_REUSED` with other data |
+    | Place a bid | `Idempotency-Key` header, per buyer and auction | `bids (auction_id, user_id, idempotency_key)` | `200` with the first bid; `409 IDEMPOTENCY_KEY_REUSED` with another amount (`105` and `105.00` are the same) |
+    | Charge the winner | Derived from the payment attempt, sent to Stripe | `payment_attempts` | Stripe returns the first result; one charge is stored |
+    | Stripe webhook | Stripe's event id | `provider_events` | `200` with `DUPLICATE`; nothing is applied again |
+
+    The key of a publication is optional, so a publication **without** `Idempotency-Key` is not protected:
+    each such request creates an auction. The web sends the key; the apps installed before GPW-229 do not.
 
     **Realtime (not REST).** Clients connect to `/ws` (STOMP) and subscribe to
     `/topic/auctions/{id}/price`, `/topic/auctions/{id}/bids` and `/topic/auctions/{id}/status`.
@@ -62,6 +82,10 @@ info:
     API. `cardVerified` becomes `true` only when Stripe reports it to `POST /api/webhooks/stripe`. A
     winner pays with their verified card. Bids do not ask for one yet, so a winner without a card pays
     with Stripe's shared test card.
+
+    **Commands and queries (GPW-227, ADR-0007).** The three auction queries (`GET /api/auctions`,
+    `GET /api/auctions/{id}` and its bids) can read a replica of the database; `X-Read-Source` says which one
+    answered. Every other operation uses the primary, so a command always answers with the state it wrote.
 
     **Out of scope for now:** real cards, the 24-hour payment recovery (Flow 03), photo upload, pagination
     of the auction list.
@@ -101,6 +125,8 @@ paths:
               password: choose-a-long-password
               city: Quito
       responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
         '201':
           description: Account created; the user is signed in.
           content:
@@ -153,14 +179,27 @@ paths:
                 code: INVALID_CREDENTIALS
                 message: Wrong email or password.
         '429':
-          description: '`TOO_MANY_ATTEMPTS`: five failed sign-ins for this email in 15 minutes; try again later.'
+          description: >-
+            `TOO_MANY_ATTEMPTS`: five failed sign-ins for this email in 15 minutes; try again later.
+            `TOO_MANY_REQUESTS`: the request limit of this host; wait the seconds of `Retry-After`.
+          headers:
+            Retry-After:
+              $ref: '#/components/headers/RetryAfter'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiError'
-              example:
-                code: TOO_MANY_ATTEMPTS
-                message: Too many failed sign-ins. Try again in 15 minutes.
+              examples:
+                TOO_MANY_ATTEMPTS:
+                  value:
+                    code: TOO_MANY_ATTEMPTS
+                    message: Too many failed sign-ins. Try again in 15 minutes.
+                TOO_MANY_REQUESTS:
+                  value:
+                    code: TOO_MANY_REQUESTS
+                    message: Too many requests. Try again in a few seconds.
+                    params:
+                      retryAfterSeconds: 42
 
   /api/auth/me:
     get:
@@ -168,6 +207,8 @@ paths:
       operationId: me
       summary: Get the signed-in user
       responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
         '200':
           description: The user that owns the JWT.
           content:
@@ -203,8 +244,13 @@ paths:
             type: string
             maxLength: 100
       responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
         '200':
           description: Matching auctions.
+          headers:
+            X-Read-Source:
+              $ref: '#/components/headers/ReadSource'
           content:
             application/json:
               schema:
@@ -220,6 +266,21 @@ paths:
       description: |
         Needs the `SELLER` role. The auction opens at once with status `OPEN`;
         the server sets `minimumRaise`, `currentPrice = startingPrice` and `version = 1`.
+        A retry with the same `Idempotency-Key` and the same data returns the first auction with `200`,
+        even after its closing time, and creates nothing (GPW-229). Without the header nothing is
+        checked, and every request creates an auction.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: |
+            One value per publication, generated by the client (a UUID v4 is recommended) and reused
+            unchanged on retries. Unique per seller. Optional, because the apps already installed do not send it.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+          example: 7d1e4a52-0c9b-4f3e-a6d8-5b2c9e1f7a40
       requestBody:
         required: true
         content:
@@ -233,6 +294,8 @@ paths:
               startingPrice: 60.00
               closesAt: '2026-12-31T20:00:00Z'
       responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
         '201':
           description: Auction published.
           headers:
@@ -244,12 +307,27 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Auction'
+        '200':
+          description: Retry of a publication already processed with the same `Idempotency-Key`; the first auction is returned and nothing changes.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Auction'
         '400':
           $ref: '#/components/responses/ValidationError'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '409':
+          description: '`IDEMPOTENCY_KEY_REUSED`: the same `Idempotency-Key` with other data. Nothing was created.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: IDEMPOTENCY_KEY_REUSED
+                message: This Idempotency-Key was already used with other data.
 
   /api/auctions/{id}:
     get:
@@ -261,8 +339,13 @@ paths:
       parameters:
         - $ref: '#/components/parameters/AuctionId'
       responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
         '200':
           description: The auction.
+          headers:
+            X-Read-Source:
+              $ref: '#/components/headers/ReadSource'
           content:
             application/json:
               schema:
@@ -284,6 +367,8 @@ paths:
         seconds later: read `GET /api/auth/me` until `cardVerified` is `true`. A new card replaces the
         verified one only at that moment. The registration that started last wins.
       responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
         '201':
           description: Registration started. Do not store or log `clientSecret`; the API does not either.
           content:
@@ -361,8 +446,13 @@ paths:
       parameters:
         - $ref: '#/components/parameters/AuctionId'
       responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
         '200':
           description: Bids of the auction, newest first.
+          headers:
+            X-Read-Source:
+              $ref: '#/components/headers/ReadSource'
           content:
             application/json:
               schema:
@@ -401,6 +491,8 @@ paths:
             example:
               amount: 125.00
       responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
         '201':
           description: Bid accepted. It is now the leading bid.
           content:
@@ -435,7 +527,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: '`AUCTION_CLOSED` or `BID_TOO_LOW`. For `BID_TOO_LOW`, `params.minimum` is the lowest valid amount now.'
+          description: '`AUCTION_CLOSED`, `BID_TOO_LOW` or `IDEMPOTENCY_KEY_REUSED` (the same key with another amount). For `BID_TOO_LOW`, `params.minimum` is the lowest valid amount now.'
           content:
             application/json:
               schema:
@@ -451,6 +543,10 @@ paths:
                   value:
                     code: AUCTION_CLOSED
                     message: The auction is already closed.
+                idempotencyKeyReused:
+                  value:
+                    code: IDEMPOTENCY_KEY_REUSED
+                    message: This Idempotency-Key was already used with other data.
 
 components:
   securitySchemes:
@@ -508,6 +604,37 @@ components:
           example:
             code: NOT_FOUND
             message: The auction does not exist.
+    TooManyRequests:
+      description: >-
+        `TOO_MANY_REQUESTS`: this host sent too many requests this minute (10 writes or 100 reads), or this
+        user placed 10 bids. Nothing was changed; try again after the seconds of `Retry-After`.
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+          example:
+            code: TOO_MANY_REQUESTS
+            message: Too many requests. Try again in a few seconds.
+            params:
+              retryAfterSeconds: 42
+
+  headers:
+    RetryAfter:
+      description: Seconds until the current minute of the limit ends.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 60
+    ReadSource:
+      description: >-
+        Which database answered the query (GPW-227): the read replica, or the primary when there is no replica,
+        it does not answer, or it does not have the auction yet. An answer of the replica can be a moment old.
+      schema:
+        type: string
+        enum: [replica, primary]
 
   schemas:
     Role:
@@ -582,6 +709,8 @@ components:
         - EMAIL_TAKEN
         - INVALID_CREDENTIALS
         - TOO_MANY_ATTEMPTS
+        - TOO_MANY_REQUESTS
+        - IDEMPOTENCY_KEY_REUSED
         - INVALID_SIGNATURE
         - PAYMENTS_UNAVAILABLE
         - INTERNAL_ERROR

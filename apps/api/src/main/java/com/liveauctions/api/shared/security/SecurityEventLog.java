@@ -42,6 +42,8 @@ class SecurityEventLog extends OncePerRequestFilter {
     private static final RequestMatcher STAFF =
             PathPatternRequestMatcher.withDefaults().matcher(StaffSecurityConfiguration.STAFF_PATHS);
     private static final Logger log = LoggerFactory.getLogger(SecurityEventLog.class);
+    /** Set by RequestLimitFilter (GPW-226) on a 429: writes, bids or reads. */
+    private static final String LIMIT_GROUP = "rateLimitGroup";
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
@@ -74,6 +76,9 @@ class SecurityEventLog extends OncePerRequestFilter {
                 .addKeyValue("status", status)
                 .addKeyValue("method", request.getMethod())
                 .addKeyValue("path", request.getRequestURI());
+        if (request.getAttribute(LIMIT_GROUP) instanceof String group) {
+            line = line.addKeyValue("limit", group);
+        }
         Authentication user = SecurityContextHolder.getContext().getAuthentication();
         if (user instanceof JwtAuthenticationToken) {
             line = line.addKeyValue("userId", user.getName());
