@@ -25,6 +25,6 @@ The client tries again every 3 seconds, so the wait depends on the moment when t
 
 ## Not measured
 
-- A phone that loses its signal without closing the channel. The heartbeats, every 10 seconds, detect that drop, so the notice can take longer to appear.
+- A phone that loses its signal without closing the channel. The version measured does not detect that drop with heartbeats, because its server sends none. They are in `dev` (GPW-200) and reach QA with pull request #274. Measure again then.
 - A room with bids arriving during the drop.
 - PROD, which is out of the scope of the spec.
