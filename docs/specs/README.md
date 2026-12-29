@@ -133,8 +133,10 @@ Changes to an auction and its bids go through the aggregate, inside one transact
 | GPW-138 | [Host the web app and the Astro landing on Amazon S3 with CloudFront](GPW-138-s3-cloudfront.md) | Jhon Avila | Approved |
 | GPW-139 | [Deploy the API to AWS Elastic Beanstalk (PaaS) from CI](GPW-139-beanstalk-api.md) | Jhon Avila | Approved |
 | GPW-142 | [Add Sentry error monitoring to the web app and the API with an e-mail alert](GPW-142-sentry.md) | Joel Paredes | Approved |
+| GPW-152 | [Suggest the title and the description of an item from its photo](GPW-152-ai-suggestion.md) | Steven Morales | Approved |
 | GPW-143 | [Add a persistent dark mode and check WCAG 2.2 AA accessibility on the main screens](GPW-143-dark-mode-a11y.md) | Joel Paredes | Approved |
 | GPW-168 | [Stop the PROD deployment when the SonarCloud quality gate fails](GPW-168-security-gate.md) | Joel Paredes | Draft |
+| GPW-157 | [The API tells a notification service about each closed auction, over gRPC](GPW-157-grpc-notifications.md) | Steven Morales | Approved |
 | GPW-162 | [Notify the instructor on WhatsApp when a pull request to main is opened](GPW-162-whatsapp-main-pr.md) | Jhon Avila | Approved |
 | GPW-170 | [Turn on Stripe charging, Sentry, Swagger UI and the real API for the Android and Windows apps in QA](GPW-170-qa-integrations.md) | Julián Guevara | Approved |
 | GPW-167 | [Turn on Swagger UI in PROD behind its own login](GPW-167-swagger-prod-login.md) | Joel Paredes | Approved |
@@ -144,4 +146,6 @@ Changes to an auction and its bids go through the aggregate, inside one transact
 | GPW-206 | [Screens of a declined payment](GPW-206-declined-payment-screens.md) | Jhon Avila | Approved |
 | GPW-221 | [Installers of the desktop app for Windows and macOS](GPW-221-desktop-installers.md) | Joel Paredes | Draft |
 | GPW-234 | [Mock server and mock data from the OpenAPI contract](GPW-234-mock-server.md) | Julián Guevara | Approved |
+| GPW-80, GPW-90 | [Keep a record of every bid and every payment operation](GPW-80-audit-record.md) | Steven Morales | Approved |
 | GPW-237 | [Register and verify the buyer's card with Stripe, in test mode](GPW-237-stripe-card.md) | Julián Guevara | Approved |
+| GPW-85 | [Recover a declined payment in 24 hours, block bids meanwhile, or close without a sale](GPW-85-declined-payment-recovery.md) | Steven Morales | Approved |

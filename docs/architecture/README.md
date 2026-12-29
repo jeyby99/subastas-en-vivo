@@ -44,6 +44,7 @@ flowchart LR
 - [ADR-0004](adr/0004-session-token-storage.md): the session token stays in `localStorage` on every client, behind the same Content-Security-Policy.
 - [ADR-0005](adr/0005-staff-sign-in-directory.md) (accepted): staff sign in with Keycloak through OpenID Connect (GPW-146); buyers and sellers keep local accounts.
 - [ADR-0006](adr/0006-high-availability.md) (proposed): QA and PROD become highly available with an Application Load Balancer, two instances, an API Gateway for `/api`, Amazon RDS and Valkey for the event fan-out and the sign-in counters.
+- [ADR-0007](adr/0007-cqrs-read-side.md) (accepted): CQRS with a PostgreSQL read replica for the queries and a Valkey cache in front of them; commands and bids stay on the primary.
 
 ## Front end structure (`apps/web`)
 

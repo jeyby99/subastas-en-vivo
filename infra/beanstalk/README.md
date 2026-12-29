@@ -39,6 +39,7 @@ flowchart LR
 | GitHub environment and IAM role | `qa`, `live-auctions-web-qa-deploy` | `production`, `live-auctions-prod-deploy` |
 | Swagger UI | On once its login is set (GPW-132, [GPW-170](#payments-monitoring-and-api-docs-in-qa-gpw-170)) | Off until PROD has HTTPS (GPW-167) |
 | Stripe charge (test mode) and Sentry | On once their properties are set (GPW-170) | Off: no property set |
+| Request limits ([GPW-226](#request-limits-gpw-226)) | On: 10 writes and 100 reads a minute per host, 10 bids per user | On, the same |
 | Also used by | The CloudFront web app (`/api/*` and `/ws*`) | Nothing else |
 
 Shared by both:
@@ -167,6 +168,30 @@ The end-to-end checks (a paid auction, Sentry events, the apps) are in the test 
 To turn one feature off in QA without a new version, clear its property: empty `STRIPE_SECRET_KEY`,
 `APP_DOCS_ENABLED=false` or empty `SENTRY_DSN`.
 
+## Request limits (GPW-226)
+
+The API limits each host (client IP) to 10 writes and 100 reads a minute, and each user to 10 bids a
+minute, and answers `429 TOO_MANY_REQUESTS` with `Retry-After` above that ([spec](../../docs/specs/GPW-226-request-limit.md)).
+Four optional properties change it; without them the bundle uses these defaults:
+
+| Property | Default | Use |
+|---|---|---|
+| `APP_RATE_LIMIT_ENABLED` | `true` | `false` turns every limit off |
+| `APP_RATE_LIMIT_WRITES_PER_HOST` | `10` | Register, sign in, publish and bid together |
+| `APP_RATE_LIMIT_BIDS_PER_USER` | `10` | Bids of one signed-in user, from any host |
+| `APP_RATE_LIMIT_READS_PER_HOST` | `100` | Every `GET /api/**` |
+
+**Classroom demo in QA.** The whole lab goes out through one public address, so it shares one host
+limit. For the session, set `APP_RATE_LIMIT_WRITES_PER_HOST=300` and `APP_RATE_LIMIT_READS_PER_HOST=3000`
+(Configuration > Updates, monitoring and logging > Environment properties; the API restarts once), set them
+back after it, and record both changes in the release checklist.
+
+**Postman in QA.** The collections send their writes in a few seconds from one computer, so run them with a
+delay of 6.5 s between requests: Postman's *Delay* field, or `newman run ... --delay-request 6500`.
+
+Each instance counts on its own until the Valkey counter of GPW-199 exists, so keep one instance per
+environment until then.
+
 ## Create them (once each)
 
 1. Sign in to the AWS console of the account, region **us-east-1**, and open **CloudShell**.
@@ -238,6 +263,9 @@ run the last command again: it adds HTTPS to the load balancer.
 
 - **Keys:** the new environment gets the properties of the current one, without printing them. Only the
   ones of the database change, and `APP_VALKEY_URL` is added.
+- **Read replica (GPW-227):** when the environment has its replica, `APP_READ_DATASOURCE_URL` sends the queries of the
+  auctions to it. Without the property they read the primary. To check it, `curl -sI -X GET <address>/api/auctions`
+  shows `X-Read-Source: replica`.
 - **Live events (GPW-150):** each instance sends its events to the others through Valkey, at `APP_VALKEY_URL`.
   If Valkey stops, bids still work and each buyer sees only the ones of their own instance, until they reload
   or Valkey is back.

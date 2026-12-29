@@ -1,5 +1,5 @@
 # Live Auctions stack built from this repository (GPW-103):
-# PostgreSQL, the Spring Boot API and Nginx serving the web app with /api and /ws sent to the API.
+# PostgreSQL with a read replica, the Spring Boot API and Nginx serving the web app with /api and /ws sent to the API.
 #
 #   docker compose up --build        then open http://localhost:8080
 #   docker compose down              stop it (add -v to delete the database too)
@@ -15,8 +15,32 @@ services:
       POSTGRES_DB: live_auctions
       POSTGRES_USER: live_auctions
       POSTGRES_PASSWORD: live_auctions
+    command: postgres -c hba_file=/etc/postgresql/pg_hba.conf -c wal_keep_size=256MB
     volumes:
       - db-data:/var/lib/postgresql/data
+      - ./infra/postgres/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U live_auctions -d live_auctions"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Read replica of db (GPW-227, ADR-0007): the API reads the auctions here and writes in db. Without it
+  # everything still works:  docker compose stop db-replica
+  db-replica:
+    image: postgres:17-alpine
+    user: postgres
+    entrypoint: ["sh", "/start-replica.sh"]
+    environment:
+      POSTGRES_DB: live_auctions
+      POSTGRES_USER: live_auctions
+      POSTGRES_PASSWORD: live_auctions
+    volumes:
+      - db-replica-data:/var/lib/postgresql/data
+      - ./infra/postgres/start-replica.sh:/start-replica.sh:ro
+    depends_on:
+      db:
+        condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U live_auctions -d live_auctions"]
       interval: 5s
@@ -29,6 +53,7 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/live_auctions
       SPRING_DATASOURCE_USERNAME: live_auctions
       SPRING_DATASOURCE_PASSWORD: live_auctions
+      APP_READ_DATASOURCE_URL: jdbc:postgresql://db-replica:5432/live_auctions
       APP_CORS_ALLOWED_ORIGINS: http://localhost:${WEB_PORT:-8080},http://localhost:5173,https://localhost,app://web
             # Local-only signing key (Base64 of "local-only-jwt-secret-for-live-auctions"); QA and PROD set their own secret.
       APP_JWT_SECRET: bG9jYWwtb25seS1qd3Qtc2VjcmV0LWZvci1saXZlLWF1Y3Rpb25z
@@ -42,6 +67,10 @@ services:
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
       # Public key of the same account, for the card form (GPW-237). Empty: nobody can register a card.
       STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:-}
+      # Staff routes (GPW-146). Without an issuer in .env they answer 404: see infra/keycloak/README.md.
+      # The API reads the public keys inside Docker, so that address is not the one of the browser.
+      APP_STAFF_ISSUER: ${APP_STAFF_ISSUER:-}
+      APP_STAFF_JWKS_URL: http://keycloak:8080/realms/live-auctions/protocol/openid-connect/certs
     depends_on:
       db:
         condition: service_healthy
@@ -83,5 +112,48 @@ services:
       timeout: 3s
       retries: 10
 
+  # Sign-in of the staff (GPW-146), only for local use: development mode, without a volume. It starts only
+  # when asked for:  docker compose --profile staff up      Guide: infra/keycloak/README.md
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.4
+    profiles: [staff]
+    environment:
+      # From your .env file, never written here. Empty by default, because Compose reads this service also
+      # without the profile: a required variable would stop the whole stack. The command checks them.
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-}
+      KEYCLOAK_STAFF_PASSWORD: ${KEYCLOAK_STAFF_PASSWORD:-}
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-}
+      # The address of the browser is the issuer of every token, also when the API asks from its container.
+      KC_HOSTNAME: http://localhost:${KEYCLOAK_PORT:-8180}
+      KC_HEALTH_ENABLED: "true"
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        for name in KEYCLOAK_ADMIN_PASSWORD KEYCLOAK_STAFF_PASSWORD; do
+          if [ -z "$${!name}" ]; then
+            echo "$$name is missing. Write it in the .env file next to compose.yaml: see infra/keycloak/README.md" >&2
+            exit 1
+          fi
+        done
+        exec /opt/keycloak/bin/kc.sh start-dev --import-realm
+    volumes:
+      - ./infra/keycloak/live-auctions-realm.json:/opt/keycloak/data/import/live-auctions-realm.json:ro
+    ports:
+      - "127.0.0.1:${KEYCLOAK_PORT:-8180}:8080"
+    healthcheck:
+      # The image has no curl.
+      test:
+        - CMD
+        - /bin/bash
+        - -c
+        - "{ printf 'HEAD /health/ready HTTP/1.0\\r\\n\\r\\n' >&0; grep 'HTTP/1.0 200'; } 0<>/dev/tcp/localhost/9000"
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 90s
+    mem_limit: 1g
+
 volumes:
   db-data:
+  db-replica-data:
