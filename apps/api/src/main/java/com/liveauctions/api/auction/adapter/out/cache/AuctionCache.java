@@ -32,13 +32,10 @@ class AuctionCache implements AutoCloseable {
     static final Duration FRESH = Duration.ofSeconds(5);
     static final String LISTS = "live-auctions:lists";
     static final String CHANGED = "changed";
-    /** Each text typed in the search is another list. Without a limit, one person could fill the memory. */
-    static final int MAXIMUM_ANSWERS = 100;
 
     private static final Logger log = LoggerFactory.getLogger(AuctionCache.class);
     private static final RedisScript<Long> SAVE = RedisScript.of("""
             if (redis.call('hget', KEYS[1], ARGV[1]) or '') ~= ARGV[2] then return 0 end
-            if redis.call('hlen', KEYS[1]) >= tonumber(ARGV[6]) then return 0 end
             redis.call('hset', KEYS[1], ARGV[3], ARGV[4])
             redis.call('expire', KEYS[1], ARGV[5], 'NX')
             return 1
@@ -83,13 +80,29 @@ class AuctionCache implements AutoCloseable {
         try {
             List<String> values = valkey.<String, String>opsForHash().multiGet(key, List.of(CHANGED, answer));
             String changed = values.get(0) == null ? "" : values.get(0);
-            boolean readPrimary = !changed.isEmpty()
-                    && clock.instant().isBefore(Instant.parse(changed).plus(FRESH));
-            return new Found<>(read(values.get(1), type), changed, readPrimary);
+            return new Found<>(read(values.get(1), type), changed, isFresh(changed));
         } catch (RuntimeException e) {
             rest(e);
             return new Found<>(null, null, true);
         }
+    }
+
+    /** The same as {@link Found#readPrimary}, for a query whose answer is not saved. */
+    boolean readPrimary(String key) {
+        if (clock.instant().isBefore(restsUntil)) {
+            return true;
+        }
+        try {
+            String changed = valkey.<String, String>opsForHash().get(key, CHANGED);
+            return isFresh(changed == null ? "" : changed);
+        } catch (RuntimeException e) {
+            rest(e);
+            return true;
+        }
+    }
+
+    private boolean isFresh(String changed) {
+        return !changed.isEmpty() && clock.instant().isBefore(Instant.parse(changed).plus(FRESH));
     }
 
     /** Does nothing if something changed after {@link #find} answered {@code changed}. */
@@ -99,7 +112,7 @@ class AuctionCache implements AutoCloseable {
         }
         try {
             valkey.execute(SAVE, List.of(key), CHANGED, changed, answer, json.writeValueAsString(value),
-                    String.valueOf(LIFE.toSeconds()), String.valueOf(MAXIMUM_ANSWERS));
+                    String.valueOf(LIFE.toSeconds()));
         } catch (RuntimeException e) {
             rest(e);
         }

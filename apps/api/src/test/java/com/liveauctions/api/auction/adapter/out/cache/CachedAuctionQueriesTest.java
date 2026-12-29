@@ -119,9 +119,39 @@ class CachedAuctionQueriesTest {
         queries.search(ALL);
         queries.search(new AuctionFilter(AuctionStatus.OPEN, null, null));
         queries.search(new AuctionFilter(null, Category.CAMERAS, null));
-        queries.search(new AuctionFilter(null, null, "camera"));
 
-        assertThat(answeredBy).hasSize(4).containsOnly(Source.REPLICA);
+        assertThat(answeredBy).hasSize(3).containsOnly(Source.REPLICA);
+    }
+
+    /** The text "null" and no text have the same key: one person could empty the catalogue of everybody. */
+    @Test
+    void theSearchOfTheWordNullIsNotTheCompleteList() {
+        AuctionFilter wordNull = new AuctionFilter(null, null, "null");
+
+        assertThat(queries.search(wordNull)).isEmpty();
+        assertThat(queries.search(ALL)).containsExactly(before);
+        assertThat(queries.search(wordNull)).isEmpty();
+    }
+
+    @Test
+    void aSearchWithTextIsNotSaved() throws Exception {
+        AuctionFilter camera = new AuctionFilter(null, null, "camera");
+
+        assertThat(queries.search(camera)).containsExactly(before);
+        assertThat(queries.search(camera)).containsExactly(before);
+
+        assertThat(answeredBy).containsExactly(Source.REPLICA, Source.REPLICA);
+        assertThat(VALKEY.execInContainer("valkey-cli", "dbsize").getStdout().strip()).isEqualTo("0");
+    }
+
+    /** It is not saved, but it follows the same rule: after a bid nobody sees the old price. */
+    @Test
+    void afterABidASearchWithTextReadsThePrimary() {
+        primary.auction = after;
+        cache.changed(before.id());
+
+        assertThat(queries.search(new AuctionFilter(null, null, "camera"))).containsExactly(after);
+        assertThat(answeredBy).containsExactly(Source.PRIMARY);
     }
 
     @Test
@@ -212,16 +242,6 @@ class CachedAuctionQueriesTest {
     }
 
     @Test
-    void theSearchesOfOnePersonDoNotFillTheMemory() throws Exception {
-        for (int i = 0; i < AuctionCache.MAXIMUM_ANSWERS + 20; i++) {
-            queries.search(new AuctionFilter(null, null, "text " + i));
-        }
-
-        assertThat(VALKEY.execInContainer("valkey-cli", "hlen", AuctionCache.LISTS).getStdout().strip())
-                .isEqualTo(String.valueOf(AuctionCache.MAXIMUM_ANSWERS));
-    }
-
-    @Test
     void anAnswerOfAnotherVersionOfTheApiCountsAsNotFound() throws Exception {
         VALKEY.execInContainer("valkey-cli", "hset", AuctionCache.auction(before.id()), "auction", "{\"id\":7}");
 
@@ -236,13 +256,14 @@ class CachedAuctionQueriesTest {
             queries = new CachedAuctionQueries(unreachable, replica, primary, sources);
             AuctionEvents events = new CacheClearingAuctionEvents(unreachable, new Listener(told::add));
 
+            queries.search(new AuctionFilter(null, null, "camera"));
             readEverything();
             events.bidAccepted(after, bid);
             events.auctionPublished(after);
             events.auctionClosed(after);
         }
 
-        assertThat(answeredBy).hasSize(3).containsOnly(Source.PRIMARY);
+        assertThat(answeredBy).hasSize(4).containsOnly(Source.PRIMARY);
         assertThat(told).containsExactly(after, after, after);
     }
 
@@ -306,7 +327,8 @@ class CachedAuctionQueriesTest {
 
         @Override
         public List<Auction> search(AuctionFilter filter) {
-            List<Auction> answer = List.of(auction);
+            boolean matches = filter.q() == null || auction.title().contains(filter.q());
+            List<Auction> answer = matches ? List.of(auction) : List.of();
             read();
             return answer;
         }
