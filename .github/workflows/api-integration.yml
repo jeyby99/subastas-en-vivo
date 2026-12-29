@@ -18,6 +18,7 @@ on:
       - 'docs/api/openapi.yaml'
       - 'infra/mock/**'
       - 'infra/keycloak/**'
+      - 'apps/notifications/**'
       - '.github/workflows/api-integration.yml'
   push:
     branches: [dev]
@@ -89,7 +90,9 @@ jobs:
 
       - name: Start PostgreSQL and the API (Docker Compose)
         # --wait returns when the database and the API report healthy (/actuator/health).
-        run: docker compose -f infra/compose.local.yml up --no-build --detach --wait --wait-timeout 300
+        run: |
+          docker compose -f infra/compose.local.yml build notifications
+          docker compose -f infra/compose.local.yml up --no-build --detach --wait --wait-timeout 300
 
       - name: Run the collection with Newman
         run: |
@@ -107,6 +110,13 @@ jobs:
             --environment docs/api/postman/local.postman_environment.json \
             --env-var baseUrl=http://localhost:8081 \
             --reporters cli,junit --reporter-junit-export newman/full-flow.xml
+
+      # GPW-157: the collections closed auctions with and without a winner, and the API told the gRPC service.
+      - name: Check the notices of the closed auctions
+        run: |
+          docker compose -f infra/compose.local.yml logs --no-log-prefix notifications | tee notices.log
+          grep '"role":"WINNER"' notices.log
+          grep 'closed without bids' notices.log
 
       # GPW-236: the only step that puts the API under load. It ends in less than a minute.
       - uses: grafana/setup-k6-action@v1
@@ -163,8 +173,9 @@ jobs:
           load: true
           cache-from: type=gha,scope=api-image
 
+      # Without the notification service: the auction must close and be charged as always (GPW-157, criterion 4).
       - name: Start PostgreSQL and the API (Docker Compose)
-        run: docker compose -f infra/compose.local.yml up --no-build --detach --wait --wait-timeout 300
+        run: docker compose -f infra/compose.local.yml up --no-build --detach --wait --wait-timeout 300 db-replica api
 
       - name: Install dependencies and the Chromium browser
         run: |
