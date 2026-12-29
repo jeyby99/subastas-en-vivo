@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 import com.liveauctions.api.auction.domain.AuditEvent;
+import com.mongodb.MongoException;
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
 import com.mongodb.client.MongoCollection;
@@ -94,6 +95,16 @@ class MongoAuditTrailTest {
         assertThat(saved.countDocuments()).isLessThan(tooMany);
         assertThat(log.getOut()).containsOnlyOnce("The audit trail is losing events")
                 .containsPattern("The audit trail works again\\. Events lost: \\d{3}");
+    }
+
+    @Test
+    void aReadWithMongoDbStoppedFailsSoonInsteadOfLookingEmpty() throws InterruptedException {
+        try (MongoAuditTrail unreachable = new MongoAuditTrail("mongodb://localhost:1/live_auctions")) {
+            long start = System.nanoTime();
+            assertThatThrownBy(() -> unreachable.read(UUID.randomUUID())).isInstanceOf(MongoException.class);
+            assertThat(Duration.ofNanos(System.nanoTime() - start))
+                    .isLessThan(MongoAuditTrail.PATIENCE.plusSeconds(1));
+        }
     }
 
     @Test
