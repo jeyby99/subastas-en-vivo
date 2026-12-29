@@ -121,6 +121,7 @@ Changes to an auction and its bids go through the aggregate, inside one transact
 
 | Task | Spec | Owner | Status |
 |---|---|---|---|
+| GPW-69 | [Informational pages about the platform](GPW-69-info-pages.md) | Joel Paredes | Approved for part (a) |
 | GPW-120 | [Implement and test the Sprint 2 security controls in apps/api](GPW-120-api-security-controls.md) | Jhon Avila | Approved |
 | GPW-130, GPW-131 | [Close auctions automatically and determine the winner](GPW-130-auto-close.md) | Julián Guevara | Approved |
 | GPW-132 | [Expose Swagger UI with JWT authorization, protected in QA and disabled in PROD](GPW-132-swagger-auth.md) | Julián Guevara | Approved |
