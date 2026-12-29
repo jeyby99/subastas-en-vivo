@@ -97,10 +97,13 @@ jobs:
 
       - uses: grafana/setup-k6-action@v1
 
-      # GPW-227: the same reads with the replica and without it. The second run also proves that the API
-      # keeps answering from the primary. The first ten seconds only warm up the API.
-      - name: Compare the reads with and without the replica (k6)
+      # GPW-227 and GPW-148: the same reads from the cache, the replica and the primary. The last run also
+      # proves that the API keeps answering without the replica. Ten seconds warm up each new API.
+      - name: Compare the reads from the cache, the replica and the primary (k6)
         run: |
+          k6 run --quiet --duration 10s apps/web/load/k6-api-reads.js > /dev/null
+          k6 run --quiet -e EXPECT=cache apps/web/load/k6-api-reads.js
+          APP_VALKEY_URL= docker compose -f infra/compose.local.yml up --no-build --detach --wait --wait-timeout 120 api
           k6 run --quiet --duration 10s apps/web/load/k6-api-reads.js > /dev/null
           k6 run --quiet -e EXPECT=replica apps/web/load/k6-api-reads.js
           docker compose -f infra/compose.local.yml stop db-replica
