@@ -29,6 +29,8 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -116,6 +118,22 @@ class SecurityEventLogTest {
         assertThat(events).extracting(event -> event.get("event"))
                 .containsExactly("SIGN_IN_FAILED", "SIGN_IN_FAILED", "SIGN_IN_FAILED", "SIGN_IN_FAILED",
                         "SIGN_IN_FAILED", "RATE_LIMITED");
+    }
+
+    @Test
+    void logsTheGroupOfARequestLimitHitWithoutTheIp() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/auctions");
+        request.setRemoteAddr("203.0.113.7");
+        new SecurityEventLog().doFilter(request, new MockHttpServletResponse(), (req, res) -> {
+            req.setAttribute("rateLimitGroup", "writes");
+            ((MockHttpServletResponse) res).setStatus(429);
+        });
+
+        assertThat(events).singleElement().satisfies(event -> assertThat(event)
+                .containsEntry("event", "RATE_LIMITED")
+                .containsEntry("status", 429)
+                .containsEntry("limit", "writes"));
+        assertThat(events.toString()).doesNotContain("203.0.113.7");
     }
 
     @Test

@@ -21,7 +21,8 @@ export type ErrorCode =
   | 'EMAIL_TAKEN'
   | 'INVALID_CREDENTIALS'
   | 'TOO_MANY_ATTEMPTS'
-  | 'PAYMENTS_UNAVAILABLE';
+  | 'PAYMENTS_UNAVAILABLE'
+  | 'TOO_MANY_REQUESTS';
 
 export interface User {
   id: string;
