@@ -263,6 +263,9 @@ run the last command again: it adds HTTPS to the load balancer.
 
 - **Keys:** the new environment gets the properties of the current one, without printing them. Only the
   ones of the database change, and `APP_VALKEY_URL` is added.
+- **Read replica (GPW-227):** when the environment has its replica, `APP_READ_DATASOURCE_URL` sends the queries of the
+  auctions to it. Without the property they read the primary. To check it, `curl -sI -X GET <address>/api/auctions`
+  shows `X-Read-Source: replica`.
 - **Live events (GPW-150):** each instance sends its events to the others through Valkey, at `APP_VALKEY_URL`.
   If Valkey stops, bids still work and each buyer sees only the ones of their own instance, until they reload
   or Valkey is back.
