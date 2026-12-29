@@ -10,9 +10,10 @@ import { describeBidError } from '../lib/bidError';
 import { bidStatusView } from '../lib/bidStatus';
 import { useOnline } from '../lib/connection';
 import { formatAgo, formatPrice, newIdempotencyKey } from '../lib/format';
-import { keys, useAuction, useBidHistory, useClosingFallback, useNow, useWatchAuction } from '../lib/queries';
+import { addBid, keys, useAuction, useBidHistory, useClosingFallback, useNow, useWatchAuction } from '../lib/queries';
 import { auctionResult } from '../lib/result';
 import { useSession } from '../lib/session';
+import { useLiveStore } from '../stores/live';
 
 /** One room per auction: the key drops the notices and the bid attempt of the previous room. */
 export function AuctionRoom() {
@@ -113,7 +114,7 @@ function Room({ id }: { id: string }) {
     return (
       <>
         <RoomHeader />
-        <p className="muted page-loading">Cargando subasta…</p>
+        <p className="muted page-loading">{online ? 'Cargando subasta…' : 'Sin conexión. Cargaremos la subasta cuando vuelva.'}</p>
       </>
     );
   }
@@ -269,8 +270,18 @@ function BidPanel({ auction, history, user, now, upToDate, notice, onResult }: B
     // A retry sends the same variables, so the same key. Contract errors are final answers.
     retry: (failures, error) => failures < 1 && !isApiError(error),
     retryDelay: 1000,
-    onMutate: () => setBidError(null),
+    // Without a connection it fails at once. By default it would wait and be sent later, for an old price.
+    networkMode: 'always',
+    // The pending bid stays out of the TanStack cache: going back to a copy taken before the bid would
+    // erase the events that arrived in between (GPW-231).
+    onMutate: ({ amount, key }) => {
+      setBidError(null);
+      if (user) useLiveStore.getState().startBid(auction.id, { key, amount, bidderId: user.id });
+    },
+    onSettled: (_bid, _error, { key }) => useLiveStore.getState().endBid(auction.id, key),
     onSuccess: (bid) => {
+      // It takes the place of the pending one at once, without waiting for the event or the reload.
+      client.setQueryData<Bid[]>(keys.bids(auction.id), (bids) => addBid(bids, bid));
       attempt.current = null;
       onResult({ kind: 'ok', text: `Puja registrada. Eres el mejor postor con ${formatPrice(bid.amount)}.` });
       void client.invalidateQueries({ queryKey: keys.auction(auction.id) });
@@ -287,6 +298,16 @@ function BidPanel({ auction, history, user, now, upToDate, notice, onResult }: B
       void client.invalidateQueries({ queryKey: keys.auction(auction.id) });
     },
   });
+
+  const pending = useLiveStore((state) => state.pendingBid[auction.id]);
+  // The event can arrive before the answer: then the real bid is already in the history. While the room is
+  // not up to date nobody knows what happened with the bid, so it is not shown as on its way.
+  const pendingBid =
+    pending && upToDate && pending.bidderId === user?.id && !history?.some((bid) => bid.idempotencyKey === pending.key)
+      ? pending
+      : null;
+  // The store also knows about a bid sent before leaving the room and coming back.
+  const sending = placeBid.isPending || (!!pending && pending.bidderId === user?.id);
 
   const rival = useMutation({
     mutationFn: () => api.simulateRivalBid(auction.id),
@@ -306,7 +327,7 @@ function BidPanel({ auction, history, user, now, upToDate, notice, onResult }: B
 
   const status = bidStatusView({
     closed: closed && result.panel ? { tone: result.tone, panel: result.panel } : null,
-    sending: placeBid.isPending,
+    sending,
     leading,
     hasBid: !!myLastBid,
     currentPrice: auction.currentPrice,
@@ -382,8 +403,8 @@ function BidPanel({ auction, history, user, now, upToDate, notice, onResult }: B
                 onChange: () => setBidError(null),
               })}
             />
-            <button className="btn btn-gold" type="submit" disabled={placeBid.isPending || !upToDate}>
-              {placeBid.isPending ? 'Enviando…' : `Pujar ${formatPrice(form.watch('amount') || minimum)}`}
+            <button className="btn btn-gold" type="submit" disabled={sending || !upToDate}>
+              {sending ? 'Enviando…' : `Pujar ${formatPrice(form.watch('amount') || minimum)}`}
             </button>
             {formState.errors.amount && (
               <p id="bid-amount-error" className="field-error" role="alert">
@@ -401,10 +422,17 @@ function BidPanel({ auction, history, user, now, upToDate, notice, onResult }: B
 
       <section className="history">
         <h2>Historial de pujas</h2>
+        {pendingBid && (
+          <p className="bid-pending">
+            <span>Tú</span>
+            <strong>{formatPrice(pendingBid.amount)}</strong>
+            <span>Enviando</span>
+          </p>
+        )}
         {!history ? (
           <HistoryPending auctionId={auction.id} />
         ) : history.length === 0 ? (
-          <p className="bid-note">Aún no hay pujas. ¡Sé el primero!</p>
+          !pendingBid && <p className="bid-note">Aún no hay pujas. ¡Sé el primero!</p>
         ) : (
           <ol>
             {history.slice(0, 8).map((bid) => {

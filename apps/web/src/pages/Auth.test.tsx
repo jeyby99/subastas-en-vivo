@@ -1,5 +1,6 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useSessionStore } from '../stores/session';
@@ -22,13 +23,13 @@ async function show(page: 'login' | 'signup') {
   root = createRoot(container);
   await act(async () =>
     root?.render(
-      <MemoryRouter initialEntries={[page === 'login' ? '/ingresar' : '/crear-cuenta']}>
+      <QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={[page === 'login' ? '/ingresar' : '/crear-cuenta']}>
         <Routes>
           <Route path="/ingresar" element={<Login />} />
           <Route path="/crear-cuenta" element={<SignUp />} />
           <Route path="/subastas" element={<h1>Subastas</h1>} />
         </Routes>
-      </MemoryRouter>,
+      </MemoryRouter></QueryClientProvider>,
     ),
   );
 }
@@ -197,5 +198,46 @@ describe('SignUp', () => {
     expect(fieldError('displayName')).toBe('El nombre debe tener entre 2 y 60 caracteres.');
     expect(fieldError('city')).toBe('La ciudad debe tener entre 2 y 60 caracteres.');
     expect(fieldError('password')).toBe('La contraseña es demasiado larga.');
+  });
+});
+
+describe('A double click on a form (GPW-231)', () => {
+  const button = () => container.querySelector<HTMLButtonElement>('form button[type="submit"]')!;
+
+  it('signs in once, shows that it is working and allows another try after an error', async () => {
+    let fail: (reason: Error) => void = () => undefined;
+    session.login.mockReturnValueOnce(new Promise((_resolve, reject) => (fail = reject)));
+    await show('login');
+    await fill({ email: 'ana@correo.com', password: 'secreto123' });
+
+    await act(async () => {
+      button().click();
+      button().click();
+    });
+    expect(session.login).toHaveBeenCalledTimes(1);
+    expect(button().disabled).toBe(true);
+    expect(button().textContent).toBe('Ingresando…');
+
+    await act(async () => fail(new Error('network')));
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe('No pudimos iniciar sesión.');
+
+    session.login.mockResolvedValueOnce(undefined);
+    await submit();
+    expect(session.login).toHaveBeenCalledTimes(2);
+    expect(container.querySelector('h1')?.textContent).toBe('Subastas');
+  });
+
+  it('registers once', async () => {
+    session.register.mockReturnValue(new Promise(() => undefined));
+    await show('signup');
+    await fill(validSignUp);
+    await acceptTerms();
+
+    await act(async () => {
+      button().click();
+      button().click();
+    });
+    expect(session.register).toHaveBeenCalledTimes(1);
+    expect(button().textContent).toBe('Creando cuenta…');
   });
 });

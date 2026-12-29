@@ -69,10 +69,15 @@ SSRF, category A10 in 2021, is now part of A01. Live Auctions makes no server-si
   - Sends `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: strict-origin-when-cross-origin`.
   - Has `server_tokens off`.
   - Runs as a non-root user on port 8080 (`ghcr.io/nginx/nginx-unprivileged`).
-  - Sends a `Content-Security-Policy` (GPW-122). Scripts load only from the app's own origin, with no
-    inline or `eval` code. `/api` and `/ws` are on that same origin. The font is part of
+  - Sends a `Content-Security-Policy` (GPW-122). Scripts load only from the app's own origin and from Stripe (next
+    point), with no inline or `eval` code. `/api` and `/ws` are on that same origin. The font is part of
     the build (GPW-233); only `data:` images are added. Plugins are blocked and no other site can frame the app.
     Every E2E test fails if a page reports a violation (`apps/web/e2e/fixtures.ts`).
+  - `script-src` also has `'wasm-unsafe-eval'`, for the photo codecs (GPW-155, ADR-0004 update). It allows
+    WebAssembly only: `eval` and inline scripts stay blocked. CloudFront sends the same policy, and
+    `csp.test.ts` compares the three copies.
+  - Stripe is the only other site that can run scripts, open a frame and receive calls (GPW-66, ADR-0004 update).
+    Its script is downloaded only on the card screen. The card is typed in its frame, so our code never sees it.
   - The build adds the same policy as a `<meta>` tag (`apps/web/src/csp.ts`, ADR-0004), because the
     Android and desktop apps load the files without Nginx. Its `connect-src` also allows the API Gateway
     address of the apps. A unit test keeps it equal to the Nginx header.
@@ -83,7 +88,7 @@ SSRF, category A10 in 2021, is now part of A01. Live Auctions makes no server-si
   - CORS allows only the web, mobile and desktop origins of each environment, read from configuration.
   - Only `/actuator/health` is exposed.
   - Spring profiles `qa` and `prod` turn off stack traces in error responses.
-- The desktop app opens external `https://` links in the system browser (`shell.openExternal`) and does not load remote code.
+- The desktop app opens external `https://` links in the system browser (`shell.openExternal`) and loads no remote code, except Stripe.js on the card screen (GPW-66).
 
 **Why this control.** The headers cost one line each in Nginx and protect every page at once, which is cheaper than handling each risk in React. A CORS allow-list that comes from configuration lets QA and PROD differ without code changes. A wildcard would let any website use a stolen token from a user's browser. Running as non-root limits what an attacker gains from an exploit in Nginx.
 

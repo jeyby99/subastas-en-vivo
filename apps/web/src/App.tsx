@@ -1,9 +1,12 @@
 import { lazy, Suspense } from 'react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient } from '@tanstack/react-query';
+import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { Layout } from './components/Layout';
+import { catalogPersistence } from './lib/catalogCache';
 
 const Account = lazy(() => import('./pages/Account').then((page) => ({ default: page.Account })));
+const Card = lazy(() => import('./pages/Card').then((page) => ({ default: page.Card })));
 const HowItWorks = lazy(() => import('./pages/Account').then((page) => ({ default: page.HowItWorks })));
 const NotFound = lazy(() => import('./pages/Account').then((page) => ({ default: page.NotFound })));
 const AuctionList = lazy(() => import('./pages/AuctionList').then((page) => ({ default: page.AuctionList })));
@@ -13,13 +16,20 @@ const SignUp = lazy(() => import('./pages/Auth').then((page) => ({ default: page
 const Sell = lazy(() => import('./pages/Sell').then((page) => ({ default: page.Sell })));
 const SellSuccess = lazy(() => import('./pages/Sell').then((page) => ({ default: page.SellSuccess })));
 
+// Only with `npm run dev`. Its styles are inline and our policy blocks them in every build (csp.ts), so
+// QA has no Devtools, and no build carries them.
+const Devtools = import.meta.env.DEV
+  ? lazy(() => import('@tanstack/react-query-devtools').then((tools) => ({ default: tools.ReactQueryDevtools })))
+  : null;
+
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 5_000, refetchOnWindowFocus: true } },
 });
+const persistOptions = catalogPersistence();
 
 export function App() {
   return (
-    <QueryClientProvider client={queryClient}>
+    <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions}>
       <BrowserRouter>
         <Suspense fallback={<p role="status">Cargando…</p>}>
           <Routes>
@@ -32,12 +42,18 @@ export function App() {
               <Route path="vender" element={<Sell />} />
               <Route path="vender/publicada/:id" element={<SellSuccess />} />
               <Route path="cuenta" element={<Account />} />
+              <Route path="cuenta/tarjeta" element={<Card />} />
               <Route path="como-funciona" element={<HowItWorks />} />
               <Route path="*" element={<NotFound />} />
             </Route>
           </Routes>
         </Suspense>
       </BrowserRouter>
-    </QueryClientProvider>
+      {Devtools && (
+        <Suspense fallback={null}>
+          <Devtools />
+        </Suspense>
+      )}
+    </PersistQueryClientProvider>
   );
 }
