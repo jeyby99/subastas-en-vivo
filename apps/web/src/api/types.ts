@@ -22,7 +22,9 @@ export type ErrorCode =
   | 'INVALID_CREDENTIALS'
   | 'TOO_MANY_ATTEMPTS'
   | 'PAYMENTS_UNAVAILABLE'
-  | 'PAYMENT_PENDING';
+  | 'PAYMENT_PENDING'
+  | 'TOO_MANY_REQUESTS'
+  | 'IDEMPOTENCY_KEY_REUSED';
 
 /** A purchase whose charge was declined, until it is paid or its time ends (GPW-85, GPW-206). */
 export interface PendingPayment {

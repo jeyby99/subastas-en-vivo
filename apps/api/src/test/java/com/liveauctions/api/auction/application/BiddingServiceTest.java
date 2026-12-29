@@ -3,7 +3,6 @@ package com.liveauctions.api.auction.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.liveauctions.api.auction.application.port.in.AuctionFilter;
 import com.liveauctions.api.auction.application.port.in.BidPlacement;
 import com.liveauctions.api.auction.application.port.out.AuctionEvents;
 import com.liveauctions.api.auction.application.port.out.AuctionRepository;
@@ -17,6 +16,7 @@ import com.liveauctions.api.auction.domain.BidStatus;
 import com.liveauctions.api.auction.domain.BidTooLowException;
 import com.liveauctions.api.auction.domain.Category;
 import com.liveauctions.api.auction.domain.NewAuction;
+import com.liveauctions.api.auction.domain.IdempotencyKeyReusedException;
 import com.liveauctions.api.auction.domain.NewBid;
 import com.liveauctions.api.auction.domain.Seller;
 import java.math.BigDecimal;
@@ -88,6 +88,21 @@ class BiddingServiceTest {
     }
 
     @Test
+    void theSameKeyWithAnotherAmountIsRejectedButTheSameAmountWithMoreZerosIsARetry() {
+        Auction auction = openAuction();
+        BidPlacement first = service.place(auction.id(), BUYER, new NewBid(new BigDecimal("105"), "key-1"));
+
+        assertThatThrownBy(() -> service.place(auction.id(), BUYER, new NewBid(new BigDecimal("110"), "key-1")))
+                .isInstanceOf(IdempotencyKeyReusedException.class);
+        BidPlacement retry = service.place(auction.id(), BUYER, new NewBid(new BigDecimal("105.00"), "key-1"));
+
+        assertThat(retry.replayed()).isTrue();
+        assertThat(retry.bid().id()).isEqualTo(first.bid().id());
+        assertThat(store.bids).hasSize(1);
+        assertThat(events.published).hasSize(1);
+    }
+
+    @Test
     void aRejectedBidSavesAndPublishesNothing() {
         Auction auction = openAuction();
 
@@ -104,8 +119,6 @@ class BiddingServiceTest {
         UUID unknown = UUID.randomUUID();
 
         assertThatThrownBy(() -> service.place(unknown, BUYER, new NewBid(BigDecimal.TEN, "key-1")))
-                .isInstanceOf(AuctionNotFoundException.class);
-        assertThatThrownBy(() -> service.history(unknown))
                 .isInstanceOf(AuctionNotFoundException.class);
     }
 
@@ -152,17 +165,17 @@ class BiddingServiceTest {
         private final List<Bid> bids = new ArrayList<>();
 
         @Override
-        public List<Auction> search(AuctionFilter filter) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
         public Optional<Auction> findById(UUID id) {
             return Optional.ofNullable(auctions.get(id));
         }
 
         @Override
-        public Auction create(UUID sellerId, NewAuction newAuction) {
+        public Auction create(UUID sellerId, NewAuction newAuction, String idempotencyKey, String fingerprint) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Optional<KeyedAuction> lockSellerAndFindByKey(UUID sellerId, String idempotencyKey) {
             throw new UnsupportedOperationException();
         }
 
@@ -200,11 +213,6 @@ class BiddingServiceTest {
                     a.bidCount() + 1, bidderId, a.winnerBidId(), a.status(), a.closesAt(),
                     a.version() + 1, a.createdAt()));
             return bid;
-        }
-
-        @Override
-        public List<Bid> history(UUID auctionId) {
-            return bids.stream().filter(b -> b.auctionId().equals(auctionId)).toList();
         }
     }
 }

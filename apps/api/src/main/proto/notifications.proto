@@ -1,0 +1,26 @@
+// The only copy of the contract between the API (client) and apps/notifications (server). GPW-157.
+syntax = "proto3";
+package liveauctions.notifications.v1;
+
+service Notifications {
+  rpc AuctionClosed(AuctionClosedRequest) returns (AuctionClosedReply);
+}
+
+enum Outcome {
+  OUTCOME_UNSPECIFIED = 0;
+  OUTCOME_WITH_WINNER = 1;
+  OUTCOME_WITHOUT_BIDS = 2;
+}
+
+message AuctionClosedRequest {
+  string auction_id = 1;
+  string title = 2;
+  Outcome outcome = 3;
+  string seller_id = 4;
+  string winner_id = 5;    // empty without bids
+  string final_price = 6;  // decimal text such as "120.00", empty without bids
+}
+
+message AuctionClosedReply {
+  int32 notices = 1;  // 0 when this auction was already announced
+}

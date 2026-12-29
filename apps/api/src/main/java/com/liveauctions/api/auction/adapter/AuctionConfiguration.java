@@ -1,15 +1,19 @@
 package com.liveauctions.api.auction.adapter;
 
-import com.liveauctions.api.auction.application.AuctionService;
+import com.liveauctions.api.auction.application.AuctionCommandService;
+import com.liveauctions.api.auction.application.AuctionQueryService;
+import com.liveauctions.api.auction.application.port.out.AuctionQueries;
 import com.liveauctions.api.auction.application.port.out.AuctionRepository;
 import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import com.liveauctions.api.auction.application.BiddingService;
 import com.liveauctions.api.auction.application.ClosingService;
+import com.liveauctions.api.auction.application.StaffAuctionService;
 import com.liveauctions.api.auction.application.port.out.BidRepository;
 import com.liveauctions.api.auction.application.port.out.Transactions;
 import com.liveauctions.api.auction.application.port.out.AuctionEvents;
+import com.liveauctions.api.auction.application.port.out.StaffAuctions;
 import com.liveauctions.api.auction.application.port.out.WinnerPayments;
 
 /** Wires the framework-free application layer into Spring. */
@@ -22,8 +26,19 @@ class AuctionConfiguration {
     }
 
     @Bean
-    AuctionService auctionService(AuctionRepository auctionRepository, Clock clock) {
-        return new AuctionService(auctionRepository, clock);
+    AuctionCommandService auctionCommandService(AuctionRepository auctionRepository, Transactions transactions,
+                                                AuctionEvents events, Clock clock) {
+        return new AuctionCommandService(auctionRepository, transactions, events, clock);
+    }
+
+    @Bean
+    AuctionQueryService auctionQueryService(AuctionQueries auctionQueries) {
+        return new AuctionQueryService(auctionQueries);
+    }
+
+    @Bean
+    StaffAuctionService staffAuctionService(StaffAuctions staffAuctions) {
+        return new StaffAuctionService(staffAuctions);
     }
 
     @Bean

@@ -37,7 +37,7 @@ The API blocks an e-mail after 5 failed sign-ins (GPW-95) and an IP after 20 (GP
 
 **Part 1, code (first pull request).** One filter in the security chain, `SecurityEventLog`, reads the status of each answer. *Alternative considered:* a logger call in every handler. Rejected: a new endpoint could forget it, and the `403` of Spring Security never reaches the handlers.
 
-**Part 2, AWS (Jhon and Joel, second pull request).** Joel's IAM user is read-only, so Jhon applies the changes:
+**Part 2, AWS (Jhon and Joel, second pull request).** Joel's IAM user is read-only, so Jhon applies the changes. `infra/beanstalk/enable-alerts.sh` does steps 1 to 4, and step 5 with `--test`:
 
 1. Turn on log streaming to CloudWatch in both Beanstalk environments, with 14 days of retention, and give the instance profile permission to write logs.
 2. Create a metric filter with the text pattern `"SIGN_IN_FAILED"`. A text pattern also works if Docker Compose adds the container name before the JSON.
@@ -48,12 +48,13 @@ The API blocks an e-mail after 5 failed sign-ins (GPW-95) and an IP after 20 (GP
 **Risks**
 
 - An attacker can fill the log on purpose. The lines are short and are not `ERROR`, so they use no Sentry quota.
-- The IP is left out because it is personal data. The access log of Nginx has it, with the time of each request.
+- The IP is left out of the API log because it is personal data. The access log of Nginx has it, with the time of each request, and reaches CloudWatch with the rest: that is why it is kept only 14 days.
 
 ## Tasks
 
 - [x] Filter, JSON format and tests
-- [ ] Log streaming, metric filter, alarm and e-mails in QA, then in PROD
+- [x] Script for the log streaming, metric filter, alarm and e-mails, checked in CI against a pretend AWS
+- [ ] Script run in QA, then in PROD
 - [ ] Alarm tested in QA, with a screenshot
 
 ## Test plan

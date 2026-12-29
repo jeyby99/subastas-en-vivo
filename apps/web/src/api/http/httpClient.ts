@@ -39,7 +39,17 @@ const MESSAGES: Record<ErrorCode, string> = {
   TOO_MANY_ATTEMPTS: 'Demasiados intentos fallidos. Intenta de nuevo en 15 minutos.',
   PAYMENTS_UNAVAILABLE: 'El registro de tarjetas no está disponible en este momento.',
   PAYMENT_PENDING: 'Tienes un pago pendiente. Podrás pujar cuando se resuelva.',
+  TOO_MANY_REQUESTS: 'Demasiadas solicitudes. Espera unos segundos e intenta de nuevo.',
+  IDEMPOTENCY_KEY_REUSED: 'Esta solicitud ya se envió con otros datos. Revisa el formulario e intenta de nuevo.',
 };
+
+/** GPW-226: the API says how long to wait in `params.retryAfterSeconds`; API Gateway only in `Retry-After`. */
+function waitMessage(seconds: unknown): string {
+  const value = Number(seconds);
+  return Number.isInteger(value) && value > 0
+    ? `Demasiadas solicitudes. Espera ${value} ${value === 1 ? 'segundo' : 'segundos'} e intenta de nuevo.`
+    : MESSAGES.TOO_MANY_REQUESTS;
+}
 
 function isContractCode(code: unknown): code is ErrorCode {
   return typeof code === 'string' && Object.hasOwn(MESSAGES, code);
@@ -78,7 +88,14 @@ export function createHttpClient({ baseUrl, fetch: fetchImpl, onUnauthorized }: 
     if (response.ok) return payload as T;
     if (isApiError(payload) && isContractCode(payload.code)) {
       if (token && payload.code === 'UNAUTHORIZED') onUnauthorized?.(token);
-      const error: ApiError = { code: payload.code, message: MESSAGES[payload.code], params: payload.params };
+      const message =
+        payload.code === 'TOO_MANY_REQUESTS' ? waitMessage(payload.params?.retryAfterSeconds) : MESSAGES[payload.code];
+      const error: ApiError = { code: payload.code, message, params: payload.params };
+      throw error;
+    }
+    if (response.status === 429) {
+      // The stage limit of API Gateway answers 429 without a contract body.
+      const error: ApiError = { code: 'TOO_MANY_REQUESTS', message: waitMessage(response.headers.get('Retry-After')) };
       throw error;
     }
     throw new Error(`${method} ${path} failed with HTTP ${response.status}`);

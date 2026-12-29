@@ -173,10 +173,10 @@ export function createMockApi(options: MockOptions = {}): AuctionApi {
       );
     },
 
-    async createAuction(token, input: NewAuction): Promise<Auction> {
+    async createAuction(token, input: NewAuction, idempotencyKey): Promise<Auction> {
       await delay(latency);
       const seller = await userFor(token);
-      return transaction((state) => engine.createAuction(state, seller, input, now()));
+      return transaction((state) => engine.createAuction(state, seller, input, now(), idempotencyKey));
     },
 
     async placeBid(token, auctionId, amount, idempotencyKey): Promise<Bid> {
