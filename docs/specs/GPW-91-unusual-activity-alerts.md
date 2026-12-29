@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Joel Paredes |
 | Reviewer | Steven Morales |
-| Approved by (Product Owner) and date | |
+| Approved by (Product Owner) and date | Julián Guevara, 2026-12-28 ([#280](https://github.com/jeyby99/subastas-en-vivo/pull/280)) |
 | Jira | GPW-91 (US-33); also serves GPW-151 |
 | Requirements | FR-039, NFR-033, FR-024; PO-01, PO-05 |
 
@@ -24,7 +24,7 @@ Sentry already e-mails the team when a new kind of error appears (GPW-142), but 
 1. **Given** a signed-in user whose bids are rejected by the request limit in 3 different minutes within 10 minutes, **then** the API writes one line `BID_LIMIT_REPEATED` with the `userId`. It does not write another for that user in the next 10 minutes.
 2. **Given** at least 20 requests to `/api` in the last 5 minutes and more than 5% answered with a `5xx`, **then** the API writes one line `ERROR_RATE_HIGH` with both numbers. While the problem goes on, it writes one every 5 minutes.
 3. **Given** a charge that the bank declined, that Stripe refused for good or that could not be sent in 23 hours, **then** the API writes one line `CHARGE_FAILED` with the auction, the payment attempt and the reason. A repeated webhook does not write a second one.
-4. **Given** any of those lines in QA or PROD, **then** the team gets an e-mail whose subject says which of the three happened.
+4. **Given** any of those lines in QA or PROD, **then** the team gets an e-mail whose subject says which of the three happened. The one of `BID_LIMIT_REPEATED` says that it is a sign to check, not a proof of abuse.
 5. **Given** a running API, **then** every 5 minutes it writes one line `API_STATS` with the requests, the `5xx` answers, the average time and the open live connections.
 
 ## Contract
@@ -48,6 +48,7 @@ Sentry already e-mails the team when a new kind of error appears (GPW-142), but 
 |---|---|
 | The API is down, so it writes nothing | It is not covered here: the uptime check of GPW-222 is for that |
 | Two instances: each one counts its own requests | Good enough for the error rate. For the bids, a user split between both may be noticed later; the shared counters of GPW-150 fix it |
+| In a classroom everybody shares one address, so the limit of the host can reject a user who bids normally, and the alert names that person | The e-mail says that it is a sign to check, not a proof of abuse (criterion 4) |
 | A test in QA with a declined card sends an e-mail | Expected. It is also how we test criterion 3 |
 | Cost of CloudWatch | The first 10 alarms and 10 metrics are free. QA and PROD would use 8 of each with GPW-127, and the load balancers may add some. After that, an alarm costs about US$0.10 a month and a metric US$0.30 |
 
@@ -79,9 +80,9 @@ Three pull requests to `dev`: the first two tasks, the third, and the fourth.
 - Blocking the user of criterion 1. The alert only tells the team.
 - The declined-charge notice to the winner: GPW-85.
 
-## Open questions for the Product Owner
+## Decisions of the Product Owner, 2026-12-28
 
-1. **What is "3 times" in the bid limit?** Proposal: 3 different minutes. With 3 rejected bids, a person who clicks quickly three times would already send an alert.
-2. **Is a minimum of 20 requests right for the 5% of errors?** Without it, at night one error out of 10 requests would be 10%.
-3. **Criterion 5 of the story says that there is no administrator role and no dashboard.** GPW-146 and GPW-161 add both. Proposal: it no longer applies, and this task still adds neither.
-4. **Does it stay in Sprint 5?** It is 9 hours. Proposal: the failed charge and the error rate now, and the bid limit when #257 is merged.
+1. **"3 times" in the bid limit** means 3 different minutes. With 3 rejected bids, a person who clicks quickly three times would already send an alert.
+2. **The 5% of errors needs at least 20 requests.** Without it, at night one error out of 10 requests would be 10%.
+3. **Criterion 5 of the story no longer applies.** It says that there is no administrator role and no dashboard; GPW-146 and GPW-161 add both. This task still adds neither.
+4. **It stays in Sprint 5:** the failed charge and the error rate now, and the bid limit when #257 is merged.
