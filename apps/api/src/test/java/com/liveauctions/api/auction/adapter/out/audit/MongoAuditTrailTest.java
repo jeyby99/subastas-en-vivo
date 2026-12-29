@@ -93,7 +93,7 @@ class MongoAuditTrailTest {
                 saved.countDocuments(new Document("_id", "event-" + (MongoAuditTrail.QUEUE_SIZE - 1))) == 1);
         assertThat(saved.countDocuments()).isLessThan(tooMany);
         assertThat(log.getOut()).containsOnlyOnce("The audit trail is losing events")
-                .containsPattern("The audit trail works again\\. It lost \\d{3} events");
+                .containsPattern("The audit trail works again\\. Events lost: \\d{3}");
     }
 
     @Test

@@ -80,7 +80,7 @@ class MongoAuditTrail implements AuditTrail, AutoCloseable {
         }
         long before = lost.getAndSet(0);
         if (before > 0) {
-            log.warn("The audit trail works again. It lost {} events", before);
+            log.warn("The audit trail works again. Events lost: {}", before);
         }
     }
 
