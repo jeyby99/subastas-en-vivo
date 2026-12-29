@@ -34,11 +34,12 @@ class PaymentRecoveryTest {
     private final InMemoryCards cards = new InMemoryCards(store.transactions);
     private final InMemoryPayments.SimulatedProvider provider = new InMemoryPayments.SimulatedProvider(store);
     private final InMemoryPayments.RecordingNotifications screens = new InMemoryPayments.RecordingNotifications(store);
+    private final InMemoryPayments.RecordingAlerts alerts = new InMemoryPayments.RecordingAlerts(store);
     private final PaymentRecovery recovery = new PaymentRecovery(store, cards);
     private final ChargeWinnerService charges =
-            new ChargeWinnerService(store, cards, provider, store.transactions, clock);
+            new ChargeWinnerService(store, cards, provider, alerts, store.transactions, clock);
     private final ConfirmPaymentService payments = new ConfirmPaymentService(store, store, store, recovery,
-            charges::chargeWinner, screens, store.transactions, clock);
+            charges::chargeWinner, screens, alerts, store.transactions, clock);
     private final VerifyCardService newCards = new VerifyCardService(cards, cards, cards, store, store, recovery,
             charges::chargeWinner, screens, store.transactions, clock);
 
@@ -93,6 +94,7 @@ class PaymentRecoveryTest {
         assertThat(store.lockedAuctions).containsExactly(auction); // so its decline cannot miss this card
         decline(auction);
         assertThat(last(auction).card()).isEqualTo(card("pm_3"));
+        assertThat(alerts.reasons).hasSize(2); // GPW-91: one line for each declined attempt
     }
 
     @Test
