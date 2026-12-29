@@ -1,0 +1,17 @@
+{
+  "collectionName": "components_info_sections",
+  "info": {
+    "displayName": "Section",
+    "description": "A heading and its text. Plain text: the landing page never reads it as HTML."
+  },
+  "attributes": {
+    "heading": {
+      "type": "string",
+      "required": true
+    },
+    "body": {
+      "type": "text",
+      "required": true
+    }
+  }
+}
