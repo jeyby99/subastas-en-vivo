@@ -9,6 +9,7 @@ import com.liveauctions.api.auction.domain.Auction;
 import com.liveauctions.api.auction.domain.Category;
 import com.liveauctions.api.auction.domain.NewAuction;
 import com.liveauctions.api.auction.domain.NewBid;
+import com.liveauctions.api.shared.realtime.LiveMessages;
 import java.lang.reflect.Type;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -69,7 +70,6 @@ class TwoInstancesTest {
         } finally {
             VALKEY.getDockerClient().unpauseContainerCmd(VALKEY.getContainerId()).exec();
         }
-        waitForBothSubscriptions();
     }
 
     @AfterAll
@@ -85,6 +85,7 @@ class TwoInstancesTest {
 
     @Test
     void aBuyerSeesOnceTheBidThatTheOtherInstanceAccepted() throws Exception {
+        waitUntilTheyShareEvents();
         Auction auction = publish();
         UUID luis = createUser("Luis Buyer");
         String topic = "/topic/auctions/" + auction.id();
@@ -106,6 +107,7 @@ class TwoInstancesTest {
 
     @Test
     void theInstancesShareEventsAgainAfterValkeyCutsTheirConnections() throws Exception {
+        waitUntilTheyShareEvents();
         Auction auction = publish();
         UUID luis = createUser("Luis Buyer");
         BlockingQueue<Map<String, Object>> otherInstance =
@@ -113,20 +115,30 @@ class TwoInstancesTest {
 
         VALKEY.execInContainer("valkey-cli", "client", "kill", "type", "pubsub");
         VALKEY.execInContainer("valkey-cli", "client", "kill", "type", "normal");
-        waitForBothSubscriptions();
+        waitUntilTheyShareEvents();
 
         first.getBean(PlaceBidUseCase.class).place(auction.id(), luis, new NewBid(new BigDecimal("120"), "key-1"));
 
         assertThat(otherInstance.poll(5, TimeUnit.SECONDS)).isNotNull().containsEntry("version", 2);
+        assertThat(otherInstance.poll(1, TimeUnit.SECONDS)).as("a second copy").isNull();
     }
 
-    private static void waitForBothSubscriptions() throws Exception {
-        String answer = "";
-        for (int tries = 0; tries < 20 && !answer.strip().endsWith("2"); tries++) {
-            Thread.sleep(1000);
-            answer = VALKEY.execInContainer("valkey-cli", "pubsub", "numsub", "live-auctions:events").getStdout();
+    /** Real events in both directions: the number of subscriptions in Valkey does not say whose they are. */
+    private void waitUntilTheyShareEvents() throws Exception {
+        waitUntilItArrives(first, second);
+        waitUntilItArrives(second, first);
+    }
+
+    private void waitUntilItArrives(ConfigurableApplicationContext from, ConfigurableApplicationContext to)
+            throws Exception {
+        String topic = "/topic/test/" + UUID.randomUUID();
+        BlockingQueue<Map<String, Object>> received = subscribe(to, topic);
+        Map<String, Object> event = null;
+        for (int tries = 0; tries < 20 && event == null; tries++) {
+            from.getBean(LiveMessages.class).send(topic, Map.of("try", tries));
+            event = received.poll(1, TimeUnit.SECONDS);
         }
-        assertThat(answer.strip()).endsWith("2");
+        assertThat(event).as("an event of the other instance").isNotNull();
     }
 
     private static ConfigurableApplicationContext startInstance() {
