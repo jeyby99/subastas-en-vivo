@@ -34,9 +34,18 @@ Every request of the API reads and writes the same PostgreSQL database through t
 6. **A fresh mark after each change.** Clearing the cache is not enough: a `GET` that reaches the replica before the change would read the old price and save it again for 30 seconds. So the listener also writes a short mark in Valkey (5 seconds) for that auction and for the lists. While the mark exists, those queries read the primary and are not cached. This also covers the bid history, which has no `version`: the web adds the new bid from the event, and any history read while the mark exists (a reconnection, a room opened right after the bid) comes from the primary.
 7. **Replication lag.** RDS replicas usually lag less than a second, but the API cannot promise it. So: commands answer with the state they wrote (as today); the web keeps the auction with the higher `version` when a query brings an older one (the rule `apps/web/src/lib/queries.ts` already applies to STOMP events, GPW-135); and the rules of a bid read the primary under the lock. A buyer therefore sees their own bid at once, from the command's answer, and any history read in the next 5 seconds comes from the primary (decision 6).
 8. **Read source.** Every query answer carries the header `X-Read-Source: cache | replica | primary`, and the API counts them in a log line per minute. That is what the demo and acceptance criterion 1 show.
-9. **Local stack.** `infra/compose.yaml` adds `db-replica`: PostgreSQL 17 started from a base backup of `db` with streaming replication. The API of the local stack reads from it. Everyone can stop it to show criterion 3.
+9. **Local stack.** `compose.yaml` adds `db-replica`: PostgreSQL 17 started from a base backup of `db` with streaming replication. The API of the local stack reads from it. Everyone can stop it to show criterion 3.
 10. **Health check.** Spring Boot adds every data source and every Redis connection to `/actuator/health`, so a stopped replica or Valkey would turn it `DOWN` and take the instances out of the load balancer. The replica and Valkey are left out of it (`management.health.redis.enabled=false`, and the read data source is not registered as a health contributor); `/health/api` of GPW-199 uses only the primary. Their state is in the log and in `X-Read-Source`.
 11. **AWS.** One RDS read replica `db.t4g.micro` per environment, from the primary of GPW-199, turned on in QA when this code is in QA and in PROD on 02/01. Cost and dates are in GPW-199, point 10. Until the replica exists, the environment runs without `app.read-datasource.url`, on the primary.
+
+## What changed while building it
+
+The decisions above are the ones that were approved. Joel and Steven accepted these differences in the reviews:
+
+- **Decision 2:** the read side has no second `DataSource` bean. It has a pool of its own inside the adapter, so Spring Boot keeps configuring the primary as before, and the replica is not in `/actuator/health` ([#299](https://github.com/jeyby99/subastas-en-vivo/pull/299)).
+- **Decision 5:** the cache uses `StringRedisTemplate` with two short scripts, not Spring Cache. Its annotations cannot do "save only if nothing changed" in one step ([#307](https://github.com/jeyby99/subastas-en-vivo/pull/307)).
+- **Decision 6:** during the 5 seconds after a change the queries read the primary, but that answer is saved, because the primary is never behind. In a busy auction the cache would be off all the time otherwise. A search with text is never saved.
+- **The local stack** is in `compose.yaml`, and the k6 script in `apps/web/load/k6-api-reads.js`, next to the others.
 
 ## Acceptance criteria
 
@@ -57,26 +66,26 @@ Every request of the API reads and writes the same PostgreSQL database through t
 |---|---|
 | `docs/api/openapi.yaml` | Header `X-Read-Source` on the three queries; a "CQRS" paragraph in the description |
 | `apps/web` | The rule of decision 7 for query answers, with a test |
-| Configuration | `app.read-datasource.url`, `.username`, `.password`; the Valkey address of GPW-199; `management.health.redis.enabled=false` |
+| Configuration | `app.read-datasource.url`, with the user and password of the primary; the Valkey address of GPW-199; `management.health.redis.enabled=false` |
 
 ## Plan
 
 - `auction/application/port/out/AuctionQueries.java`; `AuctionService` splits into `AuctionCommandService` (publish) and `AuctionQueryService` (list, get, history); `BiddingService` loses the history.
 - `auction/adapter/out/persistence/AuctionQueryAdapter.java` on the read data source, with the fallback and the primary lookup before `404`; `ReadDataSourceConfiguration` in `shared`, with both data sources and both `JdbcTemplate` declared by hand.
 - Cache configuration, eviction before the event and the fresh mark in `auction/adapter/out/cache` (with Julián, GPW-148).
-- New `apps/api/load/k6-api-reads.js` that calls the three queries; the request limit of GPW-226 is off during the run.
-- `infra/compose.yaml` and `infra/compose.local.yml`: the replica; `infra/beanstalk/docker-compose.yml`: the new properties, empty by default.
+- New `apps/web/load/k6-api-reads.js` that calls the three queries; the request limit of GPW-226 is off during the run.
+- `compose.yaml` and `infra/compose.local.yml`: the replica; `infra/beanstalk/docker-compose.yml`: the new properties, empty by default.
 - Pull requests of at most 400 lines each: ports and services; query adapter and replica; cache; web rule and k6.
 - Risk: a second data source makes Spring Boot stop configuring the defaults. Both sides are declared by hand, the primary is `@Primary`, and a test proves that JPA and the payments write to the primary.
 
 ## Tasks
 
-- [ ] Split the ports and services; tests keep passing
-- [ ] Query adapter, both data sources, fallback, primary lookup before `404`, `X-Read-Source` and the health check
-- [ ] Replica in the Compose stacks and an integration test with two databases
+- [x] Split the ports and services; tests keep passing
+- [x] Query adapter, both data sources, fallback, primary lookup before `404`, `X-Read-Source` and the health check
+- [x] Replica in the Compose stacks and an integration test with two databases
 - [ ] Cache, eviction and the fresh mark (GPW-148)
-- [ ] Web rule for older versions
-- [ ] New k6 script of the API, before and after, in the pull request and the review
+- [x] Web rule for older versions
+- [x] New k6 script of the API, with and without the replica
 
 ## Test plan
 
@@ -88,7 +97,7 @@ Every request of the API reads and writes the same PostgreSQL database through t
 | 6 | Test of `AuctionStatusNotifier` with the replica behind | Integration |
 | 8 | Unit test of the web query cache | Unit |
 | 9 | ArchUnit rule (GPW-228) | Unit |
-| 10 | `apps/api/load/k6-api-reads.js` before and after, on the same computer, with the request limit off | Load |
+| 10 | `apps/web/load/k6-api-reads.js` with and without the replica, on the same computer, with the request limit off | Load |
 
 ## Out of scope
 
