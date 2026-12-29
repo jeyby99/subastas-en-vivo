@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="660" height="440" viewBox="0 0 660 440">
+  <rect width="660" height="440" fill="#fff"/>
+  <rect width="164" height="440" fill="#0B1530"/>
+  <rect y="290" width="164" height="150" fill="#16224A"/>
+  <rect y="288" width="164" height="3" fill="#FFB020"/>
+  <g transform="translate(42 104) scale(1.25)" fill="none" stroke="#FFB020" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="m36 14 14 14"/><path d="m30 20 14 14"/><path d="m33 17-9 9"/><path d="m47 31-9 9"/><path d="M30 34 14 50"/></g>
+  <path d="M376 160h66m-14-14 14 14-14 14" fill="none" stroke="#FFB020" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <g font-family="'Plus Jakarta Sans','Segoe UI',sans-serif">
+    <g fill="#fff" text-anchor="middle" font-weight="700" font-size="17">
+      <text x="82" y="332">Subastas</text>
+      <text x="82" y="353">en vivo</text>
+      <text x="82" y="380" font-size="12" font-weight="600" fill="#FFB020">Grupo 2</text>
+    </g>
+    <text x="190" y="48" font-size="22" font-weight="700" fill="#0B1530">Subastas en vivo</text>
+    <text x="190" y="70" font-size="13" fill="#4A5670">Arrastra la app a la carpeta Aplicaciones.</text>
+    <text x="190" y="290" font-size="13" font-weight="700" fill="#8A5A00">Grupo 2 · Programación Web</text>
+    <g font-size="13" font-weight="700" fill="#0B1530">
+      <text x="190" y="316">Joel Paredes</text>
+      <text x="420" y="316">Julián Guevara</text>
+      <text x="190" y="360">Jhon Ávila</text>
+      <text x="420" y="360">Steven Morales</text>
+    </g>
+    <g font-size="12" fill="#4A5670">
+      <text x="190" y="332">Scrum Master y DevOps</text>
+      <text x="420" y="332">Product Owner y análisis de negocio</text>
+      <text x="190" y="376">UX/UI y Frontend</text>
+      <text x="420" y="376">Tech Lead, Backend y arquitectura</text>
+    </g>
+  </g>
+</svg>

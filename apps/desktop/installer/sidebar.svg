@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="164" height="314" viewBox="0 0 164 314">
+  <rect width="164" height="314" fill="#0B1530"/>
+  <rect y="208" width="164" height="106" fill="#16224A"/>
+  <rect y="206" width="164" height="3" fill="#FFB020"/>
+  <g transform="translate(42 58) scale(1.25)"><g fill="none" stroke="#FFB020" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="m36 14 14 14"/><path d="m30 20 14 14"/><path d="m33 17-9 9"/><path d="m47 31-9 9"/><path d="M30 34 14 50"/></g></g>
+  <g font-family="'Plus Jakarta Sans','Segoe UI',sans-serif" fill="#fff" text-anchor="middle">
+    <text x="82" y="246" font-size="17" font-weight="700">Subastas</text>
+    <text x="82" y="267" font-size="17" font-weight="700">en vivo</text>
+    <text x="82" y="293" font-size="12" font-weight="600" fill="#FFB020">Grupo 2</text>
+  </g>
+</svg>

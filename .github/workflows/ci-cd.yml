@@ -723,6 +723,14 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Keep the picture of the macOS window
+        uses: actions/upload-artifact@v7
+        with:
+          name: desktop-mac-window
+          path: apps/desktop/release/mac-window.png
+          if-no-files-found: warn
+          retention-days: 14
+
   # ---------------------------------------------------------------- 3. Tests on the image
   e2e-tests:
     name: Web - E2E and functional tests (Playwright)
