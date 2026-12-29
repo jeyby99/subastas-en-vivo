@@ -72,6 +72,13 @@ class OpenApiContractTest {
         assertThat(new TreeSet<>(OpenApiConfiguration.CONTRACT.keySet())).isEqualTo(inContract);
     }
 
+    /** GPW-80, criterion 5: an accepted bid is a record, so nobody can change it or delete it. */
+    @Test
+    void noOperationChangesOrDeletesABid() {
+        assertThat(operations(generated)).filteredOn(operation -> operation.contains("/bids"))
+                .containsExactlyInAnyOrder("GET /api/auctions/{id}/bids", "POST /api/auctions/{id}/bids");
+    }
+
     @Test
     void eachOperationHasTheSameStatusCodesSecurityAndTag() {
         for (String key : operations(contract)) {

@@ -32,6 +32,7 @@ flowchart LR
         RFQ --> AQA[AuctionQueryAdapter]
         AR([AuctionRepository]) --> APA[AuctionPersistenceAdapter]
         BR([BidRepository]) --> BPA[BidPersistenceAdapter]
+        RB([RejectedBids]) --> JRB[JdbcRejectedBids]
         TX([Transactions]) --> ST[SpringTransactions]
         AE([AuctionEvents]) --> SAE[StompAuctionEvents]
         WP([WinnerPayments]) --> CWO[ChargeWinnerOnClose, payment module]
@@ -45,10 +46,10 @@ flowchart LR
     CA -.-> CLS
     AQS --> AQ
     ACS --> AR & TX & AE
-    BS --> AR & BR & TX & AE
+    BS --> AR & BR & RB & TX & AE
     CLS --> AR & BR & TX & AE & WP
     RAQ --> RDB[(PostgreSQL read replica)]
-    AQA & APA & BPA --> DB[(PostgreSQL, primary)]
+    AQA & APA & BPA & JRB --> DB[(PostgreSQL, primary)]
     SAE --> WS[/STOMP clients/]
 ```
 

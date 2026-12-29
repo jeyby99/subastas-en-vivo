@@ -27,6 +27,8 @@ import com.liveauctions.api.payment.application.port.out.PaymentProviderExceptio
 import com.liveauctions.api.payment.domain.PaymentRequest;
 import com.liveauctions.api.payment.domain.SavedCard;
 import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -39,6 +41,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -508,16 +511,49 @@ class StripeWebhookIntegrationTest {
         bid(other, sara).andExpect(status().isCreated());
     }
 
+    /** GPW-80, criteria 1, 4, 6 and 7: the queries of the page explain an auction that was paid. */
+    @Test
+    void theAuditQueriesExplainTheBidsTheWinnerAndThePayments() throws Exception {
+        UUID sara = createUser("Sara Buyer");
+        Auction auction = publish();
+        bid(auction, sara); // 120 is accepted: it is the first bid
+        bid(auction, sara, "key-2").andExpect(status().isConflict());
+        UUID winning = bidding.place(auction.id(), sara, new NewBid(new BigDecimal("125.50"), "key-3")).bid().id();
+        mvc.perform(get("/api/auctions/{id}/bids", auction.id())).andExpect(jsonPath("$.length()").value(2));
+        close(auction.id());
+        await().atMost(Duration.ofSeconds(10))
+                .until(() -> attemptOf(winning).get("provider_reference") != null);
+        Map<String, Object> attempt = attemptOf(winning);
+        deliver(event("evt_" + UUID.randomUUID(), "payment_intent.succeeded",
+                (String) attempt.get("provider_reference"), attempt.get("id"), 12_550L));
+
+        List<String> queries = Pattern.compile("```sql\n(.*?)```", Pattern.DOTALL)
+                .matcher(Files.readString(Path.of("..", "..", "docs", "quality", "audit-queries.md")))
+                .results().map(query -> query.group(1).replace(":'auction_id'", "'" + auction.id() + "'")).toList();
+
+        assertThat(jdbc.queryForList(queries.get(0))).extracting(row -> row.get("result"))
+                .containsExactly("LOST", "BID_TOO_LOW", "WON");
+        assertThat(jdbc.queryForMap(queries.get(1))).containsEntry("highest_bid_id", winning)
+                .containsEntry("user_id", sara).containsEntry("is_the_winner", true);
+        assertThat(jdbc.queryForMap(queries.get(2))).containsEntry("user_id", sara).containsEntry("type", "CHARGE")
+                .containsEntry("result", "SUCCEEDED").containsEntry("amount", new BigDecimal("125.50"));
+        assertThat(jdbc.queryForList(queries.get(3))).extracting(row -> row.get("id")).doesNotContain(auction.id());
+    }
+
     private ResultActions me(UUID user) throws Exception {
         return mvc.perform(get("/api/auth/me").with(jwt().jwt(token -> token.subject(user.toString()))))
                 .andExpect(status().isOk());
     }
 
     private ResultActions bid(Auction auction, UUID user) throws Exception {
+        return bid(auction, user, "key-1");
+    }
+
+    private ResultActions bid(Auction auction, UUID user, String key) throws Exception {
         return mvc.perform(post("/api/auctions/{id}/bids", auction.id())
                 .with(jwt().jwt(token -> token.subject(user.toString()))
                         .authorities(new SimpleGrantedAuthority("ROLE_BUYER")))
-                .header("Idempotency-Key", "key-1")
+                .header("Idempotency-Key", key)
                 .contentType(MediaType.APPLICATION_JSON).content("{\"amount\": 120}"));
     }
 
