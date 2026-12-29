@@ -46,6 +46,9 @@ services:
       # Valkey, shared by the instances of an environment so every buyer gets every live event (GPW-150).
       # Empty, with one instance: the API sends each event only to its own clients.
       APP_VALKEY_URL: ${APP_VALKEY_URL:-}
+      # Read replica for the queries of the auctions (GPW-227): jdbc:postgresql://host:5432/database, with the
+      # user and password of the primary. Empty, without a replica: the queries read the primary.
+      APP_READ_DATASOURCE_URL: ${APP_READ_DATASOURCE_URL:-}
       # Secret of the API Gateway (GPW-200). Empty, without a gateway: the API ignores X-Client-Ip.
       APP_GATEWAY_SECRET: ${APP_GATEWAY_SECRET:-}
       # One JSON object per log line, so a log store can filter by field (GPW-127).

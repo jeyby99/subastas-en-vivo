@@ -8,6 +8,7 @@ import com.liveauctions.api.payment.application.VerifyCardService;
 import com.liveauctions.api.payment.application.port.out.AuctionSettlement;
 import com.liveauctions.api.payment.application.port.out.CardProvider;
 import com.liveauctions.api.payment.application.port.out.CardVerifications;
+import com.liveauctions.api.payment.application.port.out.PaymentAlerts;
 import com.liveauctions.api.payment.application.port.out.PaymentAttempts;
 import com.liveauctions.api.payment.application.port.out.PaymentCards;
 import com.liveauctions.api.payment.application.port.out.PaymentNotifications;
@@ -23,15 +24,15 @@ class PaymentConfiguration {
 
     @Bean
     ChargeWinnerService chargeWinnerService(PaymentAttempts attempts, PaymentCards cards, PaymentProvider provider,
-                                            Transactions transactions, Clock clock) {
-        return new ChargeWinnerService(attempts, cards, provider, transactions, clock);
+                                            PaymentAlerts alerts, Transactions transactions, Clock clock) {
+        return new ChargeWinnerService(attempts, cards, provider, alerts, transactions, clock);
     }
 
     @Bean
     ConfirmPaymentService confirmPaymentService(ProviderEvents events, PaymentAttempts attempts,
                                                 AuctionSettlement settlement, PaymentNotifications notifications,
-                                                Transactions transactions, Clock clock) {
-        return new ConfirmPaymentService(events, attempts, settlement, notifications, transactions, clock);
+                                                PaymentAlerts alerts, Transactions transactions, Clock clock) {
+        return new ConfirmPaymentService(events, attempts, settlement, notifications, alerts, transactions, clock);
     }
 
     @Bean
