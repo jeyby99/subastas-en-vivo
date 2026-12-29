@@ -46,6 +46,8 @@ services:
       # Stripe in test mode (GPW-133); empty turns payments off.
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      # Public key of the same account, for the card form (GPW-237). Empty: nobody can register a card.
+      STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:-}
       # Error monitoring (GPW-142). Empty SENTRY_DSN = off.
       SENTRY_DSN: ${SENTRY_DSN:-}
       SENTRY_ENVIRONMENT: qa

@@ -19,6 +19,7 @@ const { auctions, useClosingFallback } = vi.hoisted(() => ({
 }));
 
 vi.mock('../lib/queries', () => ({
+  isStoredCopy: () => false,
   keys: { auctions: ['auctions'], bids: (id: string) => ['auctions', id, 'bids'] },
   useAuctions: () => ({ data: auctions }),
   useNow: () => Date.now(),

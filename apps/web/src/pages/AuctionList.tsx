@@ -1,11 +1,18 @@
 import { Link, useSearchParams } from 'react-router';
 import type { Category } from '../api';
 import { AuctionCard } from '../components/AuctionCard';
+import { Icon } from '../components/Icon';
+import { useOnline } from '../lib/connection';
 import { acceptsBids, categories, displayStatus } from '../lib/format';
-import { keys, useAuctions, useClosingFallback, useNow } from '../lib/queries';
+import { isStoredCopy, keys, useAuctions, useClosingFallback, useNow } from '../lib/queries';
 
 export function AuctionList() {
-  const { data: auctions, isPending, isError, refetch } = useAuctions();
+  const list = useAuctions();
+  const { data: auctions, isPending, isError, refetch } = list;
+  const online = useOnline();
+  // `online` alone is not enough: outside a room nothing tells that the API does not answer (GPW-231).
+  const outdated = !!auctions && (!online || isError || list.isPaused || list.failureCount > 0);
+  const stored = isStoredCopy(list);
   const [params, setParams] = useSearchParams();
   const now = useNow();
   useClosingFallback(auctions, now, keys.auctions);
@@ -42,9 +49,26 @@ export function AuctionList() {
       <div className="list-head">
         <h1>En vivo ahora</h1>
         <p className="muted">
-          {live.length} {live.length === 1 ? 'subasta recibe' : 'subastas reciben'} pujas en este momento.
+          {stored
+            ? `Esta es la última lista que viste.${outdated ? '' : ' La estamos actualizando.'}`
+            : `${live.length} ${live.length === 1 ? 'subasta recibe' : 'subastas reciben'} pujas en este momento.`}
         </p>
       </div>
+
+      {outdated && (
+        <div className="toast error" role="status">
+          <Icon name="info" />
+          <span>
+            {online ? 'No pudimos actualizar las subastas.' : 'Sin conexión.'} Los precios pueden haber cambiado y no
+            puedes pujar hasta que se actualicen.
+          </span>
+          {online && !list.isFetching && (
+            <button className="btn btn-secondary btn-sm" type="button" onClick={() => void refetch()}>
+              Reintentar
+            </button>
+          )}
+        </div>
+      )}
 
       <div className="chips" role="group" aria-label="Categorías">
         <button className="chip" type="button" aria-pressed={!category} onClick={() => setCategory(null)}>
@@ -64,7 +88,7 @@ export function AuctionList() {
       </div>
 
       {isPending && <p className="muted page-loading">Cargando subastas…</p>}
-      {isError && (
+      {isError && !auctions && (
         <div className="empty">
           <p>No pudimos cargar las subastas.</p>
           <button className="btn btn-secondary" type="button" onClick={() => void refetch()}>
@@ -73,8 +97,17 @@ export function AuctionList() {
         </div>
       )}
       {auctions && visible.length === 0 && (
-        <div className="empty">
+        <div className="empty no-results">
+          <div className="phone-only">
+            <Icon name="search" size={32} />
+          </div>
           <p>No hay subastas que coincidan con tu búsqueda.</p>
+          <div className="phone-only">
+            <p>Prueba con otra palabra o mira todas las subastas.</p>
+            <Link className="btn btn-secondary btn-block" to="/subastas">
+              Ver todas las subastas
+            </Link>
+          </div>
         </div>
       )}
 
