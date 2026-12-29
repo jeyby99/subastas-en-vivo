@@ -12,6 +12,8 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -26,8 +28,9 @@ class ChargeWinnerServiceTest {
     private final InMemoryPayments store = new InMemoryPayments();
     private final InMemoryPayments.SimulatedProvider provider = new InMemoryPayments.SimulatedProvider(store);
     private final InMemoryCards cards = new InMemoryCards(store.transactions);
-    private final ChargeWinnerService service = new ChargeWinnerService(store, cards, provider, store.transactions,
-            Clock.fixed(NOW, ZoneOffset.UTC));
+    private final InMemoryPayments.RecordingAlerts alerts = new InMemoryPayments.RecordingAlerts(store);
+    private final ChargeWinnerService service = new ChargeWinnerService(store, cards, provider, alerts,
+            store.transactions, Clock.fixed(NOW, ZoneOffset.UTC));
 
     private WinningBid closedWithWinner(String finalPrice) {
         WinningBid winningBid = new WinningBid(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
@@ -141,6 +144,37 @@ class ChargeWinnerServiceTest {
         assertThat(provider.requests).hasSize(1);
         assertThat(store.only().status()).isEqualTo(PaymentStatus.PENDING);
         assertThat(store.sendErrors.get(unsent.id())).contains("check it in the provider");
+    }
+
+    /** GPW-91, criterion 3: the two failures that no retry fixes. */
+    @Test
+    void anAttemptRefusedForGoodTellsTheTeamOnce() {
+        WinningBid winningBid = closedWithWinner("120.00");
+        provider.refuseForGood = true;
+
+        service.chargeWinner(winningBid.auctionId());
+        UUID refused = store.only().id();
+        store.makeOlder(refused, NOW.minus(ChargeWinnerService.RETRY_AFTER).minusSeconds(1));
+        service.retryUnsentAttempts();
+
+        assertThat(alerts.reasons).containsExactly(Map.entry(refused, List.of("HTTP 400 parameter_unknown")));
+        assertThat(alerts.insideTransaction).isFalse();
+    }
+
+    @Test
+    void anAttemptThatIsTooOldTellsTheTeamOnce() {
+        WinningBid winningBid = closedWithWinner("120.00");
+        provider.failuresLeft = 1;
+        service.chargeWinner(winningBid.auctionId());
+        UUID unsent = store.only().id();
+        assertThat(alerts.reasons).as("a failure that is retried is not an alert").isEmpty();
+
+        store.makeOlder(unsent, NOW.minus(Duration.ofHours(24)));
+        service.retryUnsentAttempts();
+        service.retryUnsentAttempts();
+
+        assertThat(alerts.reasons).containsExactly(Map.entry(unsent, List.of(ChargeWinnerService.TOO_OLD)));
+        assertThat(alerts.insideTransaction).isFalse();
     }
 
     @Test
