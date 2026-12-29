@@ -60,7 +60,15 @@ curl -sI -X GET http://localhost:8081/api/auctions | grep -i x-read-source    # 
 docker compose start db-replica                                               # used again after 30 seconds
 ```
 
-To measure the reads, run [`k6-api-reads.js`](../apps/web/load/k6-api-reads.js) in each of these states: `k6 run apps/web/load/k6-api-reads.js`. The workflow [`api-integration.yml`](../.github/workflows/api-integration.yml) compares the three.
+To measure the reads, run [`k6-api-reads.js`](../apps/web/load/k6-api-reads.js) in each of these states: `k6 run apps/web/load/k6-api-reads.js`. The workflow [`api-integration.yml`](../.github/workflows/api-integration.yml) compares the three. Measured on one computer on 2026-12-28, 20 people reading without a pause, average of two rounds of 15 seconds with the API already warm:
+
+| Who answers | Requests per second | 95 % of the answers in |
+|---|---|---|
+| Cache | 10,590 | 3.0 ms |
+| Replica | 6,860 | 5.2 ms |
+| Primary | 5,300 | 6.7 ms |
+
+The database had seven auctions and nothing else to do, so these numbers compare the three sources. They do not say how many people QA can serve.
 
 The database password in `compose.yaml` is for local use only. The web app still uses the in-browser mock until GPW-99 to GPW-101 connect it to the API.
 
