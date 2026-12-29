@@ -130,6 +130,7 @@ Secrets are entered only in GitHub (**Settings > Secrets and variables > Actions
 | Secret | `ANDROID_KEY_PASSWORD` | Password of the release key |
 | Variable | `VITE_SENTRY_DSN_QA` | DSN of the Sentry project `live-auctions-web`, for QA builds; see [Monitoring (Sentry)](#monitoring-sentry) |
 | Variable | `VITE_SENTRY_DSN_PROD` | Same DSN, for PROD builds |
+| Variable | `BEANSTALK_ENVIRONMENT_QA`, `APP_DOMAIN_QA`, `API_GATEWAY_URL_QA` and the same with `_PROD` | Optional. Where the API is deployed and which addresses are checked; see [the environment with two instances](../../infra/beanstalk/README.md#deploy-to-the-environment-with-two-instances-gpw-200) |
 
 The API of each environment is set with four more repository variables, described in [API of each environment](#api-of-each-environment).
 
@@ -165,7 +166,7 @@ GPW-100, decision 3 of [the spec](../specs/GPW-100-catalog-api.md#decisions). Ev
 
 - **QA (GPW-170):** `VITE_API_MODE_QA` is `http`. A repository admin creates `VITE_API_BASE_URL_QA` and `VITE_SENTRY_DSN_QA` (DSN of `live-auctions-web`); the next push to `test` builds the APK and the Windows app against the QA API, and the QA web image with Sentry on. Their origins (`https://localhost`, `app://web`) are already allowed by QA (GPW-196).
 - **Nothing set: every build stays in mock mode**, as in Sprint 1. Each build job writes the mode it used to its summary.
-- The browser build never gets an address: it calls `/api` and `/ws` on its own origin, and Nginx sends them to the API. So its Content-Security-Policy keeps `connect-src 'self'`, plus `https://*.sentry.io` for the error reports (GPW-142).
+- The browser build never gets an address: it calls `/api` and `/ws` on its own origin, and Nginx sends them to the API. So its Content-Security-Policy keeps `connect-src 'self'`, plus `https://*.sentry.io` for the error reports (GPW-142) and `https://api.stripe.com` for the card form (GPW-66).
 - **Only the builds that deploy use `http`**: a push to `test` (QA) or `main` (PROD). Pull requests and `dev` always build with sample data, so the E2E tests, which run the web image without an API, keep their data. On a deployment build in `http` mode the E2E job skips the tests tagged `@mock-data` (list, search, detail and bid) and still runs the health, header, CSP and `/api` and `/ws` checks against the image that is pushed.
 - The apps need the address. In `http` mode without `VITE_API_BASE_URL_<env>`, an app build keeps the sample data and the job shows a warning, so the web app can use the real API before the apps have an HTTPS address for that environment. A build fails if the address is not an `http(s)://` URL, and warns if it is not HTTPS (the Android app blocks mixed content). The CSP `<meta>` tag of ADR-0004 (GPW-126) reads the same variable, so the apps' `connect-src` allows that API origin.
 - Which values a run uses: the PROD ones for the web image on a push to `main`, for the PROD APK on every run, and for the Windows app on `main` and on pull requests into `main`; the QA ones everywhere else, including pull requests into `dev`.

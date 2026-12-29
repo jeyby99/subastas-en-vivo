@@ -10,6 +10,7 @@ import com.liveauctions.api.auction.application.port.out.Transactions;
 import com.liveauctions.api.auction.domain.Auction;
 import com.liveauctions.api.auction.domain.AuctionNotFoundException;
 import com.liveauctions.api.auction.domain.Bid;
+import com.liveauctions.api.auction.domain.IdempotencyKeyReusedException;
 import com.liveauctions.api.auction.domain.NewBid;
 import java.time.Clock;
 import java.time.Instant;
@@ -54,6 +55,10 @@ public class BiddingService implements PlaceBidUseCase, BidHistoryUseCase {
 
         Optional<Bid> retry = bids.findRetry(auctionId, bidderId, newBid.idempotencyKey());
         if (retry.isPresent()) {
+            // compareTo: 105 and 105.00 are the same amount (GPW-229).
+            if (retry.get().amount().compareTo(newBid.amount()) != 0) {
+                throw new IdempotencyKeyReusedException();
+            }
             return new BidPlacement(retry.get(), auction, true);
         }
 

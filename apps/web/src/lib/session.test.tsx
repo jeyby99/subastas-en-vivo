@@ -64,6 +64,33 @@ describe('useSession (GPW-135)', () => {
     expect(container.textContent).toBe('Ana jwt-1');
   });
 
+  it('reads the user again, and a failure does not end the session (GPW-66)', async () => {
+    me.mockResolvedValueOnce({ displayName: 'Ana' }).mockResolvedValueOnce({ displayName: 'Ana, con tarjeta' });
+    await start();
+
+    await act(async () => void (await session.refresh()));
+    await settle();
+    expect(container.textContent).toBe('Ana, con tarjeta jwt-1');
+
+    me.mockRejectedValueOnce({ code: 'TOO_MANY_ATTEMPTS', message: 'Slow down' });
+    await expect(session.refresh()).rejects.toMatchObject({ code: 'TOO_MANY_ATTEMPTS' });
+    await settle();
+    expect(container.textContent).toBe('Ana, con tarjeta jwt-1');
+  });
+
+  it('does not bring the user back when the answer arrives after signing out (GPW-66)', async () => {
+    me.mockResolvedValueOnce({ displayName: 'Ana' });
+    await start();
+    let answer!: (user: unknown) => void;
+    me.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+
+    const late = session.refresh();
+    await act(async () => session.logout());
+    answer({ displayName: 'Ana' });
+    await expect(late).resolves.toBeNull();
+    expect(client.getQueryData(['me', 'jwt-1'])).toBeUndefined();
+  });
+
   it('keeps the user in TanStack Query and only the token and its state in Zustand', async () => {
     me.mockResolvedValue({ displayName: 'Ana' });
 

@@ -14,6 +14,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Outbound adapter: implements the AuctionRepository port with JPA and PostgreSQL. */
@@ -47,13 +48,21 @@ class AuctionPersistenceAdapter implements AuctionRepository {
 
     @Override
     @Transactional
-    public Auction create(UUID sellerId, NewAuction newAuction) {
+    public Auction create(UUID sellerId, NewAuction newAuction, String idempotencyKey, String fingerprint) {
         UserEntity seller = users.findById(sellerId)
                 .orElseThrow(() -> new IllegalStateException("Unknown seller " + sellerId));
         // PostgreSQL keeps microseconds, so the value returned now matches the one read later.
         Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
-        ItemEntity item = new ItemEntity(seller, newAuction, now);
+        ItemEntity item = new ItemEntity(seller, newAuction, now, idempotencyKey, fingerprint);
         return auctions.save(AuctionEntity.open(item, newAuction, now)).toDomain();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<KeyedAuction> lockSellerAndFindByKey(UUID sellerId, String idempotencyKey) {
+        users.lockById(sellerId);
+        return auctions.findBySellerKey(sellerId, idempotencyKey)
+                .map(auction -> new KeyedAuction(auction.toDomain(), auction.getRequestFingerprint()));
     }
 
     @Override

@@ -20,11 +20,14 @@ import org.springframework.context.annotation.Import;
 
 /**
  * GPW-120 controls that only show up on a real HTTP port, as behind Nginx: the client IP that Tomcat
- * takes from X-Forwarded-For, and the origin check of the WebSocket handshake.
+ * takes from X-Forwarded-For or the API Gateway (GPW-200), and the origin check of the WebSocket handshake.
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = "app.gateway.secret=" + ClientFacingSecurityTest.GATEWAY_SECRET)
 @Import(TestcontainersConfiguration.class)
 class ClientFacingSecurityTest {
+
+    static final String GATEWAY_SECRET = "test-gateway-secret";
 
     /** Default of app.security.sign-in.max-failures-per-client. */
     private static final int MAXIMUM_FAILURES_PER_CLIENT = 20;
@@ -34,17 +37,19 @@ class ClientFacingSecurityTest {
 
     private final HttpClient http = HttpClient.newHttpClient();
 
-    private HttpResponse<String> signInFrom(String clientIp) throws Exception {
+    private HttpResponse<String> signInFrom(String clientIp, String... moreHeaders) throws Exception {
         String body = """
                 {"email": "nobody-%s@test.local", "password": "wrong-password"}
                 """.formatted(UUID.randomUUID());
-        HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/auth/login"))
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/auth/login"))
                 .header("Content-Type", "application/json")
                 // What Nginx adds. The test connects from 127.0.0.1, a private proxy Tomcat trusts.
                 .header("X-Forwarded-For", clientIp)
-                .POST(HttpRequest.BodyPublishers.ofString(body))
-                .build();
-        return http.send(request, HttpResponse.BodyHandlers.ofString());
+                .POST(HttpRequest.BodyPublishers.ofString(body));
+        if (moreHeaders.length > 0) {
+            request.headers(moreHeaders);
+        }
+        return http.send(request.build(), HttpResponse.BodyHandlers.ofString());
     }
 
     @Test
@@ -58,6 +63,31 @@ class ClientFacingSecurityTest {
         assertThat(blocked.body()).contains("TOO_MANY_ATTEMPTS");
 
         assertThat(signInFrom("198.51.100.24").statusCode()).isEqualTo(401);
+    }
+
+    /** The gateway reaches the API from one address, so only its header tells the clients apart. */
+    @Test
+    void countsEachClientOfTheGatewayAndNotTheGateway() throws Exception {
+        String gateway = "198.51.100.40";
+        for (int i = 0; i < MAXIMUM_FAILURES_PER_CLIENT; i++) {
+            assertThat(signInFrom(gateway, "X-Origin-Verify", GATEWAY_SECRET, "X-Client-Ip", "203.0.113.7")
+                    .statusCode()).isEqualTo(401);
+        }
+
+        assertThat(signInFrom(gateway, "X-Origin-Verify", GATEWAY_SECRET, "X-Client-Ip", "203.0.113.7")
+                .statusCode()).isEqualTo(429);
+        assertThat(signInFrom(gateway, "X-Origin-Verify", GATEWAY_SECRET, "X-Client-Ip", "203.0.113.8")
+                .statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    void aClientCannotAvoidItsLimitWithAFalseGatewayAddress() throws Exception {
+        for (int i = 0; i < MAXIMUM_FAILURES_PER_CLIENT; i++) {
+            assertThat(signInFrom("198.51.100.50", "X-Client-Ip", "203.0.113." + (100 + i)).statusCode())
+                    .isEqualTo(401);
+        }
+
+        assertThat(signInFrom("198.51.100.50", "X-Client-Ip", "203.0.113.200").statusCode()).isEqualTo(429);
     }
 
     /** Sends a WebSocket handshake by hand and returns the status line of the answer. */

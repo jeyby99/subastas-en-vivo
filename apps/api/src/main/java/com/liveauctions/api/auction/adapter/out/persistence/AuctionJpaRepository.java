@@ -41,6 +41,16 @@ interface AuctionJpaRepository extends JpaRepository<AuctionEntity, UUID> {
             """)
     Optional<AuctionEntity> findWithItemAndSeller(@Param("id") UUID id);
 
+    /** The auction a seller published with one Idempotency-Key (GPW-229); the unique key allows only one. */
+    @Query("""
+            select a from AuctionEntity a
+            join fetch a.item i
+            join fetch i.seller s
+            left join fetch a.leader
+            where s.id = :sellerId and i.idempotencyKey = :key
+            """)
+    Optional<AuctionEntity> findBySellerKey(@Param("sellerId") UUID sellerId, @Param("key") String key);
+
     /** Ids of OPEN auctions due to close, oldest first; the (status, closes_at) index serves it. */
     @Query("""
             select a.id from AuctionEntity a

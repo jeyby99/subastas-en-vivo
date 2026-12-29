@@ -51,8 +51,8 @@ class WebSocketConfiguration implements WebSocketMessageBrokerConfigurer {
 
     @Override
     public void configureMessageBroker(MessageBrokerRegistry registry) {
-        // In-memory broker: right for one API instance. With two replicas it needs sticky sessions,
-        // and Sprint 3 replaces it with a broker relay so every instance sees every event.
+        // In-memory broker: it reaches the clients of this instance. LiveMessages brings it the events of the
+        // others (ADR-0006), so a client can stay connected to any instance.
         // Heartbeats (GPW-199, point 8): the proxies do not close a quiet room, and each side notices when
         // the other is gone. Without them the server answers "0,0" and the client sends none either.
         registry.enableSimpleBroker("/topic").setHeartbeatValue(HEARTBEAT).setTaskScheduler(scheduler);

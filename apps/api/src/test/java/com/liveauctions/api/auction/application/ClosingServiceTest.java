@@ -262,7 +262,12 @@ class ClosingServiceTest {
         }
 
         @Override
-        public Auction create(UUID sellerId, NewAuction newAuction) {
+        public Auction create(UUID sellerId, NewAuction newAuction, String idempotencyKey, String fingerprint) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Optional<KeyedAuction> lockSellerAndFindByKey(UUID sellerId, String idempotencyKey) {
             throw new UnsupportedOperationException();
         }
 
