@@ -110,14 +110,16 @@ export function createHttpClient({ baseUrl, fetch: fetchImpl, onUnauthorized }: 
  * Origins of the apps that load the web build from their own files: the Android app (Capacitor)
  * and the desktop app (Electron). They are the same app origins the API allows in CORS.
  */
-const APP_ORIGINS = ['https://localhost', 'app://web'];
+export const APP_ORIGINS = ['https://localhost', 'app://web'];
 
 /**
- * The browser calls its own origin, where Nginx or the load balancer sends /api to the API.
- * The Android and desktop apps have no API behind their origin, so they call the environment's
- * API Gateway URL, set at build time in VITE_API_BASE_URL.
+ * Address of the API, set at build time (GPW-205). Empty means the origin of the page.
+ *
+ * The Android and desktop apps have no API behind their origin, so they call `app` (VITE_API_BASE_URL).
+ * The browser calls `web` (VITE_WEB_API_BASE_URL), the API Gateway of its environment. Without it, the
+ * browser calls its own origin, where Nginx, CloudFront or the Vite proxy sends /api to the API.
  */
-export function apiBaseUrl(pageOrigin: string, configured: string | undefined): string {
-  if (!APP_ORIGINS.includes(pageOrigin)) return '';
-  return (configured ?? '').replace(/\/+$/, '');
+export function apiBaseUrl(pageOrigin: string, configured: { app?: string; web?: string }): string {
+  const address = APP_ORIGINS.includes(pageOrigin) ? configured.app : configured.web;
+  return (address ?? '').replace(/\/+$/, '');
 }
