@@ -38,6 +38,7 @@ const MESSAGES: Record<ErrorCode, string> = {
   INVALID_CREDENTIALS: 'El correo o la contraseña no son correctos.',
   TOO_MANY_ATTEMPTS: 'Demasiados intentos fallidos. Intenta de nuevo en 15 minutos.',
   PAYMENTS_UNAVAILABLE: 'El registro de tarjetas no está disponible en este momento.',
+  PAYMENT_PENDING: 'Tienes un pago pendiente. Podrás pujar cuando se resuelva.',
 };
 
 function isContractCode(code: unknown): code is ErrorCode {

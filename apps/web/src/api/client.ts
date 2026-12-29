@@ -1,5 +1,8 @@
 import type { Auction, AuctionEvent, Bid, CardRegistration, NewAuction, Registration, Session, User } from './types';
 
+/** `first-paid`: with several purchases, only the one with the nearest deadline is paid. */
+export type NewCardAnswer = 'paid' | 'declined' | 'first-paid';
+
 /**
  * Everything the UI needs from the backend. The UI depends only on this interface:
  * Sprint 1 plugs in the in-browser mock, Sprint 2 plugs in REST + STOMP against Spring Boot.
@@ -33,6 +36,12 @@ export interface AuctionApi {
   closeNow(auctionId: string): Promise<void>;
   /** Prototype only: plays the payment provider confirming the winner's payment (GPW-133 webhook). */
   simulatePayment(auctionId: string): Promise<void>;
+  /** Prototype only: plays the payment provider declining the charge (GPW-85). */
+  simulateDeclinedPayment(auctionId: string): Promise<void>;
+  /** Prototype only: moves the end of the time to pay to now. */
+  endPaymentWindow(auctionId: string): Promise<void>;
+  /** Prototype only: plays Stripe confirming a new card, and what it answers to the new charges. */
+  simulateNewCard(token: string, answer: NewCardAnswer): Promise<void>;
   /** Prototype only: closes due auctions (the real server runs this on a schedule). */
   closeDueAuctions(): Promise<void>;
   /** Prototype only: restores the sample data. */
