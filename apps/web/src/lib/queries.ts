@@ -22,17 +22,38 @@ const startedAt = Date.now();
 export const isStoredCopy = (list: { data?: unknown; dataUpdatedAt: number }): boolean =>
   list.data !== undefined && list.dataUpdatedAt < startedAt;
 
+/**
+ * The API can answer from a read database that is a moment behind (GPW-227), so an older version never
+ * replaces the auction on screen, as with the events.
+ */
+const newest = (shown: Auction | undefined, read: Auction): Auction =>
+  shown && shown.version > read.version ? shown : read;
+
+export async function readAuction(client: QueryClient, id: string): Promise<Auction> {
+  const read = await api.getAuction(id);
+  return newest(client.getQueryData<Auction>(keys.auction(id)), read);
+}
+
+export async function readAuctions(client: QueryClient): Promise<Auction[]> {
+  const read = await api.listAuctions();
+  const list = client.getQueryState<Auction[]>(keys.auctions);
+  // The copy of a previous visit never wins: the database may have been restored since then.
+  if (!list?.data || isStoredCopy(list)) return read;
+  const shown = new Map(list.data.map((auction) => [auction.id, auction]));
+  return read.map((auction) => newest(shown.get(auction.id), auction));
+}
+
 export const useAuctions = () =>
   useQuery({
     queryKey: keys.auctions,
-    queryFn: () => api.listAuctions(),
+    queryFn: ({ client }) => readAuctions(client),
     gcTime: CATALOG_MAX_AGE_MS,
     // A copy of a previous visit is always asked again, even one stored a second ago.
     staleTime: ({ state }) => (isStoredCopy(state) ? 0 : 5_000),
   });
 
 export const useAuction = (id: string) =>
-  useQuery({ queryKey: keys.auction(id), queryFn: () => api.getAuction(id), retry: false });
+  useQuery({ queryKey: keys.auction(id), queryFn: ({ client }) => readAuction(client, id), retry: false });
 
 export const useBidHistory = (id: string) =>
   useQuery({ queryKey: keys.bids(id), queryFn: () => api.bidHistory(id) });

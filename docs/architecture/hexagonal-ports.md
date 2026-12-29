@@ -1,6 +1,6 @@
 # Ports and adapters of the API, as built
 
-Jira: GPW-228. The real input ports, services, output ports and adapters of `apps/api`, module by module, taken from the code of `dev` on 2026-12-22. The rules that keep this shape are in [ADR-0003](adr/0003-hexagonal-api.md) and are checked on every build by `HexagonalArchitectureTest`. When CQRS arrives (GPW-227, [ADR-0007](adr/0007-cqrs-read-side.md)), the auction module gets a query port, `AuctionQueries`, and this page changes with it.
+Jira: GPW-228. The real input ports, services, output ports and adapters of `apps/api`, module by module, taken from the code of `dev` on 2026-12-22 and updated by GPW-227. The rules that keep this shape are in [ADR-0003](adr/0003-hexagonal-api.md) and are checked on every build by `HexagonalArchitectureTest`. Since GPW-227 (ADR-0007) the auction module separates commands and queries: queries use only the port `AuctionQueries`, and commands never use it. With `APP_READ_DATASOURCE_URL` the queries read a replica of the database, and the primary when it does not answer.
 
 How to read the diagrams: on the left, the inbound adapters (who calls); in the middle, the input ports (interfaces) and the service that implements them; on the right, the output ports and the adapter that implements each one. Arrows go in the direction of the call.
 
@@ -20,11 +20,16 @@ flowchart LR
         PB([PlaceBidUseCase])
         BH([BidHistoryUseCase])
         CA([CloseAuctionUseCase])
-        AS[AuctionService]
+        CU([CurrentAuctionUseCase])
+        ACS[AuctionCommandService]
+        AQS[AuctionQueryService]
         BS[BiddingService]
         CLS[ClosingService]
     end
     subgraph OUT[Output ports and adapters]
+        AQ([AuctionQueries]) --> RFQ[ReplicaFirstAuctionQueries]
+        RFQ --> RAQ[ReplicaAuctionQueries]
+        RFQ --> AQA[AuctionQueryAdapter]
         AR([AuctionRepository]) --> APA[AuctionPersistenceAdapter]
         BR([BidRepository]) --> BPA[BidPersistenceAdapter]
         TX([Transactions]) --> ST[SpringTransactions]
@@ -34,13 +39,16 @@ flowchart LR
     AC --> LA & GA & PA
     BC --> PB & BH
     CS --> CA
-    LA & GA & PA -.-> AS
-    PB & BH -.-> BS
+    LA & GA & BH -.-> AQS
+    PA & CU -.-> ACS
+    PB -.-> BS
     CA -.-> CLS
-    AS --> AR
+    AQS --> AQ
+    ACS --> AR & TX & AE
     BS --> AR & BR & TX & AE
     CLS --> AR & BR & TX & AE & WP
-    APA & BPA --> DB[(PostgreSQL)]
+    RAQ --> RDB[(PostgreSQL read replica)]
+    AQA & APA & BPA --> DB[(PostgreSQL, primary)]
     SAE --> WS[/STOMP clients/]
 ```
 
@@ -76,7 +84,7 @@ flowchart LR
     CPS --> PE & PAT & ASE & PN & TX
     SPP --> STRIPE[/Stripe/]
     JPS --> DB[(PostgreSQL)]
-    ASN --> AUC[auction GetAuctionUseCase and AuctionEvents]
+    ASN --> AUC[auction CurrentAuctionUseCase and AuctionEvents]
 ```
 
 ## User
@@ -109,7 +117,7 @@ flowchart LR
 | From | To | Through | Why it is allowed |
 |---|---|---|---|
 | Auction (`ClosingService`) | Payment | Auction's output port `WinnerPayments`, implemented by payment's `ChargeWinnerOnClose` | The auction module says "charge this winner" without knowing Stripe |
-| Payment (`AuctionStatusNotifier`) | Auction | Auction's input port `GetAuctionUseCase` and output port `AuctionEvents` | A payment result is announced with the same status event as a closing |
+| Payment (`AuctionStatusNotifier`) | Auction | Auction's input port `CurrentAuctionUseCase` and output port `AuctionEvents` | A payment result is announced with the same status event as a closing |
 | Payment (`ChargeWinnerService`, `ConfirmPaymentService`) | Auction | Auction's output port `Transactions` | One transaction helper for both modules, behind a port |
 | Auction domain | Payment domain | `PaymentStatus` | The auction shows the status of its payment |
 
