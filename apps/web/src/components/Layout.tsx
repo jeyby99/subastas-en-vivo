@@ -21,6 +21,8 @@ function phoneTitle(pathname: string, from: string | undefined): { title: string
       return { title: 'Crear cuenta', back: '/ingresar' };
     case '/cuenta':
       return { title: 'Mi cuenta' };
+    case '/cuenta/tarjeta':
+      return { title: 'Tu tarjeta', back: '/cuenta' };
     default:
       return null;
   }
@@ -87,7 +89,7 @@ export function Layout() {
 
   const tabbar = useTabbarHeight();
   const screen = phoneTitle(location.pathname, (location.state as { from?: string } | null)?.from);
-  const onAccount = ['/cuenta', '/ingresar', '/crear-cuenta'].includes(location.pathname);
+  const onAccount = ['/cuenta', '/cuenta/tarjeta', '/ingresar', '/crear-cuenta'].includes(location.pathname);
   const onAuctions = location.pathname === '/' || location.pathname.startsWith('/subastas');
 
   return (

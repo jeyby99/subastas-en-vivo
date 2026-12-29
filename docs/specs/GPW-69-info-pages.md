@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved for part (a) |
 | Owner | Joel Paredes |
 | Reviewer | To be assigned |
-| Approved by (Product Owner) and date | |
+| Approved by (Product Owner) and date | Julián Guevara, 2026-12-28 ([#282](https://github.com/jeyby99/subastas-en-vivo/pull/282)) |
 | Jira | GPW-69 (story US-11), epic GPW-57 |
 | Requirements | FR-049, PO-11, OBJ-06 |
 
@@ -79,8 +79,8 @@ It needs (b) first, because Cloudflare must reach the CMS to read the pages. The
 
 ## Tasks
 
-- [ ] (a) Collection in Strapi, pages in Astro, links and tests, in one pull request
-- [ ] (b) PostgreSQL in `apps/cms`, after question 2
+- [ ] (a) Collection in Strapi, pages in Astro, links and tests, in two pull requests
+- [ ] (b) PostgreSQL in `apps/cms`, in the next sprint, when there is a server for it (decision 2)
 - [ ] (c) Deploy hook, webhook and the change of criterion 4, after (b)
 
 ## Test plan
@@ -97,10 +97,10 @@ It needs (b) first, because Cloudflare must reach the CMS to read the pages. The
 - The other texts of the landing page, and the auctions: they are not CMS content.
 - Spanish version, search and images in the info pages.
 
-## Open questions for the Product Owner
+## Decisions of the Product Owner, 2026-12-28
 
-1. **Is part (a) enough for the beta that closes on 2027-01-04?** It covers criterion 2 of the story, but not 1, and 3 and 4 only in part. Recommendation: yes. Deliver (a), and keep GPW-69 open with (b) and (c) for the next sprint.
-2. **Do we pay for a server for the CMS?** Recommendation: not before the high availability tests, because both use the same AWS credits. The team can show (b) and (c) in a demo with a temporary server.
-3. **Can (c) use the deploy hook of Cloudflare instead of GitHub Actions?** Recommendation: yes. The story asks for an automatic rebuild and does not say with which tool.
-4. **Do the pages explain rules that are approved but not built yet?** Examples: a verified card to bid (BR-001), 24 hours to solve a declined charge (BR-011) and the 10 % penalty (BR-012). Recommendation: no. Each task that builds one updates the page (GPW-66 is the first).
-5. **The app already has a short page, "Cómo funciona", in Spanish.** Do we keep both? Recommendation: yes for the beta. The app helps people who are already inside, and `/info/` is for visitors and search engines.
+1. **Part (a) is enough for the beta** that closes on 2027-01-04. GPW-69 stays open with (b) and (c) for the next sprint.
+2. **No server for the CMS now.** The AWS credits are for high availability, which has priority over this task.
+3. **Part (c) uses the deploy hook of Cloudflare Pages**, not GitHub Actions.
+4. **The pages explain only what the product does today.** Each task that builds a new rule updates the page (GPW-66 is the first).
+5. **The app keeps its short page, "Cómo funciona", for the beta.** It helps people who are already inside, and `/info/` is for visitors and search engines.

@@ -101,6 +101,16 @@ describe('scrubEvent', () => {
     expect(event.extra).toEqual({ note: ['contact: [email]'] });
   });
 
+  it('removes the client secret of Stripe and keeps the id (GPW-66)', () => {
+    const event = scrubEvent({
+      type: undefined,
+      message: 'Failed seti_1AbC_secret_xYz9',
+      breadcrumbs: [{ data: { url: 'https://api.stripe.com/v1/setup_intents/seti_1AbC?client_secret=seti_1AbC_secret_xYz9' } }],
+    } as ErrorEvent);
+    expect(event.message).toBe('Failed seti_1AbC_[secret]');
+    expect(JSON.stringify(event)).not.toContain('xYz9');
+  });
+
   it('keeps an event with nothing personal as it is', () => {
     const event = { type: undefined, message: 'Bid rejected: price too low', level: 'error' } as ErrorEvent;
     expect(scrubEvent(event)).toEqual(event);

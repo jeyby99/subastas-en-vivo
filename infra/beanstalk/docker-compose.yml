@@ -43,6 +43,9 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
       APP_CORS_ALLOWED_ORIGINS: ${APP_CORS_ALLOWED_ORIGINS}
       APP_JWT_SECRET: ${APP_JWT_SECRET}
+      # Valkey, shared by the instances of an environment so every buyer gets every live event (GPW-150).
+      # Empty, with one instance: the API sends each event only to its own clients.
+      APP_VALKEY_URL: ${APP_VALKEY_URL:-}
       # Secret of the API Gateway (GPW-200). Empty, without a gateway: the API ignores X-Client-Ip.
       APP_GATEWAY_SECRET: ${APP_GATEWAY_SECRET:-}
       # One JSON object per log line, so a log store can filter by field (GPW-127).
