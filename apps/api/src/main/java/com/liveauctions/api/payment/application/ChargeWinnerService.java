@@ -2,6 +2,7 @@ package com.liveauctions.api.payment.application;
 
 import com.liveauctions.api.auction.application.port.out.Transactions;
 import com.liveauctions.api.payment.application.port.in.ChargeWinnerUseCase;
+import com.liveauctions.api.payment.application.port.out.PaymentAlerts;
 import com.liveauctions.api.payment.application.port.out.PaymentAttempts;
 import com.liveauctions.api.payment.application.port.out.PaymentCards;
 import com.liveauctions.api.payment.application.port.out.PaymentProvider;
@@ -48,14 +49,16 @@ public class ChargeWinnerService implements ChargeWinnerUseCase {
     private final PaymentAttempts attempts;
     private final PaymentCards cards;
     private final PaymentProvider provider;
+    private final PaymentAlerts alerts;
     private final Transactions transactions;
     private final Clock clock;
 
     public ChargeWinnerService(PaymentAttempts attempts, PaymentCards cards, PaymentProvider provider,
-                               Transactions transactions, Clock clock) {
+                               PaymentAlerts alerts, Transactions transactions, Clock clock) {
         this.attempts = attempts;
         this.cards = cards;
         this.provider = provider;
+        this.alerts = alerts;
         this.transactions = transactions;
         this.clock = clock;
     }
@@ -114,6 +117,7 @@ public class ChargeWinnerService implements ChargeWinnerUseCase {
                 return null;
             });
             LOG.log(System.Logger.Level.ERROR, "Payment attempt " + attempt.id() + " stopped: " + TOO_OLD);
+            alerts.chargeFailed(attempt, TOO_OLD);
             return false;
         }
         String providerReference;
@@ -134,6 +138,7 @@ public class ChargeWinnerService implements ChargeWinnerUseCase {
             });
             LOG.log(System.Logger.Level.ERROR, "Payment attempt " + attempt.id() + " was refused for good ("
                     + e.reason() + "); it will not be retried until send_error is cleared", e);
+            alerts.chargeFailed(attempt, e.reason());
             return false;
         }
         transactions.inTransaction(() -> {
