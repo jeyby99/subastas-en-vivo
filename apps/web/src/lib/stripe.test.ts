@@ -48,7 +48,8 @@ describe('openCardFields (GPW-66)', () => {
     ['accepted before, in an answer that was lost', { error: { type: 'invalid_request_error', setup_intent: { status: 'succeeded' } } }, { accepted: true }],
     ['declined', { error: { type: 'card_error', message: 'Tu tarjeta fue rechazada.' } }, { accepted: false, message: 'Tu tarjeta fue rechazada.' }],
     ['refused for a reason of ours', { error: { type: 'invalid_request_error', message: 'No such setupintent' } }, { accepted: false, message: 'No pudimos guardar la tarjeta. Inténtalo otra vez.' }],
-    ['not confirmed by the bank', { setupIntent: { status: 'requires_action' } }, { accepted: false, message: 'No pudimos guardar la tarjeta. Inténtalo otra vez.' }],
+    ['not confirmed by the bank', { error: { type: 'invalid_request_error', code: 'setup_intent_authentication_failure', message: 'The provided PaymentMethod has failed authentication.', setup_intent: { status: 'requires_payment_method' } } }, { accepted: false, message: 'Tu banco no confirmó la tarjeta. Inténtalo otra vez o usa otra.' }],
+    ['left without an answer of the bank', { setupIntent: { status: 'requires_action' } }, { accepted: false, message: 'No pudimos guardar la tarjeta. Inténtalo otra vez.' }],
   ])('tells a card that was %s', async (_, answer, expected) => {
     stripe.confirmSetup.mockResolvedValue(answer);
     const card = await openCardFields(registration, 'light');

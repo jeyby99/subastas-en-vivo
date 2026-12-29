@@ -17,6 +17,7 @@ export interface CardFields {
 }
 
 const NOT_SAVED = 'No pudimos guardar la tarjeta. Inténtalo otra vez.';
+const NOT_CONFIRMED = 'Tu banco no confirmó la tarjeta. Inténtalo otra vez o usa otra.';
 
 /** The frame cannot read our CSS, so it gets the values of the tokens. */
 function appearance(theme: 'light' | 'dark'): Appearance {
@@ -63,6 +64,8 @@ export async function openCardFields(
       const status = setupIntent?.status ?? error?.setup_intent?.status;
       // An answer that was lost: Stripe had already accepted this card.
       if (status === 'succeeded' || status === 'processing') return { accepted: true };
+      // A failed 3D Secure can come as an invalid_request_error, whose message is for developers.
+      if (error?.code === 'setup_intent_authentication_failure') return { accepted: false, message: NOT_CONFIRMED };
       // Only these messages are written for the buyer.
       const forBuyer = error?.type === 'card_error' || error?.type === 'validation_error';
       return { accepted: false, message: (forBuyer && error.message) || NOT_SAVED };
