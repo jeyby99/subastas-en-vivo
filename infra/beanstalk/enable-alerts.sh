@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# E-mails the team when failed sign-ins grow in QA or PROD (GPW-127), when a charge fails and when too many
-# requests fail (GPW-91). The account owner runs it once per environment in AWS CloudShell (us-east-1),
-# after the environment runs a version with both tasks:
+# E-mails the team when failed sign-ins grow in QA or PROD (GPW-127), when a charge fails, when too many
+# requests fail and when a user passes the bid limit again and again (GPW-91). The account owner runs it once
+# per environment in AWS CloudShell (us-east-1), after the environment runs a version with both tasks:
 #
 #   bash enable-alerts.sh qa|prod <e-mail> [<e-mail>...]
 #   bash enable-alerts.sh qa --test     # later: fails to sign in 20 times and waits for the alarm
@@ -33,10 +33,11 @@ ALARM=live-auctions-$TARGET-failed-sign-ins TOPIC=live-auctions-$TARGET-alerts
 WAIT_SECONDS=${WAIT_SECONDS:-15}
 
 # GPW-91: one line in 5 minutes is enough for an e-mail. Each event of the API is one row here, with the
-# name of its metric and a description. BID_LIMIT_REPEATED is the next row, when the API writes it (after #257).
+# name of its metric and a description, which AWS puts in the e-mail.
 EVENTS=(
   "CHARGE_FAILED|ChargeFailed|A charge failed"
   "ERROR_RATE_HIGH|ErrorRateHigh|More than 5% of the requests failed"
+  "BID_LIMIT_REPEATED|BidLimitRepeated|A sign to check, not a proof of abuse: a user passed the bid limit in 3 different minutes"
 )
 # CHARGE_FAILED -> charge-failed. It is in the name of the alarm, and AWS puts that name in the subject.
 name_of() { local name=${1,,}; echo "${name//_/-}"; }

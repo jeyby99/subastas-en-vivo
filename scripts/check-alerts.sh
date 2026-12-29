@@ -66,6 +66,8 @@ api-1  | {"@timestamp":"2026-12-27T15:00:00Z","@version":"1","message":"Security
 api-1  | {"@timestamp":"2026-12-27T15:00:01Z","@version":"1","message":"Payment event CHARGE_FAILED","level":"WARN","event":"CHARGE_FAILED","auctionId":"00000000-0000-0001-0000-000000000001","attemptId":"00000000-0000-0001-0000-000000000002","reason":"declined"}
 api-1  | {"@timestamp":"2026-12-27T15:00:02Z","@version":"1","message":"API event ERROR_RATE_HIGH","level":"WARN","event":"ERROR_RATE_HIGH","requests":30,"serverErrors":2}
 api-1  | {"@timestamp":"2026-12-27T15:00:03Z","@version":"1","message":"API event API_STATS","level":"INFO","event":"API_STATS","requests":30,"serverErrors":0,"averageMs":12,"liveConnections":3}
+api-1  | {"@timestamp":"2026-12-27T15:00:03Z","@version":"1","message":"Security event BID_LIMIT_REPEATED","level":"WARN","event":"BID_LIMIT_REPEATED","userId":"00000000-0000-0001-0000-000000000003"}
+api-1  | {"@timestamp":"2026-12-27T15:00:03Z","@version":"1","message":"Security event RATE_LIMITED","level":"WARN","event":"RATE_LIMITED","status":429,"method":"POST","path":"/api/auctions/BID_LIMIT_REPEATED/bids"}
 web-1  | 198.51.100.9 - - [27/Dec/2026:15:00:04 +0000] "GET /CHARGE_FAILED HTTP/1.1" 200 512 "-" "a-visitor"
 web-1  | 198.51.100.9 - - [27/Dec/2026:15:00:05 +0000] "GET /ERROR_RATE_HIGH HTTP/1.1" 200 512 "-" "a-visitor"
 LINES
@@ -89,12 +91,14 @@ elasticbeanstalk wait environment-updated --environment-names live-auctions-api-
 logs put-metric-filter --log-group-name /aws/elasticbeanstalk/live-auctions-api-qa/var/log/eb-docker/containers/eb-current-app/stdouterr.log --filter-name sign-in-failed --filter-pattern "SIGN_IN_FAILED" --metric-transformations metricName=SignInFailed-qa,metricNamespace=LiveAuctions,metricValue=1,defaultValue=0
 logs put-metric-filter --log-group-name /aws/elasticbeanstalk/live-auctions-api-qa/var/log/eb-docker/containers/eb-current-app/stdouterr.log --filter-name charge-failed --filter-pattern "event CHARGE_FAILED" --metric-transformations metricName=ChargeFailed-qa,metricNamespace=LiveAuctions,metricValue=1,defaultValue=0
 logs put-metric-filter --log-group-name /aws/elasticbeanstalk/live-auctions-api-qa/var/log/eb-docker/containers/eb-current-app/stdouterr.log --filter-name error-rate-high --filter-pattern "event ERROR_RATE_HIGH" --metric-transformations metricName=ErrorRateHigh-qa,metricNamespace=LiveAuctions,metricValue=1,defaultValue=0
+logs put-metric-filter --log-group-name /aws/elasticbeanstalk/live-auctions-api-qa/var/log/eb-docker/containers/eb-current-app/stdouterr.log --filter-name bid-limit-repeated --filter-pattern "event BID_LIMIT_REPEATED" --metric-transformations metricName=BidLimitRepeated-qa,metricNamespace=LiveAuctions,metricValue=1,defaultValue=0
 sns create-topic --name live-auctions-qa-alerts --query TopicArn --output text
 sns subscribe --topic-arn arn:aws:sns:us-east-1:111122223333:topic --protocol email --notification-endpoint ana@example.com
 sns subscribe --topic-arn arn:aws:sns:us-east-1:111122223333:topic --protocol email --notification-endpoint luis@example.com
 cloudwatch put-metric-alarm --alarm-name live-auctions-qa-failed-sign-ins --alarm-description 20 or more failed sign-ins in 5 minutes in QA (GPW-127) --namespace LiveAuctions --metric-name SignInFailed-qa --statistic Sum --period 300 --evaluation-periods 1 --threshold 20 --comparison-operator GreaterThanOrEqualToThreshold --treat-missing-data notBreaching --alarm-actions arn:aws:sns:us-east-1:111122223333:topic
 cloudwatch put-metric-alarm --alarm-name live-auctions-qa-charge-failed --alarm-description A charge failed in QA (GPW-91) --namespace LiveAuctions --metric-name ChargeFailed-qa --statistic Sum --period 300 --evaluation-periods 1 --threshold 1 --comparison-operator GreaterThanOrEqualToThreshold --treat-missing-data notBreaching --alarm-actions arn:aws:sns:us-east-1:111122223333:topic
 cloudwatch put-metric-alarm --alarm-name live-auctions-qa-error-rate-high --alarm-description More than 5% of the requests failed in QA (GPW-91) --namespace LiveAuctions --metric-name ErrorRateHigh-qa --statistic Sum --period 300 --evaluation-periods 1 --threshold 1 --comparison-operator GreaterThanOrEqualToThreshold --treat-missing-data notBreaching --alarm-actions arn:aws:sns:us-east-1:111122223333:topic
+cloudwatch put-metric-alarm --alarm-name live-auctions-qa-bid-limit-repeated --alarm-description A sign to check, not a proof of abuse: a user passed the bid limit in 3 different minutes in QA (GPW-91) --namespace LiveAuctions --metric-name BidLimitRepeated-qa --statistic Sum --period 300 --evaluation-periods 1 --threshold 1 --comparison-operator GreaterThanOrEqualToThreshold --treat-missing-data notBreaching --alarm-actions arn:aws:sns:us-east-1:111122223333:topic
 STEPS
 if grep -q "example.com" "$work/output"; then fail "The addresses are personal data: it must not print them"; fi
 echo "Logs, metrics, e-mails and alarms: ok"
@@ -121,7 +125,7 @@ if alerts qa ana@example.com; then fail "Without the log of the API there is not
 if grep -q put-metric-alarm "$calls"; then fail "An alarm without logs looks fine and never fires"; fi
 echo "No alarm without logs: ok"
 
-# The name of the event is the same in the API and in the metric. The classes of GPW-91 come in #281 and #287.
+# The name of the event is the same in the API and in the metric. The classes of GPW-91 come in other branches.
 while read -r event class text; do
   file=$(find "$root/apps/api/src/main" -name "$class.java")
   if [ -z "$file" ] && [ "$class" != SecurityEventLog ]; then
@@ -134,6 +138,7 @@ done <<'EVENTS'
 SIGN_IN_FAILED SecurityEventLog Security event
 CHARGE_FAILED ChargeFailedLog Payment event
 ERROR_RATE_HIGH ApiHealthTask API event
+BID_LIMIT_REPEATED BidLimitAlertFilter Security event
 EVENTS
 
 new_case

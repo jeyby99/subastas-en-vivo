@@ -351,13 +351,14 @@ bash move-data.sh qa --apply --replace --final   # the real one; then move the d
 ## Alerts by e-mail (GPW-127, GPW-91)
 
 [`enable-alerts.sh`](enable-alerts.sh) sends the logs of the environment to CloudWatch and e-mails the team in
-three cases. The subject of the e-mail has the name of the alarm:
+four cases. The subject of the e-mail has the name of the alarm:
 
 | Alarm (`qa` or `prod` in the name) | It fires with, in 5 minutes | Task |
 |---|---|---|
 | `live-auctions-qa-failed-sign-ins` | 20 `SIGN_IN_FAILED` lines | [GPW-127](../../docs/specs/GPW-127-failed-login-alerts.md) |
 | `live-auctions-qa-charge-failed` | 1 `CHARGE_FAILED` line | GPW-91 |
 | `live-auctions-qa-error-rate-high` | 1 `ERROR_RATE_HIGH` line: at least 20 requests and more than 5% of them failed | GPW-91 |
+| `live-auctions-qa-bid-limit-repeated` | 1 `BID_LIMIT_REPEATED` line: a user passed the bid limit in 3 different minutes of the last 10. **It is a sign to check, not a proof of abuse:** in a classroom everybody shares one address and its limit | GPW-91 |
 
 The account owner runs it once per environment, in CloudShell:
 
@@ -400,14 +401,16 @@ bash enable-alerts.sh qa --test                 # when everybody has confirmed t
 
   The answers must be `500`. The API writes the line in the next minute, and the e-mail comes some minutes later.
 
+- **Repeated bid limit:** with the token of a buyer, send 11 bids in one minute, and do it again in 2 more minutes.
+  From the 11th the answer is `429`, and the third minute writes the line. That user gives no other in 10 minutes.
+
 ### Cost of the alarms
 
 CloudWatch gives 10 alarms and 10 metrics of our own for free in the whole account.
 
 | | Alarms | Metrics |
 |---|---|---|
-| QA and PROD now, 3 each | 6 | 6 |
-| With `BID_LIMIT_REPEATED`, 4 each | 8 | 8 |
+| QA and PROD, 4 each | 8 | 8 |
 | With a load balancer in both (GPW-200): Beanstalk normally adds 2 alarms to each | 12 | 8 |
 
 Only the last case passes the limit: 2 alarms, about US$0.20 a month. Each extra metric would cost US$0.30.
