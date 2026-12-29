@@ -17,6 +17,7 @@ on:
       - 'apps/web/load/k6-api-reads.js'
       - 'docs/api/openapi.yaml'
       - 'infra/mock/**'
+      - 'infra/keycloak/**'
       - '.github/workflows/api-integration.yml'
   push:
     branches: [dev]
@@ -50,6 +51,17 @@ jobs:
       - name: Show the log of the mock server
         if: failure()
         run: docker compose logs mock
+
+  # GPW-146: the Keycloak of compose.yaml starts with its realm, and the test account can sign in.
+  keycloak:
+    name: Keycloak - sign-in of the staff
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Start Keycloak and sign in
+        run: bash infra/keycloak/check.sh
 
   newman:
     name: API - integration tests (Postman and Newman)

@@ -39,9 +39,12 @@ import java.util.function.Consumer;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
@@ -405,15 +408,18 @@ class StripeWebhookIntegrationTest {
     }
 
     @Test
-    void aFailedEventKeepsTheAuctionPending() throws Exception {
+    @ExtendWith(OutputCaptureExtension.class)
+    void aFailedEventKeepsTheAuctionPendingAndAlertsTheTeamOnce(CapturedOutput output) throws Exception {
         Auction auction = publish();
         BidPlacement winning = closeWithWinner(auction);
         Map<String, Object> attempt = attemptOf(winning.bid().id());
 
-        deliver(event("evt_" + UUID.randomUUID(), "payment_intent.payment_failed",
-                (String) attempt.get("provider_reference"), attempt.get("id"), 12_550L))
-                .andExpect(status().isOk());
+        String failed = event("evt_" + UUID.randomUUID(), "payment_intent.payment_failed",
+                (String) attempt.get("provider_reference"), attempt.get("id"), 12_550L);
+        deliver(failed).andExpect(status().isOk());
+        deliver(failed).andExpect(status().isOk());
 
+        assertThat(output.getAll()).containsOnlyOnce("Payment event CHARGE_FAILED"); // GPW-91
         assertThat(auctionRow(auction.id())).containsEntry("outcome", "PENDING");
         assertThat(attemptOf(winning.bid().id())).containsEntry("status", "FAILED");
         mvc.perform(get("/api/auctions/{id}", auction.id()))

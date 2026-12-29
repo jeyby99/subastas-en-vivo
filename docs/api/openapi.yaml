@@ -19,11 +19,11 @@ info:
     |---|---|---|
     | 400 | `VALIDATION_ERROR` | A field is missing or invalid; `params.field` names it |
     | 400 | `INVALID_SIGNATURE` | Stripe webhook only: missing, wrong or expired `Stripe-Signature` |
-    | 401 | `UNAUTHORIZED` | Missing, invalid or expired JWT |
+    | 401 | `UNAUTHORIZED` | Missing, invalid or expired JWT; on the staff routes, anything but a Keycloak token |
     | 401 | `INVALID_CREDENTIALS` | Wrong email or password on sign-in |
     | 403 | `FORBIDDEN` | Signed in, but without the role the endpoint needs |
     | 403 | `SELLER_CANNOT_BID` | The bidder is the seller of the auction |
-    | 404 | `NOT_FOUND` | The auction does not exist |
+    | 404 | `NOT_FOUND` | The auction does not exist, or the staff routes are off here |
     | 409 | `EMAIL_TAKEN` | An account with that email already exists |
     | 409 | `AUCTION_CLOSED` | The auction is not `OPEN` or the server time is past `closesAt` |
     | 409 | `BID_TOO_LOW` | `amount` is below the minimum; `params.minimum` carries it |
@@ -101,6 +101,8 @@ tags:
     description: Bid history and bid placement
   - name: Payments
     description: Card registration, and the callbacks of the payment provider (not called by the apps)
+  - name: Staff
+    description: Only for the people of the team, who sign in with Keycloak (GPW-146)
 
 paths:
   /api/auth/register:
@@ -551,8 +553,65 @@ paths:
                     code: IDEMPOTENCY_KEY_REUSED
                     message: This Idempotency-Key was already used with other data.
 
+  /api/admin/auctions:
+    get:
+      tags: [Staff]
+      operationId: listAuctionsForStaff
+      summary: List every auction with its people and its payment
+      description: |
+        Only for the staff: a Keycloak token with the role `ADMIN`. The JWT of a buyer or a seller answers
+        `401`. Newest first, 50 in each page; a page after the last one is empty. Without Keycloak, as in
+        QA and PROD, it answers `404`.
+      security:
+        - staffAuth: []
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: The auctions of the page.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/StaffAuction'
+              example:
+                - id: b0000000-0000-4000-8000-000000000001
+                  title: Vintage camera
+                  status: CLOSED
+                  outcome: PENDING
+                  currentPrice: 125.5
+                  bidCount: 2
+                  closesAt: '2026-12-27T15:00:00Z'
+                  sellerName: Ana
+                  sellerEmail: ana@example.test
+                  winnerName: Luis
+                  winnerEmail: luis@example.test
+                  paymentStatus: FAILED
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
 components:
   securitySchemes:
+    staffAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: 'Send `Authorization: Bearer <token>` with a token of the Keycloak realm `live-auctions`.'
     bearerAuth:
       type: http
       scheme: bearer
@@ -918,6 +977,43 @@ components:
         createdAt:
           type: string
           format: date-time
+
+    StaffAuction:
+      type: object
+      description: The only schema with e-mails. The winner is null without one.
+      required: [id, title, status, outcome, currentPrice, bidCount, closesAt, sellerName, sellerEmail,
+        winnerName, winnerEmail, paymentStatus]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        status:
+          $ref: '#/components/schemas/AuctionStatus'
+        outcome:
+          $ref: '#/components/schemas/AuctionOutcome'
+        currentPrice:
+          $ref: '#/components/schemas/Money'
+        bidCount:
+          type: integer
+          minimum: 0
+        closesAt:
+          type: string
+          format: date-time
+        sellerName:
+          type: string
+        sellerEmail:
+          type: string
+        winnerName:
+          type: string
+          nullable: true
+        winnerEmail:
+          type: string
+          nullable: true
+        paymentStatus:
+          allOf:
+            - $ref: '#/components/schemas/PaymentStatus'
+          nullable: true
 
     NewBid:
       type: object

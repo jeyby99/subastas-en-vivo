@@ -4,6 +4,7 @@ import com.liveauctions.api.auction.application.port.out.Transactions;
 import com.liveauctions.api.auction.application.port.out.WinnerPayments;
 import com.liveauctions.api.payment.application.port.in.ConfirmPaymentUseCase;
 import com.liveauctions.api.payment.application.port.out.AuctionSettlement;
+import com.liveauctions.api.payment.application.port.out.PaymentAlerts;
 import com.liveauctions.api.payment.application.port.out.PaymentAttempts;
 import com.liveauctions.api.payment.application.port.out.PaymentNotifications;
 import com.liveauctions.api.payment.application.port.out.ProviderEvents;
@@ -23,6 +24,9 @@ import java.util.UUID;
  */
 public class ConfirmPaymentService implements ConfirmPaymentUseCase {
 
+    /** The code of the bank is in the line that the provider adapter writes, with the same attempt. */
+    static final String DECLINED = "declined";
+
     private static final System.Logger LOG = System.getLogger(ConfirmPaymentService.class.getName());
 
     private final ProviderEvents events;
@@ -31,17 +35,21 @@ public class ConfirmPaymentService implements ConfirmPaymentUseCase {
     private final PaymentRecovery recovery;
     private final WinnerPayments charges;
     private final PaymentNotifications notifications;
+    private final PaymentAlerts alerts;
     private final Transactions transactions;
     private final Clock clock;
 
     public ConfirmPaymentService(ProviderEvents events, PaymentAttempts attempts, AuctionSettlement settlement,
-                                 PaymentRecovery recovery, WinnerPayments charges, PaymentNotifications notifications, Transactions transactions, Clock clock) {
+                                 PaymentRecovery recovery, WinnerPayments charges,
+                                 PaymentNotifications notifications, PaymentAlerts alerts,
+                                 Transactions transactions, Clock clock) {
         this.events = events;
         this.attempts = attempts;
         this.settlement = settlement;
         this.recovery = recovery;
         this.charges = charges;
         this.notifications = notifications;
+        this.alerts = alerts;
         this.transactions = transactions;
         this.clock = clock;
     }
@@ -51,9 +59,12 @@ public class ConfirmPaymentService implements ConfirmPaymentUseCase {
         Outcome outcome = transactions.inTransaction(() -> confirmInTransaction(event));
         // inTransaction has returned: the change is committed before anyone hears about it.
         if (outcome.confirmation() == Confirmation.APPLIED) {
-            notifications.paymentChanged(outcome.auctionId());
+            notifications.paymentChanged(outcome.attempt().auctionId());
+            if (outcome.failed()) {
+                alerts.chargeFailed(outcome.attempt(), DECLINED);
+            }
             if (outcome.nextCharge()) {
-                charges.chargeWinner(outcome.auctionId());
+                charges.chargeWinner(outcome.attempt().auctionId());
             }
         }
         return outcome.confirmation();
@@ -90,7 +101,8 @@ public class ConfirmPaymentService implements ConfirmPaymentUseCase {
         attempts.settle(attempt.id(), next, event.paymentReference(),
                 succeeded ? attempt.recoveryDeadline() : attempt.deadlineAfterDecline(now), now);
         settlement.recordPayment(auctionId, succeeded);
-        return new Outcome(Confirmation.APPLIED, auctionId, !succeeded && recovery.startNextCharge(auctionId, now));
+        return new Outcome(Confirmation.APPLIED, attempt, !succeeded,
+                !succeeded && recovery.startNextCharge(auctionId, now));
     }
 
     /** The platform's own attempt id travels in the payment's metadata; the provider id is the fallback. */
@@ -109,9 +121,9 @@ public class ConfirmPaymentService implements ConfirmPaymentUseCase {
         return Outcome.of(Confirmation.IGNORED);
     }
 
-    private record Outcome(Confirmation confirmation, UUID auctionId, boolean nextCharge) {
+    private record Outcome(Confirmation confirmation, PaymentAttempt attempt, boolean failed, boolean nextCharge) {
         static Outcome of(Confirmation confirmation) {
-            return new Outcome(confirmation, null, false);
+            return new Outcome(confirmation, null, false, false);
         }
     }
 }

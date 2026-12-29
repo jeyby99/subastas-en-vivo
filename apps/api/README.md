@@ -28,6 +28,17 @@ The generated document must match `docs/api/openapi.yaml`: `OpenApiContractTest`
 | `APP_DOCS_USER` | empty | Docs login user. Required when the docs are on |
 | `APP_DOCS_PASSWORD` | empty | Docs login password. Required when the docs are on; never in Git |
 
+## Staff routes (GPW-146)
+
+`/api/admin/**` is only for the people of the team, who sign in with Keycloak. It has its own security chain (`StaffSecurityConfiguration`): a token of Keycloak opens nothing else, and the JWT of a buyer or a seller does not open it, even with `ADMIN` in our database.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `APP_STAFF_ISSUER` | empty | Address of the realm as the browser sees it. Empty: the staff routes answer `404` |
+| `APP_STAFF_JWKS_URL` | empty | Where the API reads the public keys of Keycloak. Required when there is an issuer |
+
+The API reads the keys on the first staff request, so it starts without Keycloak. Each `401` and `403` of these routes writes one `ACCESS_DENIED` line in the log.
+
 ## Payments with Stripe in test mode (GPW-133)
 
 When an auction closes with a winner, the API charges the winning bid with a Stripe PaymentIntent in
