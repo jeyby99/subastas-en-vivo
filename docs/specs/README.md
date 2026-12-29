@@ -92,6 +92,7 @@ Changes to an auction and its bids go through the aggregate, inside one transact
 
 | Task | Spec | Owner | Status |
 |---|---|---|---|
+| GPW-66 | [Card form: register and verify the buyer's card in the web app](GPW-66-card-form.md) | Jhon Avila | Approved |
 | GPW-95 | [Implement register, sign-in (BCrypt + JWT) and request validation in apps/api](GPW-95-auth-jwt.md) | Jhon Avila | Draft |
 | GPW-96 | [Implement the auctions API and Flyway schema: list, detail and publish](GPW-96-auctions-api.md) | Jhon Avila | Approved |
 | GPW-97 | [Implement bid placement with row lock, eligibility rules and idempotency](GPW-97-bids.md) | Jhon Avila | Approved |

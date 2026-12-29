@@ -1240,6 +1240,53 @@ main {
   font-size: 18px;
 }
 
+.account-card-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+}
+
+/* Tu tarjeta (GPW-66). The fields are a frame of Stripe, styled from lib/stripe.ts. */
+.card-panel {
+  width: 100%;
+  max-width: 520px;
+  margin-inline: auto;
+}
+
+.test-note {
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-subtle);
+  font-size: 14px;
+}
+
+.test-note svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.card-step {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+
+.card-step:focus {
+  outline: none;
+}
+
+.card-ok {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-status-success-text);
+  font-weight: 600;
+}
+
 .account-actions {
   display: flex;
   flex-wrap: wrap;
