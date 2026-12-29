@@ -2,6 +2,7 @@ package com.liveauctions.api.payment.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.liveauctions.api.auction.application.port.out.WinnerPayments;
 import com.liveauctions.api.payment.application.port.in.ConfirmPaymentUseCase.Confirmation;
 import com.liveauctions.api.payment.domain.PaymentAttempt;
 import com.liveauctions.api.payment.domain.PaymentStatus;
@@ -24,8 +25,9 @@ class ConfirmPaymentServiceTest {
     private final InMemoryPayments.SimulatedProvider provider = new InMemoryPayments.SimulatedProvider(store);
     private final InMemoryPayments.RecordingNotifications notifications =
             new InMemoryPayments.RecordingNotifications(store);
-    private final ConfirmPaymentService service = new ConfirmPaymentService(store, store, store, notifications,
-            store.transactions, CLOCK);
+    private final InMemoryCards cards = new InMemoryCards(store.transactions);
+    private final ConfirmPaymentService service = new ConfirmPaymentService(store, store, store,
+            new PaymentRecovery(store, cards), WinnerPayments.NONE, notifications, store.transactions, CLOCK);
 
     private UUID auctionId;
     private PaymentAttempt attempt;

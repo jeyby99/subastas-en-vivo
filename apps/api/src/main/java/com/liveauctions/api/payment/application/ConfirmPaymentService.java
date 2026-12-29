@@ -1,6 +1,7 @@
 package com.liveauctions.api.payment.application;
 
 import com.liveauctions.api.auction.application.port.out.Transactions;
+import com.liveauctions.api.auction.application.port.out.WinnerPayments;
 import com.liveauctions.api.payment.application.port.in.ConfirmPaymentUseCase;
 import com.liveauctions.api.payment.application.port.out.AuctionSettlement;
 import com.liveauctions.api.payment.application.port.out.PaymentAttempts;
@@ -17,7 +18,8 @@ import java.util.UUID;
 /**
  * Applies a verified provider event (GPW-133). Everything happens in one transaction: the event id is
  * recorded first, so a second delivery stops there; then the auction row is locked (ADR-0002) and
- * the payment and the auction move together. The status event goes out only after the commit.
+ * the payment and the auction move together. The status event goes out only after the commit, and so does the
+ * next charge, when the card was declined and its winner already has another one (GPW-85).
  */
 public class ConfirmPaymentService implements ConfirmPaymentUseCase {
 
@@ -26,15 +28,19 @@ public class ConfirmPaymentService implements ConfirmPaymentUseCase {
     private final ProviderEvents events;
     private final PaymentAttempts attempts;
     private final AuctionSettlement settlement;
+    private final PaymentRecovery recovery;
+    private final WinnerPayments charges;
     private final PaymentNotifications notifications;
     private final Transactions transactions;
     private final Clock clock;
 
     public ConfirmPaymentService(ProviderEvents events, PaymentAttempts attempts, AuctionSettlement settlement,
-                                 PaymentNotifications notifications, Transactions transactions, Clock clock) {
+                                 PaymentRecovery recovery, WinnerPayments charges, PaymentNotifications notifications, Transactions transactions, Clock clock) {
         this.events = events;
         this.attempts = attempts;
         this.settlement = settlement;
+        this.recovery = recovery;
+        this.charges = charges;
         this.notifications = notifications;
         this.transactions = transactions;
         this.clock = clock;
@@ -46,6 +52,9 @@ public class ConfirmPaymentService implements ConfirmPaymentUseCase {
         // inTransaction has returned: the change is committed before anyone hears about it.
         if (outcome.confirmation() == Confirmation.APPLIED) {
             notifications.paymentChanged(outcome.auctionId());
+            if (outcome.nextCharge()) {
+                charges.chargeWinner(outcome.auctionId());
+            }
         }
         return outcome.confirmation();
     }
@@ -77,9 +86,11 @@ public class ConfirmPaymentService implements ConfirmPaymentUseCase {
                 && !attempt.providerReference().equals(event.paymentReference())) {
             return ignore(event, "it names another provider payment than " + attempt.id());
         }
-        attempts.settle(attempt.id(), next, event.paymentReference(), now);
-        settlement.recordPayment(auctionId, next == PaymentStatus.SUCCEEDED);
-        return new Outcome(Confirmation.APPLIED, auctionId);
+        boolean succeeded = next == PaymentStatus.SUCCEEDED;
+        attempts.settle(attempt.id(), next, event.paymentReference(),
+                succeeded ? attempt.recoveryDeadline() : attempt.deadlineAfterDecline(now), now);
+        settlement.recordPayment(auctionId, succeeded);
+        return new Outcome(Confirmation.APPLIED, auctionId, !succeeded && recovery.startNextCharge(auctionId, now));
     }
 
     /** The platform's own attempt id travels in the payment's metadata; the provider id is the fallback. */
@@ -98,9 +109,9 @@ public class ConfirmPaymentService implements ConfirmPaymentUseCase {
         return Outcome.of(Confirmation.IGNORED);
     }
 
-    private record Outcome(Confirmation confirmation, UUID auctionId) {
+    private record Outcome(Confirmation confirmation, UUID auctionId, boolean nextCharge) {
         static Outcome of(Confirmation confirmation) {
-            return new Outcome(confirmation, null);
+            return new Outcome(confirmation, null, false);
         }
     }
 }

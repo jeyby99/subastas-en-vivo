@@ -30,7 +30,8 @@ class JdbcPaymentStore implements PaymentAttempts, ProviderEvents, AuctionSettle
 
     private static final String SELECT_ATTEMPT = """
             select p.id, b.auction_id, p.bid_id, p.attempt_number, p.status, p.amount, p.currency,
-                   p.customer_reference, p.payment_method_reference, p.provider_reference, p.created_at
+                   p.customer_reference, p.payment_method_reference, p.provider_reference, p.created_at,
+                   p.recovery_deadline
             from payment_attempts p
             join bids b on b.id = p.bid_id
             """;
@@ -66,8 +67,39 @@ class JdbcPaymentStore implements PaymentAttempts, ProviderEvents, AuctionSettle
                 UUID.randomUUID(), winningBid.bidId(), winningBid.amount(), currency,
                 card == null ? null : card.customerReference(), card == null ? null : card.paymentMethodReference(),
                 Timestamp.from(now), Timestamp.from(now));
-        return jdbc.query(SELECT_ATTEMPT + "where p.bid_id = ? and p.attempt_number = 1", JdbcPaymentStore::attempt,
-                winningBid.bidId()).get(0);
+        return jdbc.query(SELECT_ATTEMPT + "where p.bid_id = ? order by p.attempt_number desc limit 1",
+                JdbcPaymentStore::attempt, winningBid.bidId()).get(0);
+    }
+
+    @Override
+    public void saveNextAttempt(PaymentAttempt declined, SavedCard card, Instant now) {
+        jdbc.update("""
+                        insert into payment_attempts (id, bid_id, attempt_number, status, amount, currency,
+                                                      customer_reference, payment_method_reference,
+                                                      recovery_deadline, created_at, updated_at)
+                        values (?, ?, ?, 'PENDING', ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                UUID.randomUUID(), declined.bidId(), declined.attemptNumber() + 1, declined.amount(),
+                declined.currency(), card.customerReference(), card.paymentMethodReference(),
+                Timestamp.from(declined.recoveryDeadline()), Timestamp.from(now), Timestamp.from(now));
+    }
+
+    @Override
+    public Optional<PaymentAttempt> findLast(UUID auctionId) {
+        return jdbc.query(SELECT_ATTEMPT + "where b.auction_id = ? order by p.attempt_number desc limit 1",
+                JdbcPaymentStore::attempt, auctionId).stream().findFirst();
+    }
+
+    @Override
+    public List<UUID> findUnpaidAuctions(UUID userId) {
+        return jdbc.query("""
+                        select a.id
+                        from auctions a
+                        join bids b on b.id = a.winner_bid_id and b.auction_id = a.id
+                        where b.user_id = ? and a.status = 'CLOSED' and a.outcome = 'PENDING'
+                        order by a.id
+                        """,
+                (rs, row) -> rs.getObject("id", UUID.class), userId);
     }
 
     @Override
@@ -133,13 +165,16 @@ class JdbcPaymentStore implements PaymentAttempts, ProviderEvents, AuctionSettle
     }
 
     @Override
-    public void settle(UUID attemptId, PaymentStatus status, String providerReference, Instant now) {
+    public void settle(UUID attemptId, PaymentStatus status, String providerReference, Instant recoveryDeadline,
+                       Instant now) {
         jdbc.update("""
                         update payment_attempts
-                        set status = ?, provider_reference = coalesce(provider_reference, ?), updated_at = ?
+                        set status = ?, provider_reference = coalesce(provider_reference, ?),
+                            recovery_deadline = ?, updated_at = ?
                         where id = ? and status = 'PENDING'
                         """,
-                status.name(), providerReference, Timestamp.from(now), attemptId);
+                status.name(), providerReference,
+                recoveryDeadline == null ? null : Timestamp.from(recoveryDeadline), Timestamp.from(now), attemptId);
     }
 
     @Override
@@ -168,6 +203,7 @@ class JdbcPaymentStore implements PaymentAttempts, ProviderEvents, AuctionSettle
 
     private static PaymentAttempt attempt(ResultSet rs, int row) throws SQLException {
         String customer = rs.getString("customer_reference");
+        Timestamp deadline = rs.getTimestamp("recovery_deadline");
         return new PaymentAttempt(
                 rs.getObject("id", UUID.class),
                 rs.getObject("auction_id", UUID.class),
@@ -178,6 +214,7 @@ class JdbcPaymentStore implements PaymentAttempts, ProviderEvents, AuctionSettle
                 rs.getString("currency"),
                 customer == null ? null : new SavedCard(customer, rs.getString("payment_method_reference")),
                 rs.getString("provider_reference"),
-                rs.getTimestamp("created_at").toInstant());
+                rs.getTimestamp("created_at").toInstant(),
+                deadline == null ? null : deadline.toInstant());
     }
 }
