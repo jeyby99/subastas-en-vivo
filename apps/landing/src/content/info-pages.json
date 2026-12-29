@@ -70,6 +70,10 @@
         "body": "No. This is a university project and payments run in the test mode of Stripe."
       },
       {
+        "heading": "Do I need a card to bid?",
+        "body": "Not today. If you save a card in your account, use a test card of Stripe, never a real one."
+      },
+      {
         "heading": "What happens if nobody bids?",
         "body": "The auction closes without a sale, and nobody is charged."
       },
