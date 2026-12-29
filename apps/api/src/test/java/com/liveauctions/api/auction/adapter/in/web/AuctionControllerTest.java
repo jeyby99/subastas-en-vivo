@@ -18,6 +18,15 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.MvcResult;
+import java.util.concurrent.Future;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Callable;
+import java.util.List;
+import java.util.ArrayList;
+import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -182,8 +191,16 @@ class AuctionControllerTest {
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
     }
 
-        private ResultActions publishAsSeller(String title, Instant closesAt) throws Exception {
-        return mvc.perform(post("/api/auctions")
+    private ResultActions publishAsSeller(String title, Instant closesAt) throws Exception {
+        return publishAsSeller(title, closesAt, null);
+    }
+
+    private ResultActions publishAsSeller(String title, Instant closesAt, String idempotencyKey) throws Exception {
+        MockHttpServletRequestBuilder request = post("/api/auctions");
+        if (idempotencyKey != null) {
+            request.header("Idempotency-Key", idempotencyKey);
+        }
+        return mvc.perform(request
                 .with(jwt().jwt(token -> token.subject(seller.toString()))
                         .authorities(new SimpleGrantedAuthority("ROLE_SELLER")))
                 .contentType(MediaType.APPLICATION_JSON)
@@ -203,6 +220,67 @@ class AuctionControllerTest {
                 .andExpect(jsonPath("$.currentPrice").value(150.0))
                 .andExpect(jsonPath("$.minimumRaise").value(5.0))
                 .andExpect(jsonPath("$.version").value(1));
+    }
+
+    /** GPW-229, criteria 1 and 3: one key publishes once, even when both requests arrive together. */
+    @Test
+    void twoSimultaneousPublishesWithOneKeyCreateOneAuction() throws Exception {
+        String title = "Acoustic guitar " + seller;
+        Instant closesAt = Instant.now().plus(2, ChronoUnit.HOURS).truncatedTo(ChronoUnit.SECONDS);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Callable<MvcResult> publish = () -> publishAsSeller(title, closesAt, "publish-1").andReturn();
+            List<Future<MvcResult>> answers = pool.invokeAll(List.of(publish, publish));
+            List<Integer> statuses = new ArrayList<>();
+            List<String> ids = new ArrayList<>();
+            for (Future<MvcResult> answer : answers) {
+                statuses.add(answer.get().getResponse().getStatus());
+                ids.add(JsonPath.read(answer.get().getResponse().getContentAsString(), "$.id"));
+            }
+
+            assertThat(statuses).containsExactlyInAnyOrder(201, 200);
+            assertThat(ids.get(0)).isEqualTo(ids.get(1));
+        } finally {
+            pool.shutdown();
+        }
+        assertThat(jdbc.queryForObject("select count(*) from items where seller_id = ? and idempotency_key = ?",
+                Integer.class, seller, "publish-1")).isEqualTo(1);
+
+        publishAsSeller("Electric guitar " + seller, closesAt, "publish-1")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_REUSED"));
+        assertThat(jdbc.queryForObject("select count(*) from items where seller_id = ?", Integer.class, seller))
+                .isEqualTo(2);
+    }
+
+    /** GPW-229: with one key and different data at the same time, one request publishes and the other gets 409. */
+    @Test
+    void twoSimultaneousPublishesWithOneKeyAndOtherDataPublishOnce() throws Exception {
+        Instant closesAt = Instant.now().plus(2, ChronoUnit.HOURS).truncatedTo(ChronoUnit.SECONDS);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            List<Callable<MvcResult>> publishes = List.of(
+                    () -> publishAsSeller("Acoustic guitar " + seller, closesAt, "publish-2").andReturn(),
+                    () -> publishAsSeller("Electric guitar " + seller, closesAt, "publish-2").andReturn());
+            List<Integer> statuses = new ArrayList<>();
+            for (Future<MvcResult> answer : pool.invokeAll(publishes)) {
+                statuses.add(answer.get().getResponse().getStatus());
+            }
+
+            assertThat(statuses).containsExactlyInAnyOrder(201, 409);
+        } finally {
+            pool.shutdown();
+        }
+        assertThat(jdbc.queryForObject("select count(*) from items where seller_id = ? and idempotency_key = ?",
+                Integer.class, seller, "publish-2")).isEqualTo(1);
+    }
+
+    /** GPW-229, criterion 4: the apps already installed send no key and still publish. */
+    @Test
+    void publishingWithoutAKeyWorksAsBefore() throws Exception {
+        Instant closesAt = Instant.now().plus(2, ChronoUnit.HOURS);
+        publishAsSeller("Acoustic guitar " + seller, closesAt).andExpect(status().isCreated());
+        publishAsSeller("Acoustic guitar " + seller, closesAt).andExpect(status().isCreated());
     }
 
     @Test

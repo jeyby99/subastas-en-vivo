@@ -3,6 +3,7 @@ package com.liveauctions.api.shared.realtime;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.lettuce.core.RedisURI;
 import java.net.ServerSocket;
 import java.time.Duration;
 import java.time.Instant;
@@ -70,6 +71,18 @@ class LiveMessagesTest {
         }
     }
 
+    /** After Valkey cuts a connection that is still opening, the client can stay subscribed twice. */
+    @Test
+    void anEventOfAnotherInstanceThatArrivesTwiceIsShownOnce() {
+        var messages = new SharedLiveMessages(screens(), RedisURI.create("redis://localhost:1"));
+
+        for (String text : List.of("a\n1", "a\n1", "b\n1", "a\n2", "a\n1", "b\n1")) {
+            messages.receive(text + "\n/topic/auctions/1/price\n{\"bidCount\":1}");
+        }
+
+        assertTheScreensGotIt(3); // 1 and 2 of the instance "a", and 1 of the instance "b"
+    }
+
     @Test
     void aRedissAddressEncryptsTheConnection() throws Exception {
         try (ServerSocket valkey = new ServerSocket(0);
@@ -99,14 +112,16 @@ class LiveMessagesTest {
         var context = new AnnotationConfigApplicationContext();
         context.getEnvironment().getPropertySources().addFirst(
                 new MapPropertySource("test", Map.of("app.valkey.url", valkey)));
-        context.registerBean(SimpMessagingTemplate.class, () -> {
-            var template = new SimpMessagingTemplate((message, timeout) -> sent.add(message));
-            template.setMessageConverter(new JacksonJsonMessageConverter());
-            return template;
-        });
+        context.registerBean(SimpMessagingTemplate.class, this::screens);
         context.register(LiveMessagesConfiguration.class);
         context.refresh();
         return context;
+    }
+
+    private SimpMessagingTemplate screens() {
+        var template = new SimpMessagingTemplate((message, timeout) -> sent.add(message));
+        template.setMessageConverter(new JacksonJsonMessageConverter());
+        return template;
     }
 
     private static int closedPort() throws Exception {
