@@ -284,13 +284,13 @@ Findings on 2026-12-02:
 - The API logs failed logins, `403` errors and rate-limit hits, each with a request ID and, if there is a session, the user ID (GPW-127). The client gets the same ID in `X-Request-Id`. No e-mail and no IP.
 - It never logs passwords, JWTs, `Authorization` headers or card tokens. A Logback mask is a second barrier, and a test checks it.
 - Errors of the web app and the API go to Sentry, which e-mails the team when a new kind of error appears (GPW-142). Off when no DSN is set. The web SDK collects no user, cookies, headers, bodies or query strings, and a `beforeSend` hook replaces e-mail addresses and tokens; the API SDK sends no personal data and no request bodies.
-- To add: the logs in CloudWatch and an alert when failed logins spike (second part of GPW-127).
+- To turn on: `infra/beanstalk/enable-alerts.sh` sends the logs to CloudWatch and e-mails the team after 20 failed logins in 5 minutes (second part of GPW-127). The owner of the AWS account runs it in each environment.
 
 **Why this control.** We log the events an attacker would cause, not everything, so that the signal stays readable. Not logging secrets is safer than trying to protect log files after the fact.
 
 **Where.** Sentry: `apps/web/src/monitoring.ts` and `apps/api/src/main/resources/application.properties` (GPW-142). Security events and request ID: `apps/api/.../shared/security/SecurityEventLog.java`, tested by `SecurityEventLogTest`; the JSON format is set in `infra/beanstalk/docker-compose.yml` (GPW-127). The contract already says that the password is never returned or logged.
 
-**Status.** Partly done: error alerts with Sentry (GPW-142) and structured logs of the security events (GPW-127). The alarm is planned.
+**Status.** Partly done: error alerts with Sentry (GPW-142) and structured logs of the security events (GPW-127). The alarm has its script and is not turned on yet.
 
 ## A10 Mishandling of Exceptional Conditions
 
