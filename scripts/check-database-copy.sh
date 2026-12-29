@@ -86,7 +86,8 @@ fi
 sleep 1 # the name of a copy has seconds
 on_new backup-database
 on_old restore-database --replace < "$(newest)" > /dev/null
-on_old count-rows | diff - <(on_new count-rows) || fail "Going back must bring every row"
+# Without /dev/null the second count also reads the pipe, and sometimes takes the rows of the first one.
+on_old count-rows | diff - <(on_new count-rows < /dev/null) || fail "Going back must bring every row"
 on_old count-rows | grep -qx "users 26" || fail "Going back must bring the new user"
 echo "And back to the db container: ok"
 
