@@ -41,7 +41,7 @@ To call the contract without the API or the database, or to load sample auctions
 
 Change the ports with `WEB_PORT` and `API_PORT` if 8080 or 8081 are taken, for example `WEB_PORT=8090 docker compose up --build`. Stop with `docker compose down`; add `-v` to delete the database. Flyway creates the schema when the API starts.
 
-**Commands and queries (GPW-227).** The stack has two databases: `db` receives every write, and `db-replica` is a copy that PostgreSQL keeps up to date. The API reads the catalogue, an auction and its bids from the copy, with a cache in front (`cache`, Valkey, GPW-148) that keeps each answer for 30 seconds at most. A new auction, a bid, a close or a payment clears the cache, and for the next 5 seconds the primary answers what is not in it. The header `X-Read-Source` says who answered:
+**Commands and queries (GPW-227).** The stack has two databases: `db` receives every write, and `db-replica` is a copy that PostgreSQL keeps up to date. The API reads the catalogue, an auction and its bids from the copy, with a cache in front (`cache`, Valkey, GPW-148) that keeps each answer for 30 seconds at most. A new auction, a bid, a close or a payment clears the cache, and for the next 5 seconds the primary answers what is not in it. A search with text never comes from the cache. The header `X-Read-Source` says who answered:
 
 ```bash
 curl -sI -X GET http://localhost:8081/api/auctions | grep -i x-read-source    # replica, and cache the second time
@@ -49,6 +49,8 @@ docker compose stop cache                                                     # 
 curl -sI -X GET http://localhost:8081/api/auctions | grep -i x-read-source    # primary
 docker compose start cache                                                    # used again after 30 seconds
 ```
+
+A stopped Valkey refuses the connection, so nobody waits. A frozen one (`docker compose pause cache`) does not answer: one query waits a second and the next ones go to the primary, but **each bid waits up to one second** after its commit and before its event reaches the screens. The API must try to clear the cache each time, because the other instance may still be using it.
 
 To show that nothing depends on the copy, start the API without the cache and stop the copy:
 
