@@ -7,6 +7,7 @@ import { AuctionCard } from '../components/AuctionCard';
 import { Icon } from '../components/Icon';
 import { categories, formatPrice } from '../lib/format';
 import { shrinkPhoto, type ShrunkPhoto } from '../lib/image';
+import { publishKey } from '../lib/publishKey';
 import { keys, useAuction, useNow } from '../lib/queries';
 import { useSession } from '../lib/session';
 import { useSubmitOnce } from '../lib/submitOnce';
@@ -34,6 +35,8 @@ export function Sell() {
   const [photo, setPhoto] = useState<ShrunkPhoto | null>(null);
   const [preparing, setPreparing] = useState(false);
   const lastChoice = useRef(0);
+  // GPW-229: a retry with the same data sends the same key, so an auction saved by an earlier try comes back.
+  const [key] = useState(publishKey);
   const { register, handleSubmit, watch, formState } = useForm<SellForm>({
     defaultValues: {
       title: '',
@@ -45,13 +48,17 @@ export function Sell() {
   });
   const errors = formState.errors;
   const publish = useSubmitOnce({
-    mutationFn: (input: NewAuction) => api.createAuction(token!, input),
+    mutationFn: (input: NewAuction) => api.createAuction(token!, input, key.keyFor(input)),
     onMutate: () => setError(null),
     onSuccess: (auction) => {
+      key.succeeded();
       void client.invalidateQueries({ queryKey: keys.auctions });
       navigate(`/vender/publicada/${auction.id}`);
     },
-    onError: (caught) => setError(isApiError(caught) ? caught.message : 'No pudimos publicar el artículo.'),
+    onError: (caught) => {
+      key.failed(caught);
+      setError(isApiError(caught) ? caught.message : 'No pudimos publicar el artículo.');
+    },
   });
   const wrongFields = Object.keys(errors).length;
 

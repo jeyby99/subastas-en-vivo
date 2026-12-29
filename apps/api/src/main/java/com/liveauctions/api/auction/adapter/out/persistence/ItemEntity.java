@@ -49,11 +49,20 @@ class ItemEntity {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
+    /** Idempotency-Key of the publish request and the fingerprint of its data (GPW-229); both may be null. */
+    @Column(name = "idempotency_key", length = 100)
+    private String idempotencyKey;
+
+    @Column(name = "request_fingerprint", length = 64)
+    private String requestFingerprint;
+
     protected ItemEntity() {
         // required by JPA
     }
 
-    ItemEntity(UserEntity seller, NewAuction newAuction, Instant now) {
+    ItemEntity(UserEntity seller, NewAuction newAuction, Instant now, String idempotencyKey, String fingerprint) {
+        this.idempotencyKey = idempotencyKey;
+        this.requestFingerprint = fingerprint;
         this.seller = seller;
         this.title = newAuction.title();
         this.description = newAuction.description();
@@ -61,6 +70,10 @@ class ItemEntity {
         this.imageUrl = newAuction.imageUrl();
         this.startingPrice = newAuction.startingPrice();
         this.createdAt = now;
+    }
+
+    String getRequestFingerprint() {
+        return requestFingerprint;
     }
 
     UserEntity getSeller() {

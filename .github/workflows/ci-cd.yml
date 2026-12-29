@@ -41,6 +41,10 @@ env:
   # GPW-100: only the builds that deploy (a push to test or main) use VITE_API_MODE_<env> = http.
   # Pull requests and dev keep the sample data, because the E2E tests run the web image without an API.
   DEPLOY_BUILD: ${{ github.event_name == 'push' && (github.ref_name == 'test' || github.ref_name == 'main') }}
+  # GPW-123: only dev, test and main store Docker layers. The other runs only read them: a run started by
+  # hand on a feature branch stored a copy that no other branch can read, and filled the 10 GB of Actions
+  # cache that the repository has. In a pull request the name is "<number>/merge", so it stores nothing.
+  STORE_DOCKER_LAYERS: ${{ github.ref_name == 'dev' || github.ref_name == 'test' || github.ref_name == 'main' }}
   # The desktop workspace pulls in Electron; CI does not need its binary.
   ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
 
@@ -337,9 +341,7 @@ jobs:
           tags: live-auctions-web:ci
           outputs: type=docker,dest=${{ runner.temp }}/web-image.tar
           cache-from: type=gha
-          # Pull requests read the layers of their base branch but do not store a copy of their own:
-          # the copies filled the 10 GB of Actions cache that the repository has.
-          cache-to: ${{ github.event_name != 'pull_request' && 'type=gha,mode=max' || '' }}
+          cache-to: ${{ env.STORE_DOCKER_LAYERS == 'true' && 'type=gha,mode=max' || '' }}
 
       # OWASP A03 (GPW-123): scan the image file before any job tests or pushes it.
       # The report lists every high and critical finding; the gate fails on critical
@@ -413,7 +415,7 @@ jobs:
           tags: live-auctions-api:ci
           outputs: type=docker,dest=${{ runner.temp }}/api-image.tar
           cache-from: type=gha,scope=api-image
-          cache-to: ${{ github.event_name != 'pull_request' && 'type=gha,mode=max,scope=api-image' || '' }}
+          cache-to: ${{ env.STORE_DOCKER_LAYERS == 'true' && 'type=gha,mode=max,scope=api-image' || '' }}
 
       # The Trivy databases (about 1.1 GB with the Java one) are stored once a week and only from dev;
       # pull requests to dev reuse them. Trivy replaces a database that is out of date before it
