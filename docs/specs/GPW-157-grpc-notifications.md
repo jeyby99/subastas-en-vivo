@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Steven Morales |
 | Reviewer | Joel Paredes |
-| Approved by (Product Owner) and date | |
+| Approved by (Product Owner) and date | Julián Guevara, 2026-12-28 ([#304](https://github.com/jeyby99/subastas-en-vivo/pull/304)) |
 | Jira | GPW-157 (US-48) |
 | Requirements | Research Task, unit 3; Implementation Task (gRPC module) |
 
@@ -13,7 +13,7 @@
 
 The course asks for one internal call over gRPC. The API is the only service today: it tells the open screens with STOMP, and nobody else. This task adds a small second service that receives "this auction closed" and prepares the notices for the seller and the winner.
 
-The service does not send e-mails yet, because the platform has no e-mail provider and does not verify addresses (see the open questions of GPW-85, #301). When it does, only this service changes.
+The service does not send e-mails. The e-mails to the winner and the seller belong only to the n8n workflow of GPW-154, which also starts when an auction closes, so nobody receives a notice twice.
 
 ## Domain model (DDD)
 
@@ -80,7 +80,7 @@ The price is text because Protocol Buffers has no decimal type, and a `double` c
 
 **One call, not a stream.** Each close is one short message.
 
-**No retry.** A lost notice changes nothing in the auction, and the result is on the screen and in the account. The warning in the log says which auction it was. Retries come with the e-mails, which do need them.
+**No retry.** A lost notice changes nothing in the auction, and the result is on the screen and in the account. The warning in the log says which auction it was. The e-mails, which do need retries, are in GPW-154.
 
 **Only in Docker Compose.** The criteria ask for nothing else. In QA and PROD the address stays empty, so the instances of AWS do not need more memory.
 
@@ -115,6 +115,9 @@ The price is text because Protocol Buffers has no decimal type, and a `double` c
 - E-mail, SMS and push notices, and a list of notices in the web app.
 - The service in AWS.
 
-## Open questions for the Product Owner
+## Decisions of the Product Owner
 
-1. Is a notice in the log of the service enough for this sprint? I propose yes: the course asks for the gRPC call, and the e-mail needs a provider and verified addresses.
+Julián Guevara, 2026-12-28, in the review of [#304](https://github.com/jeyby99/subastas-en-vivo/pull/304):
+
+1. **A notice in the log of the service is enough for this sprint.**
+2. **Order:** after GPW-85, GPW-86, GPW-89 and GPW-80. If it has not started on 2027-01-04, the sprint review shows it as pending. It does not block the beta.
