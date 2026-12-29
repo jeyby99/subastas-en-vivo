@@ -6,13 +6,13 @@ import com.liveauctions.api.auction.domain.Auction;
 import com.liveauctions.api.auction.domain.AuctionOutcome;
 import com.liveauctions.api.auction.domain.AuditEvent;
 import com.liveauctions.api.auction.domain.Bid;
+import com.liveauctions.api.shared.mongodb.ConditionalOnMongoDb;
 import java.time.Clock;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.stereotype.Component;
 
 /** Writes the auction side of the audit trail. The payment module writes its own (PaymentAudit). */
 @Component
-@ConditionalOnExpression(MongoAuditTrail.IS_ON)
+@ConditionalOnMongoDb
 class AuditingAuctionEvents implements AuctionEvents {
 
     private final AuditTrail trail;

@@ -1,6 +1,6 @@
 package com.liveauctions.api.payment.adapter.out.persistence;
 
-import com.liveauctions.api.payment.application.port.out.PaymentHistory;
+import com.liveauctions.api.auction.application.port.out.PaymentHistory;
 import com.liveauctions.api.payment.domain.PaymentStatus;
 import com.liveauctions.api.payment.domain.PaymentStep;
 import java.util.List;

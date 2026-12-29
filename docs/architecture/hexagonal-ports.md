@@ -21,10 +21,12 @@ flowchart LR
         BH([BidHistoryUseCase])
         CA([CloseAuctionUseCase])
         CU([CurrentAuctionUseCase])
+        GAT([GetAuditTrailUseCase])
         ACS[AuctionCommandService]
         AQS[AuctionQueryService]
         BS[BiddingService]
         CLS[ClosingService]
+        ATS[AuditTrailService]
     end
     subgraph OUT[Output ports and adapters]
         AQ([AuctionQueries]) --> CAQ[CachedAuctionQueries]
@@ -40,6 +42,7 @@ flowchart LR
         AEO -->|second| SAE[StompAuctionEvents]
         AEO -->|third| AAE[AuditingAuctionEvents]
         AAE --> AT([AuditTrail]) --> MAT[MongoAuditTrail]
+        PH([PaymentHistory]) --> JPH[JdbcPaymentHistory, payment module]
         WP([WinnerPayments]) --> CWO[ChargeWinnerOnClose, payment module]
     end
     AC --> LA & GA & PA
@@ -49,10 +52,12 @@ flowchart LR
     PA & CU -.-> ACS
     PB -.-> BS
     CA -.-> CLS
+    GAT -.-> ATS
     AQS --> AQ
     ACS --> AR & TX & AE
     BS --> AR & BR & TX & AE
     CLS --> AR & BR & TX & AE & WP
+    ATS --> AR & PH & AT
     CAQ & CCE --> VK[(Valkey)]
     MAT -->|its own thread| MDB[(MongoDB)]
     RAQ --> RDB[(PostgreSQL read replica)]
@@ -82,7 +87,7 @@ flowchart LR
         ASE([AuctionSettlement]) --> JPS
         PN([PaymentNotifications]) -->|first| ASN[AuctionStatusNotifier]
         PN -->|second| PAU[PaymentAudit]
-        PAU --> PH([PaymentHistory]) --> JPH[JdbcPaymentHistory]
+        PAU --> PH([PaymentHistory, auction module]) --> JPH[JdbcPaymentHistory]
         TX([Transactions, auction module]) --> ST[SpringTransactions]
     end
     CWO --> CW
@@ -128,6 +133,7 @@ flowchart LR
 | From | To | Through | Why it is allowed |
 |---|---|---|---|
 | Auction (`ClosingService`) | Payment | Auction's output port `WinnerPayments`, implemented by payment's `ChargeWinnerOnClose` | The auction module says "charge this winner" without knowing Stripe |
+| Auction (`AuditTrailService`) | Payment | Auction's output port `PaymentHistory`, implemented by payment's `JdbcPaymentHistory` | The trail is complete only when it has each payment attempt with an answer |
 | Payment (`AuctionStatusNotifier`) | Auction | Auction's input port `CurrentAuctionUseCase` and output port `AuctionEvents` | A payment result is announced with the same status event as a closing |
 | Payment (`PaymentAudit`) | Auction | Auction's input port `CurrentAuctionUseCase` and output port `AuditTrail` | The payment is part of the story of the auction |
 | Payment (`ChargeWinnerService`, `ConfirmPaymentService`) | Auction | Auction's output port `Transactions` | One transaction helper for both modules, behind a port |
