@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Jhon Avila |
 | Reviewer | Julián Guevara |
-| Approved by (Product Owner) and date | |
+| Approved by (Product Owner) and date | Julián Guevara, 2026-12-28 |
 | Jira | GPW-66 (US-08) |
 | Requirements | FR-029, FR-030, BR-001, BR-014, NFR-013 |
 
