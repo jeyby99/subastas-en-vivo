@@ -2,11 +2,11 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Steven Morales (API) |
 | With | Jhon Ávila (publish form) |
 | Reviewer | Joel Paredes |
-| Approved by (Product Owner) and date | |
+| Approved by (Product Owner) and date | Julián Guevara, 2026-12-28 ([#305](https://github.com/jeyby99/subastas-en-vivo/pull/305)) |
 | Jira | GPW-152 (US-43) |
 | Requirements | Course requirement 19 (LLM or VLM); Research Task, unit 5 |
 
@@ -98,7 +98,9 @@ Prices read on 2026-12-28 at `ai.google.dev/gemini-api/docs/pricing`. The tokens
 - The category, the price and the search by photo.
 - Saving the photo in the API.
 
-## Open questions for the Product Owner
+## Decisions of the Product Owner
 
-1. Do you accept the free tier, knowing that Google can use those photos to improve its products? The other option is the paid tier, which needs a card of the team.
-2. Can this wait until the beta is delivered? It is not needed to sell, bid or pay. I propose to start after GPW-85, GPW-86 and GPW-89.
+Julián Guevara, 2026-12-28, in the review of [#305](https://github.com/jeyby99/subastas-en-vivo/pull/305):
+
+1. **The free tier is accepted,** with the notice before the click and with photos of the team, without people. If real sellers use it one day, it is decided again.
+2. **It is built after the beta.** GPW-153 covers the language model of requirement 19. If GPW-153 has not started by 2027-01-02, this story can cover it.
