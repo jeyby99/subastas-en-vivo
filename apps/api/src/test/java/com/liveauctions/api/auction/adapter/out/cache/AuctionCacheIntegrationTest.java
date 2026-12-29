@@ -103,8 +103,23 @@ class AuctionCacheIntegrationTest {
         assertThat(get("/api/auctions").body()).contains(auction.id().toString());
     }
 
+    /** Just after a new auction the list is not in the cache, so the answer of the search could take its place. */
     @Test
     @Order(3)
+    void theSearchOfTheWordNullDoesNotEmptyTheCatalogue() throws Exception {
+        Auction auction = publish();
+
+        HttpResponse<String> search = get("/api/auctions?q=null");
+
+        assertThat(search.body()).doesNotContain(auction.id().toString());
+        assertThat(source(search)).isEqualTo("primary");
+        assertThat(get("/api/auctions").body()).contains(auction.id().toString());
+        assertThat(source(get("/api/auctions?q=camera"))).isEqualTo("primary");
+        assertThat(source(get("/api/auctions"))).isEqualTo("cache");
+    }
+
+    @Test
+    @Order(4)
     void theCloseAndThePaymentAreInTheNextAnswer() throws Exception {
         Auction auction = publish();
         bid(auction);
@@ -125,7 +140,7 @@ class AuctionCacheIntegrationTest {
 
     /** Last, because it stops Valkey. */
     @Test
-    @Order(4)
+    @Order(5)
     void withValkeyStoppedEverythingWorksOnThePrimary() throws Exception {
         VALKEY.stop();
 
