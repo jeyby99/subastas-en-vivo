@@ -37,6 +37,7 @@ const MESSAGES: Record<ErrorCode, string> = {
   EMAIL_TAKEN: 'Ya existe una cuenta con ese correo.',
   INVALID_CREDENTIALS: 'El correo o la contraseña no son correctos.',
   TOO_MANY_ATTEMPTS: 'Demasiados intentos fallidos. Intenta de nuevo en 15 minutos.',
+  PAYMENTS_UNAVAILABLE: 'El registro de tarjetas no está disponible en este momento.',
 };
 
 function isContractCode(code: unknown): code is ErrorCode {
