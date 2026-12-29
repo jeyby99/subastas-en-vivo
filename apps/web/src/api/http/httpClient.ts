@@ -39,6 +39,7 @@ const MESSAGES: Record<ErrorCode, string> = {
   TOO_MANY_ATTEMPTS: 'Demasiados intentos fallidos. Intenta de nuevo en 15 minutos.',
   PAYMENTS_UNAVAILABLE: 'El registro de tarjetas no está disponible en este momento.',
   TOO_MANY_REQUESTS: 'Demasiadas solicitudes. Espera unos segundos e intenta de nuevo.',
+  IDEMPOTENCY_KEY_REUSED: 'Esta solicitud ya se envió con otros datos. Revisa el formulario e intenta de nuevo.',
 };
 
 /** GPW-226: the API says how long to wait in `params.retryAfterSeconds`; API Gateway only in `Retry-After`. */

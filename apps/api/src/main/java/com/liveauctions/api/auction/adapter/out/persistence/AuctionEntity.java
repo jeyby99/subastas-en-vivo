@@ -107,6 +107,10 @@ class AuctionEntity {
         return auction;
     }
 
+    String getRequestFingerprint() {
+        return item.getRequestFingerprint();
+    }
+
     /** Translates the row into the domain record. Call it inside the transaction. */
     Auction toDomain() {
         UserEntity seller = item.getSeller();

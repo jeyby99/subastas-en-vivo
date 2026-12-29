@@ -22,8 +22,9 @@ class AuctionConfiguration {
     }
 
     @Bean
-    AuctionService auctionService(AuctionRepository auctionRepository, Clock clock) {
-        return new AuctionService(auctionRepository, clock);
+    AuctionService auctionService(AuctionRepository auctionRepository, Transactions transactions,
+                                  AuctionEvents events, Clock clock) {
+        return new AuctionService(auctionRepository, transactions, events, clock);
     }
 
     @Bean

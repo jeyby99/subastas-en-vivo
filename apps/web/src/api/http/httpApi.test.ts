@@ -54,6 +54,14 @@ describe('createHttpCatalogApi', () => {
     });
   });
 
+  it('sends the Idempotency-Key of the publication when there is one (GPW-229)', async () => {
+    const { http, post } = fakeHttp({ id: 'a4' });
+
+    await createHttpCatalogApi(http).createAuction('jwt-1', newAuction, 'key-1');
+
+    expect(post.mock.calls[0][1].headers).toEqual({ 'Idempotency-Key': 'key-1' });
+  });
+
   it('does not send an image that is not a web address, since photo upload comes later', async () => {
     const { http, post } = fakeHttp({ id: 'a3' });
 
