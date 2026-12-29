@@ -224,7 +224,7 @@ does not change. The account owner runs it in CloudShell, in this order:
 
 1. Confirm the credit, the plan and its expiry date, and take a checked [backup](#database-backups-gpw-92).
 2. Deploy a version that answers `/health/api` and set `COMPOSE_PROFILES=local-db` in the current environment.
-3. Run `create-data-services.sh`, which creates the shared database.
+3. Run `create-data-services.sh`, which creates the shared database and cache.
 4. Create the environment:
 
 ```bash
@@ -237,16 +237,17 @@ It prints the record that the instructor adds to Cloudflare to validate the cert
 run the last command again: it adds HTTPS to the load balancer.
 
 - **Keys:** the new environment gets the properties of the current one, without printing them. Only the
-  ones of the database change.
+  ones of the database change, and `APP_VALKEY_URL` is added.
+- **Live events (GPW-150):** each instance sends its events to the others through Valkey, at `APP_VALKEY_URL`.
+  If Valkey stops, bids still work and each buyer sees only the ones of their own instance, until they reload
+  or Valkey is back.
 - **Its own role:** `live-auctions-qa-server` or `live-auctions-prod-server`, also as instance profile. Its
   servers can add backups only in the folder of their environment, and cannot replace the versions that
   Beanstalk deploys. The current environments still share `aws-elasticbeanstalk-ec2-role`, which can write in
   both folders, so PROD is separate from QA only when the current ones are terminated.
 - **Not public yet.** Its database is empty until the data is copied, and the domain still points to the
   current environment. Its own address has no HTTPS: sign in there only with test accounts.
-- **Before the domain moves** to it, three things that are not in this script must be ready:
-  - Live events shared through Valkey. Without them, a buyer connected to one instance does not see the
-    bids that the other one accepts.
+- **Before the domain moves** to it, two things that are not in this script must be ready:
   - The load balancer among the servers that Nginx trusts for the address of the visitor (GPW-226).
     Without it, visitors share the limit of sign-in attempts again.
   - `ci-cd.yml` deploying to this environment.
