@@ -39,6 +39,8 @@ docker compose up --build         # first run takes a few minutes: Maven and npm
 
 To call the contract without the API or the database, or to load sample auctions in the local database, see [`mock/README.md`](mock/README.md).
 
+For the e-mails of a closed auction with n8n, see [`n8n/README.md`](n8n/README.md).
+
 Change the ports with `WEB_PORT` and `API_PORT` if 8080 or 8081 are taken, for example `WEB_PORT=8090 docker compose up --build`. Stop with `docker compose down`; add `-v` to delete the database. Flyway creates the schema when the API starts.
 
 The database password in `compose.yaml` is for local use only. The web app of this stack uses the API, so the catalog starts empty: register a seller and publish an auction. After an update of the code, run `docker compose up --build` again, because the data source is chosen when the image is built.

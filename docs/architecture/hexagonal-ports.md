@@ -30,6 +30,7 @@ flowchart LR
         TX([Transactions]) --> ST[SpringTransactions]
         AE([AuctionEvents]) --> SAE[StompAuctionEvents]
         WP([WinnerPayments]) --> CWO[ChargeWinnerOnClose, payment module]
+        CN([ClosingNotices]) --> N8N[N8nClosingNotices]
     end
     AC --> LA & GA & PA
     BC --> PB & BH
@@ -42,6 +43,8 @@ flowchart LR
     CLS --> AR & BR & TX & AE & WP
     APA & BPA --> DB[(PostgreSQL)]
     SAE --> WS[/STOMP clients/]
+    CLS --> CN
+    N8N --> WF[/n8n workflow, only local/]
 ```
 
 ## Payment
@@ -108,6 +111,7 @@ flowchart LR
 
 | From | To | Through | Why it is allowed |
 |---|---|---|---|
+| Auction (`N8nClosingNotices`) | User | User's input port `CurrentUserUseCase` | The e-mail of a closed auction needs the addresses of the seller and the winner, and the auction module does not keep them (GPW-154) |
 | Auction (`ClosingService`) | Payment | Auction's output port `WinnerPayments`, implemented by payment's `ChargeWinnerOnClose` | The auction module says "charge this winner" without knowing Stripe |
 | Payment (`AuctionStatusNotifier`) | Auction | Auction's input port `GetAuctionUseCase` and output port `AuctionEvents` | A payment result is announced with the same status event as a closing |
 | Payment (`ChargeWinnerService`, `ConfirmPaymentService`) | Auction | Auction's output port `Transactions` | One transaction helper for both modules, behind a port |
