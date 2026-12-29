@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Jhon Ávila (UX/UI + Frontend) |
 | Reviewer | Julián Guevara (Product Owner), Steven Morales (contract of the API) |
-| Approved by (Product Owner) and date | |
+| Approved by (Product Owner) and date | Julián Guevara, 2026-12-28 |
 | Jira | GPW-206; stories GPW-85, GPW-86 and GPW-89 |
 | Requirements | FR-033, FR-034, FR-035, FR-045; BR-011, BR-013, BR-018, BR-019 |
 
@@ -13,7 +13,7 @@
 
 When Stripe declines the charge of a winner, the web only says "No pudimos cobrar $240. Revisa tu tarjeta." (`lib/result.ts`). It gives no deadline and no way to act. This task builds what each person sees until the sale is completed or closed.
 
-The API of GPW-85, GPW-86 and GPW-89 does not exist yet. Steven proposed its contract in the review of this spec, and the screens follow it. The withdrawal (GPW-87) and the next bidder (GPW-88) left the sprint: see "Later".
+The API of GPW-85, GPW-86 and GPW-89 does not exist yet. Steven defined its contract in the spec of GPW-85, and the screens follow it. The withdrawal (GPW-87) and the next bidder (GPW-88) left the sprint: see "Later".
 
 ## Domain model (DDD)
 
@@ -26,7 +26,7 @@ The API of GPW-85, GPW-86 and GPW-89 does not exist yet. Steven proposed its con
 ## Acceptance criteria
 
 1. **Given** my charge was declined, **when** I open the room or "Mi cuenta", **then** I see the price, the date and time of the deadline, that there is no penalty, and the button "Cambiar tarjeta y pagar". **Given** several pending payments, **then** I see every purchase with its own price and deadline, and one button for all of them, because a new card pays them all.
-2. **Given** that button, **when** the card form opens, **then** it says, before the button that saves the card, that the card will be charged now, and shows each purchase, its amount and the total. The consent of Stripe says the same, instead of "only if you win".
+2. **Given** that button, **when** the card form opens, **then** it says, before the button that saves the card, that the card will be charged now, and shows each purchase, its amount and the total. A purchase that is already being charged is shown as such, and is not in the total. It is the same if the form is opened from the account, without that button. The consent of Stripe says the same, instead of "only if you win".
 3. **Given** that form, **when** Stripe accepts the new card, **then** the screen says that the charge is being retried, and says "Pago confirmado" only when the API does. If the new card is declined too, it shows the notice again with the same deadline. With several purchases, each one shows its own result: one can be paid and another declined.
 4. **Given** the deadline passed, **then** the button is gone and the screen says that the time to pay ended and the auction closed without a sale. **Given** a page that was open at that moment, **when** I save a card, **then** the screen says that the card was saved, but it was too late to pay and nothing was charged. With several purchases, this is said only of the ones whose time ended.
 5. **Given** I have a pending payment, **when** I open any room, **then** the bid button is replaced by the reason and a link to pay. If the API rejects a bid with `PAYMENT_PENDING`, the same message appears next to the form. **When** no pending payment is left, because it was confirmed or its time ended, **then** I can bid again without reloading.
@@ -36,11 +36,11 @@ The API of GPW-85, GPW-86 and GPW-89 does not exist yet. Steven proposed its con
 
 ## Contract
 
-Proposed by Steven in the review of 28 December. Julián asked for a list instead of one purchase, in the review of GPW-85. The final names are in that spec.
+The final names are in the spec of GPW-85, confirmed by Steven on 2026-12-28. Julián asked for a list instead of one purchase.
 
 | What the web needs | Answer of the API | Criteria |
 |---|---|---|
-| Deadline, block and auctions to pay | `GET /api/auth/me` adds `pendingPayments`: a list of `{ auctionId, title, amount, deadline }`, empty when nothing is owed. If it is not empty, the user cannot bid. A purchase stays in the list while its new charge is in progress | 1, 2, 4, 5 |
+| Deadline, block and auctions to pay | `GET /api/auth/me` adds `pendingPayments`: a list of `{ auctionId, title, amount, deadline, paymentStatus }`, the nearest deadline first, empty when nothing is owed. `FAILED`: a new card pays it. `PENDING`: its new charge is in progress. If the list is not empty, the user cannot bid | 1, 2, 4, 5 |
 | Retry with the new card | The API retries by itself when Stripe confirms the card (`setup_intent.succeeded`). The web does not ask for it: `cardVerified` can be `true` because of the old card. The web waits for the `status` event of each auction | 3 |
 | Bid of a blocked user | `409` with the code `PAYMENT_PENDING` and `params.auctionId`, with the body of `BID_TOO_LOW` | 5 |
 | Closed without a sale after a failed payment | `outcome: CLOSED_WITHOUT_SALE` with `paymentStatus: FAILED`. Without a payment, it is an auction without bids. During the 24 hours, `outcome` is `PENDING` | 4, 6 |
@@ -55,9 +55,9 @@ Proposed by Steven in the review of 28 December. Julián asked for a list instea
 
 ## Tasks
 
-- [x] Contract proposed by Steven
-- [ ] Spec approved by Julián
-- [ ] Figma frames linked in GPW-206
+- [x] Contract confirmed by Steven
+- [x] Spec approved by Julián
+- [x] Figma frames linked in GPW-206
 - [ ] Notice of the declined charge, new card and end of the deadline
 - [ ] Blocked bidding
 - [ ] Closed without a sale
@@ -68,7 +68,7 @@ Proposed by Steven in the review of 28 December. Julián asked for a list instea
 | Criterion | How it is verified | Type |
 |---|---|---|
 | 1, 4, 6, 7 | Each state of the API gives its text and its buttons, for the winner, the seller and a visitor | Unit |
-| 1, 2 | One and two pending payments: every purchase, amount and total is on the screen before the button | Unit, E2E |
+| 1, 2 | One and two pending payments, and one that is being charged: every purchase, amount and total is on the screen before the button | Unit, E2E |
 | 3 | The full path with the sample data: accepted, declined again, and one paid while the other is declined | Unit, E2E |
 | 4 | The deadline passes with the page open | Unit |
 | 5 | A blocked user cannot send a bid, the error of the API shows the same message, and the block ends after the payment | Unit, E2E |
@@ -77,7 +77,7 @@ Proposed by Steven in the review of 28 December. Julián asked for a list instea
 
 ## Out of scope
 
-- The e-mail of the declined charge (GPW-85), which the API sends.
+- The e-mail of the declined charge (GPW-85). It is in the n8n workflow of GPW-154.
 - Relisting the item: an auction closed without a sale is not relisted automatically (GPW-89).
 - Hiding the winner in the API.
 
