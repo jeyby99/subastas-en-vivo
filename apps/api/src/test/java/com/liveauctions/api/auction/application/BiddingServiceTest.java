@@ -18,6 +18,7 @@ import com.liveauctions.api.auction.domain.Category;
 import com.liveauctions.api.auction.domain.NewAuction;
 import com.liveauctions.api.auction.domain.IdempotencyKeyReusedException;
 import com.liveauctions.api.auction.domain.NewBid;
+import com.liveauctions.api.auction.domain.PaymentPendingException;
 import com.liveauctions.api.auction.domain.Seller;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -42,8 +43,10 @@ class BiddingServiceTest {
     private final InMemoryStore store = new InMemoryStore();
     private final CountingTransactions transactions = new CountingTransactions();
     private final RecordingEvents events = new RecordingEvents();
-    private final BiddingService service = new BiddingService(store, store, transactions, events,
-            Clock.fixed(NOW, ZoneOffset.UTC));
+    /** User id → the auction they must pay. */
+    private final Map<UUID, UUID> unpaid = new HashMap<>();
+    private final BiddingService service = new BiddingService(store, store,
+            userId -> Optional.ofNullable(unpaid.get(userId)), transactions, events, Clock.fixed(NOW, ZoneOffset.UTC));
 
     private Auction openAuction() {
         Auction auction = new Auction(UUID.randomUUID(), new Seller(SELLER, "Ana", "Quito"),
@@ -52,6 +55,36 @@ class BiddingServiceTest {
                 0, null, null, AuctionStatus.OPEN, NOW.plusSeconds(3600), 1, NOW);
         store.auctions.put(auction.id(), auction);
         return auction;
+    }
+
+    /** GPW-86: also in an auction that they could not win, so the reason is always the payment. */
+    @Test
+    void aBidderWithADeclinedPurchaseCannotBidUntilTheyNoLongerHaveIt() {
+        Auction auction = openAuction();
+        UUID toPay = UUID.randomUUID();
+        unpaid.put(BUYER, toPay);
+
+        assertThatThrownBy(() -> service.place(auction.id(), BUYER, new NewBid(new BigDecimal("1"), "key-1")))
+                .isInstanceOfSatisfying(PaymentPendingException.class,
+                        e -> assertThat(e.auctionId()).isEqualTo(toPay));
+        assertThat(events.published).isEmpty();
+        service.place(auction.id(), UUID.randomUUID(), new NewBid(new BigDecimal("100"), "key-1"));
+
+        unpaid.clear();
+        assertThat(service.place(auction.id(), BUYER, new NewBid(new BigDecimal("105"), "key-1")).replayed()).isFalse();
+    }
+
+    @Test
+    void aBlockedBidderWhoRepeatsAnAcceptedBidGetsTheOriginalOne() {
+        Auction auction = openAuction();
+        NewBid bid = new NewBid(new BigDecimal("100"), "key-1");
+        BidPlacement first = service.place(auction.id(), BUYER, bid);
+        unpaid.put(BUYER, UUID.randomUUID());
+
+        BidPlacement retry = service.place(auction.id(), BUYER, bid);
+
+        assertThat(retry.replayed()).isTrue();
+        assertThat(retry.bid().id()).isEqualTo(first.bid().id());
     }
 
     @Test

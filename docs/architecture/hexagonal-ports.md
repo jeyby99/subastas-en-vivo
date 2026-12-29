@@ -131,8 +131,10 @@ flowchart LR
 |---|---|---|---|
 | Auction (`ClosingService`) | Payment | Auction's output port `WinnerPayments`, implemented by payment's `ChargeWinnerOnClose` | The auction module says "charge this winner" without knowing Stripe |
 | Payment (`AuctionStatusNotifier`) | Auction | Auction's input port `CurrentAuctionUseCase` and output port `AuctionEvents` | A payment result is announced with the same status event as a closing |
+| Auction (`BiddingService`) | Payment | Auction's output port `UnpaidPurchases`, implemented by payment's `JdbcPendingPayments` | A declined winner cannot bid (GPW-86) |
+| User (`UserService`) | Payment | User's output port `PendingPayments`, implemented by the same class | `GET /api/auth/me` tells what the user must pay |
 | Payment (`ConfirmPaymentService`, `VerifyCardService`) | Auction | Auction's output port `WinnerPayments`, implemented by payment itself | The next charge of a declined purchase (GPW-85) goes out on the same threads as the first one |
 | Payment (`ChargeWinnerService`, `ConfirmPaymentService`) | Auction | Auction's output port `Transactions` | One transaction helper for both modules, behind a port |
-| Auction domain | Payment domain | `PaymentStatus` | The auction shows the status of its payment |
+| Auction domain, user domain | Payment domain | `PaymentStatus` | The auction and the account show the status of the payment |
 
 The wiring of each module (which adapter goes behind each port) is in its configuration class: `AuctionConfiguration`, `PaymentConfiguration` and `UserConfiguration`.

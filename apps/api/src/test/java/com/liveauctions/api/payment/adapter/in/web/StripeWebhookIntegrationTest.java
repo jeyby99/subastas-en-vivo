@@ -3,6 +3,8 @@ package com.liveauctions.api.payment.adapter.in.web;
 import static com.liveauctions.api.payment.adapter.in.web.StripeSignatures.sign;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.hamcrest.Matchers.contains;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -48,6 +50,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -461,6 +464,61 @@ class StripeWebhookIntegrationTest {
                 .andExpect(jsonPath("$.result").value("APPLIED"));
 
         assertThat(auctionRow(auction.id())).containsEntry("outcome", "SOLD");
+    }
+
+    /** GPW-85, criteria 1, 5 and 6: the account and the bids tell the same, with the nearest deadline first. */
+    @Test
+    void aDeclinedWinnerSeesWhatTheyOweAndCannotBidUntilItIsPaid() throws Exception {
+        UUID sara = createUser("Sara Buyer");
+        Auction first = publish();
+        UUID firstBid = closeWithWinner(first, sara).bid().id();
+        Auction second = publish();
+        UUID secondBid = closeWithWinner(second, sara).bid().id();
+        me(sara).andExpect(jsonPath("$.pendingPayments").isEmpty()); // both charges are in progress
+        decline(attemptOf(secondBid));
+        decline(attemptOf(firstBid));
+
+        me(sara).andExpect(jsonPath("$.pendingPayments.length()").value(2))
+                .andExpect(jsonPath("$.pendingPayments[0].auctionId").value(second.id().toString()))
+                .andExpect(jsonPath("$.pendingPayments[0].title").value("Vintage camera"))
+                .andExpect(jsonPath("$.pendingPayments[0].amount").value(125.50))
+                .andExpect(jsonPath("$.pendingPayments[0].deadline").isNotEmpty())
+                .andExpect(jsonPath("$.pendingPayments[0].paymentStatus").value("FAILED"))
+                .andExpect(jsonPath("$.pendingPayments[1].auctionId").value(first.id().toString()));
+        Auction other = publish();
+        bid(other, sara).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PAYMENT_PENDING"))
+                .andExpect(jsonPath("$.params.auctionId").value(second.id().toString()));
+
+        String customer = "cus_" + UUID.randomUUID();
+        jdbc.update("insert into payment_customers (user_id, customer_reference, created_at) values (?, ?, now())",
+                sara, customer);
+        deliver(cardEvent(insertRegistration(sara, null, Duration.ZERO), customer, "pm_" + UUID.randomUUID()));
+        me(sara).andExpect(jsonPath("$.pendingPayments[*].paymentStatus", contains("PENDING", "PENDING")));
+        bid(other, sara).andExpect(jsonPath("$.code").value("PAYMENT_PENDING"));
+
+        for (UUID bidId : List.of(firstBid, secondBid)) {
+            await().atMost(Duration.ofSeconds(10))
+                    .until(() -> attemptsOf(bidId).get(1).get("provider_reference") != null);
+            Map<String, Object> next = attemptsOf(bidId).get(1);
+            deliver(event("evt_" + UUID.randomUUID(), "payment_intent.succeeded",
+                    (String) next.get("provider_reference"), next.get("id"), 12_550L));
+        }
+        me(sara).andExpect(jsonPath("$.pendingPayments").isEmpty());
+        bid(other, sara).andExpect(status().isCreated());
+    }
+
+    private ResultActions me(UUID user) throws Exception {
+        return mvc.perform(get("/api/auth/me").with(jwt().jwt(token -> token.subject(user.toString()))))
+                .andExpect(status().isOk());
+    }
+
+    private ResultActions bid(Auction auction, UUID user) throws Exception {
+        return mvc.perform(post("/api/auctions/{id}/bids", auction.id())
+                .with(jwt().jwt(token -> token.subject(user.toString()))
+                        .authorities(new SimpleGrantedAuthority("ROLE_BUYER")))
+                .header("Idempotency-Key", "key-1")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"amount\": 120}"));
     }
 
     /** GPW-85, criterion 8. */

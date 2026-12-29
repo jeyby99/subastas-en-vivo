@@ -6,11 +6,13 @@ import com.liveauctions.api.auction.application.port.out.AuctionEvents;
 import com.liveauctions.api.auction.application.port.out.AuctionRepository;
 import com.liveauctions.api.auction.application.port.out.BidRepository;
 import com.liveauctions.api.auction.application.port.out.Transactions;
+import com.liveauctions.api.auction.application.port.out.UnpaidPurchases;
 import com.liveauctions.api.auction.domain.Auction;
 import com.liveauctions.api.auction.domain.AuctionNotFoundException;
 import com.liveauctions.api.auction.domain.Bid;
 import com.liveauctions.api.auction.domain.IdempotencyKeyReusedException;
 import com.liveauctions.api.auction.domain.NewBid;
+import com.liveauctions.api.auction.domain.PaymentPendingException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
@@ -24,14 +26,16 @@ public class BiddingService implements PlaceBidUseCase {
 
     private final AuctionRepository auctions;
     private final BidRepository bids;
+    private final UnpaidPurchases unpaid;
     private final Transactions transactions;
     private final AuctionEvents events;
     private final Clock clock;
 
-    public BiddingService(AuctionRepository auctions, BidRepository bids, Transactions transactions,
-                          AuctionEvents events, Clock clock) {
+    public BiddingService(AuctionRepository auctions, BidRepository bids, UnpaidPurchases unpaid,
+                          Transactions transactions, AuctionEvents events, Clock clock) {
         this.auctions = auctions;
         this.bids = bids;
+        this.unpaid = unpaid;
         this.transactions = transactions;
         this.events = events;
         this.clock = clock;
@@ -60,6 +64,9 @@ public class BiddingService implements PlaceBidUseCase {
             return new BidPlacement(retry.get(), auction, true);
         }
 
+        unpaid.firstUnpaidAuction(bidderId).ifPresent(unpaidAuction -> {
+            throw new PaymentPendingException(unpaidAuction);
+        });
         Instant now = clock.instant();
         auction.requireAcceptsBid(bidderId, newBid.amount(), now);
         Bid bid = bids.accept(auction, bidderId, newBid, now);

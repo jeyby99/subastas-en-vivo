@@ -28,6 +28,7 @@ info:
     | 409 | `AUCTION_CLOSED` | The auction is not `OPEN` or the server time is past `closesAt` |
     | 409 | `BID_TOO_LOW` | `amount` is below the minimum; `params.minimum` carries it |
     | 409 | `IDEMPOTENCY_KEY_REUSED` | The `Idempotency-Key` of a publication or a bid came back with other data; nothing changed |
+    | 409 | `PAYMENT_PENDING` | The bidder won an auction and its charge was declined; `params.auctionId` is the one to pay first |
     | 429 | `TOO_MANY_ATTEMPTS` | Five failed sign-ins for the same email within 15 minutes |
     | 429 | `TOO_MANY_REQUESTS` | A request limit was reached; `Retry-After` and `params.retryAfterSeconds` say how many seconds to wait |
     | 500 | `INTERNAL_ERROR` | An unexpected error on the server; the message never carries details. Any operation |
@@ -87,7 +88,12 @@ info:
     `GET /api/auctions/{id}` and its bids) can read a replica of the database; `X-Read-Source` says which one
     answered. Every other operation uses the primary, so a command always answers with the state it wrote.
 
-    **Out of scope for now:** real cards, the 24-hour payment recovery (Flow 03), photo upload, pagination
+    **Declined payments (GPW-85, GPW-86, GPW-89).** After a decline the winner has 24 hours to register another
+    card, and the API charges it by itself. Meanwhile the purchase is in `pendingPayments` of the user, and
+    their bids get `409 PAYMENT_PENDING`. If nobody pays, the auction ends as `CLOSED_WITHOUT_SALE` and the
+    winner can bid again. Only the winner sees the deadline.
+
+    **Out of scope for now:** real cards, the charge of the next bidder (GPW-88), photo upload, pagination
     of the auction list.
 servers:
   - url: http://localhost:8080
@@ -530,7 +536,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: '`AUCTION_CLOSED`, `BID_TOO_LOW` or `IDEMPOTENCY_KEY_REUSED` (the same key with another amount). For `BID_TOO_LOW`, `params.minimum` is the lowest valid amount now.'
+          description: '`AUCTION_CLOSED`, `BID_TOO_LOW`, `PAYMENT_PENDING` or `IDEMPOTENCY_KEY_REUSED` (the same key with another amount). For `BID_TOO_LOW`, `params.minimum` is the lowest valid amount now. For `PAYMENT_PENDING`, `params.auctionId` is the purchase to pay first; it is checked before the rules of the auction.'
           content:
             application/json:
               schema:
@@ -546,6 +552,12 @@ paths:
                   value:
                     code: AUCTION_CLOSED
                     message: The auction is already closed.
+                paymentPending:
+                  value:
+                    code: PAYMENT_PENDING
+                    message: You have a pending payment. Pay it with another card to bid again.
+                    params:
+                      auctionId: 7f3f7c1e-52a8-4f0a-9a55-6f3b1a0c9d21
                 idempotencyKeyReused:
                   value:
                     code: IDEMPOTENCY_KEY_REUSED
@@ -714,6 +726,7 @@ components:
         - TOO_MANY_ATTEMPTS
         - TOO_MANY_REQUESTS
         - IDEMPOTENCY_KEY_REUSED
+        - PAYMENT_PENDING
         - INVALID_SIGNATURE
         - PAYMENTS_UNAVAILABLE
         - INTERNAL_ERROR
@@ -777,7 +790,7 @@ components:
           $ref: '#/components/schemas/User'
     User:
       type: object
-      required: [id, email, displayName, city, roles, cardVerified]
+      required: [id, email, displayName, city, roles, cardVerified, pendingPayments]
       properties:
         id:
           type: string
@@ -795,6 +808,29 @@ components:
         cardVerified:
           type: boolean
           description: '`true` once Stripe has verified a card of the user (`POST /api/payments/card-registrations`).'
+        pendingPayments:
+          type: array
+          description: Purchases whose charge was declined and that are not paid yet, the nearest deadline first. While there is one, the user cannot bid.
+          items:
+            $ref: '#/components/schemas/PendingPayment'
+    PendingPayment:
+      type: object
+      required: [auctionId, title, amount, deadline, paymentStatus]
+      properties:
+        auctionId:
+          type: string
+        title:
+          type: string
+        amount:
+          $ref: '#/components/schemas/Money'
+        deadline:
+          type: string
+          format: date-time
+          description: Until when a new card pays it. Another decline does not move it.
+        paymentStatus:
+          type: string
+          enum: [PENDING, FAILED]
+          description: '`FAILED`: registering another card pays it. `PENDING`: its new charge is in progress.'
 
     NewAuction:
       type: object

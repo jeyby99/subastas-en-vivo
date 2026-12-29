@@ -204,7 +204,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"token\": \"<JWT>\",\n  \"user\": {\n    \"id\": \"cff339f1-450e-4c3d-922b-6d795bfaa165\",\n    \"email\": \"seller.mxxszh884rxi@example.test\",\n    \"displayName\": \"Postman Seller\",\n    \"city\": \"Quito\",\n    \"roles\": [\n      \"BUYER\",\n      \"SELLER\"\n    ],\n    \"cardVerified\": false\n  }\n}"
+              "body": "{\n  \"token\": \"<JWT>\",\n  \"user\": {\n    \"id\": \"cff339f1-450e-4c3d-922b-6d795bfaa165\",\n    \"email\": \"seller.mxxszh884rxi@example.test\",\n    \"displayName\": \"Postman Seller\",\n    \"city\": \"Quito\",\n    \"roles\": [\n      \"BUYER\",\n      \"SELLER\"\n    ],\n    \"cardVerified\": false,\n    \"pendingPayments\": []\n  }\n}"
             }
           ]
         },
@@ -418,7 +418,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"token\": \"<JWT>\",\n  \"user\": {\n    \"id\": \"8e02f080-1e45-43de-99ab-6e5ec9fdc9bc\",\n    \"email\": \"buyer.mxxszh884rxi@example.test\",\n    \"displayName\": \"Postman Buyer\",\n    \"city\": \"Cuenca\",\n    \"roles\": [\n      \"BUYER\",\n      \"SELLER\"\n    ],\n    \"cardVerified\": false\n  }\n}"
+              "body": "{\n  \"token\": \"<JWT>\",\n  \"user\": {\n    \"id\": \"8e02f080-1e45-43de-99ab-6e5ec9fdc9bc\",\n    \"email\": \"buyer.mxxszh884rxi@example.test\",\n    \"displayName\": \"Postman Buyer\",\n    \"city\": \"Cuenca\",\n    \"roles\": [\n      \"BUYER\",\n      \"SELLER\"\n    ],\n    \"cardVerified\": false,\n    \"pendingPayments\": []\n  }\n}"
             }
           ]
         },
@@ -491,8 +491,9 @@
                 "exec": [
                   "pm.test('Status is 200', () => pm.response.to.have.status(200));",
                   "const body = pm.response.json();",
-                  "pm.test('Has every field of User', () => pm.expect(body).to.include.all.keys(['id', 'email', 'displayName', 'city', 'roles', 'cardVerified']));",
-                  "pm.test('Is the buyer', () => pm.expect(body.email).to.eql(pm.collectionVariables.get('buyerEmail')));"
+                  "pm.test('Has every field of User', () => pm.expect(body).to.include.all.keys(['id', 'email', 'displayName', 'city', 'roles', 'cardVerified', 'pendingPayments']));",
+                  "pm.test('Is the buyer', () => pm.expect(body.email).to.eql(pm.collectionVariables.get('buyerEmail')));",
+                  "pm.test('Owes nothing, so they can bid', () => pm.expect(body.pendingPayments).to.eql([]));"
                 ]
               }
             }
@@ -525,7 +526,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"id\": \"8e02f080-1e45-43de-99ab-6e5ec9fdc9bc\",\n  \"email\": \"buyer.mxxszh884rxi@example.test\",\n  \"displayName\": \"Postman Buyer\",\n  \"city\": \"Cuenca\",\n  \"roles\": [\n    \"BUYER\",\n    \"SELLER\"\n  ],\n  \"cardVerified\": false\n}"
+              "body": "{\n  \"id\": \"8e02f080-1e45-43de-99ab-6e5ec9fdc9bc\",\n  \"email\": \"buyer.mxxszh884rxi@example.test\",\n  \"displayName\": \"Postman Buyer\",\n  \"city\": \"Cuenca\",\n  \"roles\": [\n    \"BUYER\",\n    \"SELLER\"\n  ],\n  \"cardVerified\": false,\n  \"pendingPayments\": []\n}"
             }
           ]
         },
