@@ -50,6 +50,12 @@ services:
       APP_GATEWAY_SECRET: ${APP_GATEWAY_SECRET:-}
       # One JSON object per log line, so a log store can filter by field (GPW-127).
       LOGGING_STRUCTURED_FORMAT_CONSOLE: logstash
+      # Request limits per host and per user (GPW-226). On in QA and PROD, unlike the local stack and CI.
+      # For a classroom demo QA raises both host limits for the session; see README.md.
+      APP_RATE_LIMIT_ENABLED: ${APP_RATE_LIMIT_ENABLED:-true}
+      APP_RATE_LIMIT_WRITES_PER_HOST: ${APP_RATE_LIMIT_WRITES_PER_HOST:-10}
+      APP_RATE_LIMIT_BIDS_PER_USER: ${APP_RATE_LIMIT_BIDS_PER_USER:-10}
+      APP_RATE_LIMIT_READS_PER_HOST: ${APP_RATE_LIMIT_READS_PER_HOST:-100}
       # GPW-170. Every default below keeps its feature off, so an environment that does not set the
       # property (PROD) runs exactly as before. Only QA sets them (GPW-171); see README.md.
       # Swagger UI at /api/docs behind its own HTTP Basic login (GPW-132). On, the API refuses to start
