@@ -8,6 +8,7 @@ import com.liveauctions.api.auction.application.port.in.AuctionFilter;
 import com.liveauctions.api.auction.application.port.in.BidPlacement;
 import com.liveauctions.api.auction.application.port.in.CloseAuctionUseCase;
 import com.liveauctions.api.auction.application.port.in.PlaceBidUseCase;
+import com.liveauctions.api.auction.application.port.out.AuctionQueries;
 import com.liveauctions.api.auction.application.port.out.AuctionRepository;
 import com.liveauctions.api.auction.application.port.out.BidRepository;
 import com.liveauctions.api.auction.application.port.out.Transactions;
@@ -53,6 +54,9 @@ class AuctionClosingIntegrationTest {
 
     @Autowired
     private AuctionRepository auctions;
+
+    @Autowired
+    private AuctionQueries queries;
 
     @Autowired
     private BidRepository bids;
@@ -207,7 +211,7 @@ class AuctionClosingIntegrationTest {
         makeDue(auction.id());
         closing.closeDueAuctions();
 
-        List<Auction> closedOnes = auctions.search(
+        List<Auction> closedOnes = queries.search(
                 new AuctionFilter(AuctionStatus.CLOSED, null, null));
 
         assertThat(closedOnes).filteredOn(a -> a.id().equals(auction.id())).singleElement()

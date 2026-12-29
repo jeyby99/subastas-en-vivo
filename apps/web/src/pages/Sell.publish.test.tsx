@@ -67,5 +67,9 @@ describe('Publishing an auction (GPW-231)', () => {
     createAuction.mockResolvedValueOnce({ id: 'auc-9' });
     await act(async () => button().click());
     await vi.waitFor(() => expect(container.querySelector('h1')?.textContent).toBe('Publicada'));
+    // GPW-229: the try that failed may have been saved, so the retry sends the same Idempotency-Key.
+    const [first, retry] = createAuction.mock.calls.map((call) => call[2]);
+    expect(first).toBeTruthy();
+    expect(retry).toBe(first);
   });
 });

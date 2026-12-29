@@ -4,7 +4,7 @@ Integration tests of the contract in [`docs/api/openapi.yaml`](../openapi.yaml),
 
 | File | Content |
 |---|---|
-| `live-auctions.postman_collection.json` | The collection: six folders, 27 requests, each with tests |
+| `live-auctions.postman_collection.json` | The collection: six folders, 29 requests, each with tests |
 | `stripe-test-api.postman_collection.json` | The five calls to Stripe itself, in test mode: see [Stripe in test mode](#stripe-in-test-mode) |
 | `local.postman_environment.json` | `baseUrl` of the local stack (`http://localhost:8081`) |
 | `qa.postman_environment.json` | `baseUrl` of QA (`https://grupo2qa.programacionwebuce.net`, GPW-202) |
@@ -15,7 +15,7 @@ Integration tests of the contract in [`docs/api/openapi.yaml`](../openapi.yaml),
 | Folder | Requests | Main checks |
 |---|---|---|
 | 1. Accounts | Register seller and buyer, duplicate e-mail, short password, sign in, wrong password, `me` with and without token | `201`/`200` with token and user; `EMAIL_TAKEN`, `VALIDATION_ERROR`, `INVALID_CREDENTIALS`, `UNAUTHORIZED` |
-| 2. Catalog | Publish, closing time too soon, list, list with filters, detail, unknown id | Every field of `Auction`, `Location` header, `version = 1`; `VALIDATION_ERROR`, `NOT_FOUND` |
+| 2. Catalog | Publish, the same publish again, other data with the same key, closing time too soon, list, list with filters, detail, unknown id | Every field of `Auction`, `Location` header, `version = 1`; `201` then `200` with the same auction, `IDEMPOTENCY_KEY_REUSED`, `VALIDATION_ERROR`, `NOT_FOUND` |
 | 3. Bidding | Seller bids, first bid, retry with the same key, bid too low, missing `Idempotency-Key`, history, new price | `SELLER_CANNOT_BID`, `201` then `200` with the same bid, `BID_TOO_LOW` with `params.minimum`, one bid in the history, `version = 2` |
 | 4. Closed auction | Publish an auction that closes in 61 seconds, then bid after it closes | `AUCTION_CLOSED`. Slow on purpose: it waits about one minute |
 | 5. SOAP example | `NumberToWords` of a public SOAP service | XML envelope answer. Not run in CI; see the [SOAP vs REST study](../../training/soap-vs-rest/README.md) |
@@ -66,9 +66,10 @@ Each member keeps the collection in a Postman workspace with the same name, **Li
 1. In Postman: **Workspaces → Create Workspace**, name `Live Auctions (Grupo 2)`, type **Internal**, **Blank workspace**.
 2. Inside it, **Import** (Ctrl+O) and paste these links one by one. No download is needed, because the repository is public:
    - `https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/docs/api/postman/live-auctions.postman_collection.json`
+   - `https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/docs/api/postman/full-flow.postman_collection.json`
    - `https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/docs/api/postman/local.postman_environment.json`
    - `https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/docs/api/postman/qa.postman_environment.json`
-3. Check that the workspace shows the collection **Live Auctions API** (six folders, 27 requests) and the environments **Live Auctions local** and **Live Auctions QA**.
+3. Check that the workspace shows the collections **Live Auctions API** (six folders, 29 requests) and **Live Auctions - Full flow** (four folders), and the environments **Live Auctions local** and **Live Auctions QA**.
 4. Leave the **Initial value** of `testPassword` empty. If you want a fixed password, write it only in **Current value**, which stays on your computer.
 5. Run it as in the previous section. **Live Auctions QA** uses the course domain and does not depend on the AWS lab. Every run creates test users and auctions in QA; never point it at PROD.
 

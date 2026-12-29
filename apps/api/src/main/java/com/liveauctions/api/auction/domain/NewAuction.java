@@ -1,8 +1,12 @@
 package com.liveauctions.api.auction.domain;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HexFormat;
 
 /**
  * The data a seller sends to publish an item. The constructor enforces every rule of the
@@ -59,6 +63,21 @@ public record NewAuction(
         if (imageUrl != null && (imageUrl.length() > 500
                 || !(imageUrl.startsWith("https://") || imageUrl.startsWith("http://")))) {
             throw new InvalidAuctionException("imageUrl", "The photo must be an http or https address of at most 500 characters.");
+        }
+    }
+
+    /**
+     * SHA-256 of the normalized request (GPW-229). A repeat with the same Idempotency-Key must have the
+     * same fingerprint; another one means the key was reused with other data.
+     */
+    public String fingerprint() {
+        String normalized = String.join("\n", title, description, category.name(), startingPrice.toPlainString(),
+                closesAt.toString(), imageUrl == null ? "" : imageUrl);
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(normalized.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("Every Java runtime has SHA-256", e);
         }
     }
 
