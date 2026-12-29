@@ -49,6 +49,7 @@ describe('Layout', () => {
     ['the auction that asked to sign in', { pathname: '/ingresar', state: { from: '/subastas/auc-1' } }, '/subastas/auc-1'],
     ['the list, when the screen of origin needs a session', { pathname: '/ingresar', state: { from: '/vender' } }, '/subastas'],
     ['the list, without an origin', '/ingresar', '/subastas'],
+    ['the account, from the card (GPW-66)', '/cuenta/tarjeta', '/cuenta'],
     ['sign-in, from sign-up', '/crear-cuenta', '/ingresar'],
   ])('goes back to %s (GPW-232)', async (_, entry, target) => {
     await open(entry);

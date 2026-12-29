@@ -48,6 +48,8 @@ zipfile.ZipFile(sys.argv[1], "w").writestr("docker-compose.yml", sys.argv[2])' "
   "ec2 describe-subnets") printf 'vpc-1\tsubnet-a,subnet-b\n' ;;
   "rds describe-db-instances")
     if [ -e "$state/database" ]; then echo database.example.test; else echo "(DBInstanceNotFound)" >&2; exit 254; fi ;;
+  "elasticache describe-replication-groups")
+    if [ -e "$state/cache" ]; then echo cache.example.test; else echo "(ReplicationGroupNotFoundFault)" >&2; exit 254; fi ;;
   "ssm get-parameter") echo new-database-password ;;
   "sts get-caller-identity") echo 123 ;;
   "iam get-role" | "iam get-instance-profile")
@@ -90,17 +92,23 @@ stops_with() {
   if bash "$script" qa --apply > "$work/stopped" 2>&1; then fail "It must stop: $1"; fi
   grep -q "missing: $1" "$work/stopped" || { cat "$work/stopped"; fail "It must say what is missing: $1"; }
 }
-supports_managed_database() {
+supports_managed_services() {
   echo 'SPRING_DATASOURCE_URL: ${SPRING_DATASOURCE_URL:-jdbc:postgresql://db:5432/${POSTGRES_DB}}' > "$PRETEND_AWS/compose"
+  echo 'APP_VALKEY_URL: ${APP_VALKEY_URL:-}' >> "$PRETEND_AWS/compose"
 }
-supports_managed_database
+supports_managed_services
 stops_with "the database"
-touch "$PRETEND_AWS/database" "$PRETEND_AWS/old-version"
+touch "$PRETEND_AWS/database"
+stops_with "the database, the cache"
+touch "$PRETEND_AWS/cache" "$PRETEND_AWS/old-version"
 stops_with "/health/api"
 rm "$PRETEND_AWS/old-version"
 echo 'SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB}' > "$PRETEND_AWS/compose"
-stops_with "a version of live-auctions-api-qa that can use a database outside"
-supports_managed_database
+stops_with "a version of live-auctions-api-qa that can use a database"
+supports_managed_services
+sed -i /VALKEY/d "$PRETEND_AWS/compose"
+stops_with "a version of live-auctions-api-qa that can use a database and a cache"
+supports_managed_services
 echo "Stops when something it needs is missing: ok"
 
 bash "$script" qa > /dev/null
@@ -129,6 +137,7 @@ expected = {
     (health, "HealthCheckPath"): "/health/api",
     (props, "SPRING_DATASOURCE_URL"): "jdbc:postgresql://database.example.test:5432/live_auctions?sslmode=require",
     (props, "POSTGRES_PASSWORD"): "new-database-password",
+    (props, "APP_VALKEY_URL"): "rediss://cache.example.test:6379",
     (props, "APP_JWT_SECRET"): "secret-jwt", (props, "STRIPE_SECRET_KEY"): "secret-stripe",
     (props, "APP_CORS_ALLOWED_ORIGINS"):
         "https://domain.test,http://live-auctions-qa-ha.us-east-1.elasticbeanstalk.com",
