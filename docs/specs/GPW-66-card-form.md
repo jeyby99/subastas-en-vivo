@@ -77,8 +77,8 @@ The story is delivered in two parts. This spec covers the first one:
 | Criterion | How it is verified | Type |
 |---|---|---|
 | 1 | Test cards of Stripe with the real API and test keys | Manual |
-| 2–7 | The screen with a fake Stripe: accepted, declined, late, replaced, unavailable, double click | Unit |
-| 8, 9 | Axe in both themes, and captures at 390 and 1280 px | E2E, manual |
+| 2–7 | The screen with a fake Stripe: accepted, declined, not confirmed by the bank (3D Secure), late, replaced, unavailable, double click | Unit |
+| 8, 9 | Axe in both themes for the screen without payments (`real-api.spec.ts`) and in the prototype (`a11y.spec.ts`). The form itself, with its note, consent and button, needs test keys: axe by hand, and captures at 390 and 1280 px | E2E, manual |
 | 10 | `csp.test.ts` compares the three copies | Unit |
 
 ## Out of scope
