@@ -35,8 +35,15 @@ class CachedAuctionQueries implements AuctionQueries {
         this.sources = sources;
     }
 
+    /**
+     * A search with text is not saved: each text is another list, so one person could fill the memory. Its key
+     * could also be the one of another list, because the text "null" and no text are written in the same way.
+     */
     @Override
     public List<Auction> search(AuctionFilter filter) {
+        if (filter.q() != null) {
+            return ask(cache.readPrimary(AuctionCache.LISTS), queries -> queries.search(filter));
+        }
         return read(AuctionCache.LISTS, filter.toString(), AUCTIONS, queries -> queries.search(filter));
     }
 
@@ -58,16 +65,19 @@ class CachedAuctionQueries implements AuctionQueries {
             sources.answeredBy(Source.CACHE);
             return found.value();
         }
-        T value;
-        if (found.readPrimary()) {
-            value = query.apply(primary);
-            sources.answeredBy(Source.PRIMARY);
-        } else {
-            value = query.apply(replicaFirst); // it says itself which database answered
-        }
+        T value = ask(found.readPrimary(), query);
         if (value != null) {
             cache.save(key, answer, value, found.changed());
         }
+        return value;
+    }
+
+    private <T> T ask(boolean readPrimary, Function<AuctionQueries, T> query) {
+        if (!readPrimary) {
+            return query.apply(replicaFirst); // it says itself which database answered
+        }
+        T value = query.apply(primary);
+        sources.answeredBy(Source.PRIMARY);
         return value;
     }
 }
