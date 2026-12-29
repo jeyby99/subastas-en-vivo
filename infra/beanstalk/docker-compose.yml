@@ -43,6 +43,11 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
       APP_CORS_ALLOWED_ORIGINS: ${APP_CORS_ALLOWED_ORIGINS}
       APP_JWT_SECRET: ${APP_JWT_SECRET}
+      # Valkey, shared by the instances of an environment so every buyer gets every live event (GPW-150).
+      # Empty, with one instance: the API sends each event only to its own clients.
+      APP_VALKEY_URL: ${APP_VALKEY_URL:-}
+      # Secret of the API Gateway (GPW-200). Empty, without a gateway: the API ignores X-Client-Ip.
+      APP_GATEWAY_SECRET: ${APP_GATEWAY_SECRET:-}
       # One JSON object per log line, so a log store can filter by field (GPW-127).
       LOGGING_STRUCTURED_FORMAT_CONSOLE: logstash
       # Request limits per host and per user (GPW-226). On in QA and PROD, unlike the local stack and CI.
@@ -62,6 +67,8 @@ services:
       # start with a key that is not sk_test_. Empty webhook secret: every webhook answers 400.
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      # Public key of the same account, for the card form (GPW-237). Empty: nobody can register a card.
+      STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:-}
       # Error monitoring (GPW-142). Empty SENTRY_DSN: nothing is sent. An environment that sets
       # SENTRY_DSN must also set SENTRY_ENVIRONMENT to its own name (PROD: prod).
       SENTRY_DSN: ${SENTRY_DSN:-}

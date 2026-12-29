@@ -5,7 +5,12 @@ import java.time.Instant;
 import java.util.Locale;
 import java.util.UUID;
 
-/** One charge of a winning bid at the payment provider (GPW-133). */
+/**
+ * One charge of a winning bid at the payment provider (GPW-133).
+ *
+ * @param card the winner's card when the attempt was created, or null for the shared test card. It never
+ *             changes: the provider refuses a retry with the same key and another card (GPW-237)
+ */
 public record PaymentAttempt(
         UUID id,
         UUID auctionId,
@@ -14,6 +19,7 @@ public record PaymentAttempt(
         PaymentStatus status,
         BigDecimal amount,
         String currency,
+        SavedCard card,
         String providerReference,
         Instant createdAt) {
 
@@ -31,7 +37,7 @@ public record PaymentAttempt(
     }
 
     public PaymentRequest toRequest() {
-        return new PaymentRequest(id, auctionId, amountInCents(), currency);
+        return new PaymentRequest(id, auctionId, amountInCents(), currency, card);
     }
 
     /**

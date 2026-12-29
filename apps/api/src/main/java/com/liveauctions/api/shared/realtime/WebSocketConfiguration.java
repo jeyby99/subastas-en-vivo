@@ -1,8 +1,10 @@
 package com.liveauctions.api.shared.realtime;
 
 import java.util.List;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
 import org.springframework.messaging.MessagingException;
@@ -12,6 +14,7 @@ import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.ChannelInterceptor;
 import org.springframework.messaging.support.MessageHeaderAccessor;
+import org.springframework.scheduling.TaskScheduler;
 import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBroker;
 import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
 import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
@@ -24,10 +27,21 @@ import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerCo
 @EnableWebSocketMessageBroker
 class WebSocketConfiguration implements WebSocketMessageBrokerConfigurer {
 
-    private final List<String> allowedOrigins;
+    /**
+     * How often the server sends a heartbeat and how often it expects one, in milliseconds. The browser
+     * may run the timers of a background tab only once a minute, and the server disconnects a client after
+     * three silent intervals: with 10 seconds it would disconnect a buyer who looks at another tab.
+     */
+    private static final long[] HEARTBEAT = {10_000, 60_000};
 
-    WebSocketConfiguration(@Value("${app.cors.allowed-origins}") List<String> allowedOrigins) {
+    private final List<String> allowedOrigins;
+    private final TaskScheduler scheduler;
+
+    /** Spring creates this scheduler from this same configuration, so it can only be injected lazily. */
+    WebSocketConfiguration(@Value("${app.cors.allowed-origins}") List<String> allowedOrigins,
+            @Lazy @Qualifier("messageBrokerTaskScheduler") TaskScheduler scheduler) {
         this.allowedOrigins = allowedOrigins;
+        this.scheduler = scheduler;
     }
 
     @Override
@@ -37,9 +51,11 @@ class WebSocketConfiguration implements WebSocketMessageBrokerConfigurer {
 
     @Override
     public void configureMessageBroker(MessageBrokerRegistry registry) {
-        // In-memory broker: right for one API instance. With two replicas it needs sticky sessions,
-        // and Sprint 3 replaces it with a broker relay so every instance sees every event.
-        registry.enableSimpleBroker("/topic");
+        // In-memory broker: it reaches the clients of this instance. LiveMessages brings it the events of the
+        // others (ADR-0006), so a client can stay connected to any instance.
+        // Heartbeats (GPW-199, point 8): the proxies do not close a quiet room, and each side notices when
+        // the other is gone. Without them the server answers "0,0" and the client sends none either.
+        registry.enableSimpleBroker("/topic").setHeartbeatValue(HEARTBEAT).setTaskScheduler(scheduler);
     }
 
     @Override

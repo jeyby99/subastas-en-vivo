@@ -52,6 +52,7 @@ The connection state has one listener, `watchConnection()` of GPW-78. The `live`
 8. **Given** the stored cache, also after visiting a room, **then** it has only the catalogue, without token, user, bids, mutations, `sellerId`, `sellerName`, `leaderId`, `winner` or `winnerBidId`. The cards work without those fields. It is ignored after 24 hours or when the app version changes.
 9. **Given** the Android and Windows apps, **then** criteria 1, 4 and 7 work there, with evidence.
 10. **Given** a PROD build, **then** it does not include TanStack Query Devtools.
+    Found while coding: they need inline styles, which our Content-Security-Policy blocks. They run only in development and no build has them, QA included.
 
 ## Contract
 
@@ -60,7 +61,7 @@ The connection state has one listener, `watchConnection()` of GPW-78. The `live`
 | REST API and STOMP topics | None |
 | `localStorage` | New key `live-auctions.catalog`, with the catalogue only |
 | New module | `apps/web/src/stores/live.ts` |
-| New dependencies | `@tanstack/react-query-persist-client`, `@tanstack/query-sync-storage-persister` and, for development and QA, `@tanstack/react-query-devtools`, all in the version of `react-query` |
+| New dependencies | `@tanstack/react-query-persist-client`, `@tanstack/query-sync-storage-persister` and, for development only, `@tanstack/react-query-devtools`, all in the version of `react-query` |
 
 ## Plan
 
@@ -79,11 +80,11 @@ The connection state has one listener, `watchConnection()` of GPW-78. The `live`
 
 ## Tasks
 
-- [ ] `live` store and connection state, with tests
-- [ ] Pending bid, with tests of acceptance, rejection and an event before the answer
-- [ ] `useMutation` in publishing, sign-in and register
-- [ ] Persisted catalogue and its notice
-- [ ] Devtools in development and QA; *State* section of `apps/web/README.md`
+- [x] `live` store and connection state, with tests
+- [x] Pending bid, with tests of acceptance, rejection and an event before the answer
+- [x] `useMutation` in publishing, sign-in and register
+- [x] Persisted catalogue and its notice
+- [x] Devtools in development; *State* section of `apps/web/README.md`
 - [ ] Evidence on Android and Windows
 
 ## Test plan

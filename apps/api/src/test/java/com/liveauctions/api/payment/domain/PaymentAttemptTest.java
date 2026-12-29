@@ -12,7 +12,7 @@ class PaymentAttemptTest {
 
     private static PaymentAttempt attempt(PaymentStatus status, String amount) {
         return new PaymentAttempt(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), 1, status,
-                new BigDecimal(amount), PaymentAttempt.CURRENCY, null, Instant.parse("2026-12-08T15:00:00Z"));
+                new BigDecimal(amount), PaymentAttempt.CURRENCY, null, null, Instant.parse("2026-12-08T15:00:00Z"));
     }
 
     @Test
