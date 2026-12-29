@@ -94,3 +94,10 @@ injected script still does not run. What it opens: a script that already runs in
 a WebAssembly module. That gives it no new permission, because `connect-src` limits it in the same way. The
 codecs are files of our own build, with exact versions in `package.json`. If CloudFront keeps the old policy,
 the form still works: the canvas makes the photo smaller.
+
+## Update 2026-12-27 (GPW-66)
+
+The card form needs Stripe. The policy now lets `script-src` load Stripe.js from `https://js.stripe.com` and
+`https://*.js.stripe.com`, `frame-src` show its frames and the ones of `https://hooks.stripe.com`, and
+`connect-src` call `https://api.stripe.com`. Stripe.js runs in our page, so it could read the token: we trust
+Stripe as we trust the npm packages of the build. The app loads it only on the card screen.
