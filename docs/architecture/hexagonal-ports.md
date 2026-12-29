@@ -1,6 +1,6 @@
 # Ports and adapters of the API, as built
 
-Jira: GPW-228. The real input ports, services, output ports and adapters of `apps/api`, module by module, taken from the code of `dev` on 2026-12-22 and updated by GPW-227. The rules that keep this shape are in [ADR-0003](adr/0003-hexagonal-api.md) and are checked on every build by `HexagonalArchitectureTest`. Since GPW-227 (ADR-0007) the auction module separates commands and queries: queries use only the port `AuctionQueries`, and commands never use it. With `APP_READ_DATASOURCE_URL` the queries read a replica of the database, and the primary when it does not answer. With `APP_VALKEY_URL` (GPW-148) a cache sits in front of them, and the events clear it before they go out. Without that variable, `AuctionQueries` goes straight to `ReplicaFirstAuctionQueries`, and `AuctionEvents` to `StompAuctionEvents`.
+Jira: GPW-228. The real input ports, services, output ports and adapters of `apps/api`, module by module, taken from the code of `dev` on 2026-12-22 and updated by GPW-227. The rules that keep this shape are in [ADR-0003](adr/0003-hexagonal-api.md) and are checked on every build by `HexagonalArchitectureTest`. Since GPW-227 (ADR-0007) the auction module separates commands and queries: queries use only the port `AuctionQueries`, and commands never use it. With `APP_READ_DATASOURCE_URL` the queries read a replica of the database, and the primary when it does not answer. With `APP_VALKEY_URL` (GPW-148) a cache sits in front of them, and the events clear it before they go out. With `APP_MONGODB_URI` (GPW-149) the same events also go to the audit trail in MongoDB. `AuctionEventsInOrder` calls the three listeners in this order: cache, screens, audit trail. Without a variable, its adapter does not exist and the rest stays the same.
 
 How to read the diagrams: on the left, the inbound adapters (who calls); in the middle, the input ports (interfaces) and the service that implements them; on the right, the output ports and the adapter that implements each one. Arrows go in the direction of the call.
 
@@ -35,8 +35,11 @@ flowchart LR
         AR([AuctionRepository]) --> APA[AuctionPersistenceAdapter]
         BR([BidRepository]) --> BPA[BidPersistenceAdapter]
         TX([Transactions]) --> ST[SpringTransactions]
-        AE([AuctionEvents]) --> CCE[CacheClearingAuctionEvents]
-        CCE --> SAE[StompAuctionEvents]
+        AE([AuctionEvents]) --> AEO[AuctionEventsInOrder]
+        AEO -->|first| CCE[CacheClearingAuctionEvents]
+        AEO -->|second| SAE[StompAuctionEvents]
+        AEO -->|third| AAE[AuditingAuctionEvents]
+        AAE --> AT([AuditTrail]) --> MAT[MongoAuditTrail]
         WP([WinnerPayments]) --> CWO[ChargeWinnerOnClose, payment module]
     end
     AC --> LA & GA & PA
@@ -51,6 +54,7 @@ flowchart LR
     BS --> AR & BR & TX & AE
     CLS --> AR & BR & TX & AE & WP
     CAQ & CCE --> VK[(Valkey)]
+    MAT -->|its own thread| MDB[(MongoDB)]
     RAQ --> RDB[(PostgreSQL read replica)]
     AQA & APA & BPA --> DB[(PostgreSQL, primary)]
     SAE --> WS[/STOMP clients/]
@@ -76,7 +80,9 @@ flowchart LR
         PAT([PaymentAttempts]) --> JPS[JdbcPaymentStore]
         PE([ProviderEvents]) --> JPS
         ASE([AuctionSettlement]) --> JPS
-        PN([PaymentNotifications]) --> ASN[AuctionStatusNotifier]
+        PN([PaymentNotifications]) -->|first| ASN[AuctionStatusNotifier]
+        PN -->|second| PAU[PaymentAudit]
+        PAU --> PH([PaymentHistory]) --> JPH[JdbcPaymentHistory]
         TX([Transactions, auction module]) --> ST[SpringTransactions]
     end
     CWO --> CW
@@ -87,8 +93,9 @@ flowchart LR
     CWS --> PP & PAT & TX
     CPS --> PE & PAT & ASE & PN & TX
     SPP --> STRIPE[/Stripe/]
-    JPS --> DB[(PostgreSQL)]
+    JPS & JPH --> DB[(PostgreSQL)]
     ASN --> AUC[auction CurrentAuctionUseCase and AuctionEvents]
+    PAU --> AUT[auction CurrentAuctionUseCase and AuditTrail]
 ```
 
 ## User
@@ -122,7 +129,8 @@ flowchart LR
 |---|---|---|---|
 | Auction (`ClosingService`) | Payment | Auction's output port `WinnerPayments`, implemented by payment's `ChargeWinnerOnClose` | The auction module says "charge this winner" without knowing Stripe |
 | Payment (`AuctionStatusNotifier`) | Auction | Auction's input port `CurrentAuctionUseCase` and output port `AuctionEvents` | A payment result is announced with the same status event as a closing |
+| Payment (`PaymentAudit`) | Auction | Auction's input port `CurrentAuctionUseCase` and output port `AuditTrail` | The payment is part of the story of the auction |
 | Payment (`ChargeWinnerService`, `ConfirmPaymentService`) | Auction | Auction's output port `Transactions` | One transaction helper for both modules, behind a port |
-| Auction domain | Payment domain | `PaymentStatus` | The auction shows the status of its payment |
+| Auction domain | Payment domain | `PaymentStatus` and `PaymentStep` | The auction shows the status of its payment, and its audit trail has each step |
 
 The wiring of each module (which adapter goes behind each port) is in its configuration class: `AuctionConfiguration`, `PaymentConfiguration` and `UserConfiguration`.

@@ -1,4 +1,4 @@
-# Backend for local development (GPW-115): PostgreSQL, Valkey and the API from ../compose.yaml, without the
+# Backend for local development (GPW-115): PostgreSQL, Valkey, MongoDB and the API from ../compose.yaml, without the
 # web container. Run the web app on your machine with Vite: its dev server sends /api and /ws to the
 # API published here (see apps/web/vite.config.ts).
 #
@@ -29,6 +29,11 @@ services:
       file: ../compose.yaml
       service: cache
 
+  mongo:
+    extends:
+      file: ../compose.yaml
+      service: mongo
+
   api:
     # Built from apps/api. Published on http://localhost:8081 (API_PORT), as in ../compose.yaml.
     extends:
@@ -38,3 +43,4 @@ services:
 volumes:
   db-data:
   db-replica-data:
+  mongo-data:
