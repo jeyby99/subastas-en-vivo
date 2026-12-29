@@ -3,7 +3,6 @@ package com.liveauctions.api.auction.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.liveauctions.api.auction.application.port.in.AuctionFilter;
 import com.liveauctions.api.auction.application.port.in.BidPlacement;
 import com.liveauctions.api.auction.application.port.out.AuctionEvents;
 import com.liveauctions.api.auction.application.port.out.AuctionRepository;
@@ -121,8 +120,6 @@ class BiddingServiceTest {
 
         assertThatThrownBy(() -> service.place(unknown, BUYER, new NewBid(BigDecimal.TEN, "key-1")))
                 .isInstanceOf(AuctionNotFoundException.class);
-        assertThatThrownBy(() -> service.history(unknown))
-                .isInstanceOf(AuctionNotFoundException.class);
     }
 
     /** Runs the work directly, counts transactions and remembers whether one is open. */
@@ -166,11 +163,6 @@ class BiddingServiceTest {
 
         private final Map<UUID, Auction> auctions = new HashMap<>();
         private final List<Bid> bids = new ArrayList<>();
-
-        @Override
-        public List<Auction> search(AuctionFilter filter) {
-            throw new UnsupportedOperationException();
-        }
 
         @Override
         public Optional<Auction> findById(UUID id) {
@@ -221,11 +213,6 @@ class BiddingServiceTest {
                     a.bidCount() + 1, bidderId, a.winnerBidId(), a.status(), a.closesAt(),
                     a.version() + 1, a.createdAt()));
             return bid;
-        }
-
-        @Override
-        public List<Bid> history(UUID auctionId) {
-            return bids.stream().filter(b -> b.auctionId().equals(auctionId)).toList();
         }
     }
 }

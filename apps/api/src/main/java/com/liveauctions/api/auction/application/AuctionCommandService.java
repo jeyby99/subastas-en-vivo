@@ -1,8 +1,6 @@
 package com.liveauctions.api.auction.application;
 
-import com.liveauctions.api.auction.application.port.in.AuctionFilter;
-import com.liveauctions.api.auction.application.port.in.GetAuctionUseCase;
-import com.liveauctions.api.auction.application.port.in.ListAuctionsUseCase;
+import com.liveauctions.api.auction.application.port.in.CurrentAuctionUseCase;
 import com.liveauctions.api.auction.application.port.in.Publication;
 import com.liveauctions.api.auction.application.port.in.PublishAuctionUseCase;
 import com.liveauctions.api.auction.application.port.out.AuctionEvents;
@@ -15,15 +13,14 @@ import com.liveauctions.api.auction.domain.IdempotencyKeyReusedException;
 import com.liveauctions.api.auction.domain.InvalidAuctionException;
 import com.liveauctions.api.auction.domain.NewAuction;
 import java.time.Clock;
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 /**
- * The auction use cases. It depends only on ports, never on Spring MVC or JPA,
- * so it is tested with an in-memory repository.
+ * The commands of an auction (ADR-0007): everything here reads and writes the primary database.
+ * It depends only on ports, so it is tested with an in-memory repository.
  */
-public class AuctionService implements ListAuctionsUseCase, GetAuctionUseCase, PublishAuctionUseCase {
+public class AuctionCommandService implements PublishAuctionUseCase, CurrentAuctionUseCase {
 
     private static final int MAXIMUM_KEY_LENGTH = 100;
 
@@ -32,7 +29,8 @@ public class AuctionService implements ListAuctionsUseCase, GetAuctionUseCase, P
     private final AuctionEvents events;
     private final Clock clock;
 
-    public AuctionService(AuctionRepository auctions, Transactions transactions, AuctionEvents events, Clock clock) {
+    public AuctionCommandService(AuctionRepository auctions, Transactions transactions, AuctionEvents events,
+                                 Clock clock) {
         this.auctions = auctions;
         this.transactions = transactions;
         this.events = events;
@@ -40,12 +38,7 @@ public class AuctionService implements ListAuctionsUseCase, GetAuctionUseCase, P
     }
 
     @Override
-    public List<Auction> list(AuctionFilter filter) {
-        return auctions.search(filter);
-    }
-
-    @Override
-    public Auction get(UUID id) {
+    public Auction current(UUID id) {
         return auctions.findById(id).orElseThrow(() -> new AuctionNotFoundException(id));
     }
 

@@ -1,5 +1,5 @@
 # Live Auctions stack built from this repository (GPW-103):
-# PostgreSQL, the Spring Boot API and Nginx serving the web app with /api and /ws sent to the API.
+# PostgreSQL with a read replica, the Spring Boot API and Nginx serving the web app with /api and /ws sent to the API.
 #
 #   docker compose up --build        then open http://localhost:8080
 #   docker compose down              stop it (add -v to delete the database too)
@@ -15,8 +15,32 @@ services:
       POSTGRES_DB: live_auctions
       POSTGRES_USER: live_auctions
       POSTGRES_PASSWORD: live_auctions
+    command: postgres -c hba_file=/etc/postgresql/pg_hba.conf -c wal_keep_size=256MB
     volumes:
       - db-data:/var/lib/postgresql/data
+      - ./infra/postgres/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U live_auctions -d live_auctions"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Read replica of db (GPW-227, ADR-0007): the API reads the auctions here and writes in db. Without it
+  # everything still works:  docker compose stop db-replica
+  db-replica:
+    image: postgres:17-alpine
+    user: postgres
+    entrypoint: ["sh", "/start-replica.sh"]
+    environment:
+      POSTGRES_DB: live_auctions
+      POSTGRES_USER: live_auctions
+      POSTGRES_PASSWORD: live_auctions
+    volumes:
+      - db-replica-data:/var/lib/postgresql/data
+      - ./infra/postgres/start-replica.sh:/start-replica.sh:ro
+    depends_on:
+      db:
+        condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U live_auctions -d live_auctions"]
       interval: 5s
@@ -29,6 +53,7 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/live_auctions
       SPRING_DATASOURCE_USERNAME: live_auctions
       SPRING_DATASOURCE_PASSWORD: live_auctions
+      APP_READ_DATASOURCE_URL: jdbc:postgresql://db-replica:5432/live_auctions
       APP_CORS_ALLOWED_ORIGINS: http://localhost:${WEB_PORT:-8080},http://localhost:5173,https://localhost,app://web
             # Local-only signing key (Base64 of "local-only-jwt-secret-for-live-auctions"); QA and PROD set their own secret.
       APP_JWT_SECRET: bG9jYWwtb25seS1qd3Qtc2VjcmV0LWZvci1saXZlLWF1Y3Rpb25z
@@ -85,3 +110,4 @@ services:
 
 volumes:
   db-data:
+  db-replica-data:

@@ -2,7 +2,6 @@ package com.liveauctions.api.auction.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.liveauctions.api.auction.application.port.in.AuctionFilter;
 import com.liveauctions.api.auction.application.port.out.AuctionEvents;
 import com.liveauctions.api.auction.application.port.out.AuctionRepository;
 import com.liveauctions.api.auction.application.port.out.BidRepository;
@@ -257,11 +256,6 @@ class ClosingServiceTest {
         }
 
         @Override
-        public List<Auction> search(AuctionFilter filter) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
         public Auction create(UUID sellerId, NewAuction newAuction, String idempotencyKey, String fingerprint) {
             throw new UnsupportedOperationException();
         }
@@ -278,11 +272,6 @@ class ClosingServiceTest {
 
         @Override
         public Bid accept(Auction auction, UUID bidderId, NewBid newBid, Instant now) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public List<Bid> history(UUID auctionId) {
             throw new UnsupportedOperationException();
         }
     }

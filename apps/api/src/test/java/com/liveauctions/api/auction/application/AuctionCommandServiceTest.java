@@ -3,7 +3,6 @@ package com.liveauctions.api.auction.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.liveauctions.api.auction.application.port.in.AuctionFilter;
 import com.liveauctions.api.auction.application.port.in.Publication;
 import com.liveauctions.api.auction.application.port.out.AuctionEvents;
 import com.liveauctions.api.auction.application.port.out.AuctionRepository;
@@ -32,7 +31,7 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 /** The use cases run against an in-memory repository: no Spring, no database. */
-class AuctionServiceTest {
+class AuctionCommandServiceTest {
 
     private static final Instant NOW = Instant.parse("2026-12-03T15:00:00Z");
     private static final UUID SELLER = UUID.randomUUID();
@@ -82,7 +81,8 @@ class AuctionServiceTest {
         }
     };
 
-    private final AuctionService service = new AuctionService(repository, transactions, events, clock);
+    private final AuctionCommandService service =
+            new AuctionCommandService(repository, transactions, events, clock);
 
     private static NewAuction newAuction(Instant closesAt) {
         return new NewAuction("Vintage camera", "Works fine", Category.CAMERAS,
@@ -96,7 +96,7 @@ class AuctionServiceTest {
         assertThat(auction.status()).isEqualTo(AuctionStatus.OPEN);
         assertThat(auction.currentPrice()).isEqualByComparingTo("120.00");
         assertThat(auction.minimumRaise()).isEqualByComparingTo(NewAuction.MINIMUM_RAISE);
-        assertThat(service.get(auction.id())).isEqualTo(auction);
+        assertThat(service.current(auction.id())).isEqualTo(auction);
     }
 
     @Test
@@ -160,7 +160,7 @@ class AuctionServiceTest {
 
     @Test
     void reportsAnUnknownAuction() {
-        assertThatThrownBy(() -> service.get(UUID.randomUUID()))
+        assertThatThrownBy(() -> service.current(UUID.randomUUID()))
                 .isInstanceOf(AuctionNotFoundException.class);
     }
 
@@ -169,11 +169,6 @@ class AuctionServiceTest {
 
         private final List<Auction> saved = new ArrayList<>();
         private final Map<String, KeyedAuction> byKey = new HashMap<>();
-
-        @Override
-        public List<Auction> search(AuctionFilter filter) {
-            return List.copyOf(saved);
-        }
 
         @Override
         public Optional<Auction> findById(UUID id) {

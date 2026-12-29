@@ -13,6 +13,8 @@ on:
       - 'docs/api/postman/**'
       - 'compose.yaml'
       - 'infra/compose.local.yml'
+      - 'infra/postgres/**'
+      - 'apps/web/load/k6-api-reads.js'
       - 'docs/api/openapi.yaml'
       - 'infra/mock/**'
       - '.github/workflows/api-integration.yml'
@@ -99,6 +101,15 @@ jobs:
 
       - name: Bid and read at the same time with k6
         run: k6 run --summary-export newman/k6-auctions.json apps/web/load/k6-auctions.js
+
+      # GPW-227: the same reads with the replica and without it. The second run also proves that the API
+      # keeps answering from the primary. The first ten seconds only warm up the API.
+      - name: Compare the reads with and without the replica (k6)
+        run: |
+          k6 run --quiet --duration 10s apps/web/load/k6-api-reads.js > /dev/null
+          k6 run --quiet -e EXPECT=replica apps/web/load/k6-api-reads.js
+          docker compose -f infra/compose.local.yml stop db-replica
+          k6 run --quiet -e EXPECT=primary apps/web/load/k6-api-reads.js
 
       - name: Show the API logs
         if: failure()

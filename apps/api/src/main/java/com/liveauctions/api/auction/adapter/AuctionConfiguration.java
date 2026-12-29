@@ -1,6 +1,8 @@
 package com.liveauctions.api.auction.adapter;
 
-import com.liveauctions.api.auction.application.AuctionService;
+import com.liveauctions.api.auction.application.AuctionCommandService;
+import com.liveauctions.api.auction.application.AuctionQueryService;
+import com.liveauctions.api.auction.application.port.out.AuctionQueries;
 import com.liveauctions.api.auction.application.port.out.AuctionRepository;
 import java.time.Clock;
 import org.springframework.context.annotation.Bean;
@@ -22,9 +24,14 @@ class AuctionConfiguration {
     }
 
     @Bean
-    AuctionService auctionService(AuctionRepository auctionRepository, Transactions transactions,
-                                  AuctionEvents events, Clock clock) {
-        return new AuctionService(auctionRepository, transactions, events, clock);
+    AuctionCommandService auctionCommandService(AuctionRepository auctionRepository, Transactions transactions,
+                                                AuctionEvents events, Clock clock) {
+        return new AuctionCommandService(auctionRepository, transactions, events, clock);
+    }
+
+    @Bean
+    AuctionQueryService auctionQueryService(AuctionQueries auctionQueries) {
+        return new AuctionQueryService(auctionQueries);
     }
 
     @Bean

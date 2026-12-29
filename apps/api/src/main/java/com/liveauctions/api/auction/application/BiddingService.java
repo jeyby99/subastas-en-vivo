@@ -1,6 +1,5 @@
 package com.liveauctions.api.auction.application;
 
-import com.liveauctions.api.auction.application.port.in.BidHistoryUseCase;
 import com.liveauctions.api.auction.application.port.in.BidPlacement;
 import com.liveauctions.api.auction.application.port.in.PlaceBidUseCase;
 import com.liveauctions.api.auction.application.port.out.AuctionEvents;
@@ -14,15 +13,14 @@ import com.liveauctions.api.auction.domain.IdempotencyKeyReusedException;
 import com.liveauctions.api.auction.domain.NewBid;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 /**
- * The bidding use cases (ADR-0002). Lock, idempotency check, rules and save run in one
+ * Placing a bid (ADR-0002). Lock, idempotency check, rules and save run in one
  * transaction, so two buyers can never both win the same price. Events go out after commit.
  */
-public class BiddingService implements PlaceBidUseCase, BidHistoryUseCase {
+public class BiddingService implements PlaceBidUseCase {
 
     private final AuctionRepository auctions;
     private final BidRepository bids;
@@ -67,13 +65,5 @@ public class BiddingService implements PlaceBidUseCase, BidHistoryUseCase {
         Bid bid = bids.accept(auction, bidderId, newBid, now);
         Auction updated = auctions.findById(auctionId).orElseThrow();
         return new BidPlacement(bid, updated, false);
-    }
-
-    @Override
-    public List<Bid> history(UUID auctionId) {
-        if (auctions.findById(auctionId).isEmpty()) {
-            throw new AuctionNotFoundException(auctionId);
-        }
-        return bids.history(auctionId);
     }
 }
