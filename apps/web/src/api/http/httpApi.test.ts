@@ -81,6 +81,13 @@ describe('createHttpAccountsApi', () => {
     expect(post).toHaveBeenCalledWith('/api/auth/login', { body: { email: 'ana@correo.com', password: 'secreto123' } });
   });
 
+  it('starts a card registration with the token and no body (GPW-66)', async () => {
+    const { http, post } = fakeHttp({ clientSecret: 's', publishableKey: 'k' });
+
+    await expect(createHttpAccountsApi(http).startCardRegistration('jwt-1')).resolves.toEqual({ clientSecret: 's', publishableKey: 'k' });
+    expect(post).toHaveBeenCalledWith('/api/payments/card-registrations', { token: 'jwt-1' });
+  });
+
   it('reads the signed-in user from GET /api/auth/me with the token', async () => {
     const { http, get } = fakeHttp({ id: 'u1' });
 
