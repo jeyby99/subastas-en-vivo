@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Steven Morales |
 | Reviewer | Joel Paredes |
-| Approved by (Product Owner) and date | |
+| Approved by (Product Owner) and date | Julián Guevara, 2026-12-28 ([#302](https://github.com/jeyby99/subastas-en-vivo/pull/302)) |
 | Jira | GPW-80 (US-22), GPW-90 (US-32) |
 | Requirements | FR-037, FR-038; NFR-013, NFR-017, NFR-018; UC-07 |
 
@@ -68,6 +68,7 @@ So this task adds one table, and the queries that answer the questions of an aud
 1. Migration and output port `RejectedBids`, with its SQL adapter.
 2. `BiddingService.place` catches the three rule exceptions, saves the record and throws the same exception again.
 3. The code `PAYMENT_PENDING` of GPW-85 (#301) uses the same path when it exists.
+   `RejectedBids` stays as an output port: the document copy of GPW-149 listens to the same moment without another change in `BiddingService`.
 4. The page with the queries.
 
 **Order:** the code goes after #257, #258 and #260, because GPW-229 also has a migration and Flyway does not accept a lower number later.
@@ -93,6 +94,10 @@ So this task adds one table, and the queries that answer the questions of an aud
 - The penalty as a type of payment operation. It is added with the withdrawal (GPW-87).
 - The reason that the bank gave for a decline. Stripe shows it, and `provider_reference` finds the payment there.
 
-## Open questions for the Product Owner
+## Decisions of the Product Owner
 
-1. Both stories say "at least 90 days (proposed, pending approval)". Do you approve it? With this design nothing else is needed.
+Julián Guevara, 2026-12-28, in the review of [#302](https://github.com/jeyby99/subastas-en-vivo/pull/302):
+
+1. **The records are kept for at least 90 days.** Nothing is deleted.
+2. **These rows are the record that counts.** The collection of GPW-149 (MongoDB) is a copy for reading the story of an auction.
+3. **Order:** after GPW-85, GPW-86 and GPW-89.
