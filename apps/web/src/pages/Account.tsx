@@ -1,4 +1,5 @@
 import { useQueries, useQueryClient } from '@tanstack/react-query';
+import { useEffect } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router';
 import { api, isDemo, type Auction } from '../api';
 import { ProductThumb } from '../components/AuctionCard';
@@ -41,7 +42,12 @@ function AuctionRow({ auction, line, detail, status }: { auction: Auction; line:
 const STATUS_TONES: Record<string, string> = { 'Vas ganando': 'good', Ganada: 'good', 'Te superaron': 'bad' };
 
 export function Account() {
-  const { user, ready, logout } = useSession();
+  const { user, ready, logout, refresh } = useSession();
+  // Stripe can confirm the card after the person left its screen (GPW-66).
+  const cardPending = user?.cardVerified === false;
+  useEffect(() => {
+    if (cardPending) refresh().catch(() => undefined); // the account shows what it already knew
+  }, [cardPending, refresh]);
   const list = useAuctions();
   const { isError, refetch } = list;
   // The stored copy does not say who sells or who leads: with it, a winning buyer would read "Te superaron" (GPW-231).
@@ -90,6 +96,9 @@ export function Account() {
               Tarjeta {user.cardVerified ? 'verificada' : 'pendiente'}
             </span>
           </p>
+          <Link className="account-card-link" to="/cuenta/tarjeta">
+            {user.cardVerified ? 'Cambiar tarjeta' : 'Registrar tarjeta'}
+          </Link>
         </div>
       </div>
 

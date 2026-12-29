@@ -1,6 +1,6 @@
 # Cloudflare in front of QA and PROD (GPW-147)
 
-Requirement 5 of the course: Cloudflare in front of the public addresses, so it filters attacks before they reach AWS. Checked on 2026-12-25.
+Requirement 5 of the course: Cloudflare in front of the public addresses, so it filters attacks before they reach AWS. Checked on 2026-12-25 and again on 2026-12-27, after the QA release `1.2.0-qa.656`.
 
 ## What is in place
 
@@ -13,12 +13,12 @@ The zone belongs to the instructor, who gave us both addresses on 2026-12-17. Th
 | Control | State | How we know |
 |---|---|---|
 | DNS of both domains in Cloudflare, with its proxy on | Done | The name servers are `jade` and `lakas.ns.cloudflare.com`, and both domains resolve to addresses of Cloudflare, not to ours |
-| HTTPS with a valid certificate | Done up to Cloudflare | Certificate of Google Trust Services for `*.programacionwebuce.net`, until 2027-01-26; TLS 1.3 |
-| HTTP visitors go to HTTPS, and HSTS | In `dev`, not yet in QA or PROD | GPW-121, in our Nginx |
+| HTTPS with a valid certificate | Done up to Cloudflare | Certificate of Google Trust Services for `programacionwebuce.net`, until 2027-02-24; TLS 1.3 |
+| HTTP visitors go to HTTPS, and HSTS | Done in QA. PROD waits for its next release | GPW-121, in our Nginx. `http://` answers `301` in QA and still `200` in PROD |
 | Encryption from Cloudflare to AWS (*Full (strict)*) | Pending | Mode *Flexible* today. GPW-200 adds the certificate on the load balancer |
 | Protection against floods (DDoS) | Included in every Cloudflare plan | Not tested: an attack on a shared zone would affect the other groups |
 | Managed rules of the firewall (WAF) | To confirm with the instructor | On the free plan, the *Free Managed Ruleset* is on by default |
-| Limit on `/api/auth/*` in Cloudflare | Not used, see below | The free plan has one rule for the whole zone, shared by every group |
+| Limit of requests to `/api` | **Active in QA, not set by us** | Cloudflare answers `429` after about 20 requests in less than 10 seconds from one address, see below |
 
 ## Check it again
 
@@ -31,10 +31,26 @@ curl -s https://$D/cdn-cgi/trace             # tls=TLSv1.3, and the Cloudflare c
 
 Answer of both domains on 2026-12-25: `200`, `Server: cloudflare`, `CF-RAY: …-MIA`.
 
+## The limit of Cloudflare on `/api`
+
+Found on 2026-12-27, when a run of the full flow against QA failed. The `429` comes from Cloudflare and not from our API: it has `Retry-After: 10` and no `X-Instance` header, which our Nginx adds to every answer.
+
+| Test from one address | Result |
+|---|---|
+| `GET /api/auctions` without a pause | `429` on request 21, after 2.8 seconds |
+| `GET /api/auctions`, one a second | 15 of 15 answered `200` |
+| `GET /health` without a pause | 25 of 25 answered `200` |
+
+The exact number and the date of the rule are unknown: only the instructor sees them. PROD was not measured.
+
+**Why it matters:** a classroom shares one public address, and opening an auction makes 4 requests to `/api`. About 5 people who open one at the same moment reach the limit, and some of them see an error.
+
+**Until it changes:** run the collections against QA with a pause. `newman run … --delay-request 2000` passed 35 of 35 checks.
+
 ## Where this differs from the task
 
 - **The domains point to the fixed IPs, not to CloudFront.** The instructor's workbook asks for the address of each environment, and PROD has no CloudFront. The load balancer of GPW-200 replaces the fixed IPs.
-- **The limit on sign-in is in our API, not in Cloudflare.** The API blocks an e-mail after 5 failures and an address after 20, for 15 minutes (GPW-120), and GPW-226 adds a limit of 10 requests a minute. The rule of the free plan counts for 10 seconds, and using it for our group would leave the others without one.
+- **The limit on sign-in is in our API, not in Cloudflare.** The API blocks an e-mail after 5 failures and an address after 20, for 15 minutes (GPW-120), and GPW-226 adds a limit of 10 requests a minute. A rule of the free plan counts for 10 seconds only, and it covers the whole zone.
 
 ## What is still open
 
@@ -43,13 +59,15 @@ Answer of both domains on 2026-12-25: `200`, `Server: cloudflare`, `CF-RAY: …-
 | The fixed IPs answer without Cloudflare | Who knows the IP skips its filters | With the load balancer of GPW-200, accept port 443 only from Cloudflare and from the API Gateway. Not possible before: QA on CloudFront also uses the fixed IP |
 | Plain HTTP between Cloudflare and AWS | Passwords and tokens travel without encryption on that part | GPW-200 |
 | Cloudflare accepts TLS 1.0 and 1.1 | Old versions with known weaknesses. A current browser uses 1.3 | Ask the instructor. The setting covers the whole zone, so it is his decision |
-| The API saw the address of Cloudflare, not the visitor's | All the visitors of one Cloudflare server shared the sign-in limit | Fixed in #247 |
+| Cloudflare limits `/api` by address | A demo in a classroom can be blocked | Ask the instructor to raise the limit (question 4) |
+| The API saw the address of Cloudflare, not the visitor's | All the visitors of one Cloudflare server shared the sign-in limit | Fixed in #247, in QA since 2026-12-27 |
 
 ## Questions for the instructor
 
 1. Is the *Free Managed Ruleset* on in the zone? A screenshot is enough as evidence.
 2. Can the minimum TLS version be 1.2 for the zone?
 3. When GPW-200 has its certificate: a Configuration Rule with *Full (strict)* only for our two domains.
+4. Which rate limiting rule is on in the zone, and can its limit be higher? A demo needs about 4 requests for each person who opens an auction.
 
 ## Sources
 
