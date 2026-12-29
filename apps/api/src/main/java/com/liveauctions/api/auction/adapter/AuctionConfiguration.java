@@ -5,8 +5,12 @@ import com.liveauctions.api.auction.application.AuctionQueryService;
 import com.liveauctions.api.auction.application.port.out.AuctionQueries;
 import com.liveauctions.api.auction.application.port.out.AuctionRepository;
 import java.time.Clock;
+import java.util.Optional;
+import java.util.stream.Stream;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Primary;
 import com.liveauctions.api.auction.application.BiddingService;
 import com.liveauctions.api.auction.application.ClosingService;
 import com.liveauctions.api.auction.application.port.out.BidRepository;
@@ -21,6 +25,19 @@ class AuctionConfiguration {
     @Bean
     Clock clock() {
         return Clock.systemUTC();
+    }
+
+    /**
+     * The order matters: the cache is clear before the screens hear about a change, because a screen may read
+     * again at once (GPW-227, decision 5). The audit trail is last, so it never delays them (GPW-149).
+     */
+    @Bean
+    @Primary
+    AuctionEvents auctionEvents(@Qualifier("cacheClearingAuctionEvents") Optional<AuctionEvents> cache,
+                                @Qualifier("stompAuctionEvents") AuctionEvents screens,
+                                @Qualifier("auditingAuctionEvents") Optional<AuctionEvents> audit) {
+        return new AuctionEventsInOrder(
+                Stream.of(cache, Optional.of(screens), audit).flatMap(Optional::stream).toList());
     }
 
     @Bean
