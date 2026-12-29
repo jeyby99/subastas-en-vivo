@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import type { Browser, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 
@@ -38,6 +39,24 @@ async function bid(page: Page, amount: number): Promise<void> {
   await bidPanel(page).getByLabel('Monto de tu puja en dólares').fill(String(amount));
   await bidPanel(page).getByRole('button', { name: /^Pujar/ }).click();
 }
+
+// The API of the local stack and of CI has no Stripe keys, so it answers 503 (GPW-66, criterion 6).
+test('the card screen says that payments are off, and passes WCAG 2.2 AA in both themes', async ({ browser }, testInfo) => {
+  const page = await signUp(browser, 'Carla Prueba', `carla.${run}-${testInfo.project.name}@example.test`);
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+  await page.goto('/cuenta/tarjeta');
+  await expect(page.getByText('El registro de tarjetas no está disponible en este momento.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Reintentar' })).toBeVisible();
+
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+    const { violations } = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+      .options({ preload: false })
+      .analyze();
+    expect(violations.map((v) => v.id), colorScheme).toEqual([]);
+  }
+});
 
 test('sign in, publish, bid, be outbid and win when the server closes the auction', async ({ browser, page: ana }, testInfo) => {
   test.setTimeout(240_000);

@@ -19,6 +19,8 @@ export interface SessionValue {
   login(email: string, password: string): Promise<void>;
   register(input: Registration): Promise<void>;
   logout(): void;
+  /** Reads the user again. A failure leaves the session as it was. */
+  refresh(): Promise<User | null>;
 }
 
 export function useSession(): SessionValue {
@@ -59,11 +61,20 @@ export function useSession(): SessionValue {
   const login = useCallback(async (email: string, password: string) => accept(await api.login(email, password)), [accept]);
   const register = useCallback(async (input: Registration) => accept(await api.register(input)), [accept]);
 
+  const refresh = useCallback(async () => {
+    if (!token) return null;
+    const fresh = await api.me(token);
+    // The answer can arrive after signing out: it must not bring the user back.
+    if (useSessionStore.getState().token !== token) return null;
+    client.setQueryData(keys.me(token), fresh);
+    return fresh;
+  }, [client, token]);
+
   const user = token ? (me.data ?? null) : null;
   const ready = !token || !me.isPending;
 
   return useMemo(
-    () => ({ user, token, ready, login, register, logout: forget }),
-    [forget, login, ready, register, token, user],
+    () => ({ user, token, ready, login, register, logout: forget, refresh }),
+    [forget, login, ready, refresh, register, token, user],
   );
 }

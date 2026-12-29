@@ -348,6 +348,24 @@ bash move-data.sh qa --apply --replace --final   # the real one; then move the d
 - **A trial leaves the API of the destination stopped.** With both running, each one would close the same
   auctions and charge them with its own key. Start it only to test, away from the end of an auction.
 
+## Alert on failed sign-ins (GPW-127)
+
+[`enable-alerts.sh`](enable-alerts.sh) sends the logs of the environment to CloudWatch and e-mails the team when
+there are 20 or more failed sign-ins in 5 minutes ([spec](../../docs/specs/GPW-127-failed-login-alerts.md)).
+The account owner runs it once per environment, in CloudShell:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/infra/beanstalk/enable-alerts.sh
+bash enable-alerts.sh qa <e-mail> <e-mail>...   # or prod; the app may restart, so agree on the time first
+bash enable-alerts.sh qa --test                 # when everybody has confirmed the message of AWS
+```
+
+- **The test** fails to sign in 20 times in QA, waits for the lines and then for the alarm. It says which
+  part does not work. It takes up to 15 minutes, and CloudShell cannot sign in to QA for 15 minutes.
+- **The logs in CloudWatch have the IP of the visitors**, because the access log of Nginx goes to the same
+  place as the log of the API. AWS deletes them after 14 days.
+- **Run it again** after the move to the environment with two instances (GPW-200): it follows the one in use.
+
 ## Team access
 
 Nobody signs in with the owner's account. A teammate who needs the console gets an IAM user of their

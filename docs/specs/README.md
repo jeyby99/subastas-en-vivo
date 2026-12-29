@@ -92,6 +92,7 @@ Changes to an auction and its bids go through the aggregate, inside one transact
 
 | Task | Spec | Owner | Status |
 |---|---|---|---|
+| GPW-66 | [Card form: register and verify the buyer's card in the web app](GPW-66-card-form.md) | Jhon Avila | Approved |
 | GPW-95 | [Implement register, sign-in (BCrypt + JWT) and request validation in apps/api](GPW-95-auth-jwt.md) | Jhon Avila | Draft |
 | GPW-96 | [Implement the auctions API and Flyway schema: list, detail and publish](GPW-96-auctions-api.md) | Jhon Avila | Approved |
 | GPW-97 | [Implement bid placement with row lock, eligibility rules and idempotency](GPW-97-bids.md) | Jhon Avila | Approved |
@@ -138,6 +139,7 @@ Changes to an auction and its bids go through the aggregate, inside one transact
 | GPW-196 | [Run QA and PROD in the team AWS account with a fixed IP each](GPW-196-qa-prod-fixed-ip.md) | Jhon Avila | Approved |
 | GPW-199 | [High availability in QA and PROD: API Gateway, load balancer, shared database and broker](GPW-199-high-availability.md) | Steven Morales | Approved |
 | GPW-197 | [Show the app version on screen in the web, Android and Windows apps](GPW-197-app-version.md) | Jhon Avila | Draft |
+| GPW-206 | [Screens of a declined payment](GPW-206-declined-payment-screens.md) | Jhon Avila | Approved |
 | GPW-221 | [Installers of the desktop app for Windows and macOS](GPW-221-desktop-installers.md) | Joel Paredes | Draft |
 | GPW-234 | [Mock server and mock data from the OpenAPI contract](GPW-234-mock-server.md) | Julián Guevara | Approved |
 | GPW-237 | [Register and verify the buyer's card with Stripe, in test mode](GPW-237-stripe-card.md) | Julián Guevara | Approved |
