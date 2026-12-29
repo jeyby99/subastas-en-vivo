@@ -144,5 +144,6 @@ Changes to an auction and its bids go through the aggregate, inside one transact
 | GPW-206 | [Screens of a declined payment](GPW-206-declined-payment-screens.md) | Jhon Avila | Approved |
 | GPW-221 | [Installers of the desktop app for Windows and macOS](GPW-221-desktop-installers.md) | Joel Paredes | Draft |
 | GPW-234 | [Mock server and mock data from the OpenAPI contract](GPW-234-mock-server.md) | Julián Guevara | Approved |
+| GPW-80, GPW-90 | [Keep a record of every bid and every payment operation](GPW-80-audit-record.md) | Steven Morales | Approved |
 | GPW-237 | [Register and verify the buyer's card with Stripe, in test mode](GPW-237-stripe-card.md) | Julián Guevara | Approved |
 | GPW-85 | [Recover a declined payment in 24 hours, block bids meanwhile, or close without a sale](GPW-85-declined-payment-recovery.md) | Steven Morales | Approved |
