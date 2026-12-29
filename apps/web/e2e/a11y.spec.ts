@@ -42,6 +42,12 @@ const screens: Record<string, (page: Page) => Promise<void>> = {
     await page.getByRole('button', { name: 'Crear cuenta' }).click();
     await expect(page.getByText('Ingresa tu nombre.')).toBeVisible();
   },
+  card: async (page) => {
+    await signIn(page, 'Comprador');
+    await page.goto('/cuenta');
+    await page.getByRole('link', { name: 'Cambiar tarjeta' }).click();
+    await expect(page.getByText('El prototipo no registra tarjetas')).toBeVisible();
+  },
   account: async (page) => {
     await signIn(page, 'Vendedora de la cámara');
     await page.goto('/cuenta');

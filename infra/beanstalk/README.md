@@ -224,7 +224,7 @@ does not change. The account owner runs it in CloudShell, in this order:
 
 1. Confirm the credit, the plan and its expiry date, and take a checked [backup](#database-backups-gpw-92).
 2. Deploy a version that answers `/health/api` and set `COMPOSE_PROFILES=local-db` in the current environment.
-3. Run `create-data-services.sh`, which creates the shared database.
+3. Run `create-data-services.sh`, which creates the shared database and cache.
 4. Create the environment:
 
 ```bash
@@ -237,16 +237,17 @@ It prints the record that the instructor adds to Cloudflare to validate the cert
 run the last command again: it adds HTTPS to the load balancer.
 
 - **Keys:** the new environment gets the properties of the current one, without printing them. Only the
-  ones of the database change.
+  ones of the database change, and `APP_VALKEY_URL` is added.
+- **Live events (GPW-150):** each instance sends its events to the others through Valkey, at `APP_VALKEY_URL`.
+  If Valkey stops, bids still work and each buyer sees only the ones of their own instance, until they reload
+  or Valkey is back.
 - **Its own role:** `live-auctions-qa-server` or `live-auctions-prod-server`, also as instance profile. Its
   servers can add backups only in the folder of their environment, and cannot replace the versions that
   Beanstalk deploys. The current environments still share `aws-elasticbeanstalk-ec2-role`, which can write in
   both folders, so PROD is separate from QA only when the current ones are terminated.
 - **Not public yet.** Its database is empty until the data is copied, and the domain still points to the
   current environment. Its own address has no HTTPS: sign in there only with test accounts.
-- **Before the domain moves** to it, three things that are not in this script must be ready:
-  - Live events shared through Valkey. Without them, a buyer connected to one instance does not see the
-    bids that the other one accepts.
+- **Before the domain moves** to it, two things that are not in this script must be ready:
   - The load balancer among the servers that Nginx trusts for the address of the visitor (GPW-226).
     Without it, visitors share the limit of sign-in attempts again.
   - `ci-cd.yml` deploying to this environment.
@@ -349,6 +350,24 @@ bash move-data.sh qa --apply --replace --final   # the real one; then move the d
   The first time, the servers can take up to an hour to answer: the script then says that nothing changed.
 - **A trial leaves the API of the destination stopped.** With both running, each one would close the same
   auctions and charge them with its own key. Start it only to test, away from the end of an auction.
+
+## Alert on failed sign-ins (GPW-127)
+
+[`enable-alerts.sh`](enable-alerts.sh) sends the logs of the environment to CloudWatch and e-mails the team when
+there are 20 or more failed sign-ins in 5 minutes ([spec](../../docs/specs/GPW-127-failed-login-alerts.md)).
+The account owner runs it once per environment, in CloudShell:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/infra/beanstalk/enable-alerts.sh
+bash enable-alerts.sh qa <e-mail> <e-mail>...   # or prod; the app may restart, so agree on the time first
+bash enable-alerts.sh qa --test                 # when everybody has confirmed the message of AWS
+```
+
+- **The test** fails to sign in 20 times in QA, waits for the lines and then for the alarm. It says which
+  part does not work. It takes up to 15 minutes, and CloudShell cannot sign in to QA for 15 minutes.
+- **The logs in CloudWatch have the IP of the visitors**, because the access log of Nginx goes to the same
+  place as the log of the API. AWS deletes them after 14 days.
+- **Run it again** after the move to the environment with two instances (GPW-200): it follows the one in use.
 
 ## Team access
 

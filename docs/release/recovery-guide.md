@@ -12,7 +12,9 @@ Something is broken and people are waiting. Choose your case, follow the steps i
 **What has been tested:** each step says it. **[CI]** means that a check runs it on GitHub with a temporary database. **[NEVER RUN IN AWS]** means that nobody has done it on a real server: read the answer of each command before the next one.
 
 > [!WARNING]
-> Case B needs a backup. On 2026-12-27 the [spec](../specs/GPW-92-database-backups.md) still has the task "Jhon runs `enable-backups.sh`" open. Until it is done in an environment, a lost server there means that **all its data is lost**. The restore command comes with promotion #274: a version older than it cannot follow case B, and PROD 1.1.0 is older.
+> Case B needs a backup and the restore command. On 2026-12-29:
+> - **QA** has the command since `1.2.0-qa.750`. Its backups start when Jhon runs `enable-backups.sh`, a task that is still open in the [spec](../specs/GPW-92-database-backups.md). Until then, losing the server means **losing all its data**.
+> - **PROD** runs 1.1.0, which has neither of them. It cannot follow case B until its next release.
 
 Start in AWS CloudShell, region us-east-1. For PROD, change the first two values to `prod` and `live-auctions-prod`:
 
@@ -38,6 +40,8 @@ The data stays: the database is in a volume that a new version does not touch. T
    ```
 
    Choose the one before the bad one. It must start with `sha-`. **Never choose `initial-qa` or `initial-prod`:** they use the images `qa` and `prod`, which are always the newest ones, so they bring the bad version back.
+
+   On 2026-12-29 QA runs `sha-263fdc1-run52430056338-1`, and the one before is `sha-7f252ef-run52152198788-1`. CI tested that step back over the new payment tables ([run](https://github.com/jeyby99/subastas-en-vivo/actions/runs/52219450533)). That older version has no restore command.
 3. Deploy it. `/api` answers `502` for about a minute. **[NEVER RUN IN AWS]** by hand; the pipeline uses the same commands.
 
    ```bash
@@ -80,7 +84,7 @@ If the environment exists but its server was lost, Beanstalk should start a new 
    - It takes the newest copy that has users: a new, empty server also makes a copy at 03:00. For another one, add its name: `bash restore-server.sh "$TARGET" 2026-...dump`.
    - If it fails or you press Ctrl+C, it starts the API and removes its temporary permission. Read the message and run it again.
    - If it says that the database already has rows, **stop and ask whose data it is**. `--replace` deletes that data, after a copy to S3.
-5. Turn the backups on again: `bash enable-backups.sh "$TARGET"`.
+5. Turn the backups on again: `bash enable-backups.sh "$TARGET"`. If the environment is new and had the e-mail alerts, [turn them on](../../infra/beanstalk/README.md#alert-on-failed-sign-ins-gpw-127) too.
 6. **If the IP changed**, ask the instructor to change the record of the domain in Cloudflare, and in QA check the origin of CloudFront. Ask early: this wait counts in the 4 hours, and it does not depend on us.
 7. In QA, Jhon sets the Stripe, Sentry and docs properties again ([list](../../infra/beanstalk/README.md#payments-monitoring-and-api-docs-in-qa-gpw-170)). Then [check that it works](#c-check-that-it-works).
 
@@ -91,9 +95,34 @@ Anyone can run this. It only reads, so it is safe in PROD.
 ```bash
 SITE=https://grupo2qa.programacionwebuce.net    # PROD: https://grupo2prod.programacionwebuce.net
 curl -fsS "$SITE/health/api"                    # {"status":"UP"}: the API and its database
-curl -fsS "$SITE/api/auctions" | cut -c 1-300    # the auctions, not [] and not a web page
+curl -fsS "$SITE/api/auctions" | cut -c 1-300    # the auctions, not a web page
 ```
 
 - `/health/api` shows a **web page**: that version is older than this address (PROD 1.1.0 is). Trust `/api/auctions`.
+- `/api/auctions` shows `[]`: there are no auctions. In QA the data is missing. In PROD it was normal on 2026-12-29, so compare it with what you saw before the problem.
 - Open the site, find an auction that you know, and sign in with your account. In QA, also place a bid.
 - Write in the Jira task what happened, the version, the age of the copy, and the start and end times.
+
+## D. Drill in QA: the times of criterion 3
+
+It loses the QA server on purpose, to measure the goals. **[NEVER RUN IN AWS]** Beanstalk should start a new server with the same IP and properties, so nobody has to change the domain. **Never do it in PROD.**
+
+**Start only if** `bash restore-backup.sh qa` passes that day with the rows you expect, nobody needs QA for the next 4 hours, and the team agrees. What was written in QA after that copy is lost.
+
+| Step | Who | Write down |
+|---|---|---|
+| 1. Tell the team: nobody merges into `test` | Joel | Version, IP and number of auctions of QA |
+| 2. Test the copy: `bash restore-backup.sh qa` | Jhon | Name, time and rows of the copy |
+| 3. Delete the server, with the command below | Jhon | **T0**, the time of the command |
+| 4. Wait until QA is `Ready` and `/api/auctions` shows `[]` | Jhon | **T1**, and if the IP is the same |
+| 5. Restore the data: case B, without the steps that create the environment | Jhon | **T2**, and the rows |
+| 6. Do [section C](#c-check-that-it-works) | A teammate, not Jhon | **T3**, when everything works |
+| 7. The next day, test the new copy: `bash restore-backup.sh qa` | Jhon | Its name and rows |
+| 8. Put the results in Jira and at the top of this guide | Joel | **T3 - T0** (goal: 4 hours) and **T0 - time of the copy** (goal: 24 hours) |
+
+```bash
+aws ec2 terminate-instances --instance-ids "$(aws elasticbeanstalk describe-environment-resources \
+  --environment-name live-auctions-api-qa --query 'EnvironmentResources.Instances[0].Id' --output text)"
+```
+
+**Stop and call the team if** there is no new server after 30 minutes, the restore fails twice, or the rows are not the ones of step 2. Delete no copy and do not use `--replace`. After 4 hours the goal is missed: write it down, and continue until QA works.

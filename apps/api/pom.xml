@@ -47,6 +47,16 @@
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-websocket</artifactId>
 		</dependency>
+		<!-- Client of Valkey (GPW-150). Not the Spring Boot starter: it would connect to localhost and add
+		     Valkey to the health check in every environment, also where there is only one instance. -->
+		<dependency>
+			<groupId>org.springframework.data</groupId>
+			<artifactId>spring-data-redis</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>io.lettuce</groupId>
+			<artifactId>lettuce-core</artifactId>
+		</dependency>
 		<!-- Swagger UI and the generated OpenAPI document under /api/docs (GPW-132). -->
 		<dependency>
 			<groupId>org.springdoc</groupId>
