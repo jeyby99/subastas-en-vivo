@@ -44,7 +44,7 @@ class ChargeFailedLogTest {
     void writesOneLineWithTheAuctionTheAttemptAndTheReason() {
         PaymentAttempt attempt = new PaymentAttempt(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), 1,
                 PaymentStatus.FAILED, new BigDecimal("125.50"), "usd", new SavedCard("cus_sara", "pm_sara"),
-                "pi_1", Instant.parse("2026-12-08T15:00:00Z"));
+                "pi_1", Instant.parse("2026-12-08T15:00:00Z"), null);
 
         new ChargeFailedLog().chargeFailed(attempt, "declined");
 
