@@ -6,8 +6,10 @@ import io.lettuce.core.RedisURI;
 import io.lettuce.core.SocketOptions;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
@@ -46,6 +48,9 @@ class SharedLiveMessages implements LiveMessages, SmartLifecycle {
     private final ThreadPoolExecutor sender = oneThread("live-events-out");
     private final ThreadPoolExecutor receiver = oneThread("live-events-in");
     private final Thread connector = new Thread(this::listen, "live-events-connect");
+    /** The last event of each instance: if Valkey cuts a connection that is opening, the client can subscribe twice. */
+    private final Map<String, Long> lastReceived = new ConcurrentHashMap<>();
+    private long lastSent; // only the thread of "sender" uses it
     private volatile boolean running;
 
     SharedLiveMessages(SimpMessagingTemplate screens, RedisURI address) {
@@ -73,23 +78,32 @@ class SharedLiveMessages implements LiveMessages, SmartLifecycle {
         Message<?> message = screens.getMessageConverter().toMessage(event, null);
         screens.send(destination, message);
         String json = new String((byte[]) message.getPayload(), StandardCharsets.UTF_8);
-        sender.execute(() -> share(instance + "\n" + destination + "\n" + json));
+        sender.execute(() -> share(destination + "\n" + json));
     }
 
     private void share(String text) {
         try {
-            valkey.convertAndSend(CHANNEL, text);
+            valkey.convertAndSend(CHANNEL, instance + "\n" + ++lastSent + "\n" + text);
         } catch (RuntimeException e) {
             log.warn("The other instances did not get a live event: {}", e.toString());
         }
     }
 
-    private void receive(String text) {
-        String[] parts = text.split("\n", 3);
-        if (parts.length == 3 && !parts[0].equals(instance)) {
-            screens.send(parts[1], MessageBuilder.withPayload(parts[2].getBytes(StandardCharsets.UTF_8))
+    void receive(String text) {
+        String[] parts = text.split("\n", 4);
+        if (parts.length == 4 && !parts[0].equals(instance) && isNew(parts[0], Long.parseLong(parts[1]))) {
+            screens.send(parts[2], MessageBuilder.withPayload(parts[3].getBytes(StandardCharsets.UTF_8))
                     .setHeader(MessageHeaders.CONTENT_TYPE, MimeTypeUtils.APPLICATION_JSON).build());
         }
+    }
+
+    private boolean isNew(String sender, long number) {
+        Long last = lastReceived.get(sender);
+        if (last != null && number <= last) {
+            return false;
+        }
+        lastReceived.put(sender, number);
+        return true;
     }
 
     /** The first connection is tried until it works. After that, the client connects and subscribes again by itself. */

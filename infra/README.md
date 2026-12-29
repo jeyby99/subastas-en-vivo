@@ -5,8 +5,9 @@ Containers and deployment definitions (Docker, AWS).
 | Path | Purpose |
 |---|---|
 | `deploy/deploy-web.sh` | Runs on the EC2 server over SSH: deploys a web image, checks `/health` and rolls back on failure. For the lab servers only: since GPW-196 the pipeline deploys to [Elastic Beanstalk](beanstalk/README.md) |
-| [`../compose.yaml`](../compose.yaml) | Full stack built from the repository, for any team member's machine: PostgreSQL, the API and the web app |
-| `compose.local.yml` | PostgreSQL and the API of `../compose.yaml` only, for developers who run the web app with Vite (`npx turbo run dev`). PostgreSQL is published on `127.0.0.1:5432`. See [Run the full stack locally](../README.md#run-the-full-stack-locally) (GPW-115) |
+| [`../compose.yaml`](../compose.yaml) | Full stack built from the repository, for any team member's machine: PostgreSQL with a read replica, the API and the web app |
+| `compose.local.yml` | PostgreSQL, its read replica and the API of `../compose.yaml` only, for developers who run the web app with Vite (`npx turbo run dev`). PostgreSQL is published on `127.0.0.1:5432`. See [Run the full stack locally](../README.md#run-the-full-stack-locally) (GPW-115) |
+| `postgres/` | Files of the local databases: who can connect, and how the read replica starts (GPW-227) |
 | `compose.qa.yml`, `compose.prod.yml` | Stack of each server: pulls the Docker Hub images of that environment and runs one API replica |
 | `qa.env.example`, `prod.env.example` | Values each server needs. Copy to `qa.env` or `prod.env` on the server; those files are ignored by Git |
 | [Cloudflare](../docs/security/cloudflare.md) | What Cloudflare does in front of the QA and PROD domains, how to check it and what is still open (GPW-147) |
@@ -40,6 +41,17 @@ docker compose up --build         # first run takes a few minutes: Maven and npm
 To call the contract without the API or the database, or to load sample auctions in the local database, see [`mock/README.md`](mock/README.md). For the sign-in of the staff with Keycloak, see [`keycloak/README.md`](keycloak/README.md).
 
 Change the ports with `WEB_PORT` and `API_PORT` if 8080 or 8081 are taken, for example `WEB_PORT=8090 docker compose up --build`. Stop with `docker compose down`; add `-v` to delete the database. Flyway creates the schema when the API starts.
+
+**Commands and queries (GPW-227).** The stack has two databases: `db` receives every write, and `db-replica` is a copy that PostgreSQL keeps up to date. The API reads the catalogue, an auction and its bids from the copy, and the header `X-Read-Source` says which one answered. To show that nothing depends on the copy:
+
+```bash
+curl -sI -X GET http://localhost:8081/api/auctions | grep -i x-read-source    # replica
+docker compose stop db-replica                                                # bids and publishing still work
+curl -sI -X GET http://localhost:8081/api/auctions | grep -i x-read-source    # primary
+docker compose start db-replica                                               # used again after 30 seconds
+```
+
+To measure the reads, run [`k6-api-reads.js`](../apps/web/load/k6-api-reads.js) with the replica on, stop it, and run it again: `k6 run apps/web/load/k6-api-reads.js`. The workflow [`api-integration.yml`](../.github/workflows/api-integration.yml) does the same.
 
 The database password in `compose.yaml` is for local use only. The web app of this stack uses the API, so the catalog starts empty: register a seller and publish an auction. After an update of the code, run `docker compose up --build` again, because the data source is chosen when the image is built.
 

@@ -4,11 +4,10 @@ import com.liveauctions.api.auction.domain.Auction;
 import com.liveauctions.api.auction.domain.Bid;
 import com.liveauctions.api.auction.domain.NewBid;
 import java.time.Instant;
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-/** What placing and reading bids needs from storage. The persistence adapter decides how. */
+/** What placing and settling bids needs from storage. The persistence adapter decides how. */
 public interface BidRepository {
 
     /** Reads the auction and locks its row until the transaction ends (ADR-0002). */
@@ -29,7 +28,4 @@ public interface BidRepository {
      * transaction that holds the lock.
      */
     void close(Auction auction);
-
-    /** The bids of an auction, newest first. */
-    List<Bid> history(UUID auctionId);
 }

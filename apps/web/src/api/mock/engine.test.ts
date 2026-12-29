@@ -82,6 +82,14 @@ describe('placeBid', () => {
     expect(engine.findAuction(state, 'auc-1').bidCount).toBe(4);
   });
 
+  it('rejects the same key with another amount (GPW-229)', () => {
+    engine.placeBid(state, { auctionId: 'auc-1', bidder: buyer, amount: 105, idempotencyKey: 'k1', now: NOW });
+    const reused = error(() =>
+      engine.placeBid(state, { auctionId: 'auc-1', bidder: buyer, amount: 110, idempotencyKey: 'k1', now: NOW }),
+    );
+    expect(reused.code).toBe('IDEMPOTENCY_KEY_REUSED');
+  });
+
   it('scopes idempotency keys to each bidder', () => {
     engine.placeBid(state, { auctionId: 'auc-1', bidder: buyer, amount: 105, idempotencyKey: 'same', now: NOW });
     const rival = state.users.find((user) => user.id === 'rival-lucia')!;
@@ -194,6 +202,24 @@ describe('createAuction', () => {
     expect(value.status).toBe('OPEN');
     expect(value.currentPrice).toBe(80);
     expect(engine.minimumBid(value)).toBe(80);
+  });
+
+  it('returns the first auction for a repeat with the same key, even after the closing time (GPW-229)', () => {
+    const input = {
+      title: 'Guitarra acústica',
+      description: 'Con funda',
+      category: 'MUSIC' as const,
+      startingPrice: 80,
+      closesAt: new Date(NOW + 2 * 60_000).toISOString(),
+    };
+    const first = engine.createAuction(state, buyer, input, NOW, 'key-1');
+    const repeat = engine.createAuction(state, buyer, input, NOW + 10 * 60_000, 'key-1');
+
+    expect(repeat.replayed).toBe(true);
+    expect(repeat.value.id).toBe(first.value.id);
+    expect(repeat.events).toEqual([]);
+    const reused = error(() => engine.createAuction(state, buyer, { ...input, title: 'Otra guitarra' }, NOW, 'key-1'));
+    expect(reused.code).toBe('IDEMPOTENCY_KEY_REUSED');
   });
 
   it('rejects a closing time in the past', () => {

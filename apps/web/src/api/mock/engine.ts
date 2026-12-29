@@ -13,6 +13,8 @@ export interface State {
   auctions: Auction[];
   bids: Bid[];
   sequence: number;
+  /** Idempotency-Key of each publication with the data it carried (GPW-229); missing in older saved states. */
+  publications?: { sellerId: string; key: string; auctionId: string; request: string }[];
 }
 
 export interface Result<T> {
@@ -75,7 +77,10 @@ export function placeBid(
   const previous = state.bids.find(
     (bid) => bid.auctionId === auctionId && bid.bidderId === bidder.id && bid.idempotencyKey === idempotencyKey,
   );
-  if (previous) return { value: previous, events: [], replayed: true };
+  if (previous) {
+    if (previous.amount !== amount) fail('IDEMPOTENCY_KEY_REUSED', 'Esta clave de idempotencia ya se usó con otro monto.');
+    return { value: previous, events: [], replayed: true };
+  }
 
   const auction = findAuction(state, auctionId);
   if (!isOpen(auction, now)) fail('AUCTION_CLOSED', 'La subasta ya cerró.');
@@ -170,7 +175,22 @@ function statusEvent(auction: Auction): AuctionEvent {
   };
 }
 
-export function createAuction(state: State, seller: User, input: NewAuction, now: number): Result<Auction> {
+export function createAuction(
+  state: State,
+  seller: User,
+  input: NewAuction,
+  now: number,
+  idempotencyKey?: string,
+): Result<Auction> {
+  // As the API: the key is checked first, so a retry after the closing time still gets the first auction.
+  const request = JSON.stringify(input);
+  const first = idempotencyKey
+    ? state.publications?.find((item) => item.sellerId === seller.id && item.key === idempotencyKey)
+    : undefined;
+  if (first) {
+    if (first.request !== request) fail('IDEMPOTENCY_KEY_REUSED', 'Esta clave de idempotencia ya se usó con otros datos.');
+    return { value: findAuction(state, first.auctionId), events: [], replayed: true };
+  }
   const title = input.title.trim();
   if (title.length < 3) fail('VALIDATION_ERROR', 'El título debe tener al menos 3 caracteres.');
   if (!Number.isFinite(input.startingPrice) || input.startingPrice < 1) {
@@ -203,6 +223,9 @@ export function createAuction(state: State, seller: User, input: NewAuction, now
     createdAt: new Date(now).toISOString(),
   };
   state.auctions.push(auction);
+  if (idempotencyKey) {
+    (state.publications ??= []).push({ sellerId: seller.id, key: idempotencyKey, auctionId: auction.id, request });
+  }
   return { value: auction, events: [{ type: 'created', auctionId: auction.id, version: auction.version }] };
 }
 
