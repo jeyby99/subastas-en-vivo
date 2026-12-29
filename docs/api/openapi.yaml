@@ -77,8 +77,9 @@ info:
     (and `outcome` becomes `SOLD`) or `FAILED`, with a new `version` and a `StatusEvent`.
 
     **Commands and queries (GPW-227, ADR-0007).** The three auction queries (`GET /api/auctions`,
-    `GET /api/auctions/{id}` and its bids) can read a replica of the database; `X-Read-Source` says which one
-    answered. Every other operation uses the primary, so a command always answers with the state it wrote.
+    `GET /api/auctions/{id}` and its bids) can come from a cache or from a replica of the database;
+    `X-Read-Source` says which one answered. Every other operation uses the primary, so a command always
+    answers with the state it wrote.
 
     **Out of scope for now:** card verification and real cards, the 24-hour payment recovery (Flow 03),
     photo upload, pagination of the auction list.
@@ -585,11 +586,13 @@ components:
         maximum: 60
     ReadSource:
       description: >-
-        Which database answered the query (GPW-227): the read replica, or the primary when there is no replica,
-        it does not answer, or it does not have the auction yet. An answer of the replica can be a moment old.
+        Who answered the query (GPW-227, GPW-148): the cache, which keeps an answer for 30 seconds at most and is
+        cleared by each new auction, bid, close and payment; the read replica; or the primary, when there is no
+        replica, it does not answer or does not have the auction yet, just after a change, and when the cache
+        does not answer. An answer of the replica can be a moment old.
       schema:
         type: string
-        enum: [replica, primary]
+        enum: [cache, replica, primary]
 
   schemas:
     Role:
