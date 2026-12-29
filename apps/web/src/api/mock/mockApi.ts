@@ -132,6 +132,11 @@ export function createMockApi(options: MockOptions = {}): AuctionApi {
       return openSession(user);
     },
 
+    // The prototype has no Stripe.
+    async startCardRegistration() {
+      return engine.fail('PAYMENTS_UNAVAILABLE', 'El prototipo no registra tarjetas.');
+    },
+
     async login(email, password) {
       await delay(latency);
       const state = await load();
