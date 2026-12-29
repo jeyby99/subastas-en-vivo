@@ -43,6 +43,7 @@ The API sends `POST` to the address in `APP_N8N_WEBHOOK_URL`, with the token in 
 
 ```json
 {
+  "event": "AUCTION_CLOSED",
   "auctionId": "5c5bed78-9778-4738-ab6b-f8cc72ee5c26",
   "title": "Vintage camera",
   "outcome": "WITH_WINNER",
@@ -53,7 +54,7 @@ The API sends `POST` to the address in `APP_N8N_WEBHOOK_URL`, with the token in 
 }
 ```
 
-`outcome` is `WITH_WINNER` or `WITHOUT_BIDS`, the same words as in GPW-157. Without bids, `finalPrice` and `winner` are `null`.
+`event` leaves room for the e-mail of a declined charge (GPW-85, criterion 2), which can use the same workflow when that task has code. `outcome` is `WITH_WINNER` or `WITHOUT_BIDS`, the same words as in GPW-157. Without bids, `finalPrice` and `winner` are `null`.
 
 | Interface | Change |
 |---|---|
@@ -68,7 +69,7 @@ The API sends `POST` to the address in `APP_N8N_WEBHOOK_URL`, with the token in 
 2. **One output port for the notices of a close, shared with GPW-157.** The gRPC service writes a notice in its log, and n8n sends the e-mail. The task that starts first adds the port, and the other one adds its adapter.
 3. **The addresses go in the call.** The other option is a route where n8n asks for them, which is one more door to protect. The call stays inside the network of Compose, and n8n deletes the data of its runs after 7 days.
 4. **Three attempts in the background:** at once, after 10 seconds and after 60. Each one waits 2 seconds at most. If the API stops in between, that notice is lost. A table of pending notices would solve it, and it is not worth it while the e-mails are not real.
-5. **n8n answers before it sends, and removes what it already saw.** A slow mail server does not make the API try again. If two attempts arrive, the workflow keeps the first one of each `auctionId`, with its own *Remove Duplicates* step.
+5. **n8n answers before it sends, and removes what it already saw.** A slow mail server does not make the API try again. If two attempts arrive, the workflow keeps the first one of each `event` and `auctionId`, with its own *Remove Duplicates* step.
 6. **Plain text, in Spanish as the web app, with a fixed subject.** The title and the names are written by users. In plain text they cannot add links or images that look like ours.
 
 ## Plan
@@ -102,7 +103,8 @@ The API sends `POST` to the address in `APP_N8N_WEBHOOK_URL`, with the token in 
 
 - Real e-mails, and the verification of addresses.
 - n8n in QA and PROD. The instances have little memory, and it would need its own access control.
-- E-mails for a payment, a decline or a lost bid.
+- The e-mail of a declined charge. It is a criterion of GPW-85 (#301), and it is added to this workflow after that code.
+- E-mails for a payment that worked or for a lost bid.
 
 ## Open questions for the reviewer
 
