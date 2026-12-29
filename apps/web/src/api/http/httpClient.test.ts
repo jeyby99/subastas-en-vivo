@@ -135,7 +135,7 @@ describe('apiBaseUrl', () => {
   });
 
   it('uses the API Gateway of the environment in the browser when the build sets it (GPW-205)', () => {
-    const configured = { app: 'https://app-gw.example/qa', web: 'https://gw.example/qa/' };
+    const configured = { app: 'https://app-gw.example/qa', web: 'https://gw.example/qa//' };
     expect(apiBaseUrl('https://subastas.example', configured)).toBe('https://gw.example/qa');
   });
 

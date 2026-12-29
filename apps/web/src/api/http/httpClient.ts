@@ -112,6 +112,13 @@ export function createHttpClient({ baseUrl, fetch: fetchImpl, onUnauthorized }: 
  */
 export const APP_ORIGINS = ['https://localhost', 'app://web'];
 
+/** A path is added after the address, so `https://gw.example/qa/` becomes `https://gw.example/qa`. */
+export function withoutTrailingSlash(address: string): string {
+  let end = address.length;
+  while (address[end - 1] === '/') end--;
+  return address.slice(0, end);
+}
+
 /**
  * Address of the API, set at build time (GPW-205). Empty means the origin of the page.
  *
@@ -121,5 +128,5 @@ export const APP_ORIGINS = ['https://localhost', 'app://web'];
  */
 export function apiBaseUrl(pageOrigin: string, configured: { app?: string; web?: string }): string {
   const address = APP_ORIGINS.includes(pageOrigin) ? configured.app : configured.web;
-  return (address ?? '').replace(/\/+$/, '');
+  return withoutTrailingSlash(address ?? '');
 }

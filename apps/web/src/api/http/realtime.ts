@@ -1,6 +1,6 @@
 import { Client, type IMessage } from '@stomp/stompjs';
 import type { AuctionEvent } from '../types';
-import { APP_ORIGINS } from './httpClient';
+import { APP_ORIGINS, withoutTrailingSlash } from './httpClient';
 
 /** The part of the @stomp/stompjs client this module uses, so tests can pass a fake one. */
 export type StompConnection = Pick<
@@ -37,7 +37,7 @@ export function brokerUrl(
   addresses: { app?: string; ws?: string },
   page: Pick<Location, 'origin' | 'protocol' | 'host'>,
 ): string {
-  const baseUrl = APP_ORIGINS.includes(page.origin) ? (addresses.ws || addresses.app || '').replace(/\/+$/, '') : '';
+  const baseUrl = APP_ORIGINS.includes(page.origin) ? withoutTrailingSlash(addresses.ws || addresses.app || '') : '';
   if (baseUrl) return `${baseUrl.replace(/^http(s?):\/\//i, 'ws$1://')}/ws`;
   return `${page.protocol === 'https:' ? 'wss' : 'ws'}://${page.host}/ws`;
 }
