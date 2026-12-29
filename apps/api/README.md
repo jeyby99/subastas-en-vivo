@@ -103,6 +103,8 @@ To test it without the form, run the same SetupIntent from Postman: see
   API saves the next attempt of each declined purchase of that user, with the same amount and deadline and its
   own idempotency key, and sends it. If the card had already changed during the declined charge, the next attempt
   starts at once. The deadline is in `payment_attempts.recovery_deadline` and another decline never moves it.
+- **When the 24 hours end,** the job of the retries closes the auction as `CLOSED_WITHOUT_SALE` (GPW-89). It waits
+  for a charge in progress. An attempt with a `send_error` is also in progress for the API: see the next section.
 
 ### When Stripe refuses a charge
 

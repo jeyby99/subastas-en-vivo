@@ -649,7 +649,7 @@ components:
     AuctionOutcome:
       type: string
       enum: [PENDING, SOLD, CLOSED_WITHOUT_SALE]
-      description: '`PENDING` while open and, with a winner, until the payment succeeds; `SOLD` once paid; `CLOSED_WITHOUT_SALE` when the auction closes with no bids.'
+      description: '`PENDING` while open and, with a winner, until the payment succeeds; `SOLD` once paid; `CLOSED_WITHOUT_SALE` when the auction closes with no bids, or when the winner''s card was declined and they did not pay in 24 hours: then `paymentStatus` is `FAILED`.'
     PaymentStatus:
       type: string
       enum: [PENDING, SUCCEEDED, FAILED]

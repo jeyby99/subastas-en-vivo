@@ -69,6 +69,8 @@ flowchart LR
         VC([VerifyCardUseCase])
         VCS[VerifyCardService]
         REC[PaymentRecovery]
+        ER([EndRecoveryUseCase])
+        ERS[EndRecoveryService]
     end
     subgraph OUT[Output ports and adapters]
         PP([PaymentProvider]) --> SPP[StripePaymentProvider or DisabledPaymentProvider]
@@ -81,15 +83,17 @@ flowchart LR
         TX([Transactions, auction module]) --> ST[SpringTransactions]
     end
     CWO --> CW
-    PRS --> CW
+    PRS --> CW & ER
     SWC --> CP & VC
     CW -.-> CWS
     CP -.-> CPS
     VC -.-> VCS
+    ER -.-> ERS
     CWS --> PP & PAT & TX
     CPS --> PE & PAT & ASE & PN & TX & REC & WP
     VCS --> PE & PC & PAT & ASE & PN & TX & REC & WP
     REC --> PAT & PC
+    ERS --> PAT & ASE & PN & TX
     WP -->|the next charge| CWO
     SPP --> STRIPE[/Stripe/]
     JPS & JPC --> DB[(PostgreSQL)]

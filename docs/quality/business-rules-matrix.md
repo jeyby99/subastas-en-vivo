@@ -54,16 +54,16 @@ Jira: GPW-236. Reviewed on 2026-12-24 against `dev` at `827f8fa`. BR-010 and BR-
 | Rule | State | Where it will be done |
 |---|---|---|
 | BR-001 Verified card to bid | In part: it asks for a session and the buyer role, not for the card | GPW-66 |
+| BR-011 24 hours to solve a declined charge, then the next bidder | In part: the 24 hours work (`PaymentRecoveryTest`, `StripeWebhookIntegrationTest`). When they end, the auction closes without a sale instead of charging the next bidder. The Product Owner accepted this exception on 2026-12-28 | GPW-88 |
+| BR-019 Closed without a sale when the next bidder fails | In part: it closes when the first winner does not pay in 24 hours, because there is no next bidder yet | GPW-88 |
 
 ## Rules not built
 
 | Rule | Task |
 |---|---|
-| BR-011 24 hours to solve a declined charge, then the next bidder | GPW-85, GPW-88 |
 | BR-012 Penalty of 10 % for withdrawing | GPW-87 |
 | BR-013 An account with an unpaid charge cannot bid | GPW-86 |
 | BR-017 Edit or cancel before the first bid | GPW-67, GPW-68 |
-| BR-019 Closed without a sale when the next bidder fails | GPW-89 |
 
 BR-020 does not exist in the SRS.
 

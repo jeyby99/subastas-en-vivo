@@ -19,6 +19,7 @@ import com.liveauctions.api.auction.domain.Category;
 import com.liveauctions.api.auction.domain.NewAuction;
 import com.liveauctions.api.auction.domain.NewBid;
 import com.liveauctions.api.payment.application.port.in.ChargeWinnerUseCase;
+import com.liveauctions.api.payment.application.port.in.EndRecoveryUseCase;
 import com.liveauctions.api.payment.application.port.out.PaymentProvider;
 import com.liveauctions.api.payment.application.port.out.PaymentProviderException;
 import com.liveauctions.api.payment.domain.PaymentRequest;
@@ -127,6 +128,9 @@ class StripeWebhookIntegrationTest {
 
     @Autowired
     private ChargeWinnerUseCase chargeWinner;
+
+    @Autowired
+    private EndRecoveryUseCase endRecovery;
 
     private MockMvc mvc;
 
@@ -457,6 +461,28 @@ class StripeWebhookIntegrationTest {
                 .andExpect(jsonPath("$.result").value("APPLIED"));
 
         assertThat(auctionRow(auction.id())).containsEntry("outcome", "SOLD");
+    }
+
+    /** GPW-85, criterion 8. */
+    @Test
+    void anAuctionNobodyPaidIn24HoursClosesWithoutASaleAndKeepsItsWinner() throws Exception {
+        Auction auction = publish();
+        UUID bid = closeWithWinner(auction).bid().id();
+        decline(attemptOf(bid));
+        long declinedVersion = (Long) auctionRow(auction.id()).get("version");
+
+        endRecovery.closeUnpaidAuctions();
+        assertThat(auctionRow(auction.id())).containsEntry("outcome", "PENDING");
+        jdbc.update("update payment_attempts set recovery_deadline = now() - interval '1 second' where bid_id = ?",
+                bid);
+        endRecovery.closeUnpaidAuctions();
+        endRecovery.closeUnpaidAuctions();
+
+        assertThat(auctionRow(auction.id())).containsEntry("version", declinedVersion + 1);
+        mvc.perform(get("/api/auctions/{id}", auction.id()))
+                .andExpect(jsonPath("$.outcome").value("CLOSED_WITHOUT_SALE"))
+                .andExpect(jsonPath("$.paymentStatus").value("FAILED"))
+                .andExpect(jsonPath("$.winner.displayName").value("Sara Buyer"));
     }
 
     /** GPW-85, invariant 2. */

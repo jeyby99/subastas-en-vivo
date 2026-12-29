@@ -103,6 +103,22 @@ class JdbcPaymentStore implements PaymentAttempts, ProviderEvents, AuctionSettle
     }
 
     @Override
+    public List<UUID> findEndedWindows(Instant now, int limit) {
+        return jdbc.query("""
+                        select a.id
+                        from payment_attempts p
+                        join bids b on b.id = p.bid_id
+                        join auctions a on a.id = b.auction_id and a.winner_bid_id = b.id
+                        where p.status = 'FAILED' and p.recovery_deadline <= ? and a.outcome = 'PENDING'
+                          and not exists (select 1 from payment_attempts n
+                                          where n.bid_id = p.bid_id and n.attempt_number > p.attempt_number)
+                        order by p.recovery_deadline
+                        limit ?
+                        """,
+                (rs, row) -> rs.getObject("id", UUID.class), Timestamp.from(now), limit);
+    }
+
+    @Override
     public void recordProviderReference(UUID attemptId, String providerReference, Instant now) {
         jdbc.update("""
                         update payment_attempts set provider_reference = ?, updated_at = ?
@@ -199,6 +215,12 @@ class JdbcPaymentStore implements PaymentAttempts, ProviderEvents, AuctionSettle
                         where id = ?
                         """,
                 succeeded, auctionId);
+    }
+
+    @Override
+    public void closeWithoutSale(UUID auctionId) {
+        jdbc.update("update auctions set outcome = 'CLOSED_WITHOUT_SALE', version = version + 1 where id = ?",
+                auctionId);
     }
 
     private static PaymentAttempt attempt(ResultSet rs, int row) throws SQLException {

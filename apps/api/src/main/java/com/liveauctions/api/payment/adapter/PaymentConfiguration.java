@@ -4,6 +4,7 @@ import com.liveauctions.api.auction.application.port.out.Transactions;
 import com.liveauctions.api.auction.application.port.out.WinnerPayments;
 import com.liveauctions.api.payment.application.ChargeWinnerService;
 import com.liveauctions.api.payment.application.ConfirmPaymentService;
+import com.liveauctions.api.payment.application.EndRecoveryService;
 import com.liveauctions.api.payment.application.PaymentRecovery;
 import com.liveauctions.api.payment.application.RegisterCardService;
 import com.liveauctions.api.payment.application.VerifyCardService;
@@ -41,6 +42,13 @@ class PaymentConfiguration {
                                                 Transactions transactions, Clock clock) {
         return new ConfirmPaymentService(events, attempts, settlement, recovery, charges, notifications,
                 transactions, clock);
+    }
+
+    @Bean
+    EndRecoveryService endRecoveryService(PaymentAttempts attempts, AuctionSettlement settlement,
+                                          PaymentNotifications notifications, Transactions transactions,
+                                          Clock clock) {
+        return new EndRecoveryService(attempts, settlement, notifications, transactions, clock);
     }
 
     @Bean
