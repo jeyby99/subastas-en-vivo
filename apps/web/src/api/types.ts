@@ -20,7 +20,8 @@ export type ErrorCode =
   | 'BID_TOO_LOW'
   | 'EMAIL_TAKEN'
   | 'INVALID_CREDENTIALS'
-  | 'TOO_MANY_ATTEMPTS';
+  | 'TOO_MANY_ATTEMPTS'
+  | 'PAYMENTS_UNAVAILABLE';
 
 export interface User {
   id: string;
@@ -92,6 +93,12 @@ export interface ApiError {
 export interface Session {
   token: string;
   user: User;
+}
+
+/** What Stripe.js needs to save a card (GPW-237). `clientSecret` is never stored or logged. */
+export interface CardRegistration {
+  clientSecret: string;
+  publishableKey: string;
 }
 
 export interface NewAuction {

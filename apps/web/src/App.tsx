@@ -6,6 +6,7 @@ import { Layout } from './components/Layout';
 import { catalogPersistence } from './lib/catalogCache';
 
 const Account = lazy(() => import('./pages/Account').then((page) => ({ default: page.Account })));
+const Card = lazy(() => import('./pages/Card').then((page) => ({ default: page.Card })));
 const HowItWorks = lazy(() => import('./pages/Account').then((page) => ({ default: page.HowItWorks })));
 const NotFound = lazy(() => import('./pages/Account').then((page) => ({ default: page.NotFound })));
 const AuctionList = lazy(() => import('./pages/AuctionList').then((page) => ({ default: page.AuctionList })));
@@ -41,6 +42,7 @@ export function App() {
               <Route path="vender" element={<Sell />} />
               <Route path="vender/publicada/:id" element={<SellSuccess />} />
               <Route path="cuenta" element={<Account />} />
+              <Route path="cuenta/tarjeta" element={<Card />} />
               <Route path="como-funciona" element={<HowItWorks />} />
               <Route path="*" element={<NotFound />} />
             </Route>
