@@ -138,6 +138,7 @@ Changes to an auction and its bids go through the aggregate, inside one transact
 | GPW-143 | [Add a persistent dark mode and check WCAG 2.2 AA accessibility on the main screens](GPW-143-dark-mode-a11y.md) | Joel Paredes | Approved |
 | GPW-149 | [The story of each auction in MongoDB](GPW-149-mongodb-audit.md) | Julián Guevara | Approved |
 | GPW-160 | [Tailwind with the design tokens, and the Formik, Chakra UI and MUI modules](GPW-160-ui-libraries.md) | Jhon Avila | Draft |
+| GPW-161 | [Dashboard for the administrator](GPW-161-admin-dashboard.md) | Jhon Avila | Approved |
 | GPW-168 | [Stop the PROD deployment when the SonarCloud quality gate fails](GPW-168-security-gate.md) | Joel Paredes | Draft |
 | GPW-157 | [The API tells a notification service about each closed auction, over gRPC](GPW-157-grpc-notifications.md) | Steven Morales | Approved |
 | GPW-162 | [Notify the instructor on WhatsApp when a pull request to main is opened](GPW-162-whatsapp-main-pr.md) | Jhon Avila | Approved |
