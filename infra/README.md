@@ -75,7 +75,7 @@ To measure the reads, run [`k6-api-reads.js`](../apps/web/load/k6-api-reads.js) 
 
 The database had seven auctions and nothing else to do, so these numbers compare the three sources. They do not say how many people QA can serve.
 
-**Audit trail (GPW-149).** The API also writes the story of each auction in MongoDB (`mongo`): its publication, bids, close, payments and end of the sale. It is a copy for reading; PostgreSQL has the record that counts. There is no route for it yet, so read it inside the container:
+**Audit trail (GPW-149).** The API also writes the story of each auction in MongoDB (`mongo`): its publication, bids, close, payments and end of the sale. It is a copy for reading; PostgreSQL has the record that counts. The staff reads it with `GET /api/admin/auctions/<id>/audit`, with Keycloak on ([how to get a token](keycloak/README.md)). Without Keycloak, read it inside the container:
 
 ```bash
 docker compose exec mongo mongosh --quiet live_auctions --eval 'db.audit_events.find({auctionId: "<id>"}).sort({at: 1, version: 1, _id: 1})'

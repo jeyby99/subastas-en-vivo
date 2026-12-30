@@ -12,6 +12,7 @@ flowchart LR
         AC[AuctionController]
         BC[BidController]
         CS[ClosingScheduler]
+        ATC[AuditTrailController]
     end
     subgraph APP[Application]
         LA([ListAuctionsUseCase])
@@ -49,6 +50,7 @@ flowchart LR
         CN([ClosingNotices]) --> GCN[GrpcClosingNotices]
     end
     AC --> LA & GA & PA
+    ATC --> GAT
     BC --> PB & BH
     CS --> CA
     LA & GA & BH -.-> AQS

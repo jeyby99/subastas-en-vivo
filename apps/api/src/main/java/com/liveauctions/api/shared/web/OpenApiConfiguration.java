@@ -114,6 +114,10 @@ class OpenApiConfiguration {
             Map.entry("GET /api/admin/auctions", new ContractOperation(STAFF, false,
                     List.of("200", "400", "401", "403", "404", "429", "503"),
                     List.of("VALIDATION_ERROR", "UNAUTHORIZED", "FORBIDDEN", "NOT_FOUND", "TOO_MANY_REQUESTS",
+                            "STAFF_SIGN_IN_UNAVAILABLE"))),
+            Map.entry("GET /api/admin/auctions/{id}/audit", new ContractOperation(STAFF, false,
+                    List.of("200", "401", "403", "404", "429", "503"),
+                    List.of("UNAUTHORIZED", "FORBIDDEN", "NOT_FOUND", "TOO_MANY_REQUESTS",
                             "STAFF_SIGN_IN_UNAVAILABLE"))));
 
     private static final Map<String, String> DESCRIPTIONS = Map.of(

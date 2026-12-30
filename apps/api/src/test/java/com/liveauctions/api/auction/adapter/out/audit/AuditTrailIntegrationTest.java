@@ -3,6 +3,10 @@ package com.liveauctions.api.auction.adapter.out.audit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.liveauctions.api.TestcontainersConfiguration;
 import com.liveauctions.api.auction.application.port.in.CloseAuctionUseCase;
@@ -22,6 +26,7 @@ import com.liveauctions.api.payment.application.port.out.PaymentNotifications;
 import com.liveauctions.api.payment.application.port.out.PaymentProvider;
 import com.liveauctions.api.payment.domain.PaymentRequest;
 import com.liveauctions.api.payment.domain.ProviderEvent;
+import com.liveauctions.api.shared.security.TestKeycloak;
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
 import com.mongodb.client.MongoCollection;
@@ -39,6 +44,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
@@ -46,6 +52,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -54,6 +61,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @SpringBootTest(properties = "app.closing.enabled=false")
 @Import({TestcontainersConfiguration.class, AuditTrailIntegrationTest.SimulatedStripe.class})
 @Testcontainers
+@AutoConfigureMockMvc
 @DirtiesContext
 class AuditTrailIntegrationTest {
 
@@ -80,9 +88,13 @@ class AuditTrailIntegrationTest {
     @Container
     private static final GenericContainer<?> MONGO = new GenericContainer<>("mongo:8.0").withExposedPorts(27017);
 
+    private static final TestKeycloak keycloak = new TestKeycloak();
+
     @DynamicPropertySource
     static void useMongoDb(DynamicPropertyRegistry registry) {
         registry.add("app.mongodb.uri", AuditTrailIntegrationTest::uri);
+        registry.add("app.staff.issuer", () -> TestKeycloak.ISSUER);
+        registry.add("app.staff.jwks-url", keycloak::jwksUrl);
     }
 
     private static String uri() {
@@ -109,6 +121,9 @@ class AuditTrailIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private MockMvc http;
 
     private MongoClient reader;
     private MongoCollection<Document> saved;
@@ -216,6 +231,35 @@ class AuditTrailIntegrationTest {
         assertThat(auditTrail.auditTrailOf(auction.id()).complete()).isTrue();
         saved.deleteOne(trail.get(3));
         assertThat(auditTrail.auditTrailOf(auction.id()).complete()).isFalse();
+    }
+
+    /** Criterion 6: the contract of the route, for the staff only. */
+    @Test
+    void theStaffReadsTheTrailInTheirRoute() throws Exception {
+        Auction auction = publish();
+        UUID sara = createUser("Sara Buyer");
+        UUID bid = bid(auction, sara, "120");
+        trailOf(auction);
+        String route = "/api/admin/auctions/" + auction.id() + "/audit";
+
+        http.perform(get(route).header("Authorization", "Bearer " + keycloak.adminToken()))
+                .andExpect(status().isOk())
+                .andExpect(content().json("""
+                        {"auctionId": "%s", "complete": true, "events": [
+                          {"type": "AUCTION_PUBLISHED", "at": "%s", "version": 1,
+                           "detail": {"sellerId": "%s", "startingPrice": "120.00", "closesAt": "%s"}},
+                          {"type": "BID_ACCEPTED", "version": 2,
+                           "detail": {"bidId": "%s", "userId": "%s", "amount": "120.00"}}]}
+                        """.formatted(auction.id(), auction.createdAt().truncatedTo(ChronoUnit.MILLIS),
+                        auction.seller().id(), auction.closesAt(), bid, sara)))
+                .andExpect(jsonPath("$.events[0].id").doesNotExist());
+        saved.deleteOne(new Document("_id", auction.id() + ":BID_ACCEPTED:" + bid));
+        http.perform(get(route).header("Authorization", "Bearer " + keycloak.adminToken()))
+                .andExpect(jsonPath("$.complete").value(false));
+
+        http.perform(get("/api/admin/auctions/" + UUID.randomUUID() + "/audit")
+                .header("Authorization", "Bearer " + keycloak.adminToken())).andExpect(status().isNotFound());
+        http.perform(get(route)).andExpect(status().isUnauthorized());
     }
 
     @Test
