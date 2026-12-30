@@ -17,6 +17,8 @@ All four are of type **Website**, with method `GET`, every 5 minutes, on the fre
 
 - **Two for each environment.** Nginx answers `/health` without asking the API, so it says `UP` with the API down. `/api/auctions` goes through the API.
 - **Not `/health/api` yet.** PROD `1.1.0` does not have it and answers `200` with the page of the web app, so that monitor would never fail. Change both API monitors to `/health/api` after the next release to PROD.
+- **Location profile: `Ecuador` (Quito), not the default one.** On 2026-12-30 Cloudflare answered `403`, "Sorry, you have been blocked", to seven locations in the United States and Guatemala, and `200` to Quito. It looks like a country rule of the zone, which only the instructor can see. The monitors then show a configuration error, not "down".
+- **Threshold profile: report as down from `All selected locations`.** The default asks for 3 locations, and we have one.
 
 ## Alerts by e-mail
 
