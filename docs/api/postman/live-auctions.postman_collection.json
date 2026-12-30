@@ -119,6 +119,22 @@
     {
       "key": "adminRoleToken",
       "value": ""
+    },
+    {
+      "key": "keycloakAdminToken",
+      "value": ""
+    },
+    {
+      "key": "noRoleUser",
+      "value": ""
+    },
+    {
+      "key": "noRolePassword",
+      "value": ""
+    },
+    {
+      "key": "noRoleToken",
+      "value": ""
     }
   ],
   "item": [
@@ -1916,7 +1932,7 @@
     },
     {
       "name": "7. Staff sign-in (local only)",
-      "description": "Signs in with Keycloak and calls the staff route with the role ADMIN and without a token (GPW-146). Without the password of `staff`, or against QA, it sends nothing. How to run it: infra/keycloak/README.md.",
+      "description": "Signs in with Keycloak and calls the staff route with the role ADMIN, without a token and without the role (GPW-146). Without the two passwords, or against QA, it sends nothing. How to run it: infra/keycloak/README.md.",
       "event": [
         {
           "listen": "prerequest",
@@ -1924,10 +1940,10 @@
             "type": "text/javascript",
             "exec": [
               "// Only for your computer: the passwords of Keycloak never go to another server.",
-              "const ready = pm.environment.get('keycloakStaffPassword')",
+              "const ready = pm.environment.get('keycloakAdminPassword') && pm.environment.get('keycloakStaffPassword')",
               "    && ['baseUrl', 'keycloakUrl'].every((name) => /^http:\\/\\/(localhost|127\\.0\\.0\\.1):\\d+$/.test(pm.environment.get(name)));",
               "if (!ready) {",
-              "    console.warn('Not sent: it needs the environment \"Live Auctions local\" with the password of Keycloak.');",
+              "    console.warn('Not sent: it needs the environment \"Live Auctions local\" with the two passwords of Keycloak.');",
               "    pm.execution.skipRequest();",
               "} else if (pm.info.requestName.startsWith('Sign in as')) {",
               "    openSignInPage();",
@@ -2137,6 +2153,254 @@
               ],
               "cookie": [],
               "body": "{\n  \"code\": \"UNAUTHORIZED\",\n  \"message\": \"Sign in to continue.\",\n  \"params\": {}\n}"
+            }
+          ]
+        },
+        {
+          "id": "40fbac9a-3a66-52a5-acfe-206dce00cebd",
+          "name": "Get the token of the Keycloak administrator",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{keycloakUrl}}/realms/master/protocol/openid-connect/token",
+            "description": "The realm has only one account, with `ADMIN`. The administrator of Keycloak creates another one in the next step.",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password"
+                },
+                {
+                  "key": "client_id",
+                  "value": "admin-cli"
+                },
+                {
+                  "key": "username",
+                  "value": "admin"
+                },
+                {
+                  "key": "password",
+                  "value": "{{keycloakAdminPassword}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('keycloakAdminToken', pm.response.json().access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "e6c85510-ae0d-5f53-ab1b-48145883d856",
+          "name": "Create a user without the role",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{keycloakAdminToken}}"
+              }
+            ],
+            "url": "{{keycloakUrl}}/admin/realms/live-auctions/users",
+            "description": "A new account in each run, with a random password. It disappears with the container.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{noRoleUser}}\",\n  \"email\": \"{{noRoleUser}}@example.test\",\n  \"emailVerified\": true,\n  \"firstName\": \"No\",\n  \"lastName\": \"Role\",\n  \"enabled\": true,\n  \"credentials\": [\n    {\n      \"type\": \"password\",\n      \"value\": \"{{noRolePassword}}\",\n      \"temporary\": false\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('noRoleUser', 'no-role-' + pm.variables.replaceIn('{{$guid}}'));",
+                  "pm.collectionVariables.set('noRolePassword', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "b74a0260-f3e3-56b4-abe8-c39c44aa5665",
+          "name": "Sign in as the user without the role",
+          "protocolProfileBehavior": {
+            "followRedirects": false,
+            "disableCookies": true
+          },
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "{{signInCookies}}"
+              }
+            ],
+            "url": "{{signInUrl}}",
+            "description": "Sends the form of the sign-in page as the account of the step before. Keycloak answers `302` to the address of Postman with a code of one use. The request does not follow it: the next one changes the code for a token.",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "username",
+                  "value": "{{noRoleUser}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{noRolePassword}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const location = pm.response.headers.get('Location') || '';",
+                  "pm.test('Keycloak accepts the password: status is 302', () => pm.response.to.have.status(302));",
+                  "pm.test('It sends a code to the address of Postman', () => pm.expect(location).to.match(/^https:\\/\\/oauth\\.pstmn\\.io\\/v1\\/callback\\?.*code=/));",
+                  "pm.collectionVariables.set('signInCode', decodeURIComponent((location.match(/[?&]code=([^&]+)/) || [])[1] || ''));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "b73f08ff-3c48-57bd-aff3-f136118f74a4",
+          "name": "Get the token of the user without the role",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{keycloakUrl}}/realms/live-auctions/protocol/openid-connect/token",
+            "description": "Changes the code for a token, with the PKCE verifier and without a client secret. The token lasts 5 minutes.",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "authorization_code"
+                },
+                {
+                  "key": "client_id",
+                  "value": "live-auctions-staff"
+                },
+                {
+                  "key": "code",
+                  "value": "{{signInCode}}"
+                },
+                {
+                  "key": "redirect_uri",
+                  "value": "https://oauth.pstmn.io/v1/callback"
+                },
+                {
+                  "key": "code_verifier",
+                  "value": "{{pkceVerifier}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('The token lasts 5 minutes', () => pm.expect(pm.response.json().expires_in).to.eql(300));",
+                  "pm.collectionVariables.set('noRoleToken', pm.response.json().access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "b1d62840-1e4e-56fc-ad85-f34b07d110e7",
+          "name": "The user without the role is refused",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{noRoleToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/auctions",
+            "description": "The token is valid, but it has no `ADMIN`, so the API answers `403`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 403', () => pm.response.to.have.status(403));",
+                  "pm.test('The code is FORBIDDEN', () => pm.expect(pm.response.json().code).to.eql('FORBIDDEN'));"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "id": "3f4d32c3-7341-5871-a823-ba150df828ec",
+              "name": "403 Forbidden",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{noRoleToken}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/admin/auctions"
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"code\": \"FORBIDDEN\",\n  \"message\": \"You do not have permission to do this.\",\n  \"params\": {}\n}"
             }
           ]
         }

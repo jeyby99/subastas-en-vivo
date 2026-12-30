@@ -58,10 +58,13 @@ The folder **7. Staff sign-in (local only)** of `docs/api/postman/live-auctions.
 |---|---|
 | `staff`, with the role `ADMIN` | `200` |
 | Nobody: without a token | `401` |
+| A new user of the realm, without the role | `403` |
 
-1. Write the password and `APP_STAFF_ISSUER` in the `.env` file, as above, and start the whole stack: `docker compose --profile staff up --build`.
+The realm has only one account, so the administrator of Keycloak creates the second one in each run, with a random password. It disappears with the container.
+
+1. Write the two passwords and `APP_STAFF_ISSUER` in the `.env` file, as above, and start the whole stack: `docker compose --profile staff up --build`.
 2. In Postman, import the collection and `local.postman_environment.json`, and choose **Live Auctions local**.
-3. In that environment, write the value of `KEYCLOAK_STAFF_PASSWORD` in the **Current value** of `keycloakStaffPassword`. Leave the initial value empty: the current one stays on your computer. With another `KEYCLOAK_PORT`, change `keycloakUrl` too.
+3. In that environment, write `KEYCLOAK_STAFF_PASSWORD` in the **Current value** of `keycloakStaffPassword`, and `KEYCLOAK_ADMIN_PASSWORD` in the one of `keycloakAdminPassword`. Leave the initial values empty: the current ones stay on your computer. With another `KEYCLOAK_PORT`, change `keycloakUrl` too.
 4. Run only the folder 7, in order. Every test must be green.
 
 With Newman, from the root of the repository. The first line reads the passwords from your `.env` file:
@@ -71,10 +74,11 @@ set -a; . ./.env; set +a
 npx newman run docs/api/postman/live-auctions.postman_collection.json \
   --environment docs/api/postman/local.postman_environment.json \
   --folder "7. Staff sign-in (local only)" \
-  --env-var "keycloakStaffPassword=$KEYCLOAK_STAFF_PASSWORD"
+  --env-var "keycloakStaffPassword=$KEYCLOAK_STAFF_PASSWORD" \
+  --env-var "keycloakAdminPassword=$KEYCLOAK_ADMIN_PASSWORD"
 ```
 
-Without the password, or with an address that is not `localhost`, the folder sends nothing and says so in the console. Do not share a report or an export made after a run: it can have tokens.
+Without the two passwords, or with an address that is not `localhost`, the folder sends nothing and says so in the console. Do not share a report or an export made after a run: it can have tokens.
 
 ## What the realm has
 
