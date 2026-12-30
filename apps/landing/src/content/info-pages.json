@@ -31,7 +31,7 @@
     "sections": [
       {
         "heading": "Who can bid",
-        "body": "You need an account and you must be signed in. The same account can buy and sell, but you cannot bid on your own auction."
+        "body": "You need an account and you must be signed in. The same account can buy and sell, but you cannot bid on your own auction.\n\nIf you win an auction and the charge is declined, you cannot bid until you pay or the 24 hours to pay end."
       },
       {
         "heading": "How much to bid",
@@ -72,6 +72,10 @@
       {
         "heading": "Do I need a card to bid?",
         "body": "Not today. If you save a card in your account, use a test card of Stripe, never a real one."
+      },
+      {
+        "heading": "What happens if my card is declined?",
+        "body": "You have 24 hours to save another card in your account, and the purchase is charged to it. There is no penalty. If the time ends without a payment, the auction closes without a sale."
       },
       {
         "heading": "What happens if nobody bids?",
