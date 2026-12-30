@@ -79,6 +79,8 @@ class OpenApiConfiguration {
                     "Too many requests. Try again in a few seconds.", Map.of("retryAfterSeconds", 42))),
             Map.entry("PAYMENTS_UNAVAILABLE", new ErrorExample("503",
                     "Card registration is not available now. Try again later.", Map.of())),
+            Map.entry("STAFF_SIGN_IN_UNAVAILABLE", new ErrorExample("503",
+                    "The staff sign-in is not available now. Try again later.", Map.of())),
             Map.entry("ASSISTANT_UNAVAILABLE", new ErrorExample("503",
                     "The assistant is not available now. Try again later.", Map.of())));
 
@@ -114,11 +116,13 @@ class OpenApiConfiguration {
             Map.entry("POST /api/webhooks/stripe", new ContractOperation("Payments", true, List.of("200", "400"),
                     List.of("INVALID_SIGNATURE"))),
             Map.entry("GET /api/admin/auctions", new ContractOperation(STAFF, false,
-                    List.of("200", "400", "401", "403", "404", "429"),
-                    List.of("VALIDATION_ERROR", "UNAUTHORIZED", "FORBIDDEN", "NOT_FOUND", "TOO_MANY_REQUESTS"))),
+                    List.of("200", "400", "401", "403", "404", "429", "503"),
+                    List.of("VALIDATION_ERROR", "UNAUTHORIZED", "FORBIDDEN", "NOT_FOUND", "TOO_MANY_REQUESTS",
+                            "STAFF_SIGN_IN_UNAVAILABLE"))),
             Map.entry("GET /api/admin/auctions/{id}/audit", new ContractOperation(STAFF, false,
-                    List.of("200", "401", "403", "404", "429"),
-                    List.of("UNAUTHORIZED", "FORBIDDEN", "NOT_FOUND", "TOO_MANY_REQUESTS"))));
+                    List.of("200", "401", "403", "404", "429", "503"),
+                    List.of("UNAUTHORIZED", "FORBIDDEN", "NOT_FOUND", "TOO_MANY_REQUESTS",
+                            "STAFF_SIGN_IN_UNAVAILABLE"))));
 
     private static final Map<String, String> DESCRIPTIONS = Map.of(
             "200", "OK",
@@ -130,8 +134,8 @@ class OpenApiConfiguration {
             "409", "Conflicts with the current state, e.g. EMAIL_TAKEN, AUCTION_CLOSED, BID_TOO_LOW, PAYMENT_PENDING or "
                     + "IDEMPOTENCY_KEY_REUSED",
             "429", "Too many requests (TOO_MANY_REQUESTS, see Retry-After) or failed sign-ins (TOO_MANY_ATTEMPTS)",
-            "503", "The service behind this operation is off or did not answer (PAYMENTS_UNAVAILABLE or "
-                    + "ASSISTANT_UNAVAILABLE)");
+            "503", "The service behind this operation is off or did not answer (PAYMENTS_UNAVAILABLE, "
+                    + "STAFF_SIGN_IN_UNAVAILABLE or ASSISTANT_UNAVAILABLE)");
 
     private static ContractOperation assistantOperation() {
         return new ContractOperation("Assistant", false, List.of("200", "400", "401", "429", "503"),

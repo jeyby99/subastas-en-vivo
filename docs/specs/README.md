@@ -133,9 +133,12 @@ Changes to an auction and its bids go through the aggregate, inside one transact
 | GPW-138 | [Host the web app and the Astro landing on Amazon S3 with CloudFront](GPW-138-s3-cloudfront.md) | Jhon Avila | Approved |
 | GPW-139 | [Deploy the API to AWS Elastic Beanstalk (PaaS) from CI](GPW-139-beanstalk-api.md) | Jhon Avila | Approved |
 | GPW-142 | [Add Sentry error monitoring to the web app and the API with an e-mail alert](GPW-142-sentry.md) | Joel Paredes | Approved |
+| GPW-145 | [The seller area as a microfrontend](GPW-145-seller-microfrontend.md) | Jhon Avila | Approved |
 | GPW-152 | [Suggest the title and the description of an item from its photo](GPW-152-ai-suggestion.md) | Steven Morales | Approved |
 | GPW-143 | [Add a persistent dark mode and check WCAG 2.2 AA accessibility on the main screens](GPW-143-dark-mode-a11y.md) | Joel Paredes | Approved |
 | GPW-149 | [The story of each auction in MongoDB](GPW-149-mongodb-audit.md) | Julián Guevara | Approved |
+| GPW-160 | [Tailwind with the design tokens, and the Formik, Chakra UI and MUI modules](GPW-160-ui-libraries.md) | Jhon Avila | Approved |
+| GPW-161 | [Dashboard for the administrator](GPW-161-admin-dashboard.md) | Jhon Avila | Approved |
 | GPW-168 | [Stop the PROD deployment when the SonarCloud quality gate fails](GPW-168-security-gate.md) | Joel Paredes | Draft |
 | GPW-153 | [Search auctions by meaning, and an assistant for the bidding rules](GPW-153-search-assistant.md) | Julián Guevara | Draft |
 | GPW-157 | [The API tells a notification service about each closed auction, over gRPC](GPW-157-grpc-notifications.md) | Steven Morales | Approved |

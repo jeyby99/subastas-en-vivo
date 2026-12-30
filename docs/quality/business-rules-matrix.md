@@ -41,13 +41,11 @@ Jira: GPW-236. Reviewed on 2026-12-24 against `dev` at `827f8fa`. BR-010 and BR-
 | Validations of a bid | `AuctionBiddingTest`, `BidControllerTest` | `auction-flow.spec.ts`, `real-api.spec.ts` |
 | Outbid notice, without reloading | `RealtimeEventsTest` | `real-api.spec.ts` |
 | Automatic closing and a single winner | `AuctionClosingIntegrationTest`, `ClosingServiceTest` | `real-api.spec.ts`, `closed-status.spec.ts` |
-| Register a card | `RegisterCardServiceTest`, `VerifyCardServiceTest`, `CardRegistrationIntegrationTest` | None: the form is GPW-66 |
+| Register a card | `RegisterCardServiceTest`, `VerifyCardServiceTest`, `CardRegistrationIntegrationTest` | `Card.test.tsx` (Vitest), without the page of Stripe |
 | Charge, declined card and signed webhook | `ChargeWinnerServiceTest`, `StripePaymentProviderTest`, `StripeWebhookIntegrationTest` | `closed-status.spec.ts`, with sample data |
-| Nothing counts twice: bid, charge and Stripe event | `BiddingRulesIntegrationTest`, `ConfirmPaymentServiceTest` | Retry of each bid in `k6-auctions.js` |
+| Nothing counts twice: auction, bid, charge and Stripe event | `AuctionCommandServiceTest`, `AuctionControllerTest`, `BiddingRulesIntegrationTest`, `ConfirmPaymentServiceTest` | Retry of each bid in `k6-auctions.js` |
 | The seller cannot bid | `BidControllerTest`, `BiddingRulesIntegrationTest` | `real-api.spec.ts` |
 | Errors | `ApiExceptionHandlerTest`, `OpenApiContractTest` | `*.load.test.tsx` (Vitest) |
-
-**Not protected yet:** publishing the same auction twice (GPW-229).
 
 ## Rules built in part
 
@@ -89,8 +87,11 @@ Each change of the table was made alone in a copy of `apps/api`, and the whole s
 | Run | Accepted bids | p95 of a bid | p95 of a read | Unexpected answers |
 |---|---|---|---|---|
 | Own computer, 2026-12-24 | 237, smallest raise $5 | 17 ms | 10 ms | 0 of 2,702 |
+| QA `1.2.0-qa.750`, 2026-12-29 at 12:03, by Joel ([#309](https://github.com/jeyby99/subastas-en-vivo/pull/309#issuecomment-8193438300)) | 127, and 64 refused with `BID_TOO_LOW` | 163 ms | 173 ms | 0 of 1,967 |
 
-This proves the rules under load. It says nothing about the speed of QA: the client, the API and the database were on the same computer. NFR-005 (1,000 bids at once) is not measured.
+The first run proves the rules under load, but not the speed: the client, the API and the database were on the same computer. The run on QA went from one computer to the CloudFront address. There, 95% of the bids took less than the second of NFR-005, and there was no `429`.
+
+**Not measured yet (GPW-93):** 50 users in 5 auctions for 10 minutes, the time that a price takes to reach the other screens, and 1,000 bids at once.
 
 **To run it on QA** (only on a date agreed with the team, because it writes real rows):
 
@@ -105,5 +106,5 @@ Run it before GPW-226 reaches QA. After that, all the requests of one computer s
 ## Still to do in GPW-236
 
 - [x] Run the browser flow and the load test in CI, against the real API
-- [ ] k6 run on QA, on a date agreed with the team
+- [x] k6 run on QA, on a date agreed with the team: 2026-12-29
 - [ ] A row here for each rule that is built from now on, with its test

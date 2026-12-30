@@ -4,11 +4,12 @@ import { AuctionCard } from '../components/AuctionCard';
 import { Icon } from '../components/Icon';
 import { useOnline } from '../lib/connection';
 import { acceptsBids, categories, displayStatus } from '../lib/format';
+import { loadErrorText } from '../lib/loadError';
 import { isStoredCopy, keys, useAuctions, useClosingFallback, useNow } from '../lib/queries';
 
 export function AuctionList() {
   const list = useAuctions();
-  const { data: auctions, isPending, isError, refetch } = list;
+  const { data: auctions, isPending, isError, error, refetch } = list;
   const online = useOnline();
   // `online` alone is not enough: outside a room nothing tells that the API does not answer (GPW-231).
   const outdated = !!auctions && (!online || isError || list.isPaused || list.failureCount > 0);
@@ -90,7 +91,7 @@ export function AuctionList() {
       {isPending && <p className="muted page-loading">Cargando subastas…</p>}
       {isError && !auctions && (
         <div className="empty">
-          <p>No pudimos cargar las subastas.</p>
+          <p role="alert">{loadErrorText(error, 'No pudimos cargar las subastas.')}</p>
           <button className="btn btn-secondary" type="button" onClick={() => void refetch()}>
             Reintentar
           </button>

@@ -7,10 +7,14 @@ import java.time.Duration;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
+import org.springframework.security.authentication.AuthenticationServiceException;
+import org.springframework.security.config.ObjectPostProcessor;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.GrantedAuthority;
@@ -23,9 +27,11 @@ import org.springframework.security.oauth2.jwt.JwtTimestampValidator;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.security.web.authentication.AuthenticationFailureHandler;
 import org.springframework.security.web.context.SecurityContextHolderFilter;
 
 /**
@@ -35,6 +41,7 @@ import org.springframework.security.web.context.SecurityContextHolderFilter;
  *
  * <ul>
  *   <li>Staff on (APP_STAFF_ISSUER has a value): every route needs a Keycloak token with ADMIN.</li>
+ *   <li>Staff on, but Keycloak does not give its public keys: 503. Nobody gets in, and the token may be right.</li>
  *   <li>Staff off (the default, QA and PROD): every route answers 404, with or without a token.</li>
  * </ul>
  */
@@ -45,6 +52,8 @@ class StaffSecurityConfiguration {
 
     /** The realm adds it to the tokens of the staff client (infra/keycloak), and to no other. */
     private static final String AUDIENCE = "live-auctions-api";
+
+    private static final Logger log = LoggerFactory.getLogger(StaffSecurityConfiguration.class);
 
     @Bean
     @Order(2)
@@ -73,6 +82,15 @@ class StaffSecurityConfiguration {
         AccessDeniedHandler forbidden = (request, response, exception) ->
                 writeError(response, HttpServletResponse.SC_FORBIDDEN, "FORBIDDEN",
                         "You do not have permission to do this.");
+        AuthenticationFailureHandler badTokenOrNoKeycloak = (request, response, exception) -> {
+            if (exception instanceof AuthenticationServiceException) {
+                log.warn("The staff cannot sign in: Keycloak did not give its public keys. {}", exception.getMessage());
+                writeError(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, "STAFF_SIGN_IN_UNAVAILABLE",
+                        "The staff sign-in is not available now. Try again later.");
+            } else {
+                unauthorized.commence(request, response, exception);
+            }
+        };
         JwtAuthenticationConverter roles = new JwtAuthenticationConverter();
         roles.setJwtGrantedAuthoritiesConverter(StaffSecurityConfiguration::realmRoles);
         return http
@@ -80,7 +98,15 @@ class StaffSecurityConfiguration {
                 .oauth2ResourceServer(resourceServer -> resourceServer
                         .jwt(jwt -> jwt.decoder(staffDecoder(issuer, jwksUrl)).jwtAuthenticationConverter(roles))
                         .authenticationEntryPoint(unauthorized)
-                        .accessDeniedHandler(forbidden))
+                        .accessDeniedHandler(forbidden)
+                        // The configurer has no option for it, and by default the filter throws: a 500 of Spring.
+                        .withObjectPostProcessor(new ObjectPostProcessor<BearerTokenAuthenticationFilter>() {
+                            @Override
+                            public <O extends BearerTokenAuthenticationFilter> O postProcess(O filter) {
+                                filter.setAuthenticationFailureHandler(badTokenOrNoKeycloak);
+                                return filter;
+                            }
+                        }))
                 .build();
     }
 

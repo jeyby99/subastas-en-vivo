@@ -129,6 +129,14 @@ describe('AuctionRoom loading its data', () => {
     expect(new Set(sent).size).toBe(1);
   });
 
+  it('says how long to wait when the first load is over the request limit', async () => {
+    const message = 'Demasiadas solicitudes. Espera 20 segundos e intenta de nuevo.';
+    getAuction.mockRejectedValueOnce({ code: 'TOO_MANY_REQUESTS', message });
+    await openRoom();
+    expect(container.querySelector('[role="alert"]')!.textContent).toBe(message);
+    expect(container.querySelector('.empty button')!.textContent).toContain('Reintentar');
+  });
+
   it('offers to try again when the first load fails', async () => {
     getAuction.mockRejectedValueOnce(badGateway);
     await openRoom();

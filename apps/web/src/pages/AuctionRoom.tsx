@@ -10,6 +10,7 @@ import { describeBidError } from '../lib/bidError';
 import { bidStatusView } from '../lib/bidStatus';
 import { useOnline } from '../lib/connection';
 import { formatAgo, formatPrice, newIdempotencyKey } from '../lib/format';
+import { loadErrorText } from '../lib/loadError';
 import { blockedText, formatDeadline, toPay, usePendingPayments } from '../lib/pendingPayments';
 import { addBid, keys, useAuction, useBidHistory, useClosingFallback, useNow, useWatchAuction } from '../lib/queries';
 import { auctionResult } from '../lib/result';
@@ -131,7 +132,7 @@ function Room({ id }: { id: string }) {
   if (!auction) {
     return (
       <div className="empty">
-        <p>No pudimos cargar la subasta.</p>
+        <p role="alert">{loadErrorText(error, 'No pudimos cargar la subasta.')}</p>
         <button className="btn btn-secondary" type="button" onClick={() => void refetch()}>
           Reintentar
         </button>
@@ -218,11 +219,11 @@ function describedBy(invalidAmount: boolean, failedBid: boolean): string | undef
 
 /** Shown instead of the bid history while it loads or when it could not be loaded. */
 function HistoryPending({ auctionId }: { auctionId: string }) {
-  const { isError, refetch } = useBidHistory(auctionId);
+  const { isError, error, refetch } = useBidHistory(auctionId);
   if (!isError) return <p className="bid-note">Cargando pujas…</p>;
   return (
     <div className="history-error">
-      <p className="bid-note">No pudimos cargar las pujas.</p>
+      <p className="bid-note">{loadErrorText(error, 'No pudimos cargar las pujas.')}</p>
       <button className="btn btn-secondary btn-sm" type="button" onClick={() => void refetch()}>
         Reintentar
       </button>
