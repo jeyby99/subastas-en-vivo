@@ -4,6 +4,7 @@ import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { Layout } from './components/Layout';
 import { catalogPersistence } from './lib/catalogCache';
+import { retryLoad } from './lib/loadError';
 
 const Account = lazy(() => import('./pages/Account').then((page) => ({ default: page.Account })));
 const Card = lazy(() => import('./pages/Card').then((page) => ({ default: page.Card })));
@@ -23,7 +24,7 @@ const Devtools = import.meta.env.DEV
   : null;
 
 const queryClient = new QueryClient({
-  defaultOptions: { queries: { staleTime: 5_000, refetchOnWindowFocus: true } },
+  defaultOptions: { queries: { staleTime: 5_000, refetchOnWindowFocus: true, retry: retryLoad } },
 });
 const persistOptions = catalogPersistence();
 
