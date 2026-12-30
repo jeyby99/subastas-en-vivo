@@ -12,6 +12,7 @@ flowchart LR
         AC[AuctionController]
         BC[BidController]
         CS[ClosingScheduler]
+        ATC[AuditTrailController]
     end
     subgraph APP[Application]
         LA([ListAuctionsUseCase])
@@ -46,6 +47,7 @@ flowchart LR
         WP([WinnerPayments]) --> CWO[ChargeWinnerOnClose, payment module]
     end
     AC --> LA & GA & PA
+    ATC --> GAT
     BC --> PB & BH
     CS --> CA
     LA & GA & BH -.-> AQS
