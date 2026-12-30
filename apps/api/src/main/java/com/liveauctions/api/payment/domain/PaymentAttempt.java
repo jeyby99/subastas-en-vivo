@@ -1,6 +1,7 @@
 package com.liveauctions.api.payment.domain;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.UUID;
@@ -10,6 +11,8 @@ import java.util.UUID;
  *
  * @param card the winner's card when the attempt was created, or null for the shared test card. It never
  *             changes: the provider refuses a retry with the same key and another card (GPW-237)
+ * @param recoveryDeadline until when the winner can pay with another card (GPW-85). The first decline sets
+ *             it and the next attempts copy it; null before any decline
  */
 public record PaymentAttempt(
         UUID id,
@@ -21,10 +24,14 @@ public record PaymentAttempt(
         String currency,
         SavedCard card,
         String providerReference,
-        Instant createdAt) {
+        Instant createdAt,
+        Instant recoveryDeadline) {
 
     /** The platform charges in US dollars this sprint (Stripe test mode). */
     public static final String CURRENCY = "usd";
+
+    /** FR-033: how long the winner has to pay after the first decline. */
+    static final Duration RECOVERY_WINDOW = Duration.ofHours(24);
 
     /** Providers take the smallest unit of the currency: 125.50 USD is 12550 cents. */
     public long amountInCents() {
@@ -46,6 +53,22 @@ public record PaymentAttempt(
      */
     public boolean canMoveTo(PaymentStatus next) {
         return status == PaymentStatus.PENDING && next != null && next.isFinal();
+    }
+
+    /** The deadline when this attempt is declined now: another decline never extends it (GPW-85). */
+    public Instant deadlineAfterDecline(Instant now) {
+        return recoveryDeadline != null ? recoveryDeadline : now.plus(RECOVERY_WINDOW);
+    }
+
+    /** True when this attempt was declined, its window is open and the card is not the declined one (GPW-85). */
+    public boolean canBeFollowedBy(SavedCard otherCard, Instant now) {
+        return status == PaymentStatus.FAILED && recoveryDeadline != null && now.isBefore(recoveryDeadline)
+                && !otherCard.equals(card);
+    }
+
+    /** True when this attempt was declined and the time to pay with another card is over (GPW-89). */
+    public boolean windowEnded(Instant now) {
+        return status == PaymentStatus.FAILED && recoveryDeadline != null && !now.isBefore(recoveryDeadline);
     }
 
     /** An event for another amount or currency is not about this payment (GPW-17 study). */

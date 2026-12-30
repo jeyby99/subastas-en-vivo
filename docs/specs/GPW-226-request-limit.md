@@ -73,7 +73,7 @@ The instructor asked for a limit of 10 requests a minute per host. Today the API
 ## Plan
 
 - `shared/web/ClientAddress.java`: the host rule; `SignInLimitPerClient` uses it.
-- `shared/ratelimit/`: `RequestLimitFilter` (a servlet filter after the security filter, so it knows the user), `RequestGroup`, port `RequestCounter`, adapters `InMemoryRequestCounter` and `ValkeyRequestCounter` (the second one together with the Valkey client of GPW-199).
+- `shared/ratelimit/`: `RequestLimitFilter` (a servlet filter after the security filter, so it knows the user), `RequestGroup`, port `RequestCounter`, adapters `InMemoryRequestCounter` and `SharedRequestCounter` (the second one together with the Valkey client of GPW-199).
 - `ApiError` for `TOO_MANY_REQUESTS`; `application.properties` with the four properties; `infra/beanstalk/README.md` and `docs/release/checklist.md` with the classroom setting.
 - Risk: the filter runs on every request. It does one counter operation per request (two for a bid) and nothing else.
 
@@ -84,7 +84,7 @@ The instructor asked for a limit of 10 requests a minute per host. Today the API
 - [ ] `RequestCounter` port, in-memory adapter and `RequestLimitFilter`, with tests of criteria 1 to 4
 - [ ] Contract, `OpenApiConfiguration`, `CorsConfiguration`, Postman example and delay, and the limit off in the CI runs
 - [ ] Web message for `429`
-- [ ] Valkey adapter and the two-instance test (with the GPW-199 code)
+- [x] Valkey adapter and the two-instance test (GPW-150)
 
 ## Test plan
 

@@ -35,7 +35,7 @@
       },
       {
         "heading": "How much to bid",
-        "body": "The first bid can be equal to the starting price. After that, each bid must be at least 5 US dollars above the current price.\n\nExample: if the current price is 60 dollars, the next bid must be 65 dollars or more."
+        "body": "The first bid can be equal to the starting price. After that, each bid must be at least 5 US dollars above the current price.\n\nExample: if the current price is 60 dollars, the next bid must be 65 dollars or more.\n\nYou can send up to 10 bids a minute. After that, the app asks you to wait a moment."
       },
       {
         "heading": "When a bid counts",
@@ -79,7 +79,7 @@
       },
       {
         "heading": "Do I have to install an app?",
-        "body": "No. Live Auctions works in the browser. There is also an app for Android and one for Windows, and you use the same account in all of them."
+        "body": "No. Live Auctions works in the browser. There are also apps for Android, Windows and macOS, and you use the same account in all of them."
       }
     ]
   }

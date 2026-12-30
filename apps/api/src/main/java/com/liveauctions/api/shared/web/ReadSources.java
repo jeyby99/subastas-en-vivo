@@ -18,14 +18,14 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 @Component
 public class ReadSources {
 
-    public enum Source { REPLICA, PRIMARY }
+    public enum Source { CACHE, REPLICA, PRIMARY }
 
     static final String HEADER = "X-Read-Source";
     private static final Logger log = LoggerFactory.getLogger(ReadSources.class);
 
     private final Map<Source, AtomicLong> counts = new EnumMap<>(Source.class);
 
-    ReadSources() {
+    public ReadSources() {
         for (Source source : Source.values()) {
             counts.put(source, new AtomicLong());
         }
@@ -42,10 +42,12 @@ public class ReadSources {
 
     @Scheduled(fixedRate = 60_000, initialDelay = 60_000)
     void logCounts() {
+        long cache = counts.get(Source.CACHE).getAndSet(0);
         long replica = counts.get(Source.REPLICA).getAndSet(0);
         long primary = counts.get(Source.PRIMARY).getAndSet(0);
-        if (replica + primary > 0) {
-            log.info("Queries in the last minute: {} from the replica, {} from the primary", replica, primary);
+        if (cache + replica + primary > 0) {
+            log.info("Queries in the last minute: {} from the cache, {} from the replica, {} from the primary",
+                    cache, replica, primary);
         }
     }
 }

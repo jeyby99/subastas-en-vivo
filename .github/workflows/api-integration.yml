@@ -19,6 +19,7 @@ on:
       - 'infra/n8n/**'
       - 'infra/mock/**'
       - 'infra/keycloak/**'
+      - 'apps/notifications/**'
       - '.github/workflows/api-integration.yml'
   push:
     branches: [dev]
@@ -64,6 +65,22 @@ jobs:
       - name: Start Keycloak and sign in
         run: bash infra/keycloak/check.sh
 
+      - uses: docker/setup-buildx-action@v4
+
+      # Reuses the layers of ci-cd.yml, as the job below. The tag is the name that Compose gives to the image.
+      - name: Build the API image
+        uses: docker/build-push-action@v7
+        with:
+          context: apps/api
+          tags: staff-route-check-api
+          load: true
+          cache-from: type=gha,scope=api-image
+
+      - name: Call the staff route with a real token
+        run: python3 -IB infra/keycloak/check_staff_route.py
+        env:
+          API_IMAGE_READY: 'true'
+
   newman:
     name: API - integration tests (Postman and Newman)
     runs-on: ubuntu-latest
@@ -90,7 +107,9 @@ jobs:
 
       - name: Start PostgreSQL and the API (Docker Compose)
         # --wait returns when the database and the API report healthy (/actuator/health).
-        run: docker compose -f infra/compose.local.yml up --no-build --detach --wait --wait-timeout 300
+        run: |
+          docker compose -f infra/compose.local.yml build notifications
+          docker compose -f infra/compose.local.yml up --no-build --detach --wait --wait-timeout 300
 
       - name: Run the collection with Newman
         run: |
@@ -109,8 +128,19 @@ jobs:
             --env-var baseUrl=http://localhost:8081 \
             --reporters cli,junit --reporter-junit-export newman/full-flow.xml
 
+      # GPW-157: the collections closed auctions with and without a winner, and the API told the gRPC service.
+      - name: Check the notices of the closed auctions
+        run: |
+          docker compose -f infra/compose.local.yml logs --no-log-prefix notifications | tee notices.log
+          grep '"role":"WINNER"' notices.log
+          grep 'closed without bids' notices.log
+
       # GPW-236: the only step that puts the API under load. It ends in less than a minute.
       - uses: grafana/setup-k6-action@v1
+
+      # GPW-93: half a minute of the live room, so that the script of the long test keeps working.
+      - name: Bid and follow the price in five live rooms with k6
+        run: k6 run --quiet -e SECONDS=30 apps/web/load/k6-live-room.js
 
       - name: Bid and read at the same time with k6
         run: k6 run --summary-export newman/k6-auctions.json apps/web/load/k6-auctions.js
@@ -164,8 +194,9 @@ jobs:
           load: true
           cache-from: type=gha,scope=api-image
 
+      # Without the notification service: the auction must close and be charged as always (GPW-157, criterion 4).
       - name: Start PostgreSQL and the API (Docker Compose)
-        run: docker compose -f infra/compose.local.yml up --no-build --detach --wait --wait-timeout 300
+        run: docker compose -f infra/compose.local.yml up --no-build --detach --wait --wait-timeout 300 db-replica api
 
       - name: Install dependencies and the Chromium browser
         run: |

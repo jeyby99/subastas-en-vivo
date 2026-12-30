@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One-color icon of Android 13+: the simple logo (docs/design/logo/logo-simple.svg) without its box. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="1571" android:viewportHeight="1571">
+    <group android:translateX="210" android:translateY="214" android:scaleX="0.92" android:scaleY="0.92">
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="84" android:strokeLineCap="round"
+            android:pathData="M318 322A357 357 0 0 0 300 884"/>
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="78" android:strokeLineCap="round"
+            android:pathData="M442 430A188 188 0 0 0 400 716"/>
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="84" android:strokeLineCap="round"
+            android:pathData="M936 322A335 335 0 0 1 1080 655"/>
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="78" android:strokeLineCap="round"
+            android:pathData="M836 402A168 168 0 0 1 918 560"/>
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="92" android:strokeLineCap="round"
+            android:pathData="M700 590 1010 800"/>
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="92" android:strokeLineCap="round"
+            android:pathData="M406 884H694"/>
+        <group android:translateX="-13" android:translateY="-20">
+            <group android:rotation="28" android:pivotX="617" android:pivotY="573">
+                <path android:fillColor="#FFFFFF"
+                    android:pathData="M532 490H702V660H532ZM535 394H699A38 38 0 0 1 737 432V440A38 38 0 0 1 699 478H535A38 38 0 0 1 497 440V432A38 38 0 0 1 535 394ZM535 672H699A38 38 0 0 1 737 710V718A38 38 0 0 1 699 756H535A38 38 0 0 1 497 718V710A38 38 0 0 1 535 672Z"/>
+            </group>
+        </group>
+    </group>
+</vector>

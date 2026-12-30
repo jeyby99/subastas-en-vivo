@@ -75,12 +75,21 @@ services:
       # The API reads the public keys inside Docker, so that address is not the one of the browser.
       APP_STAFF_ISSUER: ${APP_STAFF_ISSUER:-}
       APP_STAFF_JWKS_URL: http://keycloak:8080/realms/live-auctions/protocol/openid-connect/certs
+      # The API tells this service about each closed auction (GPW-157). It works the same without it.
+      APP_NOTIFICATIONS_ADDRESS: notifications:50051
     depends_on:
       db:
         condition: service_healthy
     ports:
       # Direct access for API tools such as Postman: http://localhost:8081/api/auctions
       - "127.0.0.1:${API_PORT:-8081}:8080"
+
+  # gRPC server that writes the notices of each closed auction in its log (GPW-157). No published port:
+  # only the API calls it.  docker compose logs notifications      Guide: apps/notifications/README.md
+  notifications:
+    build:
+      context: .
+      dockerfile: apps/notifications/Dockerfile
 
   web:
     build:
