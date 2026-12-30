@@ -6,9 +6,13 @@ import static org.awaitility.Awaitility.await;
 
 import com.liveauctions.api.TestcontainersConfiguration;
 import com.liveauctions.api.auction.application.port.in.CloseAuctionUseCase;
+import com.liveauctions.api.auction.application.port.in.GetAuditTrailUseCase;
 import com.liveauctions.api.auction.application.port.in.PlaceBidUseCase;
 import com.liveauctions.api.auction.application.port.in.PublishAuctionUseCase;
 import com.liveauctions.api.auction.domain.Auction;
+import com.liveauctions.api.auction.domain.AuctionNotFoundException;
+import com.liveauctions.api.auction.domain.AuditEvent;
+import com.liveauctions.api.auction.domain.AuditReport;
 import com.liveauctions.api.auction.domain.BidTooLowException;
 import com.liveauctions.api.auction.domain.Category;
 import com.liveauctions.api.auction.domain.NewAuction;
@@ -101,6 +105,9 @@ class AuditTrailIntegrationTest {
     private PaymentNotifications notifications;
 
     @Autowired
+    private GetAuditTrailUseCase auditTrail;
+
+    @Autowired
     private JdbcTemplate jdbc;
 
     private MongoClient reader;
@@ -148,6 +155,19 @@ class AuditTrailIntegrationTest {
         notifications.paymentChanged(auction.id());
         assertThat(trailOf(auction)).isEqualTo(trail);
 
+        AuditReport report = auditTrail.auditTrailOf(auction.id());
+        assertThat(report.complete()).isTrue();
+        assertThat(report.events()).extracting(AuditEvent::id)
+                .containsExactlyElementsOf(trail.stream().map(event -> event.getString("_id")).toList());
+        assertThat(report.events().get(3).detail()).isEqualTo(detail(trail, 3));
+
+        // Criterion 5: without any one of its events, the trail is not complete.
+        for (Document event : trail) {
+            saved.deleteOne(event);
+            assertThat(auditTrail.auditTrailOf(auction.id()).complete()).as(event.getString("_id")).isFalse();
+            saved.insertOne(event);
+        }
+
         // Invariant 3: ids only.
         assertThat(trail.toString()).doesNotContain("Buyer", "Seller", "@test.local", "pi_sim_");
     }
@@ -163,6 +183,9 @@ class AuditTrailIntegrationTest {
                 .containsExactly("AUCTION_PUBLISHED", "AUCTION_CLOSED", "SALE_DECIDED");
         assertThat(detail(trail, 1)).isEmpty();
         assertThat(detail(trail, 2)).containsOnly(entry("outcome", "CLOSED_WITHOUT_SALE"));
+        assertThat(auditTrail.auditTrailOf(auction.id()).complete()).isTrue();
+        saved.deleteOne(trail.get(2));
+        assertThat(auditTrail.auditTrailOf(auction.id()).complete()).isFalse();
     }
 
     /** GPW-85 can do both things before anyone is told, so one call must bring both attempts. */
@@ -187,6 +210,17 @@ class AuditTrailIntegrationTest {
                 "BID_ACCEPTED", "AUCTION_CLOSED", "PAYMENT_CHANGED", "PAYMENT_CHANGED");
         assertThat(detail(trail, 3)).contains(entry("attempt", 1), entry("status", "FAILED"));
         assertThat(detail(trail, 4)).contains(entry("attempt", 2), entry("status", "PENDING"));
+
+        // An attempt that has no answer yet is not a missing event.
+        saved.deleteOne(trail.get(4));
+        assertThat(auditTrail.auditTrailOf(auction.id()).complete()).isTrue();
+        saved.deleteOne(trail.get(3));
+        assertThat(auditTrail.auditTrailOf(auction.id()).complete()).isFalse();
+    }
+
+    @Test
+    void anUnknownAuctionHasNoTrail() {
+        assertThatThrownBy(() -> auditTrail.auditTrailOf(UUID.randomUUID())).isInstanceOf(AuctionNotFoundException.class);
     }
 
     /** One thread writes the events in turn: when a later one is there, all the ones of this auction are too. */

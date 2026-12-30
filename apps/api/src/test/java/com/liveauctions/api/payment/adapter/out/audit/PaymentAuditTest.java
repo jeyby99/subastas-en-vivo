@@ -3,6 +3,7 @@ package com.liveauctions.api.payment.adapter.out.audit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
+import com.liveauctions.api.auction.application.port.out.AuditTrail;
 import com.liveauctions.api.auction.domain.Auction;
 import com.liveauctions.api.auction.domain.AuctionStatus;
 import com.liveauctions.api.auction.domain.AuditEvent;
@@ -28,11 +29,22 @@ class PaymentAuditTest {
 
     /** The queue of the trail: nobody writes it, as when its thread is late. */
     private final List<AuditEvent> queue = new ArrayList<>();
+    private final AuditTrail trail = new AuditTrail() {
+        @Override
+        public void add(AuditEvent event) {
+            queue.add(event);
+        }
+
+        @Override
+        public List<AuditEvent> read(UUID auctionId) {
+            return queue;
+        }
+    };
 
     @Test
     void theEventsHaveTheStatusOfTheMomentOfTheCall() {
         List<PaymentStep> table = new ArrayList<>(List.of(step(1, PaymentStatus.PENDING)));
-        PaymentAudit audit = new PaymentAudit(id -> AUCTION, id -> List.copyOf(table), queue::add);
+        PaymentAudit audit = new PaymentAudit(id -> AUCTION, id -> List.copyOf(table), trail);
 
         audit.paymentChanged(AUCTION.id());
         table.set(0, step(1, PaymentStatus.FAILED));
@@ -48,7 +60,7 @@ class PaymentAuditTest {
     void aReadThatFailsDoesNotReachThePayment() {
         PaymentAudit audit = new PaymentAudit(id -> AUCTION, id -> {
             throw new IllegalStateException("simulated");
-        }, queue::add);
+        }, trail);
 
         assertThatCode(() -> audit.paymentChanged(AUCTION.id())).doesNotThrowAnyException();
         assertThat(queue).isEmpty();

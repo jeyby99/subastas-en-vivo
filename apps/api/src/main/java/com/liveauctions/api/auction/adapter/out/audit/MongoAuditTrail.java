@@ -1,9 +1,11 @@
 package com.liveauctions.api.auction.adapter.out.audit;
 
+import static com.mongodb.client.model.Filters.eq;
 import static com.mongodb.client.model.Indexes.ascending;
 
 import com.liveauctions.api.auction.application.port.out.AuditTrail;
 import com.liveauctions.api.auction.domain.AuditEvent;
+import com.liveauctions.api.shared.mongodb.ConditionalOnMongoDb;
 import com.mongodb.ConnectionString;
 import com.mongodb.ErrorCategory;
 import com.mongodb.MongoClientSettings;
@@ -12,8 +14,12 @@ import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
 import com.mongodb.client.MongoCollection;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
+import java.util.Map;
 import java.util.TreeMap;
+import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -22,7 +28,6 @@ import org.bson.Document;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.stereotype.Component;
 
 /**
@@ -33,10 +38,9 @@ import org.springframework.stereotype.Component;
  * <p>The client is private to this class on purpose: as a bean it would be part of {@code /actuator/health}.
  */
 @Component
-@ConditionalOnExpression(MongoAuditTrail.IS_ON)
+@ConditionalOnMongoDb
 class MongoAuditTrail implements AuditTrail, AutoCloseable {
 
-    static final String IS_ON = "!environment.getProperty('app.mongodb.uri', '').isBlank()";
     static final int QUEUE_SIZE = 1_000;
     /** For a complete operation, also when it has to connect first. */
     static final Duration PATIENCE = Duration.ofSeconds(2);
@@ -63,6 +67,12 @@ class MongoAuditTrail implements AuditTrail, AutoCloseable {
     @Override
     public void add(AuditEvent event) {
         writer.execute(() -> write(event));
+    }
+
+    @Override
+    public List<AuditEvent> read(UUID auctionId) {
+        return events.find(eq("auctionId", auctionId.toString())).sort(ascending("at", "version", "_id"))
+                .map(MongoAuditTrail::event).into(new ArrayList<>());
     }
 
     private void write(AuditEvent event) {
@@ -104,6 +114,14 @@ class MongoAuditTrail implements AuditTrail, AutoCloseable {
                 .append("at", Date.from(event.at()))
                 .append("version", event.version())
                 .append("detail", new Document(new TreeMap<>(event.detail())));
+    }
+
+    private static AuditEvent event(Document saved) {
+        Map<String, String> detail = new TreeMap<>();
+        saved.get("detail", Document.class).forEach((name, value) -> detail.put(name, (String) value));
+        return new AuditEvent(saved.getString("_id"), UUID.fromString(saved.getString("auctionId")),
+                AuditEvent.Type.valueOf(saved.getString("type")), saved.getDate("at").toInstant(),
+                saved.getLong("version"), detail);
     }
 
     private static ConnectionString address(String uri) {
