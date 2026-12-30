@@ -58,10 +58,11 @@ The final names are in the spec of GPW-85, confirmed by Steven on 2026-12-28. Ju
 - [x] Contract confirmed by Steven
 - [x] Spec approved by Julián
 - [x] Figma frames linked in GPW-206
-- [ ] Notice of the declined charge, new card and end of the deadline
-- [ ] Blocked bidding
-- [ ] Closed without a sale
-- [ ] Tests and accessibility check
+- [x] Notice of the declined charge, new card and end of the deadline
+- [x] Blocked bidding
+- [x] Closed without a sale
+- [x] Tests and accessibility check, with the sample data
+- [ ] Check in QA with the API of GPW-85 and the test card
 
 ## Test plan
 

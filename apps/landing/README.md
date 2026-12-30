@@ -1,6 +1,6 @@
 # apps/landing
 
-Landing page of Live Auctions, built with **Astro** for the instructor's Astro group task (GPW-210 to GPW-213). The first version (GPW-7) read its content from the Strapi CMS in [`apps/cms`](../cms/); since GPW-212 the content lives in Markdown content collections, and since GPW-224 the featured auctions come from the Live Auctions API at build time. The site deploys as plain static files with no server or CMS running. `apps/cms` stays in the repository.
+Landing page of Live Auctions, built with **Astro** for the instructor's Astro group task (GPW-210 to GPW-213). The first version (GPW-7) read its content from the Strapi CMS in [`apps/cms`](../cms/); since GPW-212 the content lives in Markdown content collections, and since GPW-224 the featured auctions come from the Live Auctions API at build time. The informational pages under `/info/` can come from Strapi again (GPW-69). The site deploys as plain static files with no server or CMS running.
 
 **Public address:** https://live-auctions.pages.dev
 
@@ -21,11 +21,26 @@ Open http://127.0.0.1:4321.
 | `npm.cmd run build` | Generates the static site in `dist/` |
 | `npm.cmd run preview` | Serves the generated `dist/` folder |
 | `npm.cmd run check` | Type-checks the `.astro`, `.ts` and `.tsx` files |
-| `npm.cmd test` | Tests how the page reads the auctions API |
+| `npm.cmd test` | Tests how the page reads the auctions API, and builds the site twice to check the HTML of the info pages |
 
 The public address goes in the `SITE_URL` environment variable of the hosting service. Astro uses it for the canonical URL, the Open Graph tags, `sitemap-index.xml` and `robots.txt`. Without it a build uses `http://localhost:4321`.
 
 `AUCTIONS_API_URL` (optional) is the address of the Live Auctions API that the build reads. The default is the QA environment, `https://grupo2qa.programacionwebuce.net`. The endpoint is public, so no token is needed.
+
+`CMS_URL` (optional) is the address of the Strapi CMS with the informational pages, for example `http://127.0.0.1:1337`. Without it, as in Cloudflare Pages today, the build uses the sample pages.
+
+## Informational pages
+
+`/info/` lists the pages and `/info/<slug>/` shows each one (GPW-69, [spec](../../docs/specs/GPW-69-info-pages.md)). To see an edit of the CMS, start [`apps/cms`](../cms/), publish the page there and build again:
+
+```powershell
+$env:CMS_URL = 'http://127.0.0.1:1337'
+npm.cmd run build
+```
+
+If the CMS does not answer, has no published pages or sends a wrong one, the build still finishes and uses `src/content/info-pages.json`. Strapi loads the same file the first time it starts. The texts are plain: HTML from the CMS is shown as text.
+
+A rule may be in these pages only if the product already applies it. When a task changes a rule, change the page too.
 
 ## Deployment
 
@@ -72,6 +87,7 @@ apps/landing/
     ├── content.config.ts   The content collections, their loaders and their schemas
     ├── assets/             Screenshots of the app
     ├── content/
+    │   ├── info-pages.json Sample informational pages, also loaded by apps/cms
     │   ├── auctions/       Sample auctions, shown when the API has none to show
     │   ├── benefits/       One file per benefit, for buyers or for sellers
     │   ├── features/       One Markdown file per feature
@@ -79,9 +95,9 @@ apps/landing/
     │   ├── team/           One file per member: name, role, GitHub user
     │   └── technologies/   One file per technology and its layer
     ├── components/         Astro components and React islands (DemoAuction.tsx, AuctionExplorer.tsx)
-    ├── lib/                auctions.ts: reads the auctions API; links.ts: public addresses
-    ├── layouts/            BaseLayout.astro: <head>, SEO and Open Graph, global styles
-    └── pages/              index.astro (/) and robots.txt.ts (/robots.txt)
+    ├── lib/                auctions.ts: reads the auctions API; infoPages.ts: reads the CMS; links.ts: public addresses
+    ├── layouts/            BaseLayout.astro: <head>, SEO and Open Graph, global styles; InfoLayout.astro: info pages
+    └── pages/              index.astro (/), info/ (/info/ and its pages) and robots.txt.ts (/robots.txt)
 ```
 
 ## Components

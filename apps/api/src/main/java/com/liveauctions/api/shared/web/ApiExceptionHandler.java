@@ -3,6 +3,7 @@ package com.liveauctions.api.shared.web;
 import com.liveauctions.api.auction.domain.AuctionNotFoundException;
 import com.liveauctions.api.auction.domain.IdempotencyKeyReusedException;
 import com.liveauctions.api.auction.domain.InvalidAuctionException;
+import com.liveauctions.api.auction.domain.PaymentPendingException;
 import jakarta.servlet.ServletException;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -70,6 +71,13 @@ class ApiExceptionHandler {
     @ResponseStatus(HttpStatus.CONFLICT)
     ApiError bidTooLow(BidTooLowException e) {
         return new ApiError("BID_TOO_LOW", e.getMessage(), Map.of("minimum", e.minimum()));
+    }
+
+    /** params.auctionId lets the client open the purchase to pay (GPW-86). */
+    @ExceptionHandler(PaymentPendingException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    ApiError paymentPending(PaymentPendingException e) {
+        return new ApiError("PAYMENT_PENDING", e.getMessage(), Map.of("auctionId", e.auctionId()));
     }
 
     /** A query or path value of the wrong type, e.g. ?status=FINISHED or an id that is not a UUID. */

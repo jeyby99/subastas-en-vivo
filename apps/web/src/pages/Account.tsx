@@ -4,9 +4,11 @@ import { Link, Navigate, useNavigate } from 'react-router';
 import { api, isDemo, type Auction } from '../api';
 import { ProductThumb } from '../components/AuctionCard';
 import { Icon } from '../components/Icon';
+import { OwedNotice } from '../components/PaymentNotice';
 import { formatPrice, initials } from '../lib/format';
 import { auctionResult } from '../lib/result';
 import { isStoredCopy, keys, useAuctions, useClosingFallback, useNow } from '../lib/queries';
+import { usePendingPayments } from '../lib/pendingPayments';
 import { useSession } from '../lib/session';
 
 function LoadError({ text, onRetry }: { text: string; onRetry: () => void }) {
@@ -39,10 +41,11 @@ function AuctionRow({ auction, line, detail, status }: { auction: Auction; line:
   );
 }
 
-const STATUS_TONES: Record<string, string> = { 'Vas ganando': 'good', Ganada: 'good', 'Te superaron': 'bad' };
+const STATUS_TONES: Record<string, string> = { 'Vas ganando': 'good', Ganada: 'good', 'Te superaron': 'bad', 'Pago pendiente': 'bad' };
 
 export function Account() {
   const { user, ready, logout, refresh } = useSession();
+  const owed = usePendingPayments();
   // Stripe can confirm the card after the person left its screen (GPW-66).
   const cardPending = user?.cardVerified === false;
   useEffect(() => {
@@ -101,6 +104,8 @@ export function Account() {
           </Link>
         </div>
       </div>
+
+      {owed.length > 0 && <OwedNotice owed={owed} />}
 
       {isError && !data ? (
         <LoadError text="No pudimos cargar tus pujas ni tus subastas." onRetry={() => void refetch()} />

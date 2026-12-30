@@ -2,7 +2,6 @@ package com.liveauctions.api.shared.security;
 
 import static com.liveauctions.api.shared.security.TestKeycloak.claims;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
@@ -40,7 +39,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -85,16 +83,21 @@ class StaffSecurityTest {
 
     private final Logger logger = (Logger) LoggerFactory.getLogger(SecurityEventLog.class);
     private final ListAppender<ILoggingEvent> events = new ListAppender<>();
+    private final Logger staffLogger = (Logger) LoggerFactory.getLogger(StaffSecurityConfiguration.class);
+    private final ListAppender<ILoggingEvent> problems = new ListAppender<>();
 
     @BeforeEach
     void collectTheSecurityLog() {
         events.start();
         logger.addAppender(events);
+        problems.start();
+        staffLogger.addAppender(problems);
     }
 
     @AfterEach
     void stopCollecting() {
         logger.detachAppender(events);
+        staffLogger.detachAppender(problems);
     }
 
     @Test
@@ -177,12 +180,19 @@ class StaffSecurityTest {
     }
 
     @Test
-    void theApiStartsWithoutKeycloakAndOnlyTheStaffRoutesFail() throws Exception {
+    void theApiStartsWithoutKeycloakAndOnlyTheStaffRoutesAnswer503() throws Exception {
         var apiWithoutKeycloak = apiWithStaff.withPropertyValues("app.staff.jwks-url=http://localhost:1/certs");
 
         call(apiWithoutKeycloak, ourJwt("BUYER"), get("/api/probe"), 200, "user");
-        assertThatThrownBy(() -> call(apiWithoutKeycloak, keycloak.adminToken(), get(STAFF_ROUTE), 500, ""))
-                .isInstanceOf(AuthenticationServiceException.class);
+        call(apiWithoutKeycloak, null, get(STAFF_ROUTE), 401, "UNAUTHORIZED");
+        events.list.clear();
+
+        String token = keycloak.adminToken();
+        call(apiWithoutKeycloak, token, get(STAFF_ROUTE), 503, "\"code\":\"STAFF_SIGN_IN_UNAVAILABLE\"");
+
+        assertThat(events.list).as("the token may be right, so it is not a denied access").isEmpty();
+        assertThat(problems.list).singleElement().satisfies(line -> assertThat(line.getFormattedMessage())
+                .contains("Keycloak").doesNotContain(token, TestKeycloak.EMAIL, CLIENT_IP));
     }
 
     @Test

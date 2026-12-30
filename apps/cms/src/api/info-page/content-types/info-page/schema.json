@@ -1,0 +1,40 @@
+{
+  "kind": "collectionType",
+  "collectionName": "info_pages",
+  "info": {
+    "singularName": "info-page",
+    "pluralName": "info-pages",
+    "displayName": "Info page"
+  },
+  "options": {
+    "draftAndPublish": true
+  },
+  "attributes": {
+    "title": {
+      "type": "string",
+      "required": true
+    },
+    "slug": {
+      "type": "uid",
+      "targetField": "title",
+      "required": true
+    },
+    "summary": {
+      "type": "text",
+      "maxLength": 160,
+      "required": true
+    },
+    "position": {
+      "type": "integer",
+      "min": 1,
+      "required": true
+    },
+    "sections": {
+      "type": "component",
+      "component": "info.section",
+      "repeatable": true,
+      "min": 1,
+      "required": true
+    }
+  }
+}
