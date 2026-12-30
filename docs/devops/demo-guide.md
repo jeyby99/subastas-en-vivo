@@ -120,7 +120,7 @@ docker compose exec db-replica psql -U live_auctions -c "SELECT pg_is_in_recover
 curl.exe -s -o NUL -D - http://localhost:8081/api/auctions | Select-String x-read-source
 ```
 
-The header `X-Read-Source` says which database answered: `replica`. Now stop the copy with `docker compose stop db-replica` and repeat the second command. It says `primary`, and bidding still works. Start it with `docker compose start db-replica`: the API uses the copy again in about 30 seconds.
+The header `X-Read-Source` says which database answered: `replica`. Now stop the copy with `docker compose stop db-replica` and repeat the second command. It says `primary`, and bidding still works. The first request after the stop takes about 3 seconds: the API is looking for the copy, the demo has not failed. Start it with `docker compose start db-replica`: the API uses the copy again in about 30 seconds.
 
 ## 5. The logs
 
