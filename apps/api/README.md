@@ -141,6 +141,29 @@ sent again after that.
 QA Beanstalk environment (GPW-170, GPW-237, see `infra/beanstalk/README.md`). The Stripe webhook endpoint is
 `https://d3c4b42o70et93.cloudfront.net/api/webhooks/stripe` with the events `payment_intent.succeeded`, `payment_intent.payment_failed` and `setup_intent.succeeded`. PROD keeps payments off.
 
+## Search by meaning and assistant of the rules (GPW-153)
+
+`POST /api/assistant/auction-search` and `POST /api/assistant/questions`. Both need the four first values; without one of them they answer `503 ASSISTANT_UNAVAILABLE` and the rest of the API does not change. QA and PROD do not have them.
+
+| Variable | Value |
+|---|---|
+| `APP_VECTOR_DATASOURCE_URL` | JDBC address of a PostgreSQL with pgvector, with its user and password. Never the database of the auctions |
+| `APP_AI_API_KEY` | Key of Google Gemini. It is a secret: keep it in the `.env` file next to `compose.yaml` |
+| `APP_AI_MODEL` | Language model, `gemini-3.5-flash-lite` in the local stack |
+| `APP_AI_EMBEDDING_MODEL` | Model of the embeddings, `gemini-embedding-2` in the local stack. A change prepares all the vectors again |
+| `APP_AI_DAILY_LIMIT` | Searches and questions of everybody in one day (UTC). 100 by default |
+| `APP_ASSISTANT_MAXIMUM_DISTANCE` | A rule farther than this from the question is not used. The evaluation below decides it |
+
+How to start it: [`infra/README.md`](../../infra/README.md). Its architecture: [`embeddings.md`](../../docs/architecture/embeddings.md). The rules that it knows are in [`rules.md`](src/main/resources/assistant/rules.md), in Spanish: when a rule changes in the code, change it there too.
+
+### Evaluation with the real provider
+
+The normal tests use a fake Gemini, so they prove our code and not the quality of the answers. This one asks 20 questions and makes 5 searches with your key, in about three minutes, and writes [`docs/quality/assistant-evaluation.md`](../../docs/quality/assistant-evaluation.md). Run it again after a change in the rules, the models or the maximum distance. In PowerShell, from `apps/api`, with the key in your shell:
+
+```powershell
+$env:ASSISTANT_EVALUATION = "true"; $env:APP_AI_MODEL = "gemini-3.5-flash-lite"; $env:APP_AI_EMBEDDING_MODEL = "gemini-embedding-2"; ./mvnw test "-Dtest=AssistantEvaluationTest"
+```
+
 ## Tests
 
 `./mvnw verify` runs the unit tests and the integration tests against PostgreSQL 17 in Docker (Testcontainers), so Docker must be running.
