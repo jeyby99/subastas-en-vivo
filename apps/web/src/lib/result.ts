@@ -50,11 +50,19 @@ export function auctionResult(auction: Auction, now: number, userId: string | nu
   }
 
   if (auction.outcome === 'CLOSED_WITHOUT_SALE') {
+    // With a payment, somebody won and did not pay in time. The text never says who (GPW-206).
+    let panel = 'Cerró sin pujas: no hubo venta.';
+    if (auction.paymentStatus === 'FAILED') {
+      panel =
+        userId !== null && userId === auction.winner?.id
+          ? 'Se acabó el tiempo para pagar. La subasta cerró sin venta y no se cobró nada.'
+          : 'Cerró sin venta: el pago no se completó.';
+    }
     return {
       kind: 'unsold',
       tone: 'unsold',
       badge: 'Sin venta',
-      panel: 'Cerró sin pujas: no hubo venta.',
+      panel,
       card: 'Sin venta',
       account: 'Sin venta',
     };
@@ -105,6 +113,6 @@ export function auctionResult(auction: Auction, now: number, userId: string | nu
     badge: 'Cerrada',
     panel,
     card: `Precio final ${price} · Ganó ${winner.displayName}`,
-    account: isWinner ? 'Ganada' : 'Perdida',
+    account: isWinner ? (tone === 'failed' ? 'Pago pendiente' : 'Ganada') : 'Perdida',
   };
 }

@@ -21,5 +21,5 @@ function createApi(): AuctionApi {
 
 export const api: AuctionApi = createApi();
 
-export type { AuctionApi } from './client';
+export type { AuctionApi, NewCardAnswer } from './client';
 export * from './types';
