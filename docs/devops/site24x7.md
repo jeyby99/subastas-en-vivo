@@ -34,10 +34,11 @@ If the free plan does not accept the group, forward the messages of Site24x7 to 
 
 Never stop PROD to test an alert.
 
-1. Add a fifth monitor, `Alert test`, on `https://grupo2qa.programacionwebuce.net/api/auctions/no-existe`. That auction does not exist, so it answers `404`.
-2. Wait for the "down" e-mail. Each member confirms that it arrived.
-3. Change its address to `https://grupo2qa.programacionwebuce.net/health`, and wait for the "up" e-mail.
-4. Take the screenshots and delete the monitor.
+1. Add a fifth monitor, `Alert test`, on `https://grupo2qa.programacionwebuce.net/health`, and wait until it is up. If its first check fails, the e-mail says "configuration error", not "down".
+2. Change its address to `https://grupo2qa.programacionwebuce.net/api/auctions/no-existe`. That auction does not exist, so it answers `404`.
+3. Wait for the "down" e-mail. Each member confirms that it arrived.
+4. Change the address back to `/health`, and wait for the "up" e-mail.
+5. Take the screenshots and delete the monitor.
 
 ## When an alert arrives
 
