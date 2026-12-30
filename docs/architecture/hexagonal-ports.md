@@ -38,7 +38,7 @@ flowchart LR
         AR([AuctionRepository]) --> APA[AuctionPersistenceAdapter]
         BR([BidRepository]) --> BPA[BidPersistenceAdapter]
         RB([RejectedBids]) --> JRB[JdbcRejectedBids]
-        CN([ClosingNotices])
+        CN([ClosingNotices]) --> N8N[N8nClosingNotices]
         TX([Transactions]) --> ST[SpringTransactions]
         AE([AuctionEvents]) --> AEO[AuctionEventsInOrder]
         AEO -->|first| CCE[CacheClearingAuctionEvents]
@@ -66,6 +66,7 @@ flowchart LR
     CAQ & CCE --> VK[(Valkey)]
     MAT -->|its own thread| MDB[(MongoDB)]
     RAQ --> RDB[(PostgreSQL read replica)]
+    N8N --> WF[/n8n workflow, only local/]
     AQA & APA & BPA & JRB --> DB[(PostgreSQL, primary)]
     SAE --> WS[/STOMP clients/]
     GCN --> NS[/Notification service, gRPC/]
@@ -151,6 +152,7 @@ flowchart LR
 
 | From | To | Through | Why it is allowed |
 |---|---|---|---|
+| Auction (`N8nClosingNotices`) | User | User's input port `CurrentUserUseCase` | The e-mail of a closed auction needs the addresses of the seller and the winner, and the auction module does not keep them (GPW-154) |
 | Auction (`ClosingService`) | Payment | Auction's output port `WinnerPayments`, implemented by payment's `ChargeWinnerOnClose` | The auction module says "charge this winner" without knowing Stripe |
 | Auction (`AuditTrailService`) | Payment | Auction's output port `PaymentHistory`, implemented by payment's `JdbcPaymentHistory` | The trail is complete only when it has each payment attempt with an answer |
 | Payment (`AuctionStatusNotifier`) | Auction | Auction's input port `CurrentAuctionUseCase` and output port `AuctionEvents` | A payment result is announced with the same status event as a closing |
