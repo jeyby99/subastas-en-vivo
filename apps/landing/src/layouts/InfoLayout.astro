@@ -1,0 +1,82 @@
+---
+// The frame of the informational pages: title, content and a button to the auction app.
+import ButtonLink from '../components/ButtonLink.astro';
+import Footer from '../components/Footer.astro';
+import Header from '../components/Header.astro';
+import { APP_URL } from '../lib/links';
+import BaseLayout from './BaseLayout.astro';
+
+interface Props {
+  title: string;
+  summary: string;
+}
+
+const { title, summary } = Astro.props;
+---
+
+<BaseLayout title={`${title} | Live Auctions`} description={summary}>
+  <Header />
+
+  <main id="main">
+    <div class="title">
+      <div class="wrap">
+        <h1>{title}</h1>
+        <p>{summary}</p>
+      </div>
+    </div>
+
+    <div class="wrap content"><slot /></div>
+
+    <section class="wrap action" aria-labelledby="action-title">
+      <h2 id="action-title">Ready to see an auction?</h2>
+      <ButtonLink href={APP_URL}>Open the app</ButtonLink>
+    </section>
+  </main>
+
+  <Footer />
+</BaseLayout>
+
+<style>
+  .title {
+    background: var(--navy);
+    color: var(--on-navy);
+    padding-block: clamp(32px, 6vw, 64px);
+  }
+
+  h1 {
+    margin: 0;
+    font-size: clamp(2rem, 5vw, 3rem);
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+
+  .title p {
+    margin: 12px 0 0;
+    max-width: 60ch;
+    font-size: 1.1rem;
+    color: var(--on-navy-muted);
+  }
+
+  .content {
+    padding-block: clamp(32px, 5vw, 56px);
+  }
+
+  .action {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: clamp(32px, 6vw, 64px);
+    padding: 24px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+  }
+
+  h2 {
+    margin: 0;
+    font-size: 1.3rem;
+  }
+</style>

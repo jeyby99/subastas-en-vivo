@@ -59,17 +59,20 @@ bundle=$(aws elasticbeanstalk describe-application-versions --application-name "
   --query "ApplicationVersions[0].SourceBundle.join('/', ['s3:/', S3Bucket, S3Key])" --output text)
 aws s3 cp --only-show-errors "$bundle" "$work/bundle.zip"
 python3 -c 'import sys, zipfile
-sys.exit(b"${SPRING_DATASOURCE_URL:-" not in zipfile.ZipFile(sys.argv[1]).read("docker-compose.yml"))' "$work/bundle.zip" \
-  || stop "  missing: a version of $CURRENT that can use a database outside the server. Deploy one first"
+compose = zipfile.ZipFile(sys.argv[1]).read("docker-compose.yml")
+sys.exit(any(name not in compose for name in (b"${SPRING_DATASOURCE_URL:-", b"${APP_VALKEY_URL:-")))' "$work/bundle.zip" \
+  || stop "  missing: a version of $CURRENT that can use a database and a cache outside the server. Deploy one first"
 echo "  ok: version $version of $CURRENT"
 app=$(find_one aws ec2 describe-security-groups --filters "Name=group-name,Values=$DATA-app" \
   --query 'SecurityGroups[0].GroupId')
 database=$(find_one aws rds describe-db-instances --db-instance-identifier "$DATA" \
   --query 'DBInstances[0].Endpoint.Address')
-if [ -z "$app" ] || [ -z "$database" ]; then
-  stop "  missing: the database and its security group. Run create-data-services.sh $TARGET first"
+cache=$(find_one aws elasticache describe-replication-groups --replication-group-id "$DATA" \
+  --query 'ReplicationGroups[0].NodeGroups[0].PrimaryEndpoint.Address')
+if [ -z "$app" ] || [ -z "$database" ] || [ -z "$cache" ]; then
+  stop "  missing: the database, the cache or their security group. Run create-data-services.sh $TARGET first"
 fi
-echo "  ok: database $DATA"
+echo "  ok: database and cache $DATA"
 
 echo "Certificate of $DOMAIN (free)"
 certificate=$(find_one aws acm list-certificates --query \
@@ -153,6 +156,7 @@ if [ -z "$status" ]; then
     --query Parameter.Value --output text > "$work/password"
   CNAME=http://$NAME.us-east-1.elasticbeanstalk.com VPC=$vpc SUBNETS=$subnets APP_GROUP=$app HTTPS=$https \
   INSTANCE_TYPE=$INSTANCE_TYPE ROLE=$ROLE URL="jdbc:postgresql://$database:5432/live_auctions?sslmode=require" \
+  VALKEY="rediss://$cache:6379" \
   python3 - "$work/current.json" "$work/password" > "$work/settings.json" <<'PY'
 import json, os, sys
 
@@ -171,6 +175,7 @@ properties |= {
     "POSTGRES_DB": "live_auctions",
     "POSTGRES_USER": "live_auctions",
     "POSTGRES_PASSWORD": open(sys.argv[2]).read().strip(),
+    "APP_VALKEY_URL": env["VALKEY"],
     # To test it on its own address before the domain moves.
     "APP_CORS_ALLOWED_ORIGINS": properties["APP_CORS_ALLOWED_ORIGINS"] + "," + env["CNAME"],
 }

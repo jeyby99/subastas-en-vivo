@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useLocation, useParams } from 'react-router';
-import { api, isApiError, isDemo, type Auction, type Bid, type User } from '../api';
+import { api, isApiError, isDemo, type Auction, type Bid, type PendingPayment, type User } from '../api';
 import { minimumBid } from '../api/mock/engine';
 import { Countdown, ProductThumb, StatusBadge } from '../components/AuctionCard';
 import { Icon } from '../components/Icon';
@@ -10,9 +10,11 @@ import { describeBidError } from '../lib/bidError';
 import { bidStatusView } from '../lib/bidStatus';
 import { useOnline } from '../lib/connection';
 import { formatAgo, formatPrice, newIdempotencyKey } from '../lib/format';
-import { keys, useAuction, useBidHistory, useClosingFallback, useNow, useWatchAuction } from '../lib/queries';
+import { blockedText, formatDeadline, toPay, usePendingPayments } from '../lib/pendingPayments';
+import { addBid, keys, useAuction, useBidHistory, useClosingFallback, useNow, useWatchAuction } from '../lib/queries';
 import { auctionResult } from '../lib/result';
 import { useSession } from '../lib/session';
+import { useLiveStore } from '../stores/live';
 
 /** One room per auction: the key drops the notices and the bid attempt of the previous room. */
 export function AuctionRoom() {
@@ -113,7 +115,7 @@ function Room({ id }: { id: string }) {
     return (
       <>
         <RoomHeader />
-        <p className="muted page-loading">Cargando subasta…</p>
+        <p className="muted page-loading">{online ? 'Cargando subasta…' : 'Sin conexión. Cargaremos la subasta cuando vuelva.'}</p>
       </>
     );
   }
@@ -228,6 +230,28 @@ function HistoryPending({ auctionId }: { auctionId: string }) {
   );
 }
 
+/** Mobile / Payment Bar (GPW-206): why the charge failed or why the user cannot bid, and the way to pay. */
+function PaymentMessage({ text, pay }: { text: string; pay: string | null }) {
+  return (
+    <>
+      <p className={pay ? 'bid-status message failed' : 'bid-status message pending'} role="status">
+        <Icon name={pay ? 'info' : 'clock'} />
+        <span>{text}</span>
+      </p>
+      {pay && (
+        <Link className="btn btn-gold btn-block" to="/cuenta/tarjeta">
+          {pay}
+        </Link>
+      )}
+    </>
+  );
+}
+
+function ownPaymentText({ amount, deadline, paymentStatus }: PendingPayment): string {
+  if (paymentStatus === 'PENDING') return `Estamos cobrando ${formatPrice(amount)} en tu tarjeta nueva.`;
+  return `No pudimos cobrar ${formatPrice(amount)}. Paga antes del ${formatDeadline(deadline)}. No hay penalización.`;
+}
+
 /**
  * Organisms / Bid Panel. States: Open, Pending, Leading, Outbid, Won, Closed.
  * On phones `.bid-bar` stays above the navigation and the rest scrolls with the page (GPW-232, app.css).
@@ -241,7 +265,11 @@ function BidPanel({ auction, history, user, now, upToDate, notice, onResult }: B
   // The browser clock only stops new bids; the result itself comes from the server (GPW-134).
   const closed = result.kind !== 'live' && result.kind !== 'ending';
   const isSeller = user?.id === auction.sellerId;
-  const canBid = !closed && !!user && !isSeller;
+  const owed = usePendingPayments();
+  /** The declined payment of this auction, only for its winner. */
+  const ownPayment = closed ? owed.find((purchase) => purchase.auctionId === auction.id) : undefined;
+  const couldBid = !closed && !!user && !isSeller;
+  const canBid = couldBid && owed.length === 0;
   const leading = !!user && auction.leaderId === user.id;
   const myLastBid = user ? history?.find((bid) => bid.bidderId === user.id) : undefined;
 
@@ -269,14 +297,26 @@ function BidPanel({ auction, history, user, now, upToDate, notice, onResult }: B
     // A retry sends the same variables, so the same key. Contract errors are final answers.
     retry: (failures, error) => failures < 1 && !isApiError(error),
     retryDelay: 1000,
-    onMutate: () => setBidError(null),
+    // Without a connection it fails at once. By default it would wait and be sent later, for an old price.
+    networkMode: 'always',
+    // The pending bid stays out of the TanStack cache: going back to a copy taken before the bid would
+    // erase the events that arrived in between (GPW-231).
+    onMutate: ({ amount, key }) => {
+      setBidError(null);
+      if (user) useLiveStore.getState().startBid(auction.id, { key, amount, bidderId: user.id });
+    },
+    onSettled: (_bid, _error, { key }) => useLiveStore.getState().endBid(auction.id, key),
     onSuccess: (bid) => {
+      // It takes the place of the pending one at once, without waiting for the event or the reload.
+      client.setQueryData<Bid[]>(keys.bids(auction.id), (bids) => addBid(bids, bid));
       attempt.current = null;
       onResult({ kind: 'ok', text: `Puja registrada. Eres el mejor postor con ${formatPrice(bid.amount)}.` });
       void client.invalidateQueries({ queryKey: keys.auction(auction.id) });
     },
     onError: (error) => {
       if (isApiError(error)) attempt.current = null;
+      // The user says what is owed, and its answer puts the way to pay in the place of the form (GPW-206).
+      if (isApiError(error) && error.code === 'PAYMENT_PENDING') void client.invalidateQueries({ queryKey: keys.me(token!) });
       const { text, minimum: serverMinimum } = describeBidError(error);
       setBidError(text);
       // The server knows the real minimum now: put it in the field so one click bids again.
@@ -287,6 +327,16 @@ function BidPanel({ auction, history, user, now, upToDate, notice, onResult }: B
       void client.invalidateQueries({ queryKey: keys.auction(auction.id) });
     },
   });
+
+  const pending = useLiveStore((state) => state.pendingBid[auction.id]);
+  // The event can arrive before the answer: then the real bid is already in the history. While the room is
+  // not up to date nobody knows what happened with the bid, so it is not shown as on its way.
+  const pendingBid =
+    pending && upToDate && pending.bidderId === user?.id && !history?.some((bid) => bid.idempotencyKey === pending.key)
+      ? pending
+      : null;
+  // The store also knows about a bid sent before leaving the room and coming back.
+  const sending = placeBid.isPending || (!!pending && pending.bidderId === user?.id);
 
   const rival = useMutation({
     mutationFn: () => api.simulateRivalBid(auction.id),
@@ -302,11 +352,15 @@ function BidPanel({ auction, history, user, now, upToDate, notice, onResult }: B
     mutationFn: () => api.simulatePayment(auction.id),
     onError: (error) => onResult({ kind: 'error', text: isApiError(error) ? error.message : 'No se pudo simular.' }),
   });
+  const declined = useMutation({
+    mutationFn: () => api.simulateDeclinedPayment(auction.id),
+    onError: (error) => onResult({ kind: 'error', text: isApiError(error) ? error.message : 'No se pudo simular.' }),
+  });
   const canSimulatePayment = result.kind === 'closed' && !!auction.winner && auction.outcome === 'PENDING';
 
   const status = bidStatusView({
     closed: closed && result.panel ? { tone: result.tone, panel: result.panel } : null,
-    sending: placeBid.isPending,
+    sending,
     leading,
     hasBid: !!myLastBid,
     currentPrice: auction.currentPrice,
@@ -332,6 +386,8 @@ function BidPanel({ auction, history, user, now, upToDate, notice, onResult }: B
             <p className="label">
               {result.kind === 'closed' || result.kind === 'sold'
                 ? 'Precio final'
+                : closed && auction.bidCount > 0 && result.kind === 'unsold'
+                  ? 'Última puja'
                 : auction.bidCount > 0
                   ? 'Puja actual'
                   : 'Precio inicial'}
@@ -343,7 +399,9 @@ function BidPanel({ auction, history, user, now, upToDate, notice, onResult }: B
           <Countdown closesAt={auction.closesAt} now={now} />
         </div>
 
-        {status && (
+        {ownPayment ? (
+          <PaymentMessage text={ownPaymentText(ownPayment)} pay={ownPayment.paymentStatus === 'FAILED' ? 'Cambiar tarjeta y pagar' : null} />
+        ) : status && (
           <p className={`bid-status ${status.className}`} role="status">
             {['leading', 'won', 'sold'].includes(status.className) ? <Icon name="check" size={16} /> : null}
             {status.text}
@@ -356,6 +414,7 @@ function BidPanel({ auction, history, user, now, upToDate, notice, onResult }: B
           </Link>
         )}
         {!closed && isSeller && <p className="bid-note">Es tu subasta: no puedes pujar en ella.</p>}
+        {couldBid && owed.length > 0 && <PaymentMessage text={blockedText(owed)} pay={toPay(owed).length > 0 ? 'Ir al pago' : null} />}
         {canBid && (
           <form
             className="bid-form"
@@ -382,8 +441,8 @@ function BidPanel({ auction, history, user, now, upToDate, notice, onResult }: B
                 onChange: () => setBidError(null),
               })}
             />
-            <button className="btn btn-gold" type="submit" disabled={placeBid.isPending || !upToDate}>
-              {placeBid.isPending ? 'Enviando…' : `Pujar ${formatPrice(form.watch('amount') || minimum)}`}
+            <button className="btn btn-gold" type="submit" disabled={sending || !upToDate}>
+              {sending ? 'Enviando…' : `Pujar ${formatPrice(form.watch('amount') || minimum)}`}
             </button>
             {formState.errors.amount && (
               <p id="bid-amount-error" className="field-error" role="alert">
@@ -401,10 +460,17 @@ function BidPanel({ auction, history, user, now, upToDate, notice, onResult }: B
 
       <section className="history">
         <h2>Historial de pujas</h2>
+        {pendingBid && (
+          <p className="bid-pending">
+            <span>Tú</span>
+            <strong>{formatPrice(pendingBid.amount)}</strong>
+            <span>Enviando</span>
+          </p>
+        )}
         {!history ? (
           <HistoryPending auctionId={auction.id} />
         ) : history.length === 0 ? (
-          <p className="bid-note">Aún no hay pujas. ¡Sé el primero!</p>
+          !pendingBid && <p className="bid-note">Aún no hay pujas. ¡Sé el primero!</p>
         ) : (
           <ol>
             {history.slice(0, 8).map((bid) => {
@@ -444,11 +510,20 @@ function BidPanel({ auction, history, user, now, upToDate, notice, onResult }: B
       {isDemo && canSimulatePayment && (
         <details className="presenter">
           <summary>Controles de demostración</summary>
-          <p className="bid-note">Simula la confirmación del pago que enviaría Stripe.</p>
+          <p className="bid-note">Simula la respuesta al cobro que enviaría Stripe.</p>
           <div className="row">
             <button className="btn btn-sm" type="button" onClick={() => payment.mutate()} disabled={payment.isPending}>
               Simular pago aprobado
             </button>
+            {auction.paymentStatus === 'FAILED' ? (
+              <button className="btn btn-sm" type="button" onClick={() => void api.endPaymentWindow(auction.id)}>
+                Terminar el plazo
+              </button>
+            ) : (
+              <button className="btn btn-sm" type="button" onClick={() => declined.mutate()} disabled={declined.isPending}>
+                Simular pago rechazado
+              </button>
+            )}
           </div>
         </details>
       )}

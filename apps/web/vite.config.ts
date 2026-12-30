@@ -1,7 +1,7 @@
 import react from '@vitejs/plugin-react';
 import { loadEnv, type Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
-import { appContentSecurityPolicy } from './src/csp';
+import { appContentSecurityPolicy, type BuildAddresses } from './src/csp';
 
 // Local API started with infra/compose.local.yml (GPW-115). Set DEV_API_PROXY_TARGET to use another one.
 // 127.0.0.1 and not "localhost": Docker publishes the API on IPv4 only.
@@ -19,24 +19,33 @@ const proxy = {
  * apps, which have no Nginx in front, run with the same policy as the browser (ADR-0004).
  * Only on build: the dev server injects inline scripts for hot reload.
  */
-function contentSecurityPolicy(apiBaseUrl: string | undefined): Plugin {
+function contentSecurityPolicy(addresses: BuildAddresses): Plugin {
   return {
     name: 'live-auctions-csp',
     apply: 'build',
     transformIndexHtml: () => [
       {
         tag: 'meta',
-        attrs: { 'http-equiv': 'Content-Security-Policy', content: appContentSecurityPolicy(apiBaseUrl) },
+        attrs: { 'http-equiv': 'Content-Security-Policy', content: appContentSecurityPolicy(addresses) },
         injectTo: 'head-prepend',
       },
     ],
   };
 }
 
+/** The addresses this build was given (GPW-205). Each one is read again in src/api/index.ts. */
+function buildAddresses(mode: string): BuildAddresses {
+  const env = loadEnv(mode, process.cwd(), 'VITE_');
+  return { app: env.VITE_API_BASE_URL, web: env.VITE_WEB_API_BASE_URL, ws: env.VITE_WS_BASE_URL };
+}
+
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), contentSecurityPolicy(loadEnv(mode, process.cwd(), 'VITE_').VITE_API_BASE_URL || undefined)],
+  plugins: [react(), contentSecurityPolicy(buildAddresses(mode))],
   // Small fonts stay as files: the policy allows fonts from 'self' only, not data: (GPW-233).
   build: { assetsInlineLimit: (file) => (file.endsWith('.woff2') ? false : undefined) },
+  // The photo codecs find their .wasm file next to their own code (GPW-155).
+  worker: { format: 'es' },
+  optimizeDeps: { exclude: ['@jsquash/jpeg', '@jsquash/png', '@jsquash/resize'] },
   server: { host: '127.0.0.1', port: 5173, proxy },
   preview: { host: '127.0.0.1', port: 4173, proxy },
   test: {

@@ -2,6 +2,7 @@ package com.liveauctions.api.user.adapter.in.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.liveauctions.api.shared.valkey.SharedCounters;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -31,7 +32,8 @@ class SignInLimitPerClientTest {
         }
     };
 
-    private final SignInLimitPerClient limit = new SignInLimitPerClient(clock, 3, Duration.ofMinutes(15));
+    private final SignInLimitPerClient limit = new SignInLimitPerClient(new SharedCounters("", clock), clock, 3,
+            Duration.ofMinutes(15));
 
     @Test
     void blocksAClientAtTheMaximumAndNotBefore() {

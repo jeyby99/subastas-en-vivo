@@ -2,10 +2,17 @@
 // They follow the rules agreed for apps/api (ADR-0002 in docs/architecture):
 // one bid at a time per auction, minimum raise, server time decides closing, idempotent retries.
 
-import type { ApiError, Auction, AuctionEvent, Bid, NewAuction, User } from '../types';
+import type { NewCardAnswer } from '../client';
+import type { ApiError, Auction, AuctionEvent, Bid, NewAuction, PendingPayment, User } from '../types';
 
 export interface StoredUser extends User {
   passwordHash: string;
+}
+
+/** The time to pay after a declined charge (GPW-85), and the charge in progress. The public auction has neither. */
+export interface PaymentWindow {
+  deadline: string;
+  charge?: { approved: boolean; answersAt: number };
 }
 
 export interface State {
@@ -13,6 +20,10 @@ export interface State {
   auctions: Auction[];
   bids: Bid[];
   sequence: number;
+  /** By auction id. Absent in the data that a browser saved before GPW-206. */
+  payments?: Record<string, PaymentWindow>;
+  /** Idempotency-Key of each publication with the data it carried (GPW-229); missing in older saved states. */
+  publications?: { sellerId: string; key: string; auctionId: string; request: string }[];
 }
 
 export interface Result<T> {
@@ -75,7 +86,13 @@ export function placeBid(
   const previous = state.bids.find(
     (bid) => bid.auctionId === auctionId && bid.bidderId === bidder.id && bid.idempotencyKey === idempotencyKey,
   );
-  if (previous) return { value: previous, events: [], replayed: true };
+  if (previous) {
+    if (previous.amount !== amount) fail('IDEMPOTENCY_KEY_REUSED', 'Esta clave de idempotencia ya se usó con otro monto.');
+    return { value: previous, events: [], replayed: true };
+  }
+
+  const [owed] = pendingPayments(state, bidder.id);
+  if (owed) fail('PAYMENT_PENDING', 'Tienes un pago pendiente.', { auctionId: owed.auctionId });
 
   const auction = findAuction(state, auctionId);
   if (!isOpen(auction, now)) fail('AUCTION_CLOSED', 'La subasta ya cerró.');
@@ -144,12 +161,78 @@ export function closeDueAuctions(state: State, now: number): Result<string[]> {
   return { value: closed, events };
 }
 
-/** Prototype only: plays the Stripe webhook of GPW-133 telling that the winner's payment succeeded. */
-export function simulatePayment(state: State, auctionId: string): Result<Auction> {
+function awaitingPayment(state: State, auctionId: string): Auction {
   const auction = findAuction(state, auctionId);
   if (auction.status !== 'CLOSED' || !auction.winner || auction.outcome !== 'PENDING') {
     fail('VALIDATION_ERROR', 'Solo se puede pagar una subasta cerrada con ganador y pago pendiente.');
   }
+  return auction;
+}
+
+export const PAYMENT_WINDOW_MS = 24 * 60 * 60_000;
+const CHARGE_MS = 1_500;
+
+/** What GET /api/auth/me tells the winner (GPW-85): every purchase with a declined charge, the nearest deadline first. */
+export function pendingPayments(state: State, userId: string): PendingPayment[] {
+  return Object.entries(state.payments ?? {})
+    .map(([auctionId, { deadline }]) => ({ auction: findAuction(state, auctionId), deadline }))
+    .filter(({ auction }) => auction.winner?.id === userId)
+    .map(({ auction, deadline }) => ({
+      auctionId: auction.id,
+      title: auction.title,
+      amount: auction.finalPrice ?? auction.currentPrice,
+      deadline,
+      paymentStatus: auction.paymentStatus === 'FAILED' ? ('FAILED' as const) : ('PENDING' as const),
+    }))
+    .sort((a, b) => Date.parse(a.deadline) - Date.parse(b.deadline));
+}
+
+/** The charge was declined. Only the first time starts the 24 hours. */
+export function declinePayment(state: State, auctionId: string, now: number): Result<Auction> {
+  const auction = awaitingPayment(state, auctionId);
+  const payments = (state.payments ??= {});
+  payments[auctionId] = { deadline: payments[auctionId]?.deadline ?? new Date(now + PAYMENT_WINDOW_MS).toISOString() };
+  auction.paymentStatus = 'FAILED';
+  auction.version += 1;
+  return { value: auction, events: [statusEvent(auction)] };
+}
+
+/** A new card charges every declined purchase that still has time. The answers arrive with `settlePayments`. */
+export function chargeNewCard(state: State, userId: string, answer: NewCardAnswer, now: number): Result<string[]> {
+  const due = pendingPayments(state, userId).filter((owed) => owed.paymentStatus === 'FAILED' && Date.parse(owed.deadline) > now);
+  const events = due.map(({ auctionId }, index) => {
+    const auction = findAuction(state, auctionId);
+    const approved = answer === 'paid' || (answer === 'first-paid' && index === 0);
+    state.payments![auctionId]!.charge = { approved, answersAt: now + CHARGE_MS };
+    auction.paymentStatus = 'PENDING';
+    auction.version += 1;
+    return statusEvent(auction);
+  });
+  return { value: due.map((owed) => owed.auctionId), events };
+}
+
+/** Ends the charges in progress, and closes without a sale what nobody paid in time. */
+export function settlePayments(state: State, now: number): Result<string[]> {
+  const events: AuctionEvent[] = [];
+  for (const [auctionId, { charge }] of Object.entries(state.payments ?? {})) {
+    if (!charge || charge.answersAt > now) continue;
+    events.push(...(charge.approved ? simulatePayment(state, auctionId) : declinePayment(state, auctionId, now)).events);
+  }
+  for (const [auctionId, { charge, deadline }] of Object.entries(state.payments ?? {})) {
+    if (charge || Date.parse(deadline) > now) continue;
+    const auction = findAuction(state, auctionId);
+    auction.outcome = 'CLOSED_WITHOUT_SALE';
+    auction.version += 1;
+    delete state.payments![auctionId];
+    events.push(statusEvent(auction));
+  }
+  return { value: events.map((event) => event.auctionId), events };
+}
+
+/** Prototype only: plays the Stripe webhook of GPW-133 telling that the winner's payment succeeded. */
+export function simulatePayment(state: State, auctionId: string): Result<Auction> {
+  const auction = awaitingPayment(state, auctionId);
+  delete state.payments?.[auctionId];
   auction.outcome = 'SOLD';
   auction.paymentStatus = 'SUCCEEDED';
   auction.version += 1;
@@ -170,7 +253,22 @@ function statusEvent(auction: Auction): AuctionEvent {
   };
 }
 
-export function createAuction(state: State, seller: User, input: NewAuction, now: number): Result<Auction> {
+export function createAuction(
+  state: State,
+  seller: User,
+  input: NewAuction,
+  now: number,
+  idempotencyKey?: string,
+): Result<Auction> {
+  // As the API: the key is checked first, so a retry after the closing time still gets the first auction.
+  const request = JSON.stringify(input);
+  const first = idempotencyKey
+    ? state.publications?.find((item) => item.sellerId === seller.id && item.key === idempotencyKey)
+    : undefined;
+  if (first) {
+    if (first.request !== request) fail('IDEMPOTENCY_KEY_REUSED', 'Esta clave de idempotencia ya se usó con otros datos.');
+    return { value: findAuction(state, first.auctionId), events: [], replayed: true };
+  }
   const title = input.title.trim();
   if (title.length < 3) fail('VALIDATION_ERROR', 'El título debe tener al menos 3 caracteres.');
   if (!Number.isFinite(input.startingPrice) || input.startingPrice < 1) {
@@ -203,6 +301,9 @@ export function createAuction(state: State, seller: User, input: NewAuction, now
     createdAt: new Date(now).toISOString(),
   };
   state.auctions.push(auction);
+  if (idempotencyKey) {
+    (state.publications ??= []).push({ sellerId: seller.id, key: idempotencyKey, auctionId: auction.id, request });
+  }
   return { value: auction, events: [{ type: 'created', auctionId: auction.id, version: auction.version }] };
 }
 

@@ -92,6 +92,7 @@ Changes to an auction and its bids go through the aggregate, inside one transact
 
 | Task | Spec | Owner | Status |
 |---|---|---|---|
+| GPW-66 | [Card form: register and verify the buyer's card in the web app](GPW-66-card-form.md) | Jhon Avila | Approved |
 | GPW-95 | [Implement register, sign-in (BCrypt + JWT) and request validation in apps/api](GPW-95-auth-jwt.md) | Jhon Avila | Draft |
 | GPW-96 | [Implement the auctions API and Flyway schema: list, detail and publish](GPW-96-auctions-api.md) | Jhon Avila | Approved |
 | GPW-97 | [Implement bid placement with row lock, eligibility rules and idempotency](GPW-97-bids.md) | Jhon Avila | Approved |
@@ -120,24 +121,34 @@ Changes to an auction and its bids go through the aggregate, inside one transact
 
 | Task | Spec | Owner | Status |
 |---|---|---|---|
+| GPW-69 | [Informational pages about the platform](GPW-69-info-pages.md) | Joel Paredes | Approved for part (a) |
 | GPW-120 | [Implement and test the Sprint 2 security controls in apps/api](GPW-120-api-security-controls.md) | Jhon Avila | Approved |
 | GPW-130, GPW-131 | [Close auctions automatically and determine the winner](GPW-130-auto-close.md) | Julián Guevara | Approved |
 | GPW-132 | [Expose Swagger UI with JWT authorization, protected in QA and disabled in PROD](GPW-132-swagger-auth.md) | Julián Guevara | Approved |
 | GPW-133 | [Charge the winner in Stripe test mode and confirm the payment with a signed webhook](GPW-133-stripe-webhook.md) | Julián Guevara | Approved |
 | GPW-134 | [Show the closed status, final price and winner on every screen](GPW-134-closed-status-ui.md) | Joel Paredes | Approved |
+| GPW-91 | [Alerts for unusual activity](GPW-91-unusual-activity-alerts.md) | Joel Paredes | Approved |
 | GPW-135 | [Manage client state with Zustand and server state with TanStack Query refreshed by STOMP events](GPW-135-zustand-state.md) | Joel Paredes | Approved |
 | GPW-136 | [Test the front-end and back-end integration with a Postman collection and run it with Newman in CI](GPW-136-postman-collection.md) | Steven Morales | Approved |
 | GPW-138 | [Host the web app and the Astro landing on Amazon S3 with CloudFront](GPW-138-s3-cloudfront.md) | Jhon Avila | Approved |
 | GPW-139 | [Deploy the API to AWS Elastic Beanstalk (PaaS) from CI](GPW-139-beanstalk-api.md) | Jhon Avila | Approved |
 | GPW-142 | [Add Sentry error monitoring to the web app and the API with an e-mail alert](GPW-142-sentry.md) | Joel Paredes | Approved |
+| GPW-152 | [Suggest the title and the description of an item from its photo](GPW-152-ai-suggestion.md) | Steven Morales | Approved |
 | GPW-143 | [Add a persistent dark mode and check WCAG 2.2 AA accessibility on the main screens](GPW-143-dark-mode-a11y.md) | Joel Paredes | Approved |
+| GPW-149 | [The story of each auction in MongoDB](GPW-149-mongodb-audit.md) | Julián Guevara | Approved |
+| GPW-160 | [Tailwind with the design tokens, and the Formik, Chakra UI and MUI modules](GPW-160-ui-libraries.md) | Jhon Avila | Draft |
 | GPW-168 | [Stop the PROD deployment when the SonarCloud quality gate fails](GPW-168-security-gate.md) | Joel Paredes | Draft |
+| GPW-157 | [The API tells a notification service about each closed auction, over gRPC](GPW-157-grpc-notifications.md) | Steven Morales | Approved |
 | GPW-162 | [Notify the instructor on WhatsApp when a pull request to main is opened](GPW-162-whatsapp-main-pr.md) | Jhon Avila | Approved |
+| GPW-154 | [Send the result of an auction by e-mail with n8n](GPW-154-n8n-emails.md) | Julián Guevara | Approved |
 | GPW-170 | [Turn on Stripe charging, Sentry, Swagger UI and the real API for the Android and Windows apps in QA](GPW-170-qa-integrations.md) | Julián Guevara | Approved |
 | GPW-167 | [Turn on Swagger UI in PROD behind its own login](GPW-167-swagger-prod-login.md) | Joel Paredes | Approved |
 | GPW-196 | [Run QA and PROD in the team AWS account with a fixed IP each](GPW-196-qa-prod-fixed-ip.md) | Jhon Avila | Approved |
 | GPW-199 | [High availability in QA and PROD: API Gateway, load balancer, shared database and broker](GPW-199-high-availability.md) | Steven Morales | Approved |
 | GPW-197 | [Show the app version on screen in the web, Android and Windows apps](GPW-197-app-version.md) | Jhon Avila | Draft |
+| GPW-206 | [Screens of a declined payment](GPW-206-declined-payment-screens.md) | Jhon Avila | Approved |
 | GPW-221 | [Installers of the desktop app for Windows and macOS](GPW-221-desktop-installers.md) | Joel Paredes | Draft |
 | GPW-234 | [Mock server and mock data from the OpenAPI contract](GPW-234-mock-server.md) | Julián Guevara | Approved |
+| GPW-80, GPW-90 | [Keep a record of every bid and every payment operation](GPW-80-audit-record.md) | Steven Morales | Approved |
 | GPW-237 | [Register and verify the buyer's card with Stripe, in test mode](GPW-237-stripe-card.md) | Julián Guevara | Approved |
+| GPW-85 | [Recover a declined payment in 24 hours, block bids meanwhile, or close without a sale](GPW-85-declined-payment-recovery.md) | Steven Morales | Approved |

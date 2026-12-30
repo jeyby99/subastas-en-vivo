@@ -2,10 +2,10 @@ package com.liveauctions.api.auction.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.liveauctions.api.auction.application.port.in.AuctionFilter;
 import com.liveauctions.api.auction.application.port.out.AuctionEvents;
 import com.liveauctions.api.auction.application.port.out.AuctionRepository;
 import com.liveauctions.api.auction.application.port.out.BidRepository;
+import com.liveauctions.api.auction.application.port.out.ClosingNotices;
 import com.liveauctions.api.auction.application.port.out.Transactions;
 import com.liveauctions.api.auction.application.port.out.WinnerPayments;
 import com.liveauctions.api.auction.domain.Auction;
@@ -52,8 +52,20 @@ class ClosingServiceTest {
             throw new IllegalStateException("simulated payments failure");
         }
     };
+    private final List<Auction> noticed = new ArrayList<>();
+    private boolean noticedInsideTransaction;
+    private boolean firstNoticeFails;
+    private final ClosingNotices firstNotice = closed -> {
+        if (firstNoticeFails) {
+            throw new IllegalStateException("simulated notice failure");
+        }
+    };
+    private final ClosingNotices secondNotice = closed -> {
+        noticedInsideTransaction |= transactions.open;
+        noticed.add(closed);
+    };
     private final ClosingService service = new ClosingService(store, store, transactions, events,
-            Clock.fixed(NOW, ZoneOffset.UTC), payments);
+            Clock.fixed(NOW, ZoneOffset.UTC), payments, List.of(firstNotice, secondNotice));
 
     private Auction save(int bidCount, Instant closesAt) {
         Auction auction = new Auction(UUID.randomUUID(), new Seller(SELLER, "Ana", "Quito"),
@@ -180,6 +192,44 @@ class ClosingServiceTest {
         assertThat(events.closed).hasSize(1);
     }
 
+    @Test
+    void givesOneNoticeOfEachCloseAndOnlyAfterTheCommit() {
+        Auction withWinner = save(3, NOW.minusSeconds(2));
+        Auction withoutBids = save(0, NOW.minusSeconds(1));
+        save(3, NOW.plusSeconds(1));
+
+        service.closeDueAuctions();
+        service.closeDueAuctions();
+
+        assertThat(noticed).containsExactly(store.auctions.get(withWinner.id()),
+                store.auctions.get(withoutBids.id()));
+        assertThat(noticed).extracting(Auction::status).containsOnly(AuctionStatus.CLOSED);
+        assertThat(noticedInsideTransaction).isFalse();
+    }
+
+    @Test
+    void aFailingNoticeStopsNeitherTheOthersNorTheChargeNorTheNextClose() {
+        Auction first = save(3, NOW.minusSeconds(2));
+        Auction second = save(3, NOW.minusSeconds(1));
+        firstNoticeFails = true;
+
+        int closed = service.closeDueAuctions();
+
+        assertThat(closed).isEqualTo(2);
+        assertThat(charged).containsExactly(first.id(), second.id());
+        assertThat(noticed).extracting(Auction::id).containsExactly(first.id(), second.id());
+    }
+
+    @Test
+    void aFailingChargeDoesNotStopTheNotice() {
+        Auction auction = save(3, NOW.minusSeconds(1));
+        chargeFails = true;
+
+        service.closeDueAuctions();
+
+        assertThat(noticed).extracting(Auction::id).containsExactly(auction.id());
+    }
+
     /** Runs the work directly, counts transactions and remembers whether one is open. */
     private static final class CountingTransactions implements Transactions {
 
@@ -257,12 +307,12 @@ class ClosingServiceTest {
         }
 
         @Override
-        public List<Auction> search(AuctionFilter filter) {
+        public Auction create(UUID sellerId, NewAuction newAuction, String idempotencyKey, String fingerprint) {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public Auction create(UUID sellerId, NewAuction newAuction) {
+        public Optional<KeyedAuction> lockSellerAndFindByKey(UUID sellerId, String idempotencyKey) {
             throw new UnsupportedOperationException();
         }
 
@@ -273,11 +323,6 @@ class ClosingServiceTest {
 
         @Override
         public Bid accept(Auction auction, UUID bidderId, NewBid newBid, Instant now) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public List<Bid> history(UUID auctionId) {
             throw new UnsupportedOperationException();
         }
     }

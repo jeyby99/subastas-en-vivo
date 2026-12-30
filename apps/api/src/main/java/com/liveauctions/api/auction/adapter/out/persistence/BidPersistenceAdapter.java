@@ -6,7 +6,6 @@ import com.liveauctions.api.auction.domain.Bid;
 import com.liveauctions.api.auction.domain.BidStatus;
 import com.liveauctions.api.auction.domain.NewBid;
 import java.time.Instant;
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
@@ -68,11 +67,5 @@ class BidPersistenceAdapter implements BidRepository {
         bids.flush();
         // The row locked by lockAuction is already managed; JPA writes the changes at commit.
         auctions.getReferenceById(auction.id()).close(winningBidId, auction.outcomeWhenClosed());
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public List<Bid> history(UUID auctionId) {
-        return bids.history(auctionId).stream().map(BidEntity::toDomain).toList();
     }
 }
