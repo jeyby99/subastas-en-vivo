@@ -269,6 +269,8 @@ run the last command again: it adds HTTPS to the load balancer.
 - **Live events (GPW-150):** each instance sends its events to the others through Valkey, at `APP_VALKEY_URL`.
   If Valkey stops, bids still work and each buyer sees only the ones of their own instance, until they reload
   or Valkey is back.
+- **Limits (GPW-150):** the request limit and the two sign-in limits count once for all the instances, also in
+  Valkey. If it stops, each instance counts on its own and the log has one warning every 5 seconds at most.
 - **Its own role:** `live-auctions-qa-server` or `live-auctions-prod-server`, also as instance profile. Its
   servers can add backups only in the folder of their environment, and cannot replace the versions that
   Beanstalk deploys. The current environments still share `aws-elasticbeanstalk-ec2-role`, which can write in
