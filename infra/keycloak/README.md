@@ -50,6 +50,32 @@ APP_STAFF_ISSUER=http://localhost:8180/realms/live-auctions
 
 Send the token to `GET http://localhost:8081/api/admin/auctions`. Without that line the staff routes answer `404`, as in QA and PROD.
 
+## Run the folder of Postman
+
+The folder **7. Staff sign-in (local only)** of `docs/api/postman/live-auctions.postman_collection.json` does the sign-in without the browser and checks the staff route:
+
+| Who calls `GET /api/admin/auctions` | Answer |
+|---|---|
+| `staff`, with the role `ADMIN` | `200` |
+| Nobody: without a token | `401` |
+
+1. Write the password and `APP_STAFF_ISSUER` in the `.env` file, as above, and start the whole stack: `docker compose --profile staff up --build`.
+2. In Postman, import the collection and `local.postman_environment.json`, and choose **Live Auctions local**.
+3. In that environment, write the value of `KEYCLOAK_STAFF_PASSWORD` in the **Current value** of `keycloakStaffPassword`. Leave the initial value empty: the current one stays on your computer. With another `KEYCLOAK_PORT`, change `keycloakUrl` too.
+4. Run only the folder 7, in order. Every test must be green.
+
+With Newman, from the root of the repository. The first line reads the passwords from your `.env` file:
+
+```bash
+set -a; . ./.env; set +a
+npx newman run docs/api/postman/live-auctions.postman_collection.json \
+  --environment docs/api/postman/local.postman_environment.json \
+  --folder "7. Staff sign-in (local only)" \
+  --env-var "keycloakStaffPassword=$KEYCLOAK_STAFF_PASSWORD"
+```
+
+Without the password, or with an address that is not `localhost`, the folder sends nothing and says so in the console. Do not share a report or an export made after a run: it can have tokens.
+
 ## What the realm has
 
 - The role `ADMIN` and the account `staff`. Nobody can register.
