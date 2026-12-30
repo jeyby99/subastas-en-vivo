@@ -15,6 +15,7 @@ import com.liveauctions.api.auction.domain.BidRejectedException;
 import com.liveauctions.api.auction.domain.IdempotencyKeyReusedException;
 import com.liveauctions.api.auction.domain.NewBid;
 import com.liveauctions.api.auction.domain.PaymentPendingException;
+import com.liveauctions.api.auction.domain.RejectedBid;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
@@ -66,15 +67,19 @@ public class BiddingService implements PlaceBidUseCase {
 
     /** A record that fails never changes the answer of the bidder. */
     private void record(UUID auctionId, UUID bidderId, NewBid newBid, BidRejectedException rejection) {
+        RejectedBid bid = new RejectedBid(UUID.randomUUID(), auctionId, bidderId, newBid.amount(), rejection.reason(),
+                clock.instant());
         try {
             transactions.inTransaction(() -> {
-                rejected.save(auctionId, bidderId, newBid.amount(), rejection.reason(), clock.instant());
+                rejected.save(bid);
                 return null;
             });
         } catch (RuntimeException e) {
             LOG.log(System.Logger.Level.ERROR, "The record of a rejected bid was not saved: auction " + auctionId
                     + ", user " + bidderId + ", " + rejection.reason(), e);
+            return;
         }
+        events.bidRejected(bid);
     }
 
     private BidPlacement placeLocked(UUID auctionId, UUID bidderId, NewBid newBid) {
