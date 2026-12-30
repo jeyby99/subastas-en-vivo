@@ -2,7 +2,7 @@
 
 PostgreSQL model aligned with the business flows of GPW-29 and with ADR-0002. It covers the bid, closing and payment-recovery flows; card data stays at the payment provider.
 
-> **Target model of Sprint 1.** The tables that run today are in [as-built, section 7](../architecture/as-built.md#7-data-model-as-built): `payment_cards` and `withdrawals` are not built yet, and the card is a flag on `users`.
+> **Target model of Sprint 1.** The tables that run today are in [as-built, section 7](../architecture/as-built.md#7-data-model-as-built): `payment_cards` became `payment_customers` and `card_registrations`, and `withdrawals` is not built.
 
 ![diagram](./gpw-33-relational-model-rendered-1.svg)
 
