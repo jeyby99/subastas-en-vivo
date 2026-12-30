@@ -15,16 +15,19 @@ COPY apps/web apps/web
 # Vite mode: "qa" for the test branch, "production" for main.
 ARG BUILD_MODE=production
 # Data source (GPW-100): "mock" (in-browser sample data) or "http" (the API behind Nginx at /api and
-# /ws). CI sets it from the VITE_API_MODE_QA / _PROD variables. The browser always calls its own
-# origin, so the image takes no API address.
+# /ws). CI sets it from the VITE_API_MODE_QA / _PROD variables.
 ARG VITE_API_MODE=mock
+# API Gateway of the environment (GPW-205). Empty = the browser calls /api on its own origin. /ws always
+# stays there. VITE_WS_BASE_URL is only for the apps; it is here so that every build takes the same names.
+ARG VITE_WEB_API_BASE_URL=
+ARG VITE_WS_BASE_URL=
 # Error monitoring (GPW-142): the DSN of the Sentry project and the commit. Empty = off. CI passes them
 # only to deployment builds (scripts/api-build-config.sh).
 ARG VITE_SENTRY_DSN=
 ARG VITE_RELEASE=
 # Release version shown in the footer (GPW-197). Empty = "Versión de desarrollo".
 ARG VITE_APP_VERSION=
-RUN VITE_API_MODE="$VITE_API_MODE" VITE_SENTRY_DSN="$VITE_SENTRY_DSN" VITE_RELEASE="$VITE_RELEASE" VITE_APP_VERSION="$VITE_APP_VERSION" npm run build -w live-auctions-web -- --mode "$BUILD_MODE"
+RUN VITE_API_MODE="$VITE_API_MODE" VITE_WEB_API_BASE_URL="$VITE_WEB_API_BASE_URL" VITE_WS_BASE_URL="$VITE_WS_BASE_URL" VITE_SENTRY_DSN="$VITE_SENTRY_DSN" VITE_RELEASE="$VITE_RELEASE" VITE_APP_VERSION="$VITE_APP_VERSION" npm run build -w live-auctions-web -- --mode "$BUILD_MODE"
 
 # Stage 2: serve the files with nginx running as a non-root user on port 8080.
 # The official unprivileged Nginx image is published on GitHub Container Registry; the

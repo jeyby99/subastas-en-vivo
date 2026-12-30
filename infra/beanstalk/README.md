@@ -269,6 +269,8 @@ run the last command again: it adds HTTPS to the load balancer.
 - **Live events (GPW-150):** each instance sends its events to the others through Valkey, at `APP_VALKEY_URL`.
   If Valkey stops, bids still work and each buyer sees only the ones of their own instance, until they reload
   or Valkey is back.
+- **Limits (GPW-150):** the request limit and the two sign-in limits count once for all the instances, also in
+  Valkey. If it stops, each instance counts on its own and the log has one warning every 5 seconds at most.
 - **Its own role:** `live-auctions-qa-server` or `live-auctions-prod-server`, also as instance profile. Its
   servers can add backups only in the folder of their environment, and cannot replace the versions that
   Beanstalk deploys. The current environments still share `aws-elasticbeanstalk-ec2-role`, which can write in
@@ -296,6 +298,9 @@ bash restore-backup.sh qa    # the next day, and at least once per sprint
 
 `restore-backup.sh` restores the newest copy into a temporary database, prints the rows of each table
 and the time it took, and fails if the copy is older than 25 hours. QA and PROD do not change.
+
+To put a copy in a server, for example after losing one, follow the [recovery guide](../../docs/release/recovery-guide.md): it uses
+[`restore-server.sh`](restore-server.sh).
 
 - **The copies have personal data** (e-mails and password hashes): only the account owner reads them.
   The servers can add copies, not read or delete them. The bucket keeps the old version of an expired

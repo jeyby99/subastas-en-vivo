@@ -37,6 +37,7 @@ flowchart LR
         TX([Transactions]) --> ST[SpringTransactions]
         AE([AuctionEvents]) --> SAE[StompAuctionEvents]
         WP([WinnerPayments]) --> CWO[ChargeWinnerOnClose, payment module]
+        CN([ClosingNotices]) --> GCN[GrpcClosingNotices]
     end
     AC --> LA & GA & PA
     BC --> PB & BH
@@ -53,6 +54,7 @@ flowchart LR
     N8N --> WF[/n8n workflow, only local/]
     AQA & APA & BPA & JRB --> DB[(PostgreSQL, primary)]
     SAE --> WS[/STOMP clients/]
+    GCN --> NS[/Notification service, gRPC/]
 ```
 
 ## Payment

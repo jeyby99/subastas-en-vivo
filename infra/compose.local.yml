@@ -30,6 +30,11 @@ services:
       file: ../compose.yaml
       service: api
 
+  notifications:
+    extends:
+      file: ../compose.yaml
+      service: notifications
+
 volumes:
   db-data:
   db-replica-data:
