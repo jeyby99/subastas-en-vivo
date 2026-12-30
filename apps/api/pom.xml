@@ -57,6 +57,11 @@
 			<groupId>io.lettuce</groupId>
 			<artifactId>lettuce-core</artifactId>
 		</dependency>
+		<!-- MongoDB for the audit trail (GPW-149). Also without its starter, for the same reason. -->
+		<dependency>
+			<groupId>org.mongodb</groupId>
+			<artifactId>mongodb-driver-sync</artifactId>
+		</dependency>
 		<!-- Swagger UI and the generated OpenAPI document under /api/docs (GPW-132). -->
 		<dependency>
 			<groupId>org.springdoc</groupId>

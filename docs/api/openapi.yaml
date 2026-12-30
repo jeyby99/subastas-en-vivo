@@ -85,8 +85,9 @@ info:
     with Stripe's shared test card.
 
     **Commands and queries (GPW-227, ADR-0007).** The three auction queries (`GET /api/auctions`,
-    `GET /api/auctions/{id}` and its bids) can read a replica of the database; `X-Read-Source` says which one
-    answered. Every other operation uses the primary, so a command always answers with the state it wrote.
+    `GET /api/auctions/{id}` and its bids) can come from a cache or from a replica of the database;
+    `X-Read-Source` says which one answered. Every other operation uses the primary, so a command always
+    answers with the state it wrote.
 
     **Declined payments (GPW-85, GPW-86, GPW-89).** After a decline the winner has 24 hours to register another
     card, and the API charges it by itself. Meanwhile the purchase is in `pendingPayments` of the user, and
@@ -617,6 +618,53 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /api/admin/auctions/{id}/audit:
+    get:
+      tags: [Staff]
+      operationId: getAuditTrail
+      summary: Read the story of one auction
+      description: |
+        Only for the staff, as in `listAuctionsForStaff`. It answers the audit trail of the auction (GPW-149):
+        its publication, bids, close, payments and end of the sale, in order. The trail is a copy in MongoDB,
+        and PostgreSQL has the record that counts. Without MongoDB, as in QA and PROD, it answers `404`.
+      security:
+        - staffAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AuctionId'
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: The audit trail.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditTrail'
+              example:
+                auctionId: b0000000-0000-4000-8000-000000000001
+                complete: true
+                events:
+                  - type: AUCTION_PUBLISHED
+                    at: '2026-12-27T14:00:00Z'
+                    version: 1
+                    detail:
+                      sellerId: a0000000-0000-4000-8000-000000000001
+                      startingPrice: '120.00'
+                      closesAt: '2026-12-27T15:00:00Z'
+                  - type: BID_ACCEPTED
+                    at: '2026-12-27T14:30:00.123Z'
+                    version: 2
+                    detail:
+                      bidId: 51ffc060-0000-4000-8000-000000000001
+                      userId: a0000000-0000-4000-8000-000000000002
+                      amount: '125.00'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
 components:
   securitySchemes:
     staffAuth:
@@ -704,11 +752,13 @@ components:
         maximum: 60
     ReadSource:
       description: >-
-        Which database answered the query (GPW-227): the read replica, or the primary when there is no replica,
-        it does not answer, or it does not have the auction yet. An answer of the replica can be a moment old.
+        Who answered the query (GPW-227, GPW-148): the cache, which keeps an answer for 30 seconds at most, is
+        cleared by each new auction, bid, close and payment, and never has a search with text; the read replica;
+        or the primary, when there is no replica, it does not answer or does not have the auction yet, just after
+        a change, and when the cache does not answer. An answer of the replica can be a moment old.
       schema:
         type: string
-        enum: [replica, primary]
+        enum: [cache, replica, primary]
 
   schemas:
     Role:
@@ -1050,6 +1100,44 @@ components:
           allOf:
             - $ref: '#/components/schemas/PaymentStatus'
           nullable: true
+
+    AuditTrail:
+      type: object
+      description: The story of an auction, for the staff.
+      required: [auctionId, complete, events]
+      properties:
+        auctionId:
+          type: string
+        complete:
+          type: boolean
+          description: >-
+            `false` when MongoDB did not get an event that PostgreSQL knows, for example because it was stopped.
+            It says nothing about the rejected bids.
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditEvent'
+
+    AuditEvent:
+      type: object
+      required: [type, at, version, detail]
+      properties:
+        type:
+          type: string
+          enum: [AUCTION_PUBLISHED, BID_ACCEPTED, BID_REJECTED, AUCTION_CLOSED, PAYMENT_CHANGED, SALE_DECIDED]
+        at:
+          type: string
+          format: date-time
+        version:
+          type: integer
+          format: int64
+          nullable: true
+          description: The version of the auction at that moment. `null` in `BID_REJECTED`, which does not change the auction.
+        detail:
+          type: object
+          description: Depends on the type. It has the ids of the people, never their names or e-mails.
+          additionalProperties:
+            type: string
 
     NewBid:
       type: object

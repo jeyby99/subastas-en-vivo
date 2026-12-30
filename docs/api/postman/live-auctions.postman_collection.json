@@ -1829,6 +1829,72 @@
           ]
         },
         {
+          "id": "57c72ba0-bdd1-5309-9346-817c09386530",
+          "name": "Audit trail of an auction",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{staffToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/auctions/{{auctionId}}/audit",
+            "description": "**Read the story of one auction** (`getAuditTrail`)\n\n- **Access:** staff only, a Keycloak token with `ADMIN`\n- **Receives:** the id of the auction in the path\n- **Returns:** `200` `AuditTrail`: `complete` and the events in order\n- **Errors:** `401` UNAUTHORIZED, `403` FORBIDDEN, `404` NOT_FOUND\n\nIt needs Keycloak and MongoDB. Without one of them, as in CI, QA and PROD, the right answer is `404`. The token goes in `staffToken`, as in the request before this one."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.collectionVariables.get('staffToken')) {",
+                  "    pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "    pm.test('The story starts with the publication', () => pm.expect(pm.response.json().events[0].type).to.eql('AUCTION_PUBLISHED'));",
+                  "} else {",
+                  "    pm.test('It is closed: 404 without Keycloak, 401 with it', () => pm.expect(pm.response.code).to.be.oneOf([401, 404]));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "id": "97e08979-399e-59e4-8c3c-a181d50bc678",
+              "name": "200 OK (example values)",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{staffToken}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/admin/auctions/{{auctionId}}/audit"
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"auctionId\": \"b0000000-0000-4000-8000-000000000001\",\n  \"complete\": true,\n  \"events\": [\n    {\n      \"type\": \"AUCTION_PUBLISHED\",\n      \"at\": \"2026-12-27T14:00:00Z\",\n      \"version\": 1,\n      \"detail\": {\n        \"sellerId\": \"a0000000-0000-4000-8000-000000000001\",\n        \"startingPrice\": \"120.00\",\n        \"closesAt\": \"2026-12-27T15:00:00Z\"\n      }\n    }\n  ]\n}"
+            }
+          ]
+        },
+        {
           "id": "bb26c2a5-b24b-5c1d-a7e3-d20e9bdebf04",
           "name": "Health check",
           "request": {
