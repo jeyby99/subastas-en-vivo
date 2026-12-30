@@ -2,6 +2,7 @@ package com.liveauctions.api.payment.application;
 
 import com.liveauctions.api.auction.application.port.out.Transactions;
 import com.liveauctions.api.payment.application.port.out.AuctionSettlement;
+import com.liveauctions.api.payment.application.port.out.PaymentAlerts;
 import com.liveauctions.api.payment.application.port.out.PaymentAttempts;
 import com.liveauctions.api.payment.application.port.out.PaymentNotifications;
 import com.liveauctions.api.payment.application.port.out.PaymentProvider;
@@ -10,6 +11,7 @@ import com.liveauctions.api.payment.application.port.out.ProviderEvents;
 import com.liveauctions.api.payment.domain.PaymentAttempt;
 import com.liveauctions.api.payment.domain.PaymentRequest;
 import com.liveauctions.api.payment.domain.PaymentStatus;
+import com.liveauctions.api.payment.domain.SavedCard;
 import com.liveauctions.api.payment.domain.WinningBid;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -49,14 +51,14 @@ final class InMemoryPayments implements PaymentAttempts, ProviderEvents, Auction
     }
 
     @Override
-    public PaymentAttempt saveFirstAttempt(WinningBid winningBid, String currency, Instant now) {
+    public PaymentAttempt saveFirstAttempt(WinningBid winningBid, String currency, SavedCard card, Instant now) {
         requireTransaction();
         return attempts.values().stream()
                 .filter(a -> a.bidId().equals(winningBid.bidId()) && a.attemptNumber() == 1)
                 .findFirst()
                 .orElseGet(() -> {
                     PaymentAttempt attempt = new PaymentAttempt(UUID.randomUUID(), winningBid.auctionId(),
-                            winningBid.bidId(), 1, PaymentStatus.PENDING, winningBid.amount(), currency, null, now);
+                            winningBid.bidId(), 1, PaymentStatus.PENDING, winningBid.amount(), currency, card, null, now);
                     attempts.put(attempt.id(), attempt);
                     return attempt;
                 });
@@ -154,12 +156,12 @@ final class InMemoryPayments implements PaymentAttempts, ProviderEvents, Auction
     void makeOlder(UUID attemptId, Instant createdAt) {
         PaymentAttempt a = attempts.get(attemptId);
         attempts.put(a.id(), new PaymentAttempt(a.id(), a.auctionId(), a.bidId(), a.attemptNumber(), a.status(),
-                a.amount(), a.currency(), a.providerReference(), createdAt));
+                a.amount(), a.currency(), a.card(), a.providerReference(), createdAt));
     }
 
     private static PaymentAttempt with(PaymentAttempt a, PaymentStatus status, String providerReference) {
         return new PaymentAttempt(a.id(), a.auctionId(), a.bidId(), a.attemptNumber(), status, a.amount(),
-                a.currency(), providerReference, a.createdAt());
+                a.currency(), a.card(), providerReference, a.createdAt());
     }
 
     private void requireTransaction() {
@@ -225,6 +227,24 @@ final class InMemoryPayments implements PaymentAttempts, ProviderEvents, Auction
             }
             // Same key, same payment: like Stripe, a retry returns the same PaymentIntent id.
             return "pi_sim_" + request.idempotencyKey();
+        }
+    }
+
+    /** Records the attempts and reasons told to the team, and whether a transaction was still open. */
+    static final class RecordingAlerts implements PaymentAlerts {
+
+        final Map<UUID, List<String>> reasons = new HashMap<>();
+        boolean insideTransaction;
+        private final InMemoryPayments store;
+
+        RecordingAlerts(InMemoryPayments store) {
+            this.store = store;
+        }
+
+        @Override
+        public void chargeFailed(PaymentAttempt attempt, String reason) {
+            reasons.computeIfAbsent(attempt.id(), id -> new ArrayList<>()).add(reason);
+            insideTransaction |= store.transactions.open;
         }
     }
 

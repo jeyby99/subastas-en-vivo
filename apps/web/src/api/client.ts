@@ -1,4 +1,4 @@
-import type { Auction, AuctionEvent, Bid, NewAuction, Registration, Session, User } from './types';
+import type { Auction, AuctionEvent, Bid, CardRegistration, NewAuction, Registration, Session, User } from './types';
 
 /**
  * Everything the UI needs from the backend. The UI depends only on this interface:
@@ -8,6 +8,8 @@ export interface AuctionApi {
   register(input: Registration): Promise<Session>;
   login(email: string, password: string): Promise<Session>;
   me(token: string): Promise<User>;
+  /** Starts saving a card. Its number goes from Stripe's fields to Stripe, never through this interface (GPW-66). */
+  startCardRegistration(token: string): Promise<CardRegistration>;
 
   listAuctions(): Promise<Auction[]>;
   getAuction(id: string): Promise<Auction>;

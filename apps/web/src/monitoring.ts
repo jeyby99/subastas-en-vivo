@@ -22,6 +22,8 @@ export interface MonitoringEnv {
 
 const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
 const TOKEN = /eyJ[\w-]+\.[\w-]+\.[\w-]+/g;
+/** The secret of a card registration or a payment (GPW-66). The id before it is not a secret. */
+const STRIPE_SECRET = /\b((?:seti|pi)_[A-Za-z0-9]+)_secret_[\w-]+/g;
 
 function buildEnv(): MonitoringEnv {
   return {
@@ -62,7 +64,7 @@ export function monitoringRootOptions(enabled: boolean): Pick<RootOptions, 'onUn
 }
 
 function scrubText(text: string): string {
-  return text.replace(EMAIL, '[email]').replace(TOKEN, '[token]');
+  return text.replace(EMAIL, '[email]').replace(TOKEN, '[token]').replace(STRIPE_SECRET, '$1_[secret]');
 }
 
 function scrubValue(value: unknown): unknown {

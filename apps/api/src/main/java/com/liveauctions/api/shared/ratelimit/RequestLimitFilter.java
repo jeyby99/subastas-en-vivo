@@ -10,16 +10,16 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.Map;
-import java.util.Set;
-import java.util.regex.Pattern;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -28,15 +28,26 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * 100 reads a minute per host, each in a fixed minute. A rejected request gets 429 TOO_MANY_REQUESTS
  * with Retry-After and never reaches a use case. It runs after Spring Security (a servlet filter with
  * the lowest order), so the user of a bid is known and the CORS headers are already set.
+ *
+ * <p>It writes no log line: the host is an IP, which the application log never has (GPW-127). The
+ * {@code RATE_LIMITED} line of SecurityEventLog reads the rejected group from a request attribute.
  */
 @Component
 @ConditionalOnProperty(name = "app.rate-limit.enabled", havingValue = "true")
 class RequestLimitFilter extends OncePerRequestFilter {
 
-    private static final Logger log = LoggerFactory.getLogger(RequestLimitFilter.class);
-    private static final Pattern BIDS = Pattern.compile("/api/auctions/[^/]+/bids");
-    private static final Set<String> OTHER_WRITES =
-            Set.of("/api/auth/register", "/api/auth/login", "/api/auctions");
+    /** Read by SecurityEventLog, which is in another package. */
+    static final String GROUP_ATTRIBUTE = "rateLimitGroup";
+    /** The matchers decode the path like the controllers do: {@code /api/auth/%6Cogin} is also a sign-in. */
+    private static final RequestMatcher BIDS = matcher(HttpMethod.POST, "/api/auctions/{id}/bids");
+    private static final RequestMatcher WRITES = new OrRequestMatcher(BIDS,
+            matcher(HttpMethod.POST, "/api/auth/register"),
+            matcher(HttpMethod.POST, "/api/auth/login"),
+            matcher(HttpMethod.POST, "/api/auctions"),
+            matcher(HttpMethod.POST, "/api/payments/card-registrations")); // GPW-237
+    /** Spring also answers HEAD with the GET controllers. */
+    private static final RequestMatcher READS =
+            new OrRequestMatcher(matcher(HttpMethod.GET, "/api/**"), matcher(HttpMethod.HEAD, "/api/**"));
     private static final String MESSAGE = "Too many requests. Try again in a few seconds.";
 
     private final RequestCounter counter;
@@ -59,22 +70,20 @@ class RequestLimitFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        String path = request.getRequestURI();
         String host = ClientAddress.of(request);
         long second = clock.instant().getEpochSecond();
         long minute = second / 60;
         String user = userOf(SecurityContextHolder.getContext().getAuthentication());
 
         String rejected = null;
-        if ("POST".equals(request.getMethod()) && (OTHER_WRITES.contains(path) || BIDS.matcher(path).matches())) {
+        if (WRITES.matches(request)) {
             if (counter.increment("writes:" + host, minute) > writesPerHost) {
                 rejected = "writes";
-            } else if (BIDS.matcher(path).matches() && user != null
+            } else if (BIDS.matches(request) && user != null
                     && counter.increment("bids:" + user, minute) > bidsPerUser) {
                 rejected = "bids";
             }
-        } else if ("GET".equals(request.getMethod()) && path.startsWith("/api/")
-                && counter.increment("reads:" + host, minute) > readsPerHost) {
+        } else if (READS.matches(request) && counter.increment("reads:" + host, minute) > readsPerHost) {
             rejected = "reads";
         }
 
@@ -83,7 +92,7 @@ class RequestLimitFilter extends OncePerRequestFilter {
             return;
         }
         long retryAfter = 60 - second % 60;
-        log.warn("Request limit reached: group={} host={} user={} path={}", rejected, host, user, path);
+        request.setAttribute(GROUP_ATTRIBUTE, rejected);
         ApiError error = new ApiError("TOO_MANY_REQUESTS", MESSAGE, Map.of("retryAfterSeconds", retryAfter));
         response.setStatus(429);
         response.setHeader("Retry-After", String.valueOf(retryAfter));
@@ -91,6 +100,10 @@ class RequestLimitFilter extends OncePerRequestFilter {
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
         response.getWriter().write("{\"code\":\"" + error.code() + "\",\"message\":\"" + error.message()
                 + "\",\"params\":{\"retryAfterSeconds\":" + retryAfter + "}}");
+    }
+
+    private static RequestMatcher matcher(HttpMethod method, String path) {
+        return PathPatternRequestMatcher.withDefaults().matcher(method, path);
     }
 
     private static String userOf(Authentication authentication) {
