@@ -1,6 +1,6 @@
 # Ports and adapters of the API, as built
 
-Jira: GPW-228. The real input ports, services, output ports and adapters of `apps/api`, module by module, taken from the code of `dev` on 2026-12-22. The rules that keep this shape are in [ADR-0003](adr/0003-hexagonal-api.md) and are checked on every build by `HexagonalArchitectureTest`. When CQRS arrives (GPW-227, [ADR-0007](adr/0007-cqrs-read-side.md)), the auction module gets a query port, `AuctionQueries`, and this page changes with it.
+Jira: GPW-228. The real input ports, services, output ports and adapters of `apps/api`, module by module, taken from the code of `dev` on 2026-12-22 and updated by GPW-227. The rules that keep this shape are in [ADR-0003](adr/0003-hexagonal-api.md) and are checked on every build by `HexagonalArchitectureTest`. Since GPW-227 (ADR-0007) the auction module separates commands and queries: queries use only the port `AuctionQueries`, and commands never use it. With `APP_READ_DATASOURCE_URL` the queries read a replica of the database, and the primary when it does not answer. With `APP_VALKEY_URL` (GPW-148) a cache sits in front of them, and the events clear it before they go out. With `APP_MONGODB_URI` (GPW-149) the same events also go to the audit trail in MongoDB. `AuctionEventsInOrder` calls the three listeners in this order: cache, screens, audit trail. Without a variable, its adapter does not exist and the rest stays the same.
 
 How to read the diagrams: on the left, the inbound adapters (who calls); in the middle, the input ports (interfaces) and the service that implements them; on the right, the output ports and the adapter that implements each one. Arrows go in the direction of the call.
 
@@ -20,28 +20,54 @@ flowchart LR
         PB([PlaceBidUseCase])
         BH([BidHistoryUseCase])
         CA([CloseAuctionUseCase])
-        AS[AuctionService]
+        CU([CurrentAuctionUseCase])
+        GAT([GetAuditTrailUseCase])
+        ACS[AuctionCommandService]
+        AQS[AuctionQueryService]
         BS[BiddingService]
         CLS[ClosingService]
+        ATS[AuditTrailService]
     end
     subgraph OUT[Output ports and adapters]
+        AQ([AuctionQueries]) --> CAQ[CachedAuctionQueries]
+        CAQ --> RFQ[ReplicaFirstAuctionQueries]
+        CAQ -->|after a change| AQA
+        RFQ --> RAQ[ReplicaAuctionQueries]
+        RFQ --> AQA[AuctionQueryAdapter]
         AR([AuctionRepository]) --> APA[AuctionPersistenceAdapter]
         BR([BidRepository]) --> BPA[BidPersistenceAdapter]
+        RB([RejectedBids]) --> JRB[JdbcRejectedBids]
+        CN([ClosingNotices]) --> N8N[N8nClosingNotices]
         TX([Transactions]) --> ST[SpringTransactions]
-        AE([AuctionEvents]) --> SAE[StompAuctionEvents]
+        AE([AuctionEvents]) --> AEO[AuctionEventsInOrder]
+        AEO -->|first| CCE[CacheClearingAuctionEvents]
+        AEO -->|second| SAE[StompAuctionEvents]
+        AEO -->|third| AAE[AuditingAuctionEvents]
+        AAE --> AT([AuditTrail]) --> MAT[MongoAuditTrail]
+        PH([PaymentHistory]) --> JPH[JdbcPaymentHistory, payment module]
         WP([WinnerPayments]) --> CWO[ChargeWinnerOnClose, payment module]
+        CN([ClosingNotices]) --> GCN[GrpcClosingNotices]
     end
     AC --> LA & GA & PA
     BC --> PB & BH
     CS --> CA
-    LA & GA & PA -.-> AS
-    PB & BH -.-> BS
+    LA & GA & BH -.-> AQS
+    PA & CU -.-> ACS
+    PB -.-> BS
     CA -.-> CLS
-    AS --> AR
-    BS --> AR & BR & TX & AE
-    CLS --> AR & BR & TX & AE & WP
-    APA & BPA --> DB[(PostgreSQL)]
+    GAT -.-> ATS
+    AQS --> AQ
+    ACS --> AR & TX & AE
+    BS --> AR & BR & RB & TX & AE
+    CLS --> AR & BR & TX & AE & WP & CN
+    ATS --> AR & PH & AT
+    CAQ & CCE --> VK[(Valkey)]
+    MAT -->|its own thread| MDB[(MongoDB)]
+    RAQ --> RDB[(PostgreSQL read replica)]
+    N8N --> WF[/n8n workflow, only local/]
+    AQA & APA & BPA & JRB --> DB[(PostgreSQL, primary)]
     SAE --> WS[/STOMP clients/]
+    GCN --> NS[/Notification service, gRPC/]
 ```
 
 ## Payment
@@ -58,25 +84,41 @@ flowchart LR
         CP([ConfirmPaymentUseCase])
         CWS[ChargeWinnerService]
         CPS[ConfirmPaymentService]
+        VC([VerifyCardUseCase])
+        VCS[VerifyCardService]
+        REC[PaymentRecovery]
+        ER([EndRecoveryUseCase])
+        ERS[EndRecoveryService]
     end
     subgraph OUT[Output ports and adapters]
         PP([PaymentProvider]) --> SPP[StripePaymentProvider or DisabledPaymentProvider]
         PAT([PaymentAttempts]) --> JPS[JdbcPaymentStore]
         PE([ProviderEvents]) --> JPS
         ASE([AuctionSettlement]) --> JPS
-        PN([PaymentNotifications]) --> ASN[AuctionStatusNotifier]
+        PC([PaymentCards]) --> JPC[JdbcPaymentCards]
+        WP([WinnerPayments, auction module])
+        PN([PaymentNotifications]) -->|first| ASN[AuctionStatusNotifier]
+        PN -->|second| PAU[PaymentAudit]
+        PAU --> PH([PaymentHistory, auction module]) --> JPH[JdbcPaymentHistory]
         TX([Transactions, auction module]) --> ST[SpringTransactions]
     end
     CWO --> CW
-    PRS --> CW
-    SWC --> CP
+    PRS --> CW & ER
+    SWC --> CP & VC
     CW -.-> CWS
     CP -.-> CPS
+    VC -.-> VCS
+    ER -.-> ERS
     CWS --> PP & PAT & TX
-    CPS --> PE & PAT & ASE & PN & TX
+    CPS --> PE & PAT & ASE & PN & TX & REC & WP
+    VCS --> PE & PC & PAT & ASE & PN & TX & REC & WP
+    REC --> PAT & PC
+    ERS --> PAT & ASE & PN & TX
+    WP -->|the next charge| CWO
     SPP --> STRIPE[/Stripe/]
-    JPS --> DB[(PostgreSQL)]
-    ASN --> AUC[auction GetAuctionUseCase and AuctionEvents]
+    JPS & JPC & JPH --> DB[(PostgreSQL)]
+    ASN --> AUC[auction CurrentAuctionUseCase and AuctionEvents]
+    PAU --> AUT[auction CurrentAuctionUseCase and AuditTrail]
 ```
 
 ## User
@@ -108,9 +150,15 @@ flowchart LR
 
 | From | To | Through | Why it is allowed |
 |---|---|---|---|
+| Auction (`N8nClosingNotices`) | User | User's input port `CurrentUserUseCase` | The e-mail of a closed auction needs the addresses of the seller and the winner, and the auction module does not keep them (GPW-154) |
 | Auction (`ClosingService`) | Payment | Auction's output port `WinnerPayments`, implemented by payment's `ChargeWinnerOnClose` | The auction module says "charge this winner" without knowing Stripe |
-| Payment (`AuctionStatusNotifier`) | Auction | Auction's input port `GetAuctionUseCase` and output port `AuctionEvents` | A payment result is announced with the same status event as a closing |
+| Auction (`AuditTrailService`) | Payment | Auction's output port `PaymentHistory`, implemented by payment's `JdbcPaymentHistory` | The trail is complete only when it has each payment attempt with an answer |
+| Payment (`AuctionStatusNotifier`) | Auction | Auction's input port `CurrentAuctionUseCase` and output port `AuctionEvents` | A payment result is announced with the same status event as a closing |
+| Auction (`BiddingService`) | Payment | Auction's output port `UnpaidPurchases`, implemented by payment's `JdbcPendingPayments` | A declined winner cannot bid (GPW-86) |
+| User (`UserService`) | Payment | User's output port `PendingPayments`, implemented by the same class | `GET /api/auth/me` tells what the user must pay |
+| Payment (`ConfirmPaymentService`, `VerifyCardService`) | Auction | Auction's output port `WinnerPayments`, implemented by payment itself | The next charge of a declined purchase (GPW-85) goes out on the same threads as the first one |
+| Payment (`PaymentAudit`) | Auction | Auction's input port `CurrentAuctionUseCase` and output port `AuditTrail` | The payment is part of the story of the auction |
 | Payment (`ChargeWinnerService`, `ConfirmPaymentService`) | Auction | Auction's output port `Transactions` | One transaction helper for both modules, behind a port |
-| Auction domain | Payment domain | `PaymentStatus` | The auction shows the status of its payment |
+| Auction domain, user domain | Payment domain | `PaymentStatus` and `PaymentStep` | The auction and the account show the status of the payment, and the audit trail has each step |
 
 The wiring of each module (which adapter goes behind each port) is in its configuration class: `AuctionConfiguration`, `PaymentConfiguration` and `UserConfiguration`.

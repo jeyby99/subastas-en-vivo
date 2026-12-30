@@ -10,4 +10,7 @@ public interface AuctionSettlement {
 
     /** A new version for the clients and, when the payment succeeded, the outcome SOLD (invariant 6). */
     void recordPayment(UUID auctionId, boolean succeeded);
+
+    /** Nobody paid: a new version and the outcome CLOSED_WITHOUT_SALE. The bid and the winner stay (GPW-89). */
+    void closeWithoutSale(UUID auctionId);
 }

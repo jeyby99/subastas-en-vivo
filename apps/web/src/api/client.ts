@@ -1,4 +1,7 @@
-import type { Auction, AuctionEvent, Bid, NewAuction, Registration, Session, User } from './types';
+import type { Auction, AuctionEvent, Bid, CardRegistration, NewAuction, Registration, Session, User } from './types';
+
+/** `first-paid`: with several purchases, only the one with the nearest deadline is paid. */
+export type NewCardAnswer = 'paid' | 'declined' | 'first-paid';
 
 /**
  * Everything the UI needs from the backend. The UI depends only on this interface:
@@ -8,11 +11,14 @@ export interface AuctionApi {
   register(input: Registration): Promise<Session>;
   login(email: string, password: string): Promise<Session>;
   me(token: string): Promise<User>;
+  /** Starts saving a card. Its number goes from Stripe's fields to Stripe, never through this interface (GPW-66). */
+  startCardRegistration(token: string): Promise<CardRegistration>;
 
   listAuctions(): Promise<Auction[]>;
   getAuction(id: string): Promise<Auction>;
   bidHistory(id: string): Promise<Bid[]>;
-  createAuction(token: string, input: NewAuction): Promise<Auction>;
+  /** The same `idempotencyKey` with the same data returns the first auction instead of a second one (GPW-229). */
+  createAuction(token: string, input: NewAuction, idempotencyKey?: string): Promise<Auction>;
   placeBid(token: string, auctionId: string, amount: number, idempotencyKey: string): Promise<Bid>;
 
   /** Receives the realtime events (STOMP /topic/auctions/{id}/...). Returns an unsubscribe function. */
@@ -31,6 +37,12 @@ export interface AuctionApi {
   closeNow(auctionId: string): Promise<void>;
   /** Prototype only: plays the payment provider confirming the winner's payment (GPW-133 webhook). */
   simulatePayment(auctionId: string): Promise<void>;
+  /** Prototype only: plays the payment provider declining the charge (GPW-85). */
+  simulateDeclinedPayment(auctionId: string): Promise<void>;
+  /** Prototype only: moves the end of the time to pay to now. */
+  endPaymentWindow(auctionId: string): Promise<void>;
+  /** Prototype only: plays Stripe confirming a new card, and what it answers to the new charges. */
+  simulateNewCard(token: string, answer: NewCardAnswer): Promise<void>;
   /** Prototype only: closes due auctions (the real server runs this on a schedule). */
   closeDueAuctions(): Promise<void>;
   /** Prototype only: restores the sample data. */

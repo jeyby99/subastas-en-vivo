@@ -30,9 +30,9 @@ function clone<T>(value: T): T {
   return structuredClone(value);
 }
 
-function publicUser(user: engine.StoredUser): User {
+function publicUser(user: engine.StoredUser, state?: engine.State): User {
   const { passwordHash: _ignored, ...rest } = user;
-  return rest;
+  return { ...rest, pendingPayments: state ? engine.pendingPayments(state, user.id) : [] };
 }
 
 export interface MockOptions {
@@ -100,10 +100,10 @@ export function createMockApi(options: MockOptions = {}): AuctionApi {
     return state.users.find((user) => user.id === userId) ?? engine.fail('UNAUTHORIZED', 'Inicia sesión para continuar.');
   }
 
-  function openSession(user: engine.StoredUser): Session {
+  function openSession(user: engine.StoredUser, state?: engine.State): Session {
     const token = `token-${randomId()}`;
     storage.setItem(SESSIONS_KEY, JSON.stringify({ ...sessions(), [token]: user.id }));
-    return { token, user: publicUser(user) };
+    return { token, user: publicUser(user, state) };
   }
 
   return {
@@ -132,6 +132,11 @@ export function createMockApi(options: MockOptions = {}): AuctionApi {
       return openSession(user);
     },
 
+    // The prototype has no Stripe.
+    async startCardRegistration() {
+      return engine.fail('PAYMENTS_UNAVAILABLE', 'El prototipo no registra tarjetas.');
+    },
+
     async login(email, password) {
       await delay(latency);
       const state = await load();
@@ -140,11 +145,12 @@ export function createMockApi(options: MockOptions = {}): AuctionApi {
         (candidate) => candidate.email === email.trim().toLowerCase() && candidate.passwordHash === passwordHash,
       );
       if (!user) engine.fail('INVALID_CREDENTIALS', 'Correo o contraseña incorrectos.');
-      return openSession(user);
+      return openSession(user, state);
     },
 
     async me(token) {
-      return publicUser(await userFor(token));
+      const user = await userFor(token);
+      return publicUser(user, await load());
     },
 
     async listAuctions() {
@@ -167,10 +173,10 @@ export function createMockApi(options: MockOptions = {}): AuctionApi {
       );
     },
 
-    async createAuction(token, input: NewAuction): Promise<Auction> {
+    async createAuction(token, input: NewAuction, idempotencyKey): Promise<Auction> {
       await delay(latency);
       const seller = await userFor(token);
-      return transaction((state) => engine.createAuction(state, seller, input, now()));
+      return transaction((state) => engine.createAuction(state, seller, input, now(), idempotencyKey));
     },
 
     async placeBid(token, auctionId, amount, idempotencyKey): Promise<Bid> {
@@ -214,8 +220,31 @@ export function createMockApi(options: MockOptions = {}): AuctionApi {
       await transaction((state) => engine.simulatePayment(state, auctionId));
     },
 
+    async simulateDeclinedPayment(auctionId) {
+      await delay(latency);
+      await transaction((state) => engine.declinePayment(state, auctionId, now()));
+    },
+
+    async endPaymentWindow(auctionId) {
+      await transaction((state) => {
+        const payment = state.payments?.[auctionId] ?? engine.fail('NOT_FOUND', 'No hay un pago pendiente.');
+        payment.deadline = new Date(now()).toISOString();
+        return engine.settlePayments(state, now());
+      });
+    },
+
+    async simulateNewCard(token, answer) {
+      await delay(latency);
+      const { id } = await userFor(token);
+      await transaction((state) => engine.chargeNewCard(state, id, answer, now()));
+    },
+
     async closeDueAuctions() {
-      await transaction((state) => engine.closeDueAuctions(state, now()));
+      await transaction((state) => {
+        const closed = engine.closeDueAuctions(state, now());
+        const settled = engine.settlePayments(state, now());
+        return { value: closed.value, events: [...closed.events, ...settled.events] };
+      });
     },
 
     async resetDemo() {

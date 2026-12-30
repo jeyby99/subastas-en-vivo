@@ -90,4 +90,18 @@ class HexagonalArchitectureTest {
                 .resideInAnyPackage("com.liveauctions.api.*.application..", "com.liveauctions.api.*.adapter..")
                 .check(classes);
     }
+
+    /** GPW-227, criterion 9: a command never decides on data that may be old. */
+    @Test
+    void commandsAndQueriesUseTheirOwnStoragePorts() {
+        noClasses().that().resideInAPackage("..application").and().haveSimpleNameNotEndingWith("QueryService")
+                .should().dependOnClassesThat().haveSimpleName("AuctionQueries")
+                .because("the query side may lag behind the primary database (ADR-0007)")
+                .check(classes);
+        noClasses().that().haveSimpleNameEndingWith("QueryService")
+                .should().dependOnClassesThat().haveSimpleName("AuctionRepository")
+                .orShould().dependOnClassesThat().haveSimpleName("BidRepository")
+                .because("queries read through AuctionQueries only (ADR-0007)")
+                .check(classes);
+    }
 }

@@ -28,6 +28,17 @@ The generated document must match `docs/api/openapi.yaml`: `OpenApiContractTest`
 | `APP_DOCS_USER` | empty | Docs login user. Required when the docs are on |
 | `APP_DOCS_PASSWORD` | empty | Docs login password. Required when the docs are on; never in Git |
 
+## Staff routes (GPW-146)
+
+`/api/admin/**` is only for the people of the team, who sign in with Keycloak. It has its own security chain (`StaffSecurityConfiguration`): a token of Keycloak opens nothing else, and the JWT of a buyer or a seller does not open it, even with `ADMIN` in our database.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `APP_STAFF_ISSUER` | empty | Address of the realm as the browser sees it. Empty: the staff routes answer `404` |
+| `APP_STAFF_JWKS_URL` | empty | Where the API reads the public keys of Keycloak. Required when there is an issuer |
+
+The API reads the keys on the first staff request, so it starts without Keycloak. Each `401` and `403` of these routes writes one `ACCESS_DENIED` line in the log.
+
 ## Payments with Stripe in test mode (GPW-133)
 
 When an auction closes with a winner, the API charges the winning bid with a Stripe PaymentIntent in
@@ -99,6 +110,14 @@ To test it without the form, run the same SetupIntent from Postman: see
   These attempts have an empty `customer_reference`, and they do not prove that the winner's card works.
 - **If the bank declines the card,** Stripe answers `402` with the id of the payment. The API saves that id,
   and the signed event `payment_intent.payment_failed` moves the attempt to `FAILED`. It is not sent again.
+- **After a decline, the winner has 24 hours to register another card (GPW-85).** When Stripe verifies it, the
+  API saves the next attempt of each declined purchase of that user, with the same amount and deadline and its
+  own idempotency key, and sends it. If the card had already changed during the declined charge, the next attempt
+  starts at once. The deadline is in `payment_attempts.recovery_deadline` and another decline never moves it.
+  The same registered card is never charged twice for one purchase. If the winner registers the same physical card
+  again, Stripe gives it a new id, so it is a new try.
+- **When the 24 hours end,** the job of the retries closes the auction as `CLOSED_WITHOUT_SALE` (GPW-89). It waits
+  for a charge in progress. An attempt with a `send_error` is also in progress for the API: see the next section.
 
 ### When Stripe refuses a charge
 
@@ -121,6 +140,16 @@ sent again after that.
 `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` and `STRIPE_PUBLISHABLE_KEY` are environment properties of the
 QA Beanstalk environment (GPW-170, GPW-237, see `infra/beanstalk/README.md`). The Stripe webhook endpoint is
 `https://d3c4b42o70et93.cloudfront.net/api/webhooks/stripe` with the events `payment_intent.succeeded`, `payment_intent.payment_failed` and `setup_intent.succeeded`. PROD keeps payments off.
+
+## E-mails of a closed auction with n8n (GPW-154)
+
+After each close the API calls a workflow of n8n, which writes the e-mails. It is only for local use: see
+[`infra/n8n/README.md`](../../infra/n8n/README.md).
+
+| Variable | Value | Without it |
+|---|---|---|
+| `APP_N8N_WEBHOOK_URL` | Address of the webhook, `http://n8n:5678/webhook/auction-closed` in Docker | The API calls nobody |
+| `APP_N8N_WEBHOOK_TOKEN` | The token that n8n expects in the header `X-Webhook-Token` | With the address set, the API does not start |
 
 ## Tests
 

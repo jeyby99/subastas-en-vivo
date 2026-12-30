@@ -1,0 +1,90 @@
+[
+  {
+    "slug": "how-an-auction-works",
+    "title": "How an auction works",
+    "summary": "The four steps of an auction on Live Auctions, from publishing an item to paying for it.",
+    "position": 1,
+    "sections": [
+      {
+        "heading": "1. A seller publishes an item",
+        "body": "Any account can sell. The seller writes a title, a category, a starting price and a closing time, and can add a description and a photo. The auction opens as soon as it is published."
+      },
+      {
+        "heading": "2. Buyers bid live",
+        "body": "Anyone can look at the auctions, but you need to sign in to bid. When a bid is accepted, everyone in the room sees the new price without reloading the page. If another buyer goes above your bid while you are in the room, the app tells you."
+      },
+      {
+        "heading": "3. The server closes the auction",
+        "body": "The clock of our server decides when the auction closes, not the clock of your phone or computer. The highest accepted bid wins, and there is only one winner."
+      },
+      {
+        "heading": "4. The winner pays",
+        "body": "The charge starts by itself when the auction closes, for the final price. The item is marked as sold when the payment is confirmed.\n\nLive Auctions is a university project. Payments run in the test mode of Stripe, so no real money is charged."
+      }
+    ]
+  },
+  {
+    "slug": "bidding-rules",
+    "title": "Bidding rules",
+    "summary": "Who can bid, how much each bid must add and when a bid counts on Live Auctions.",
+    "position": 2,
+    "sections": [
+      {
+        "heading": "Who can bid",
+        "body": "You need an account and you must be signed in. The same account can buy and sell, but you cannot bid on your own auction.\n\nIf you win an auction and the charge is declined, you cannot bid until you pay or the 24 hours to pay end."
+      },
+      {
+        "heading": "How much to bid",
+        "body": "The first bid can be equal to the starting price. After that, each bid must be at least 5 US dollars above the current price.\n\nExample: if the current price is 60 dollars, the next bid must be 65 dollars or more.\n\nYou can send up to 10 bids a minute. After that, the app asks you to wait a moment."
+      },
+      {
+        "heading": "When a bid counts",
+        "body": "A bid counts only when our server accepts it. If two bids arrive at the same time, the server checks them one by one, and the second one is compared with the new price."
+      },
+      {
+        "heading": "When bidding ends",
+        "body": "The auction accepts bids until its closing time, on the clock of our server. A bid that arrives later is rejected. A bid in the last seconds does not give the auction more time."
+      }
+    ]
+  },
+  {
+    "slug": "common-questions",
+    "title": "Common questions",
+    "summary": "Short answers about accounts, prices and payments on Live Auctions.",
+    "position": 3,
+    "sections": [
+      {
+        "heading": "Can I look at the auctions without an account?",
+        "body": "Yes. The list of auctions and every auction room are public. You need an account to bid or to sell."
+      },
+      {
+        "heading": "What do I need to create an account?",
+        "body": "A name, an email address, a city and a password of at least 8 characters."
+      },
+      {
+        "heading": "Does it cost money to bid?",
+        "body": "No. Nothing is charged while an auction is open. Only the winner is charged, and the amount is the final price."
+      },
+      {
+        "heading": "Is real money charged?",
+        "body": "No. This is a university project and payments run in the test mode of Stripe."
+      },
+      {
+        "heading": "Do I need a card to bid?",
+        "body": "Not today. If you save a card in your account, use a test card of Stripe, never a real one."
+      },
+      {
+        "heading": "What happens if my card is declined?",
+        "body": "You have 24 hours to save another card in your account, and the purchase is charged to it. A declined card has no penalty. If the time ends without a payment, the auction closes without a sale."
+      },
+      {
+        "heading": "What happens if nobody bids?",
+        "body": "The auction closes without a sale, and nobody is charged."
+      },
+      {
+        "heading": "Do I have to install an app?",
+        "body": "No. Live Auctions works in the browser. There are also apps for Android, Windows and macOS, and you use the same account in all of them."
+      }
+    ]
+  }
+]

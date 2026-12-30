@@ -130,16 +130,43 @@ describe('createHttpClient', () => {
 
 describe('apiBaseUrl', () => {
   it('uses the page origin in the browser', () => {
-    expect(apiBaseUrl('https://subastas.example', 'https://gw.example/qa')).toBe('');
-    expect(apiBaseUrl('http://127.0.0.1:5173', 'https://gw.example/qa')).toBe('');
+    expect(apiBaseUrl('https://subastas.example', { app: 'https://gw.example/qa' })).toBe('');
+    expect(apiBaseUrl('http://127.0.0.1:5173', { app: 'https://gw.example/qa', web: '' })).toBe('');
+  });
+
+  it('uses the API Gateway of the environment in the browser when the build sets it (GPW-205)', () => {
+    const configured = { app: 'https://app-gw.example/qa', web: 'https://gw.example/qa//' };
+    expect(apiBaseUrl('https://subastas.example', configured)).toBe('https://gw.example/qa');
   });
 
   it('uses the configured API Gateway URL in the Android and desktop apps', () => {
-    expect(apiBaseUrl('https://localhost', 'https://gw.example/qa/')).toBe('https://gw.example/qa');
-    expect(apiBaseUrl('app://web', 'https://gw.example/prod')).toBe('https://gw.example/prod');
+    expect(apiBaseUrl('https://localhost', { app: 'https://gw.example/qa/' })).toBe('https://gw.example/qa');
+    expect(apiBaseUrl('app://web', { app: 'https://gw.example/prod' })).toBe('https://gw.example/prod');
   });
 
   it('falls back to the page origin when no URL is configured', () => {
-    expect(apiBaseUrl('https://localhost', undefined)).toBe('');
+    expect(apiBaseUrl('https://localhost', {})).toBe('');
+    expect(apiBaseUrl('https://localhost', { web: 'https://gw.example/qa' })).toBe('');
+  });
+});
+
+describe('request limit (GPW-226)', () => {
+  it('says how many seconds to wait when the API answers TOO_MANY_REQUESTS', async () => {
+    const body = { code: 'TOO_MANY_REQUESTS', message: 'Too many requests.', params: { retryAfterSeconds: 42 } };
+    const http = createHttpClient({ baseUrl: '', fetch: vi.fn().mockResolvedValue(jsonResponse(429, body)) });
+
+    const error = (await failure(http.post('/api/auctions/a1/bids'))) as ApiError;
+
+    expect(error.code).toBe('TOO_MANY_REQUESTS');
+    expect(error.message).toBe('Demasiadas solicitudes. Espera 42 segundos e intenta de nuevo.');
+  });
+
+  it('reads Retry-After when API Gateway answers 429 without a contract body', async () => {
+    const response = new Response('{"message":"Too Many Requests"}', { status: 429, headers: { 'Retry-After': '1' } });
+    const http = createHttpClient({ baseUrl: '', fetch: vi.fn().mockResolvedValue(response) });
+
+    const error = (await failure(http.get('/api/auctions'))) as ApiError;
+
+    expect(error).toEqual({ code: 'TOO_MANY_REQUESTS', message: 'Demasiadas solicitudes. Espera 1 segundo e intenta de nuevo.' });
   });
 });

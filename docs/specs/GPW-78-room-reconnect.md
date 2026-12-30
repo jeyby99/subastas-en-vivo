@@ -34,7 +34,7 @@ and desktop (Electron) run the same web app in Chromium, which fires the same `o
 1. **Given** my network disconnects, **then** an alert in the room tells me I am offline and that I cannot bid
    until it is back.
 2. **Given** the network returns, **then** the room reconnects within 10 seconds and reloads the auction and
-   its bids (target pending measurement in QA). It says that it is updating, and only when the reload
+   its bids (measured in QA). It says that it is updating, and only when the reload
    succeeds does it say that the price is up to date and allow bids. If the reload fails, it says so, keeps
    bidding blocked and offers to try again.
 3. **Given** a bid was not confirmed by the server, **then** it does not count: the price, the history and my
@@ -60,7 +60,7 @@ No change to `docs/api/openapi.yaml`.
   a short drop the STOMP client did not notice) and wait for it before showing "Conexión recuperada"; the bid
   button is disabled and the submit does nothing while offline and until that reload succeeds. The answer of
   a reload that a new drop interrupted does not count.
-- Risk: the 10-second target is not measured yet; record the time in the QA release checklist.
+- Measured in QA on 2026-12-27: 1.9 to 3.9 seconds ([record](../release/2026-12-27-reconnect.md)).
 
 ## Tasks
 

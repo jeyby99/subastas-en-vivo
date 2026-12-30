@@ -39,6 +39,7 @@ flowchart LR
 | GitHub environment and IAM role | `qa`, `live-auctions-web-qa-deploy` | `production`, `live-auctions-prod-deploy` |
 | Swagger UI | On once its login is set (GPW-132, [GPW-170](#payments-monitoring-and-api-docs-in-qa-gpw-170)) | Off until PROD has HTTPS (GPW-167) |
 | Stripe charge (test mode) and Sentry | On once their properties are set (GPW-170) | Off: no property set |
+| Request limits ([GPW-226](#request-limits-gpw-226)) | On: 10 writes and 100 reads a minute per host, 10 bids per user | On, the same |
 | Also used by | The CloudFront web app (`/api/*` and `/ws*`) | Nothing else |
 
 Shared by both:
@@ -167,6 +168,30 @@ The end-to-end checks (a paid auction, Sentry events, the apps) are in the test 
 To turn one feature off in QA without a new version, clear its property: empty `STRIPE_SECRET_KEY`,
 `APP_DOCS_ENABLED=false` or empty `SENTRY_DSN`.
 
+## Request limits (GPW-226)
+
+The API limits each host (client IP) to 10 writes and 100 reads a minute, and each user to 10 bids a
+minute, and answers `429 TOO_MANY_REQUESTS` with `Retry-After` above that ([spec](../../docs/specs/GPW-226-request-limit.md)).
+Four optional properties change it; without them the bundle uses these defaults:
+
+| Property | Default | Use |
+|---|---|---|
+| `APP_RATE_LIMIT_ENABLED` | `true` | `false` turns every limit off |
+| `APP_RATE_LIMIT_WRITES_PER_HOST` | `10` | Register, sign in, publish and bid together |
+| `APP_RATE_LIMIT_BIDS_PER_USER` | `10` | Bids of one signed-in user, from any host |
+| `APP_RATE_LIMIT_READS_PER_HOST` | `100` | Every `GET /api/**` |
+
+**Classroom demo in QA.** The whole lab goes out through one public address, so it shares one host
+limit. For the session, set `APP_RATE_LIMIT_WRITES_PER_HOST=300` and `APP_RATE_LIMIT_READS_PER_HOST=3000`
+(Configuration > Updates, monitoring and logging > Environment properties; the API restarts once), set them
+back after it, and record both changes in the release checklist.
+
+**Postman in QA.** The collections send their writes in a few seconds from one computer, so run them with a
+delay of 6.5 s between requests: Postman's *Delay* field, or `newman run ... --delay-request 6500`.
+
+Each instance counts on its own until the Valkey counter of GPW-199 exists, so keep one instance per
+environment until then.
+
 ## Create them (once each)
 
 1. Sign in to the AWS console of the account, region **us-east-1**, and open **CloudShell**.
@@ -224,7 +249,7 @@ does not change. The account owner runs it in CloudShell, in this order:
 
 1. Confirm the credit, the plan and its expiry date, and take a checked [backup](#database-backups-gpw-92).
 2. Deploy a version that answers `/health/api` and set `COMPOSE_PROFILES=local-db` in the current environment.
-3. Run `create-data-services.sh`, which creates the shared database.
+3. Run `create-data-services.sh`, which creates the shared database and cache.
 4. Create the environment:
 
 ```bash
@@ -237,16 +262,22 @@ It prints the record that the instructor adds to Cloudflare to validate the cert
 run the last command again: it adds HTTPS to the load balancer.
 
 - **Keys:** the new environment gets the properties of the current one, without printing them. Only the
-  ones of the database change.
+  ones of the database change, and `APP_VALKEY_URL` is added.
+- **Read replica (GPW-227):** when the environment has its replica, `APP_READ_DATASOURCE_URL` sends the queries of the
+  auctions to it. Without the property they read the primary. To check it, `curl -sI -X GET <address>/api/auctions`
+  shows `X-Read-Source: replica`.
+- **Live events (GPW-150):** each instance sends its events to the others through Valkey, at `APP_VALKEY_URL`.
+  If Valkey stops, bids still work and each buyer sees only the ones of their own instance, until they reload
+  or Valkey is back.
+- **Limits (GPW-150):** the request limit and the two sign-in limits count once for all the instances, also in
+  Valkey. If it stops, each instance counts on its own and the log has one warning every 5 seconds at most.
 - **Its own role:** `live-auctions-qa-server` or `live-auctions-prod-server`, also as instance profile. Its
   servers can add backups only in the folder of their environment, and cannot replace the versions that
   Beanstalk deploys. The current environments still share `aws-elasticbeanstalk-ec2-role`, which can write in
   both folders, so PROD is separate from QA only when the current ones are terminated.
 - **Not public yet.** Its database is empty until the data is copied, and the domain still points to the
   current environment. Its own address has no HTTPS: sign in there only with test accounts.
-- **Before the domain moves** to it, three things that are not in this script must be ready:
-  - Live events shared through Valkey. Without them, a buyer connected to one instance does not see the
-    bids that the other one accepts.
+- **Before the domain moves** to it, two things that are not in this script must be ready:
   - The load balancer among the servers that Nginx trusts for the address of the visitor (GPW-226).
     Without it, visitors share the limit of sign-in attempts again.
   - `ci-cd.yml` deploying to this environment.
@@ -267,6 +298,9 @@ bash restore-backup.sh qa    # the next day, and at least once per sprint
 
 `restore-backup.sh` restores the newest copy into a temporary database, prints the rows of each table
 and the time it took, and fails if the copy is older than 25 hours. QA and PROD do not change.
+
+To put a copy in a server, for example after losing one, follow the [recovery guide](../../docs/release/recovery-guide.md): it uses
+[`restore-server.sh`](restore-server.sh).
 
 - **The copies have personal data** (e-mails and password hashes): only the account owner reads them.
   The servers can add copies, not read or delete them. The bucket keeps the old version of an expired
@@ -346,6 +380,73 @@ bash move-data.sh qa --apply --replace --final   # the real one; then move the d
   The first time, the servers can take up to an hour to answer: the script then says that nothing changed.
 - **A trial leaves the API of the destination stopped.** With both running, each one would close the same
   auctions and charge them with its own key. Start it only to test, away from the end of an auction.
+
+## Alerts by e-mail (GPW-127, GPW-91)
+
+[`enable-alerts.sh`](enable-alerts.sh) sends the logs of the environment to CloudWatch and e-mails the team in
+four cases. The subject of the e-mail has the name of the alarm:
+
+| Alarm (`qa` or `prod` in the name) | It fires with, in 5 minutes | Task |
+|---|---|---|
+| `live-auctions-qa-failed-sign-ins` | 20 `SIGN_IN_FAILED` lines | [GPW-127](../../docs/specs/GPW-127-failed-login-alerts.md) |
+| `live-auctions-qa-charge-failed` | 1 `CHARGE_FAILED` line | GPW-91 |
+| `live-auctions-qa-error-rate-high` | 1 `ERROR_RATE_HIGH` line: at least 20 requests and more than 5% of them failed | GPW-91 |
+| `live-auctions-qa-bid-limit-repeated` | 1 `BID_LIMIT_REPEATED` line: a user passed the bid limit in 3 different minutes of the last 10. **It is a sign to check, not a proof of abuse:** in a classroom everybody shares one address and its limit | GPW-91 |
+
+The account owner runs it once per environment, in CloudShell:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/infra/beanstalk/enable-alerts.sh
+bash enable-alerts.sh qa <e-mail> <e-mail>...   # or prod; the app may restart, so agree on the time first
+bash enable-alerts.sh qa --test                 # when everybody has confirmed the message of AWS
+```
+
+- **The test** fails to sign in 20 times in QA, waits for the lines and then for the alarm. It says which
+  part does not work. It takes up to 15 minutes, and CloudShell cannot sign in to QA for 15 minutes.
+- **The logs in CloudWatch have the IP of the visitors**, because the access log of Nginx goes to the same
+  place as the log of the API. AWS deletes them after 14 days.
+- **Run it again** after the move to the environment with two instances (GPW-200): it follows the one in use.
+  Run it again also to add the alarms of GPW-91 where the one of GPW-127 is already on: that one stays the same.
+- **An alarm sends one e-mail when it fires**, not one for each line. Two charges that fail in the same minutes
+  give one e-mail, so read all the lines. In CloudShell, `<log>` is the group that ends in `stdouterr.log`:
+
+  ```bash
+  aws logs filter-log-events --log-group-name <log> --filter-pattern '"event CHARGE_FAILED"' \
+    --start-time "$(date -d '1 hour ago' +%s)000" --query 'events[].message'
+  ```
+
+### Testing the alarms of GPW-91 in QA
+
+`--test` covers only the failed sign-ins. Each of these alarms goes back to OK by itself in some minutes.
+
+- **Failed charge:** register the Stripe test card `4000 0000 0000 0341`, which is accepted and later declined.
+  Win an auction with it and wait for the close.
+- **Error rate:** agree on the time first, because QA stops working for some minutes. On the server, stop the
+  database, ask for the auctions 30 times and start the database again. Each request may wait 30 seconds. With
+  a managed database there is no `db` container, so test it before the move:
+
+  ```bash
+  db=$(sudo docker ps -q --filter label=com.docker.compose.service=db)
+  sudo docker stop "$db"
+  for i in $(seq 30); do curl -s -o /dev/null -w '%{http_code}\n' http://localhost/api/auctions & done; wait
+  sudo docker start "$db"
+  ```
+
+  The answers must be `500`. The API writes the line in the next minute, and the e-mail comes some minutes later.
+
+- **Repeated bid limit:** with the token of a buyer, send 11 bids in one minute, and do it again in 2 more minutes.
+  From the 11th the answer is `429`, and the third minute writes the line. That user gives no other in 10 minutes.
+
+### Cost of the alarms
+
+CloudWatch gives 10 alarms and 10 metrics of our own for free in the whole account.
+
+| | Alarms | Metrics |
+|---|---|---|
+| QA and PROD, 4 each | 8 | 8 |
+| With a load balancer in both (GPW-200): Beanstalk normally adds 2 alarms to each | 12 | 8 |
+
+Only the last case passes the limit: 2 alarms, about US$0.20 a month. Each extra metric would cost US$0.30.
 
 ## Team access
 

@@ -82,6 +82,14 @@ describe('placeBid', () => {
     expect(engine.findAuction(state, 'auc-1').bidCount).toBe(4);
   });
 
+  it('rejects the same key with another amount (GPW-229)', () => {
+    engine.placeBid(state, { auctionId: 'auc-1', bidder: buyer, amount: 105, idempotencyKey: 'k1', now: NOW });
+    const reused = error(() =>
+      engine.placeBid(state, { auctionId: 'auc-1', bidder: buyer, amount: 110, idempotencyKey: 'k1', now: NOW }),
+    );
+    expect(reused.code).toBe('IDEMPOTENCY_KEY_REUSED');
+  });
+
   it('scopes idempotency keys to each bidder', () => {
     engine.placeBid(state, { auctionId: 'auc-1', bidder: buyer, amount: 105, idempotencyKey: 'same', now: NOW });
     const rival = state.users.find((user) => user.id === 'rival-lucia')!;
@@ -170,6 +178,74 @@ describe('simulatePayment', () => {
   });
 });
 
+describe('declined payment (GPW-206)', () => {
+  const LATER = NOW + 6 * 60_000;
+  const owed = () => engine.pendingPayments(state, buyer.id);
+
+  /** The buyer wins the auction and the charge is declined at `at`. */
+  function winAndDecline(id: string, amount: number, at: number) {
+    engine.placeBid(state, { auctionId: id, bidder: buyer, amount, idempotencyKey: id, now: NOW });
+    engine.findAuction(state, id).closesAt = new Date(NOW + 1000).toISOString();
+    engine.closeDueAuctions(state, LATER);
+    return () => engine.declinePayment(state, id, at);
+  }
+
+  it('gives 24 hours to pay, only in the user of the winner', () => {
+    const { value, events } = winAndDecline('auc-1', 105, LATER)();
+    const deadline = new Date(LATER + engine.PAYMENT_WINDOW_MS).toISOString();
+    expect(owed()).toEqual([{ auctionId: 'auc-1', title: 'Cámara de rollo vintage', amount: 105, deadline, paymentStatus: 'FAILED' }]);
+    expect(engine.pendingPayments(state, 'rival-carlos')).toEqual([]);
+    expect(value).toMatchObject({ outcome: 'PENDING', paymentStatus: 'FAILED' });
+    expect(JSON.stringify([value, events])).not.toContain(deadline);
+  });
+
+  it('blocks every bid of the winner until the payment is resolved, but answers a repeated bid', () => {
+    winAndDecline('auc-1', 105, LATER)();
+    const bid = () => engine.placeBid(state, { auctionId: 'auc-4', bidder: buyer, amount: 155, idempotencyKey: 'new', now: LATER });
+    expect(error(bid)).toMatchObject({ code: 'PAYMENT_PENDING', params: { auctionId: 'auc-1' } });
+    expect(engine.placeBid(state, { auctionId: 'auc-1', bidder: buyer, amount: 105, idempotencyKey: 'auc-1', now: LATER }).replayed).toBe(true);
+
+    engine.chargeNewCard(state, buyer.id, 'paid', LATER);
+    expect(error(bid).code).toBe('PAYMENT_PENDING');
+    engine.settlePayments(state, LATER + 2_000);
+    expect(bid().value.status).toBe('ACCEPTED');
+  });
+
+  it('charges every declined purchase with a new card, the nearest deadline first, each with its result', () => {
+    const first = winAndDecline('auc-1', 105, LATER);
+    winAndDecline('auc-3', 245, LATER + 1000)();
+    first();
+    expect(owed().map((purchase) => purchase.auctionId)).toEqual(['auc-1', 'auc-3']);
+    const [, before] = owed();
+
+    engine.chargeNewCard(state, buyer.id, 'first-paid', LATER + 2000);
+    expect(owed().map((purchase) => purchase.paymentStatus)).toEqual(['PENDING', 'PENDING']);
+    engine.settlePayments(state, LATER + 10_000);
+    expect(engine.findAuction(state, 'auc-1')).toMatchObject({ outcome: 'SOLD', paymentStatus: 'SUCCEEDED' });
+    expect(owed()).toEqual([before]); // the same deadline as the first time
+  });
+
+  it('closes without a sale when the time ends, and a later card charges nothing', () => {
+    winAndDecline('auc-1', 105, LATER)();
+    const end = LATER + engine.PAYMENT_WINDOW_MS;
+    expect(engine.chargeNewCard(state, buyer.id, 'paid', end).value).toEqual([]);
+    expect(engine.settlePayments(state, end - 1).events).toEqual([]);
+    expect(engine.settlePayments(state, end).events).toEqual([
+      expect.objectContaining({ type: 'status', outcome: 'CLOSED_WITHOUT_SALE', paymentStatus: 'FAILED' }),
+    ]);
+    expect(owed()).toEqual([]);
+  });
+
+  it('waits for a charge that started in time', () => {
+    winAndDecline('auc-1', 105, LATER)();
+    const end = LATER + engine.PAYMENT_WINDOW_MS;
+    engine.chargeNewCard(state, buyer.id, 'paid', end - 1000);
+    expect(engine.settlePayments(state, end).events).toEqual([]);
+    engine.settlePayments(state, end + 1000);
+    expect(engine.findAuction(state, 'auc-1').outcome).toBe('SOLD');
+  });
+});
+
 describe('seed and new auctions', () => {
   it('start with no result', () => {
     const empty = { outcome: 'PENDING', winner: null, finalPrice: null, paymentStatus: null };
@@ -194,6 +270,24 @@ describe('createAuction', () => {
     expect(value.status).toBe('OPEN');
     expect(value.currentPrice).toBe(80);
     expect(engine.minimumBid(value)).toBe(80);
+  });
+
+  it('returns the first auction for a repeat with the same key, even after the closing time (GPW-229)', () => {
+    const input = {
+      title: 'Guitarra acústica',
+      description: 'Con funda',
+      category: 'MUSIC' as const,
+      startingPrice: 80,
+      closesAt: new Date(NOW + 2 * 60_000).toISOString(),
+    };
+    const first = engine.createAuction(state, buyer, input, NOW, 'key-1');
+    const repeat = engine.createAuction(state, buyer, input, NOW + 10 * 60_000, 'key-1');
+
+    expect(repeat.replayed).toBe(true);
+    expect(repeat.value.id).toBe(first.value.id);
+    expect(repeat.events).toEqual([]);
+    const reused = error(() => engine.createAuction(state, buyer, { ...input, title: 'Otra guitarra' }, NOW, 'key-1'));
+    expect(reused.code).toBe('IDEMPOTENCY_KEY_REUSED');
   });
 
   it('rejects a closing time in the past', () => {
