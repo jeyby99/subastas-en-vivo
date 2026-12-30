@@ -11,7 +11,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
 
-/** With APP_VALKEY_URL, puts the cache in front of the queries and of the events. Without it, both stay as they are. */
+/** With APP_VALKEY_URL, puts the cache in front of the queries and clears it with the events. */
 @Configuration
 @ConditionalOnExpression("!environment.getProperty('app.valkey.url', '').isBlank()")
 class AuctionCacheConfiguration {
@@ -30,8 +30,7 @@ class AuctionCacheConfiguration {
     }
 
     @Bean
-    @Primary
-    AuctionEvents cacheClearingAuctionEvents(AuctionCache cache, @Qualifier("stompAuctionEvents") AuctionEvents events) {
-        return new CacheClearingAuctionEvents(cache, events);
+    AuctionEvents cacheClearingAuctionEvents(AuctionCache cache) {
+        return new CacheClearingAuctionEvents(cache);
     }
 }

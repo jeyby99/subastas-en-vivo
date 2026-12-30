@@ -5,8 +5,8 @@ Containers and deployment definitions (Docker, AWS).
 | Path | Purpose |
 |---|---|
 | `deploy/deploy-web.sh` | Runs on the EC2 server over SSH: deploys a web image, checks `/health` and rolls back on failure. For the lab servers only: since GPW-196 the pipeline deploys to [Elastic Beanstalk](beanstalk/README.md) |
-| [`../compose.yaml`](../compose.yaml) | Full stack built from the repository, for any team member's machine: PostgreSQL with a read replica, Valkey, the API, the notification service (GPW-157) and the web app |
-| `compose.local.yml` | PostgreSQL, its read replica, Valkey, the API and the notification service of `../compose.yaml`, without the web app, for developers who run the web app with Vite (`npx turbo run dev`). PostgreSQL is published on `127.0.0.1:5432`. See [Run the full stack locally](../README.md#run-the-full-stack-locally) (GPW-115) |
+| [`../compose.yaml`](../compose.yaml) | Full stack built from the repository, for any team member's machine: PostgreSQL with a read replica, Valkey, MongoDB, the API, the notification service (GPW-157) and the web app |
+| `compose.local.yml` | PostgreSQL, its read replica, Valkey, MongoDB, the API and the notification service of `../compose.yaml`, without the web app, for developers who run the web app with Vite (`npx turbo run dev`). PostgreSQL is published on `127.0.0.1:5432`. See [Run the full stack locally](../README.md#run-the-full-stack-locally) (GPW-115) |
 | `postgres/` | Files of the local databases: who can connect, and how the read replica starts (GPW-227) |
 | `compose.qa.yml`, `compose.prod.yml` | Stack of each server: pulls the Docker Hub images of that environment and runs one API replica |
 | `qa.env.example`, `prod.env.example` | Values each server needs. Copy to `qa.env` or `prod.env` on the server; those files are ignored by Git |
@@ -74,6 +74,16 @@ To measure the reads, run [`k6-api-reads.js`](../apps/web/load/k6-api-reads.js) 
 | Primary | 5,300 | 6.7 ms |
 
 The database had seven auctions and nothing else to do, so these numbers compare the three sources. They do not say how many people QA can serve.
+
+**Audit trail (GPW-149).** The API also writes the story of each auction in MongoDB (`mongo`): its publication, bids, close, payments and end of the sale. It is a copy for reading; PostgreSQL has the record that counts. There is no route for it yet, so read it inside the container:
+
+```bash
+docker compose exec mongo mongosh --quiet live_auctions --eval 'db.audit_events.find({auctionId: "<id>"}).sort({at: 1, version: 1, _id: 1})'
+docker compose stop mongo                                                     # bids, closes and payments still work
+docker compose logs api | grep -i "audit trail"                               # the log says that events are lost
+```
+
+Those events do not come back when MongoDB does. Start the API without the trail with `APP_MONGODB_URI= docker compose up -d api`. MongoDB is only in the local stack: QA and PROD do not have it.
 
 The database password in `compose.yaml` is for local use only. The web app of this stack uses the API, so the catalog starts empty: register a seller and publish an auction. After an update of the code, run `docker compose up --build` again, because the data source is chosen when the image is built.
 

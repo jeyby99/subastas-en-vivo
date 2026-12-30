@@ -1,6 +1,6 @@
 # Live Auctions stack built from this repository (GPW-103):
-# PostgreSQL with a read replica, Valkey as the cache, the Spring Boot API, and Nginx serving the web app
-# with /api and /ws sent to the API.
+# PostgreSQL with a read replica, Valkey as the cache, MongoDB for the audit trail, the Spring Boot API, and
+# Nginx serving the web app with /api and /ws sent to the API.
 #
 #   docker compose up --build        then open http://localhost:8080
 #   docker compose down              stop it (add -v to delete the database too)
@@ -59,6 +59,20 @@ services:
       timeout: 3s
       retries: 10
 
+  # Audit trail (GPW-149): a copy of the story of each auction. The API works without it:
+  #   docker compose stop mongo
+  mongo:
+    image: mongo:8.0
+    # Without a limit it takes half of the memory of Docker.
+    command: mongod --bind_ip_all --wiredTigerCacheSizeGB 0.25
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
   api:
     build: apps/api
     environment:
@@ -68,6 +82,8 @@ services:
       APP_READ_DATASOURCE_URL: jdbc:postgresql://db-replica:5432/live_auctions
       # APP_VALKEY_URL= docker compose up  starts the API without the cache.
       APP_VALKEY_URL: ${APP_VALKEY_URL-redis://cache:6379}
+      # APP_MONGODB_URI= docker compose up  starts the API without the audit trail.
+      APP_MONGODB_URI: ${APP_MONGODB_URI-mongodb://mongo:27017/live_auctions}
       APP_CORS_ALLOWED_ORIGINS: http://localhost:${WEB_PORT:-8080},http://localhost:5173,https://localhost,app://web
             # Local-only signing key (Base64 of "local-only-jwt-secret-for-live-auctions"); QA and PROD set their own secret.
       APP_JWT_SECRET: bG9jYWwtb25seS1qd3Qtc2VjcmV0LWZvci1saXZlLWF1Y3Rpb25z
@@ -232,3 +248,4 @@ volumes:
   n8n-data:
   db-data:
   db-replica-data:
+  mongo-data:

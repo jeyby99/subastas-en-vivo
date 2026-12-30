@@ -1,0 +1,243 @@
+package com.liveauctions.api.auction.adapter.out.audit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
+
+import com.liveauctions.api.TestcontainersConfiguration;
+import com.liveauctions.api.auction.application.port.in.CloseAuctionUseCase;
+import com.liveauctions.api.auction.application.port.in.PlaceBidUseCase;
+import com.liveauctions.api.auction.application.port.in.PublishAuctionUseCase;
+import com.liveauctions.api.auction.domain.Auction;
+import com.liveauctions.api.auction.domain.BidTooLowException;
+import com.liveauctions.api.auction.domain.Category;
+import com.liveauctions.api.auction.domain.NewAuction;
+import com.liveauctions.api.auction.domain.NewBid;
+import com.liveauctions.api.payment.application.port.in.ConfirmPaymentUseCase;
+import com.liveauctions.api.payment.application.port.out.PaymentNotifications;
+import com.liveauctions.api.payment.application.port.out.PaymentProvider;
+import com.liveauctions.api.payment.domain.PaymentRequest;
+import com.liveauctions.api.payment.domain.ProviderEvent;
+import com.mongodb.client.MongoClient;
+import com.mongodb.client.MongoClients;
+import com.mongodb.client.MongoCollection;
+import java.math.BigDecimal;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import org.bson.Document;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+/** GPW-149 in the complete API, against PostgreSQL and MongoDB in Docker and a simulated Stripe. */
+@SpringBootTest(properties = "app.closing.enabled=false")
+@Import({TestcontainersConfiguration.class, AuditTrailIntegrationTest.SimulatedStripe.class})
+@Testcontainers
+@DirtiesContext
+class AuditTrailIntegrationTest {
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class SimulatedStripe {
+
+        @Bean
+        @Primary
+        PaymentProvider simulatedStripe() {
+            return new PaymentProvider() {
+                @Override
+                public boolean isEnabled() {
+                    return true;
+                }
+
+                @Override
+                public String createPayment(PaymentRequest request) {
+                    return "pi_sim_" + request.idempotencyKey();
+                }
+            };
+        }
+    }
+
+    @Container
+    private static final GenericContainer<?> MONGO = new GenericContainer<>("mongo:8.0").withExposedPorts(27017);
+
+    @DynamicPropertySource
+    static void useMongoDb(DynamicPropertyRegistry registry) {
+        registry.add("app.mongodb.uri", AuditTrailIntegrationTest::uri);
+    }
+
+    private static String uri() {
+        return "mongodb://" + MONGO.getHost() + ":" + MONGO.getMappedPort(27017) + "/live_auctions";
+    }
+
+    @Autowired
+    private PublishAuctionUseCase publishing;
+
+    @Autowired
+    private PlaceBidUseCase bidding;
+
+    @Autowired
+    private CloseAuctionUseCase closing;
+
+    @Autowired
+    private ConfirmPaymentUseCase payments;
+
+    @Autowired
+    private PaymentNotifications notifications;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    private MongoClient reader;
+    private MongoCollection<Document> saved;
+
+    @BeforeEach
+    void setUp() {
+        reader = MongoClients.create(uri());
+        saved = reader.getDatabase("live_auctions").getCollection("audit_events");
+    }
+
+    @AfterEach
+    void tearDown() {
+        reader.close();
+    }
+
+    @Test
+    void aPaidAuctionHasOneEventForEachMomentInOrder() {
+        Auction auction = publish();
+        UUID luis = createUser("Luis Buyer");
+        UUID sara = createUser("Sara Buyer");
+        UUID losing = bid(auction, luis, "120");
+        assertThatThrownBy(() -> bid(auction, sara, "120")).isInstanceOf(BidTooLowException.class);
+        UUID winning = bid(auction, sara, "125.5");
+        close(auction);
+        UUID attempt = sentAttemptOf(winning);
+
+        confirm(ProviderEvent.PAYMENT_SUCCEEDED, attempt);
+
+        List<Document> trail = trailOf(auction);
+        assertThat(trail).extracting(event -> event.getString("type")).containsExactly("AUCTION_PUBLISHED",
+                "BID_ACCEPTED", "BID_ACCEPTED", "AUCTION_CLOSED", "PAYMENT_CHANGED", "SALE_DECIDED");
+        assertThat(trail).extracting(event -> event.getLong("version")).containsExactly(1L, 2L, 3L, 4L, 5L, 5L);
+        assertThat(trail.get(1)).containsEntry("_id", auction.id() + ":BID_ACCEPTED:" + losing);
+        assertThat(detail(trail, 0)).containsEntry("startingPrice", "120.00").containsKeys("sellerId", "closesAt");
+        assertThat(detail(trail, 2)).containsOnly(entry("bidId", winning), entry("userId", sara),
+                entry("amount", "125.50"));
+        assertThat(detail(trail, 3)).containsOnly(entry("winnerId", sara), entry("winnerBidId", winning),
+                entry("finalPrice", "125.50"));
+        assertThat(detail(trail, 4)).containsOnly(entry("bidId", winning), entry("attempt", 1),
+                entry("status", "SUCCEEDED"), entry("amount", "125.50"));
+        assertThat(detail(trail, 5)).containsOnly(entry("outcome", "SOLD"));
+
+        // The same news again, as from another instance: nothing changes.
+        notifications.paymentChanged(auction.id());
+        assertThat(trailOf(auction)).isEqualTo(trail);
+
+        // Invariant 3: ids only.
+        assertThat(trail.toString()).doesNotContain("Buyer", "Seller", "@test.local", "pi_sim_");
+    }
+
+    @Test
+    void anAuctionWithoutBidsEndsWithoutASale() {
+        Auction auction = publish();
+
+        close(auction);
+
+        List<Document> trail = trailOf(auction);
+        assertThat(trail).extracting(event -> event.getString("type"))
+                .containsExactly("AUCTION_PUBLISHED", "AUCTION_CLOSED", "SALE_DECIDED");
+        assertThat(detail(trail, 1)).isEmpty();
+        assertThat(detail(trail, 2)).containsOnly(entry("outcome", "CLOSED_WITHOUT_SALE"));
+    }
+
+    /** GPW-85 can do both things before anyone is told, so one call must bring both attempts. */
+    @Test
+    void aDeclinedAttemptAndTheNextOneAreBothInTheTrail() {
+        Auction auction = publish();
+        UUID winning = bid(auction, createUser("Sara Buyer"), "120");
+        close(auction);
+        sentAttemptOf(winning);
+        jdbc.update("update payment_attempts set status = 'FAILED', updated_at = ? where bid_id = ?",
+                Timestamp.from(Instant.now()), winning);
+        Timestamp later = Timestamp.from(Instant.now().plusMillis(5));
+        jdbc.update("""
+                insert into payment_attempts (id, bid_id, attempt_number, status, amount, currency, created_at, updated_at)
+                values (?, ?, 2, 'PENDING', 120, 'usd', ?, ?)
+                """, UUID.randomUUID(), winning, later, later);
+
+        notifications.paymentChanged(auction.id());
+
+        List<Document> trail = trailOf(auction);
+        assertThat(trail).extracting(event -> event.getString("type")).containsExactly("AUCTION_PUBLISHED",
+                "BID_ACCEPTED", "AUCTION_CLOSED", "PAYMENT_CHANGED", "PAYMENT_CHANGED");
+        assertThat(detail(trail, 3)).contains(entry("attempt", 1), entry("status", "FAILED"));
+        assertThat(detail(trail, 4)).contains(entry("attempt", 2), entry("status", "PENDING"));
+    }
+
+    /** One thread writes the events in turn: when a later one is there, all the ones of this auction are too. */
+    private List<Document> trailOf(Auction auction) {
+        String last = publish().id() + ":AUCTION_PUBLISHED";
+        await().until(() -> saved.countDocuments(new Document("_id", last)) == 1);
+        return saved.find(new Document("auctionId", auction.id().toString()))
+                .sort(new Document("at", 1).append("version", 1).append("_id", 1)).into(new ArrayList<>());
+    }
+
+    private static Document detail(List<Document> trail, int position) {
+        return trail.get(position).get("detail", Document.class);
+    }
+
+    private static java.util.Map.Entry<String, Object> entry(String name, Object value) {
+        return java.util.Map.entry(name, value.toString());
+    }
+
+    private UUID createUser(String name) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                insert into users (id, email, password_hash, display_name, city)
+                values (?, ?, 'not-a-real-hash', ?, 'Quito')
+                """, id, id + "@test.local", name);
+        return id;
+    }
+
+    private Auction publish() {
+        return publishing.publish(createUser("Ana Seller"), new NewAuction("Vintage camera", "Good condition",
+                Category.CAMERAS, new BigDecimal("120"), Instant.now().plus(2, ChronoUnit.HOURS), null), null).auction();
+    }
+
+    private UUID bid(Auction auction, UUID bidder, String amount) {
+        return bidding.place(auction.id(), bidder, new NewBid(new BigDecimal(amount), UUID.randomUUID().toString()))
+                .bid().id();
+    }
+
+    private void close(Auction auction) {
+        jdbc.update("update auctions set closes_at = ? where id = ?", Timestamp.from(Instant.now()), auction.id());
+        closing.closeDueAuctions();
+    }
+
+    /** The charge runs on its own thread: wait until the simulated Stripe has answered. */
+    private UUID sentAttemptOf(UUID bidId) {
+        String sent = "select id from payment_attempts where bid_id = ? and provider_reference is not null";
+        await().until(() -> !jdbc.queryForList(sent, UUID.class, bidId).isEmpty());
+        return jdbc.queryForObject(sent, UUID.class, bidId);
+    }
+
+    private void confirm(String type, UUID attempt) {
+        assertThat(payments.confirm(new ProviderEvent("evt_" + UUID.randomUUID(), type, "pi_sim_" + attempt, attempt,
+                12_550L, "usd"))).isEqualTo(ConfirmPaymentUseCase.Confirmation.APPLIED);
+    }
+}
