@@ -5,8 +5,8 @@ Containers and deployment definitions (Docker, AWS).
 | Path | Purpose |
 |---|---|
 | `deploy/deploy-web.sh` | Runs on the EC2 server over SSH: deploys a web image, checks `/health` and rolls back on failure. For the lab servers only: since GPW-196 the pipeline deploys to [Elastic Beanstalk](beanstalk/README.md) |
-| [`../compose.yaml`](../compose.yaml) | Full stack built from the repository, for any team member's machine: PostgreSQL with a read replica, Valkey, MongoDB, the API and the web app |
-| `compose.local.yml` | PostgreSQL, its read replica, Valkey, MongoDB and the API of `../compose.yaml` only, for developers who run the web app with Vite (`npx turbo run dev`). PostgreSQL is published on `127.0.0.1:5432`. See [Run the full stack locally](../README.md#run-the-full-stack-locally) (GPW-115) |
+| [`../compose.yaml`](../compose.yaml) | Full stack built from the repository, for any team member's machine: PostgreSQL with a read replica, Valkey, MongoDB, the API, the notification service (GPW-157) and the web app |
+| `compose.local.yml` | PostgreSQL, its read replica, Valkey, MongoDB, the API and the notification service of `../compose.yaml`, without the web app, for developers who run the web app with Vite (`npx turbo run dev`). PostgreSQL is published on `127.0.0.1:5432`. See [Run the full stack locally](../README.md#run-the-full-stack-locally) (GPW-115) |
 | `postgres/` | Files of the local databases: who can connect, and how the read replica starts (GPW-227) |
 | `compose.qa.yml`, `compose.prod.yml` | Stack of each server: pulls the Docker Hub images of that environment and runs one API replica |
 | `qa.env.example`, `prod.env.example` | Values each server needs. Copy to `qa.env` or `prod.env` on the server; those files are ignored by Git |
@@ -39,6 +39,8 @@ docker compose up --build         # first run takes a few minutes: Maven and npm
 | http://localhost:8081/actuator/health | API health |
 
 To call the contract without the API or the database, or to load sample auctions in the local database, see [`mock/README.md`](mock/README.md). For the sign-in of the staff with Keycloak, see [`keycloak/README.md`](keycloak/README.md).
+
+For the e-mails of a closed auction with n8n, see [`n8n/README.md`](n8n/README.md).
 
 Change the ports with `WEB_PORT` and `API_PORT` if 8080 or 8081 are taken, for example `WEB_PORT=8090 docker compose up --build`. Stop with `docker compose down`; add `-v` to delete the database. Flyway creates the schema when the API starts.
 

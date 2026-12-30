@@ -130,17 +130,23 @@ describe('createHttpClient', () => {
 
 describe('apiBaseUrl', () => {
   it('uses the page origin in the browser', () => {
-    expect(apiBaseUrl('https://subastas.example', 'https://gw.example/qa')).toBe('');
-    expect(apiBaseUrl('http://127.0.0.1:5173', 'https://gw.example/qa')).toBe('');
+    expect(apiBaseUrl('https://subastas.example', { app: 'https://gw.example/qa' })).toBe('');
+    expect(apiBaseUrl('http://127.0.0.1:5173', { app: 'https://gw.example/qa', web: '' })).toBe('');
+  });
+
+  it('uses the API Gateway of the environment in the browser when the build sets it (GPW-205)', () => {
+    const configured = { app: 'https://app-gw.example/qa', web: 'https://gw.example/qa//' };
+    expect(apiBaseUrl('https://subastas.example', configured)).toBe('https://gw.example/qa');
   });
 
   it('uses the configured API Gateway URL in the Android and desktop apps', () => {
-    expect(apiBaseUrl('https://localhost', 'https://gw.example/qa/')).toBe('https://gw.example/qa');
-    expect(apiBaseUrl('app://web', 'https://gw.example/prod')).toBe('https://gw.example/prod');
+    expect(apiBaseUrl('https://localhost', { app: 'https://gw.example/qa/' })).toBe('https://gw.example/qa');
+    expect(apiBaseUrl('app://web', { app: 'https://gw.example/prod' })).toBe('https://gw.example/prod');
   });
 
   it('falls back to the page origin when no URL is configured', () => {
-    expect(apiBaseUrl('https://localhost', undefined)).toBe('');
+    expect(apiBaseUrl('https://localhost', {})).toBe('');
+    expect(apiBaseUrl('https://localhost', { web: 'https://gw.example/qa' })).toBe('');
   });
 });
 

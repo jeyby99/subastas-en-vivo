@@ -1,0 +1,42 @@
+---
+import { getCollection } from 'astro:content';
+import Card from '../../components/Card.astro';
+import InfoLayout from '../../layouts/InfoLayout.astro';
+
+const pages = (await getCollection('infoPages')).sort((a, b) => a.data.position - b.data.position);
+---
+
+<InfoLayout title="How Live Auctions works" summary="Read how the auctions work and what the rules are before you create an account.">
+  <h2>Choose a topic</h2>
+  <ul>
+    {pages.map(({ id, data }) => (
+      <Card title={data.title}>
+        <p>{data.summary}</p>
+        <a href={`/info/${id}/`} aria-label={`Read: ${data.title}`}>Read</a>
+      </Card>
+    ))}
+  </ul>
+</InfoLayout>
+
+<style>
+  h2 {
+    margin: 0 0 20px;
+    font-size: 1.5rem;
+  }
+
+  ul {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: 16px;
+    grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  }
+
+  a {
+    display: inline-block;
+    padding-block: 8px;
+    color: var(--blue);
+    font-weight: 700;
+  }
+</style>

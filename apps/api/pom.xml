@@ -74,6 +74,20 @@
 			<artifactId>stripe-java</artifactId>
 			<version>35.0.0</version>
 		</dependency>
+		<!-- gRPC client of the notification service (GPW-157). Spring Boot sets the versions. -->
+		<dependency>
+			<groupId>io.grpc</groupId>
+			<artifactId>grpc-protobuf</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>io.grpc</groupId>
+			<artifactId>grpc-stub</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>io.grpc</groupId>
+			<artifactId>grpc-okhttp</artifactId>
+			<scope>runtime</scope>
+		</dependency>
 		<dependency>
 			<groupId>org.flywaydb</groupId>
 			<artifactId>flyway-database-postgresql</artifactId>
@@ -161,6 +175,11 @@
 						</goals>
 					</execution>
 				</executions>
+			</plugin>
+			<!-- Generates the gRPC client from src/main/proto (GPW-157), with the settings of the Spring Boot parent. -->
+			<plugin>
+				<groupId>io.github.ascopes</groupId>
+				<artifactId>protobuf-maven-plugin</artifactId>
 			</plugin>
 			<!-- GPW-236: "verify" fails if the tests cover less than 70% of the lines of the bidding or payment services. -->
 			<plugin>

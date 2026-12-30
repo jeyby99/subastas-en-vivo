@@ -4,7 +4,22 @@ A small server that gets one call when an auction closes and writes the notices 
 
 **It sends nothing to anybody.** The e-mails belong only to the n8n workflow of GPW-154. This service shows an internal call over gRPC: a Java client and a Node server that share one contract, [`notifications.proto`](../api/src/main/proto/notifications.proto).
 
-## Run it
+## See it in the local stack
+
+```bash
+docker compose up --build -d
+docker compose logs -f notifications
+```
+
+Publish an auction at http://localhost:8080 with one hour or less, place a bid from another account and wait for the close. The log shows one line for the seller and one for the winner. Without bids there is one line, for the seller.
+
+The API finds the service at `APP_NOTIFICATIONS_ADDRESS` (`compose.yaml`). It waits one second at most, in its own threads, and does not try again. If the service is stopped, the auction closes and is charged as always, and the log of the API has one warning:
+
+```bash
+docker compose stop notifications      # then close another auction, and: docker compose logs api
+```
+
+## Run it alone
 
 With Node 22.23.4 or later:
 

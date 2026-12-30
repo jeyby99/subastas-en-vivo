@@ -20,6 +20,10 @@ module.exports = ({ env, appId, name, productName, icon }) => ({
     createStartMenuShortcut: true,
     shortcutName: productName,
     installerLanguages: ['es_ES', 'en_US'],
+    // Brand and team in the wizard. The images come from installer/*.svg (see installer/render-images.cjs).
+    include: 'installer/installer.nsh',
+    installerSidebar: 'installer/sidebar.bmp',
+    installerHeader: 'installer/header.bmp',
   },
   mac: {
     target: [{ target: 'dmg', arch: ['arm64', 'x64'] }],
@@ -29,5 +33,14 @@ module.exports = ({ env, appId, name, productName, icon }) => ({
     identity: '-',
     hardenedRuntime: false,
   },
-  dmg: { artifactName: `LiveAuctions-${env}-\${version}-mac-\${arch}.\${ext}` },
+  dmg: {
+    artifactName: `LiveAuctions-${env}-\${version}-mac-\${arch}.\${ext}`,
+    // The window has the size of the image. The icons go on both sides of its arrow.
+    background: 'installer/dmg.png',
+    iconSize: 96,
+    contents: [
+      { x: 300, y: 160, type: 'file' },
+      { x: 524, y: 160, type: 'link', path: '/Applications' },
+    ],
+  },
 });
