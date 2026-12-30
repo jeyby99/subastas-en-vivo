@@ -12,6 +12,8 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -26,8 +28,9 @@ class ConfirmPaymentServiceTest {
     private final InMemoryPayments.RecordingNotifications notifications =
             new InMemoryPayments.RecordingNotifications(store);
     private final InMemoryCards cards = new InMemoryCards(store.transactions);
+    private final InMemoryPayments.RecordingAlerts alerts = new InMemoryPayments.RecordingAlerts(store);
     private final ConfirmPaymentService service = new ConfirmPaymentService(store, store, store,
-            new PaymentRecovery(store, cards), WinnerPayments.NONE, notifications, store.transactions, CLOCK);
+            new PaymentRecovery(store, cards), WinnerPayments.NONE, notifications, alerts, store.transactions, CLOCK);
 
     private UUID auctionId;
     private PaymentAttempt attempt;
@@ -37,7 +40,8 @@ class ConfirmPaymentServiceTest {
         WinningBid winningBid = new WinningBid(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
                 new BigDecimal("125.50"));
         store.winningBids.put(winningBid.auctionId(), winningBid);
-        new ChargeWinnerService(store, new InMemoryCards(store.transactions), provider, store.transactions, CLOCK).chargeWinner(winningBid.auctionId());
+        new ChargeWinnerService(store, new InMemoryCards(store.transactions), provider, alerts,
+                store.transactions, CLOCK).chargeWinner(winningBid.auctionId());
         auctionId = winningBid.auctionId();
         attempt = store.only();
     }
@@ -81,6 +85,27 @@ class ConfirmPaymentServiceTest {
         assertThat(store.soldAuctions).isEmpty();
         assertThat(store.auctionVersions).containsEntry(auctionId, 1L);
         assertThat(notifications.changed).containsExactly(auctionId);
+    }
+
+    /** GPW-91, criterion 3. */
+    @Test
+    void aFailedPaymentTellsTheTeamOnceAndAfterTheCommit() {
+        ProviderEvent failed = event("evt_1", ProviderEvent.PAYMENT_FAILED);
+
+        service.confirm(failed);
+        service.confirm(failed);
+        service.confirm(event("evt_2", ProviderEvent.PAYMENT_FAILED));
+
+        assertThat(alerts.reasons).containsExactly(Map.entry(attempt.id(), List.of("declined")));
+        assertThat(alerts.insideTransaction).isFalse();
+    }
+
+    @Test
+    void aPaymentThatDidNotFailTellsTheTeamNothing() {
+        service.confirm(event("evt_1", ProviderEvent.PAYMENT_SUCCEEDED));
+        service.confirm(event("evt_2", ProviderEvent.PAYMENT_FAILED)); // late: the payment is already final
+
+        assertThat(alerts.reasons).isEmpty();
     }
 
     @Test
@@ -134,7 +159,8 @@ class ConfirmPaymentServiceTest {
     void aSoldAuctionHasNoBidLeftToCharge() {
         service.confirm(event("evt_1", ProviderEvent.PAYMENT_SUCCEEDED));
 
-        new ChargeWinnerService(store, new InMemoryCards(store.transactions), provider, store.transactions, CLOCK).chargeWinner(auctionId);
+        new ChargeWinnerService(store, new InMemoryCards(store.transactions), provider, alerts,
+                store.transactions, CLOCK).chargeWinner(auctionId);
 
         assertThat(provider.requests).hasSize(1);
         assertThat(store.attempts).hasSize(1);

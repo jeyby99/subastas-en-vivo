@@ -86,7 +86,7 @@ class OpenApiContractTest {
             Map<String, Object> actual = operation(generated, key);
 
             assertThat(statuses(actual)).as(key + " status codes").isEqualTo(statuses(expected));
-            assertThat(isPublic(actual)).as(key + " needs no token").isEqualTo(isPublic(expected));
+            assertThat(actual.get("security")).as(key + " token").isEqualTo(expected.get("security"));
             assertThat(actual.get("tags")).as(key + " tag").isEqualTo(expected.get("tags"));
         }
     }
@@ -188,11 +188,6 @@ class OpenApiContractTest {
         Set<String> codes = new TreeSet<>();
         ((Map<?, ?>) operation.get("responses")).keySet().forEach(code -> codes.add(String.valueOf(code)));
         return codes;
-    }
-
-    /** Public operations override the global bearerAuth with an empty list. */
-    private static boolean isPublic(Map<String, Object> operation) {
-        return List.of().equals(operation.get("security"));
     }
 
     private static Map<String, Object> requestSchema(Map<String, Object> operation) {

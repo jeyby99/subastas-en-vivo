@@ -1,0 +1,43 @@
+# Checks the gRPC notification service (apps/notifications, GPW-157). It has its own lockfile, so the jobs of
+# ci-cd.yml do not install it.
+name: Notification service
+
+on:
+  pull_request:
+    branches: [dev, test, main]
+    paths:
+      - 'apps/notifications/**'
+      - 'apps/api/src/main/proto/**'
+      - '.github/workflows/notifications.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: notifications-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  notifications:
+    name: Notifications - tests and image (gRPC)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.23.4
+          cache: npm
+          cache-dependency-path: apps/notifications/package-lock.json
+
+      - name: Run the tests
+        working-directory: apps/notifications
+        run: npm ci && npm test
+
+      - name: Build the image and start it
+        run: |
+          docker build -f apps/notifications/Dockerfile -t notifications .
+          docker run -d --name notifications notifications
+          timeout 20 sh -c 'until docker logs notifications | grep "listens on port 50051"; do sleep 1; done'

@@ -2,6 +2,7 @@ package com.liveauctions.api.payment.application;
 
 import com.liveauctions.api.auction.application.port.out.Transactions;
 import com.liveauctions.api.payment.application.port.out.AuctionSettlement;
+import com.liveauctions.api.payment.application.port.out.PaymentAlerts;
 import com.liveauctions.api.payment.application.port.out.PaymentAttempts;
 import com.liveauctions.api.payment.application.port.out.PaymentNotifications;
 import com.liveauctions.api.payment.application.port.out.PaymentProvider;
@@ -268,6 +269,24 @@ final class InMemoryPayments implements PaymentAttempts, ProviderEvents, Auction
             }
             // Same key, same payment: like Stripe, a retry returns the same PaymentIntent id.
             return "pi_sim_" + request.idempotencyKey();
+        }
+    }
+
+    /** Records the attempts and reasons told to the team, and whether a transaction was still open. */
+    static final class RecordingAlerts implements PaymentAlerts {
+
+        final Map<UUID, List<String>> reasons = new HashMap<>();
+        boolean insideTransaction;
+        private final InMemoryPayments store;
+
+        RecordingAlerts(InMemoryPayments store) {
+            this.store = store;
+        }
+
+        @Override
+        public void chargeFailed(PaymentAttempt attempt, String reason) {
+            reasons.computeIfAbsent(attempt.id(), id -> new ArrayList<>()).add(reason);
+            insideTransaction |= store.transactions.open;
         }
     }
 
