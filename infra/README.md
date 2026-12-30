@@ -40,6 +40,8 @@ docker compose up --build         # first run takes a few minutes: Maven and npm
 
 To call the contract without the API or the database, or to load sample auctions in the local database, see [`mock/README.md`](mock/README.md). For the sign-in of the staff with Keycloak, see [`keycloak/README.md`](keycloak/README.md).
 
+For the e-mails of a closed auction with n8n, see [`n8n/README.md`](n8n/README.md).
+
 Change the ports with `WEB_PORT` and `API_PORT` if 8080 or 8081 are taken, for example `WEB_PORT=8090 docker compose up --build`. Stop with `docker compose down`; add `-v` to delete the database. Flyway creates the schema when the API starts.
 
 **Commands and queries (GPW-227).** The stack has two databases: `db` receives every write, and `db-replica` is a copy that PostgreSQL keeps up to date. The API reads the catalogue, an auction and its bids from the copy, and the header `X-Read-Source` says which one answered. To show that nothing depends on the copy:

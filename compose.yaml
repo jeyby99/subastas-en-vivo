@@ -61,6 +61,10 @@ services:
       APP_DOCS_ENABLED: "true"
       APP_DOCS_USER: docs
       APP_DOCS_PASSWORD: local-only-docs-password
+      # E-mails of a closed auction with n8n (GPW-154). Without the address in .env, the API calls nobody:
+      # see infra/n8n/README.md.
+      APP_N8N_WEBHOOK_URL: ${APP_N8N_WEBHOOK_URL:-}
+      APP_N8N_WEBHOOK_TOKEN: ${APP_N8N_WEBHOOK_TOKEN:-}
       # Stripe in test mode (GPW-133), taken from your shell or a local .env file, never written here.
       # Empty: auctions close without charging anybody. See apps/api/README.md.
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
@@ -100,6 +104,53 @@ services:
         condition: service_healthy
     ports:
       - "${WEB_PORT:-8080}:8080"
+
+  # E-mails of a closed auction (GPW-154), only for local use. n8n and its test mailbox start only when
+  # asked for:  docker compose --profile automation up      Guide: infra/n8n/README.md
+  n8n:
+    image: n8nio/n8n:3.7.6
+    profiles: [automation]
+    entrypoint: ["tini", "--", "sh", "/workflow/start.sh"]
+    environment:
+      # From your .env file, never written here. Empty by default, because Compose reads this service also
+      # without the profile. start.sh checks it.
+      APP_N8N_WEBHOOK_TOKEN: ${APP_N8N_WEBHOOK_TOKEN:-}
+      # One run at a time: two equal calls at the same moment would both pass "Only the first call".
+      N8N_CONCURRENCY_PRODUCTION_LIMIT: "1"
+      # The data of a run has names and e-mails. n8n deletes it after 7 days.
+      EXECUTIONS_DATA_MAX_AGE: "168"
+      # start.sh saves the credentials before the server starts. With the rotation of keys, which n8n 3
+      # turns on by default, there would be no key to encrypt them yet.
+      N8N_ENV_FEAT_ENCRYPTION_KEY_ROTATION: "false"
+      # Safari does not keep a secure cookie on http://localhost, so nobody could sign in.
+      N8N_SECURE_COOKIE: "false"
+      # n8n sends no usage data, and does not look for new versions or templates.
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+      N8N_TEMPLATES_ENABLED: "false"
+    depends_on:
+      mailpit:
+        condition: service_healthy
+    volumes:
+      - ./infra/n8n:/workflow:ro
+      - n8n-data:/home/node/.n8n
+    ports:
+      - "127.0.0.1:${N8N_PORT:-5678}:5678"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:5678/healthz/readiness"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 180s
+    mem_limit: 1g
+
+  # Shows every e-mail in the browser, and sends none. Its image has its own health check.
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    profiles: [automation]
+    ports:
+      - "127.0.0.1:${MAILPIT_PORT:-8025}:8025"
+    mem_limit: 128m
 
   # Mock server of docs/api/openapi.yaml (GPW-234): answers without the API or the database.
   # It starts only when asked for:  docker compose up mock      Guide: infra/mock/README.md
@@ -164,5 +215,6 @@ services:
     mem_limit: 1g
 
 volumes:
+  n8n-data:
   db-data:
   db-replica-data:
