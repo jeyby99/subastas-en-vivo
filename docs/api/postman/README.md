@@ -30,7 +30,7 @@ How the variables work:
 ## Run it in Postman
 
 1. Start the API: `docker compose -f infra/compose.local.yml up --build -d` from the repository root (see the root README).
-2. In Postman: **Import** the three JSON files of this folder.
+2. In Postman: **Import** the JSON files of this folder.
 3. Choose the environment **Live Auctions local** in the top-right corner.
 4. Open the collection, choose **Run**, keep the folders in their order (leave out *5. SOAP example* if you are offline) and start the run. Every test must be green.
 
