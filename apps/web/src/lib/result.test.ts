@@ -150,4 +150,27 @@ describe('auctionResult', () => {
     const result = auctionResult(closedWithWinner({ finalPrice: null, currentPrice: 255 }), NOW, 'buyer');
     expect(result.panel).toBe('Ganó Ana con $255');
   });
+
+  describe('without a sale after a declined payment (GPW-206)', () => {
+    const unpaid = closedWithWinner({ outcome: 'CLOSED_WITHOUT_SALE', paymentStatus: 'FAILED' });
+
+    it.each(['buyer', 'seller', null])('does not say who did not pay to %s', (userId) => {
+      const result = auctionResult(unpaid, NOW, userId);
+      expect(result).toMatchObject({ kind: 'unsold', badge: 'Sin venta', panel: 'Cerró sin venta: el pago no se completó.' });
+      expect(JSON.stringify(result)).not.toContain('Ana');
+    });
+
+    it('tells the winner that the time ended', () => {
+      expect(auctionResult(unpaid, NOW, 'ana').panel).toBe('Se acabó el tiempo para pagar. La subasta cerró sin venta y no se cobró nada.');
+    });
+
+    it('keeps the text of an auction without bids', () => {
+      const result = auctionResult(closedWithWinner({ outcome: 'CLOSED_WITHOUT_SALE', winner: null, paymentStatus: null }), NOW, 'ana');
+      expect(result.panel).toBe('Cerró sin pujas: no hubo venta.');
+    });
+
+    it('says in the account that the payment is pending', () => {
+      expect(auctionResult(closedWithWinner({ paymentStatus: 'FAILED' }), NOW, 'ana').account).toBe('Pago pendiente');
+    });
+  });
 });
