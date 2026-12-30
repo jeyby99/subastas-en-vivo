@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Jhon Avila (UX/UI + Frontend) |
 | Reviewer | Joel Paredes |
-| Approved by (Product Owner) and date | Pending |
+| Approved by (Product Owner) and date | Julián Guevara, 2026-12-30 |
 | Jira | GPW-145 (US-36) |
 | Requirements | Course requirement 4 (microfrontends) |
 
@@ -55,6 +55,7 @@ The API does not change.
 - **`apps/seller`:** the pages of `Sell.tsx`, the photo code with its WebAssembly files, and the list "My auctions", which today is in the account page.
 - **What both need** (API client, session, design tokens, shared components) moves to `packages/web-core`. Without this step the remote would import the files of the shell, and the two builds would not be independent.
 - **Delivery to QA and PROD:** the course domains serve the web from the Nginx container on Beanstalk, so a job cannot copy files there. Nginx sends `/remotes/` to a bucket of the environment, on the same origin, so the policy does not change. A job that runs when `apps/seller` changes copies its files to that bucket. PROD needs its own bucket. At the CloudFront address of QA, which reads S3, the job of the web must not delete that folder.
+- **A missing file answers `404`:** Nginx answers an unknown path with `index.html` and a `200`. In `/remotes/` it must answer `404`, as `/assets/` does with `try_files $uri =404`. It applies to both versions.
 - **Android and desktop:** the build of each app copies the remote inside its web files. The address is the same, so the code does not change.
 - **ADR-0008** records the decision and its cost.
 
@@ -63,13 +64,14 @@ The API does not change.
 | Risk | What reduces it |
 |---|---|
 | Our service worker keeps every script for ever, and `remoteEntry.js` always has the same name, so the seller area would stay in its first version | The service worker does not keep `remoteEntry.js`, and the server sends it with `no-cache`. Criterion 6 checks it |
+| A missing file of the remote is stored as HTML for ever, because the service worker keeps every script that answers `200` | `/remotes/` answers `404` for a file that does not exist |
 | Two versions that do not agree | The shell and the remote are tested together before each delivery to QA |
 | Moving shared files touches many pages while other pull requests are open (#334, #336) | Start after they are merged |
 | The first load is slower | The remote is loaded only in the seller area. Measure with PageSpeed before and after |
 
 ### If the course needs it in the beta
 
-A first version with criteria 1 to 3 only. The image of the web includes the remote: `apps/seller` has its own build, and the shell still loads it while it runs. It needs no bucket and no change in Nginx, but the two are delivered together, so criterion 4 waits for the full version.
+A first version with criteria 1 to 3 only. The image of the web includes the remote: `apps/seller` has its own build, and the shell still loads it while it runs. It needs no bucket, and in Nginx only the `404` of `/remotes/`, but the two are delivered together, so criterion 4 waits for the full version.
 
 ## Tasks
 
@@ -87,6 +89,7 @@ A first version with criteria 1 to 3 only. The image of the web includes the rem
 |---|---|---|
 | 1, 2 | The browser tests of publishing that exist, against the two builds | E2E |
 | 3 | Block `/remotes/**` and open `/vender` and `/subastas` | E2E |
+| 3 | Ask Nginx for a file that does not exist in `/remotes/`: it answers `404` | Integration |
 | 4 | Change a text of the seller area, and compare the files of the shell | CI, manual |
 | 5 | Open `/vender` in the APK and in the Windows app | Manual |
 | 6 | Open the app, change the remote, and open it again | E2E |
@@ -96,7 +99,11 @@ A first version with criteria 1 to 3 only. The image of the web includes the rem
 - Other remotes, or another repository.
 - A different framework in the remote.
 
-## Open questions for the Product Owner
+## Decisions of the Product Owner
 
-1. **When?** The estimate is 16 h, and it moves files that the beta uses. The beta closes on 2027-01-04. **Proposal:** approve the spec now, and build it after the release of 1.2.0. If the course needs it in the beta, build the first version described in the plan, with criteria 1 to 3.
-2. Does "My auctions" go to the seller area, or does it stay in the account? **Proposal:** the seller area has it, and the account has a link.
+Julián Guevara, 2026-12-30, in the review of [#346](https://github.com/jeyby99/subastas-en-vivo/pull/346):
+
+1. **It is built after the release of 1.2.0.** If the course asks for it in the beta, we build only the first version, with criteria 1 to 3.
+2. **"My auctions" goes to the seller area,** and the account has a link.
+
+Joel Paredes approved the delivery part on the same day.
