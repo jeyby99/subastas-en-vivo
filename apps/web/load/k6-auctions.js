@@ -5,7 +5,9 @@
 //   k6 run apps/web/load/k6-auctions.js                 local stack, on http://localhost:8081
 //
 // It writes: each run creates six accounts and one auction that closes after five minutes. For that
-// reason it only runs on this computer. QA needs a date agreed with the team and QA_APPROVED=yes.
+// reason it only runs on this computer. QA needs a date agreed with the team and QA_APPROVED=yes, and
+// only on its CloudFront address: the course domain is behind the Cloudflare zone of the instructor, which
+// all the groups share and which answers 429 after about 20 requests (GPW-147).
 // It never runs on PROD.
 import http from 'k6/http';
 import { check, sleep } from 'k6';
@@ -13,7 +15,7 @@ import { Counter, Rate } from 'k6/metrics';
 
 const BASE_URL = __ENV.BASE_URL || 'http://localhost:8081';
 const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1|host\.docker\.internal)(:\d+)?$/;
-const QA = 'https://grupo2qa.programacionwebuce.net';
+const QA = 'https://d3c4b42o70et93.cloudfront.net';
 if (!LOCAL.test(BASE_URL) && !(BASE_URL === QA && __ENV.QA_APPROVED === 'yes')) {
   throw new Error(`This test does not run on ${BASE_URL}. Read the first lines of the script.`);
 }
