@@ -23,6 +23,7 @@ Without anything else, the server gives the first success of the operation. It a
 | `Prefer: code=409, example=auctionClosed` | An error of the contract |
 | `Prefer: example=sold` | One auction or its bids: `open`, `openNoBids`, `sold`, `paymentPending`, `paymentDeclined`, `closedWithoutSale` |
 | `Prefer: example=open` | In the list: `all`, `open`, `closed`, `empty` |
+| `Prefer: example=pendingPayment` | `GET /api/auth/me` of a user whose charge was declined. Their bid: `Prefer: code=409, example=paymentPending` |
 | `Prefer: code=201` | An accepted bid. Without it, `POST /bids` answers `200`, the one of a retry |
 
 ```bash

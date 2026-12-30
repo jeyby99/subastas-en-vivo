@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="logo_background">#0B1530</color>
+    <!-- Same page background as the web app (apps/web/src/styles/tokens.css) -->
+    <color name="splash_background">#F5F7FB</color>
+</resources>

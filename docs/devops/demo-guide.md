@@ -28,9 +28,10 @@ curl.exe http://localhost:8080/api/auctions
 |---|---|
 | `web` | Nginx. Serves the web app on port 8080 and sends `/api` and `/ws` to the API, so the browser talks to one address |
 | `db` | PostgreSQL 17. Keeps the data in the volume `db-data`, so it survives a restart |
+| `db-replica` | A copy of `db` that PostgreSQL keeps up to date. The API reads the catalogue, an auction and its bids here (CQRS, GPW-227) |
 | `api` | Spring Boot. REST under `/api`, live prices under `/ws`, and the scheduler that closes auctions. Flyway creates the tables when it starts |
 
-The three must say `healthy`. The first address answers `"status":"UP"`, and the second returns the auctions through Nginx: the same path as the web app. On a new database it returns `[]`, which is correct: there are no auctions yet.
+The four must say `healthy`. The first address answers `"status":"UP"`, and the second returns the auctions through Nginx: the same path as the web app. On a new database it returns `[]`, which is correct: there are no auctions yet.
 
 ## 2. A read-only window on the database
 
@@ -76,6 +77,19 @@ FROM bids b JOIN users u ON u.id = b.user_id
 WHERE b.auction_id = (SELECT id FROM auctions ORDER BY created_at DESC LIMIT 1) ORDER BY b.created_at;
 ```
 
+### A rejected bid: `rejected_bids`
+
+A bid that breaks a rule is not in `bids`. It leaves one row here, with the amount and the reason (GPW-80).
+
+- **Postman:** the last bid of the flow, after the closing, leaves `AUCTION_CLOSED`. Run this query at the end.
+- **Web app:** the form does not send a bid below the minimum. To see `BID_TOO_LOW`, Ana and Luis press the button with the same amount at the same moment: one bid is accepted and the other is not.
+
+```sql
+SELECT r.created_at::time(3) AS at, u.display_name AS bidder, r.amount, r.reason
+FROM rejected_bids r JOIN users u ON u.id = r.user_id
+WHERE r.auction_id = (SELECT id FROM auctions ORDER BY created_at DESC LIMIT 1) ORDER BY r.created_at;
+```
+
 ### Closing: the winner
 
 Nobody calls an endpoint: the server closes the auction within 2 seconds of its time. Run the query of the bids again: the highest is `WON` and the rest are `LOST`.
@@ -95,11 +109,24 @@ SELECT attempt_number, status, amount, currency, created_at::time(0) AS at FROM 
 SELECT type, received_at::time(0) AS at FROM provider_events ORDER BY received_at DESC LIMIT 3;
 ```
 
-## 4. The logs
+With a declined card, the attempt is `FAILED` and the winner has 24 hours to pay with another one (GPW-85). For more queries about one auction, see [`audit-queries.md`](../quality/audit-queries.md).
+
+## 4. Two databases: one writes, the other reads
+
+The same bids are in the copy, and the copy accepts no changes: `is_a_copy` says `t`.
+
+```powershell
+docker compose exec db-replica psql -U live_auctions -c "SELECT pg_is_in_recovery() AS is_a_copy, count(*) AS bids FROM bids"
+curl.exe -s -o NUL -D - http://localhost:8081/api/auctions | Select-String x-read-source
+```
+
+The header `X-Read-Source` says which database answered: `replica`. Now stop the copy with `docker compose stop db-replica` and repeat the second command. It says `primary`, and bidding still works. The first request after the stop takes about 3 seconds: the API is looking for the copy, the demo has not failed. Start it with `docker compose start db-replica`: the API uses the copy again in about 30 seconds.
+
+## 5. The logs
 
 ### The API: a failed sign-in
 
-The API writes no line for a normal request. It does for a failed sign-in, a denied request or a request over the limit (GPW-127). Follow its log and sign in once with a wrong password:
+The API writes no line for a normal request, only a count of the queries of each database every minute. It does write one for a failed sign-in, a denied request or a request over the limit (GPW-127). Follow its log and sign in once with a wrong password:
 
 ```powershell
 docker compose logs -f --tail 0 api
@@ -118,7 +145,7 @@ docker compose logs -f --tail 0 db
 
 Publish and bid again: each bid appears as `insert into bids ...` followed by `update auctions ...`. To turn it off, use `ALTER SYSTEM RESET log_statement` in the first command.
 
-## 5. Finish
+## 6. Finish
 
 `docker compose down` stops the containers and keeps the data; add `-v` to delete the data too. Do not add it before the demo ends: the rows are the evidence.
 
