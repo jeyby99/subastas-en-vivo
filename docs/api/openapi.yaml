@@ -33,6 +33,7 @@ info:
     | 429 | `TOO_MANY_REQUESTS` | A request limit was reached; `Retry-After` and `params.retryAfterSeconds` say how many seconds to wait |
     | 500 | `INTERNAL_ERROR` | An unexpected error on the server; the message never carries details. Any operation |
     | 503 | `PAYMENTS_UNAVAILABLE` | Card registration only: payments are off in this environment, or Stripe did not answer |
+    | 503 | `STAFF_SIGN_IN_UNAVAILABLE` | Staff routes only: Keycloak did not give the keys to check the token |
 
     **Request limits (GPW-226).** Per host (client IP), in fixed minutes: 10 writes shared by
     `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auctions` and `POST /api/auctions/{id}/bids`,
@@ -617,6 +618,17 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '503':
+          description: |
+            `STAFF_SIGN_IN_UNAVAILABLE`: Keycloak did not give its public keys, so the API cannot check the
+            token. The rest of the API works.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: STAFF_SIGN_IN_UNAVAILABLE
+                message: The staff sign-in is not available now. Try again later.
 
   /api/admin/auctions/{id}/audit:
     get:
@@ -664,6 +676,17 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '503':
+          description: |
+            `STAFF_SIGN_IN_UNAVAILABLE`: Keycloak did not give its public keys, so the API cannot check the
+            token. The rest of the API works.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: STAFF_SIGN_IN_UNAVAILABLE
+                message: The staff sign-in is not available now. Try again later.
 
 components:
   securitySchemes:
@@ -838,6 +861,7 @@ components:
         - PAYMENT_PENDING
         - INVALID_SIGNATURE
         - PAYMENTS_UNAVAILABLE
+        - STAFF_SIGN_IN_UNAVAILABLE
         - INTERNAL_ERROR
     ApiError:
       type: object

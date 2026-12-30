@@ -107,8 +107,9 @@ class ReplicaFirstAuctionQueries implements AuctionQueries {
         config.setInitializationFailTimeout(-1); // the API starts also when the replica is down
         config.setConnectionTimeout(PATIENCE.toMillis());
         config.setValidationTimeout(PATIENCE.toMillis() / 2);
-        config.addDataSourceProperty("connectTimeout", PATIENCE.toSeconds());
-        config.addDataSourceProperty("socketTimeout", PATIENCE.toSeconds());
+        // As text: the PostgreSQL driver ignores a number without a warning, and then it waits for ever.
+        config.addDataSourceProperty("connectTimeout", String.valueOf(PATIENCE.toSeconds()));
+        config.addDataSourceProperty("socketTimeout", String.valueOf(PATIENCE.toSeconds()));
         return new HikariDataSource(config);
     }
 
