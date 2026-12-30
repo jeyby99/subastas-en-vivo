@@ -14,9 +14,10 @@ export const isDemo = apiMode === 'mock';
 
 function createApi(): AuctionApi {
   if (apiMode === 'mock') return createMockApi();
-  const baseUrl = apiBaseUrl(window.location.origin, import.meta.env.VITE_API_BASE_URL);
+  const { VITE_API_BASE_URL: app, VITE_WEB_API_BASE_URL: web, VITE_WS_BASE_URL: ws } = import.meta.env;
+  const baseUrl = apiBaseUrl(window.location.origin, { app, web });
   const http = createHttpClient({ baseUrl, onUnauthorized: (token) => useSessionStore.getState().expire(token) });
-  return createHttpApi(http, createRealtime(brokerUrl(baseUrl, window.location)));
+  return createHttpApi(http, createRealtime(brokerUrl({ app, ws }, window.location)));
 }
 
 export const api: AuctionApi = createApi();

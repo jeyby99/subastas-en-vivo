@@ -72,7 +72,8 @@ jobs:
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
 
-      # Same data source and Sentry settings as the web image of this environment.
+      # Same data source and Sentry settings as the web image of this environment. Without the address of
+      # the API Gateway: here the page calls its own origin, and CloudFront sends /api on (GPW-205).
       - name: Choose the data source
         env:
           API_MODE: ${{ inputs.vite-mode == 'production' && vars.VITE_API_MODE_PROD || vars.VITE_API_MODE_QA }}
