@@ -4,10 +4,12 @@ import com.liveauctions.api.auction.application.port.in.CloseAuctionUseCase;
 import com.liveauctions.api.auction.application.port.out.AuctionEvents;
 import com.liveauctions.api.auction.application.port.out.AuctionRepository;
 import com.liveauctions.api.auction.application.port.out.BidRepository;
+import com.liveauctions.api.auction.application.port.out.ClosingNotices;
 import com.liveauctions.api.auction.application.port.out.Transactions;
 import com.liveauctions.api.auction.application.port.out.WinnerPayments;
 import com.liveauctions.api.auction.domain.Auction;
 import java.time.Clock;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -15,7 +17,8 @@ import java.util.UUID;
  * Closes due auctions (GPW-130) and records their single winner (GPW-131). Each auction is closed in
  * its own short transaction under the same row lock as bids (ADR-0002), so a bid and the close never
  * run at the same time. The status event goes out only after the commit, and then the charge of the
- * winner is requested (GPW-133), outside the lock and without waiting for it.
+ * winner is requested (GPW-133) and other services get a notice (GPW-154), outside the lock and without
+ * waiting for them.
  */
 public class ClosingService implements CloseAuctionUseCase {
 
@@ -30,20 +33,23 @@ public class ClosingService implements CloseAuctionUseCase {
     private final AuctionEvents events;
     private final Clock clock;
     private final WinnerPayments payments;
+    private final List<ClosingNotices> notices;
 
     public ClosingService(AuctionRepository auctions, BidRepository bids, Transactions transactions,
                           AuctionEvents events, Clock clock) {
-        this(auctions, bids, transactions, events, clock, WinnerPayments.NONE);
+        this(auctions, bids, transactions, events, clock, WinnerPayments.NONE, List.of());
     }
 
     public ClosingService(AuctionRepository auctions, BidRepository bids, Transactions transactions,
-                          AuctionEvents events, Clock clock, WinnerPayments payments) {
+                          AuctionEvents events, Clock clock, WinnerPayments payments,
+                          List<ClosingNotices> notices) {
         this.auctions = auctions;
         this.bids = bids;
         this.transactions = transactions;
         this.events = events;
         this.clock = clock;
         this.payments = payments;
+        this.notices = List.copyOf(notices);
     }
 
     @Override
@@ -57,6 +63,7 @@ public class ClosingService implements CloseAuctionUseCase {
                     events.auctionClosed(result.get());
                     closed++;
                     chargeWinner(result.get());
+                    giveNotice(result.get());
                 }
             } catch (RuntimeException e) {
                 // One failing auction must not stop the others; the next run tries it again.
@@ -75,6 +82,17 @@ public class ClosingService implements CloseAuctionUseCase {
             payments.chargeWinner(closed.id());
         } catch (RuntimeException e) {
             LOG.log(System.Logger.Level.WARNING, "Could not charge the winner of auction " + closed.id(), e);
+        }
+    }
+
+    /** The close is already saved: a notice that fails stops neither the other notices nor the other closes. */
+    private void giveNotice(Auction closed) {
+        for (ClosingNotices notice : notices) {
+            try {
+                notice.auctionClosed(closed);
+            } catch (RuntimeException e) {
+                LOG.log(System.Logger.Level.WARNING, "Could not give notice of the close of auction " + closed.id(), e);
+            }
         }
     }
 

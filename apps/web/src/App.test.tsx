@@ -28,6 +28,7 @@ describe('App lazy routes', () => {
   });
 
   it.each([
+    ['/', 'Auction list route'],
     ['/subastas', 'Auction list route'],
     ['/subastas/auc-1', 'Auction room route'],
     ['/ingresar', 'Login route'],

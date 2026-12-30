@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Jhon Avila (UX/UI + Frontend) |
 | Reviewer | Steven Morales and Joel Paredes |
-| Approved by (Product Owner) and date | Pending |
+| Approved by (Product Owner) and date | Julián Guevara, 2026-12-30 |
 | Jira | GPW-161 (US-52), epic GPW-144 |
 | Requirements | Requirement 3 (roles); Implementation Task (dashboard, search, filters, pagination) |
 | Depends on | [GPW-146](GPW-146-keycloak-staff.md): the staff sign-in with Keycloak |
@@ -52,7 +52,7 @@ The total goes in a header and not in the body, so the route of GPW-146 and its 
 ## Plan
 
 1. **API.** Input ports `SummarizeForStaffUseCase` and `ListUsersForStaffUseCase`, and the filters of the current one. Only read queries with parameters, never text joined to the SQL. No migration.
-2. **Sign-in in the web.** Authorization code with PKCE, with `oidc-client-ts`. The token is kept in memory and not in `localStorage`: a reload asks Keycloak again, which remembers the session. The staff do not need the reason that made us use `localStorage` for buyers, which is the Android and Windows apps.
+2. **Sign-in in the web.** Authorization code with PKCE, with `oidc-client-ts`. The token is kept in memory and not in `localStorage`. After a reload, the page goes to Keycloak with a normal redirect, and Keycloak remembers the session. It does not use the silent sign-in in a hidden frame, because by default Keycloak does not let another origin show its pages in a frame. This is tried first. The staff do not need the reason that made us use `localStorage` for buyers, which is the Android and Windows apps.
 3. **Page.** Its code is a separate file, so buyers do not download it. The charts are made with our own HTML and CSS: two bar charts do not justify another library.
 4. **How it is shown.** `docker compose --profile staff up` for the API and Keycloak, and `npm run dev` for the web.
 
@@ -61,8 +61,9 @@ The total goes in a header and not in the body, so the route of GPW-146 and its 
 | Risk | What reduces it |
 |---|---|
 | The policy of the web app blocks the requests to Keycloak, which is on another port | The first version runs with the development server, which has no policy. If one day it goes to QA, the policy must name the address of Keycloak |
-| The list of users shows the e-mail of everybody | Only with `ADMIN`, only to read, and never in the log. Question 2 |
-| Many bids make the totals slow | They are read from the replica (GPW-227). Measure with the data of the load test |
+| The list of users shows the e-mail of everybody | Only with `ADMIN`, only to read, and never in the log of the API. Decision 2 |
+| The search of users by e-mail goes in the address of the request, and the access log of Nginx would keep it | On our computers it is acceptable. Before QA or PROD, the search must leave the address or the log must not keep it |
+| Many bids make the totals slow | They read the primary, which is enough for a page on our computers: only the three public queries use the replica (GPW-227). Measure with the data of the load test |
 
 ## Tasks
 
@@ -93,8 +94,10 @@ Each part is one pull request or more, with at most 400 lines.
 - The audit trail of one auction, which has its own route (GPW-149).
 - Exporting to Excel or PDF.
 
-## Open questions for the Product Owner
+## Decisions of the Product Owner
 
-1. **When?** The estimate is 18 h and the beta closes on 2027-01-04. **Proposal:** approve the spec now. For the beta, build only the totals and the list of auctions, if GPW-207 and the payments are finished. If not, all of it goes after the beta.
-2. May `ADMIN` see the e-mail of every user? In GPW-146 you accepted it for the seller and the winner. **Proposal:** yes, with test accounts and only on our computers.
-3. Who builds part 1? **Proposal:** Steven reviews it, and Jhon builds it if Steven has no hours left.
+Julián Guevara, 2026-12-30, in the review of [#354](https://github.com/jeyby99/subastas-en-vivo/pull/354):
+
+1. **All of it is built after the beta** that closes on 2027-01-04. If the course asks for it before, we decide again.
+2. **`ADMIN` may see the e-mail of every user,** with test accounts and only on our computers. If the dashboard goes to QA or PROD one day, we decide again.
+3. **Jhon builds part 1,** and Steven reviews it.

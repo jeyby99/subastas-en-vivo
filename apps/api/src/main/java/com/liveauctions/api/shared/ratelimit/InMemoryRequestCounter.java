@@ -6,7 +6,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * The counters of the current minute. A new minute drops the old counters, so the map does not
- * grow with every new address. Each instance counts on its own.
+ * grow with every new address. The count of one instance: SharedRequestCounter uses it when Valkey does
+ * not answer.
  */
 @Component
 class InMemoryRequestCounter implements RequestCounter {
