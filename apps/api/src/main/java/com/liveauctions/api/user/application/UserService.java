@@ -5,16 +5,19 @@ import com.liveauctions.api.user.application.port.in.LoginUseCase;
 import com.liveauctions.api.user.application.port.in.RegisterUseCase;
 import com.liveauctions.api.user.application.port.in.Session;
 import com.liveauctions.api.user.application.port.out.PasswordHasher;
+import com.liveauctions.api.user.application.port.out.PendingPayments;
 import com.liveauctions.api.user.application.port.out.StoredCredentials;
 import com.liveauctions.api.user.application.port.out.TokenIssuer;
 import com.liveauctions.api.user.application.port.out.UserAccounts;
 import com.liveauctions.api.user.domain.Credentials;
 import com.liveauctions.api.user.domain.EmailTakenException;
 import com.liveauctions.api.user.domain.InvalidCredentialsException;
+import com.liveauctions.api.user.domain.PendingPayment;
 import com.liveauctions.api.user.domain.Registration;
 import com.liveauctions.api.user.domain.Role;
 import com.liveauctions.api.user.domain.UnknownUserException;
 import com.liveauctions.api.user.domain.UserAccount;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import com.liveauctions.api.user.application.port.out.LoginAttempts;
@@ -30,13 +33,15 @@ public class UserService implements RegisterUseCase, LoginUseCase, CurrentUserUs
     private final PasswordHasher passwords;
     private final TokenIssuer tokens;
     private final LoginAttempts attempts;
+    private final PendingPayments pendingPayments;
 
     public UserService(UserAccounts accounts, PasswordHasher passwords, TokenIssuer tokens,
-            LoginAttempts attempts) {
+            LoginAttempts attempts, PendingPayments pendingPayments) {
         this.accounts = accounts;
         this.passwords = passwords;
         this.tokens = tokens;
         this.attempts = attempts;
+        this.pendingPayments = pendingPayments;
     }
 
     @Override
@@ -69,5 +74,10 @@ public class UserService implements RegisterUseCase, LoginUseCase, CurrentUserUs
     @Override
     public UserAccount current(UUID userId) {
         return accounts.findById(userId).orElseThrow(() -> new UnknownUserException(userId));
+    }
+
+    @Override
+    public List<PendingPayment> pendingPayments(UUID userId) {
+        return pendingPayments.of(userId);
     }
 }

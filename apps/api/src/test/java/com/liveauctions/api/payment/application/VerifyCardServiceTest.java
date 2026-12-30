@@ -2,6 +2,7 @@ package com.liveauctions.api.payment.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.liveauctions.api.auction.application.port.out.WinnerPayments;
 import com.liveauctions.api.payment.application.port.in.ConfirmPaymentUseCase.Confirmation;
 import com.liveauctions.api.payment.domain.CardEvent;
 import com.liveauctions.api.payment.domain.CardRegistration;
@@ -18,8 +19,10 @@ class VerifyCardServiceTest {
     private static final UUID REGISTRATION = UUID.randomUUID();
 
     private final InMemoryCards cards = new InMemoryCards();
-    private final VerifyCardService service =
-            new VerifyCardService(cards, cards, cards, cards.transactions, Clock.systemUTC());
+    private final InMemoryPayments payments = new InMemoryPayments();
+    private final VerifyCardService service = new VerifyCardService(cards, cards, cards, payments, payments,
+            new PaymentRecovery(payments, cards), WinnerPayments.NONE, auctionId -> { }, cards.transactions,
+            Clock.systemUTC());
 
     @BeforeEach
     void startARegistration() {
