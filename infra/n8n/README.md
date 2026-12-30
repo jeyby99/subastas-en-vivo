@@ -55,7 +55,15 @@ The file [`auction-closed.json`](auction-closed.json) replaces the workflow of n
 
 1. Change it in the editor, publish it and try it.
 2. In the menu **...** of the workflow choose **Export JSON** (and **Skip** if n8n offers its connector), and replace `auction-closed.json` with that file.
-3. Start the stack again and look at the messages of one close.
+3. Run the check.
+
+## Check it
+
+```bash
+bash infra/n8n/check.sh
+```
+
+It starts another n8n and another Mailpit with a random token, calls the workflow, reads the messages and removes them. It takes about two minutes, and it needs Docker and Python 3. The pipeline runs it in `api-integration.yml`.
 
 ## Common problems
 
