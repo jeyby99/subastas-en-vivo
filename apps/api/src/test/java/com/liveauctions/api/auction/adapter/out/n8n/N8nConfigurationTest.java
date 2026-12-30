@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.liveauctions.api.auction.application.port.out.ClosingNotices;
-import com.liveauctions.api.user.application.port.in.CurrentUserUseCase;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -14,9 +14,7 @@ class N8nConfigurationTest {
 
     private static final String WEBHOOK = "http://n8n:5678/webhook/auction-closed";
 
-    private final CurrentUserUseCase accounts = id -> {
-        throw new UnsupportedOperationException();
-    };
+    private final FakeAccounts accounts = new FakeAccounts(Map.of());
 
     @ParameterizedTest
     @ValueSource(strings = {"", "  "})
