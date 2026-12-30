@@ -1,0 +1,98 @@
+# GPW-145 — The seller area as a microfrontend
+
+| Field | Value |
+|---|---|
+| Status | Draft |
+| Owner | Jhon Avila (UX/UI + Frontend) |
+| Reviewer | Joel Paredes |
+| Approved by (Product Owner) and date | Pending |
+| Jira | GPW-145 (US-36) |
+| Requirements | Course requirement 4 (microfrontends) |
+
+## Context
+
+The course asks for microfrontends. Today `apps/web` is one application. This task takes the seller area out to its own build, which the web app loads while it runs, so that it can be delivered without building the rest again. The web app is also what the Android and desktop apps carry inside, so the change must work there too.
+
+## What we tried first
+
+On 2026-12-30, two small apps with our versions of Vite (8.4.4) and React (19.3.1) and `@module-federation/vite` 1.26.3, built and opened under a policy with `script-src 'self'`:
+
+| Check | Result |
+|---|---|
+| The shell loads a component of the other app and it answers to a click | Works. Both use one copy of React |
+| `eval` or `new Function` in the built files | None, so the policy does not change |
+| The other app does not answer | The shell stays on screen and shows its message |
+
+Not tried yet: the Android and desktop apps, and the shared session.
+
+## Domain model (DDD)
+
+- **Bounded context:** Catalog, on the side of the seller.
+- **Invariants:** no rule changes. The API still decides who can publish.
+- **New terms:** *shell*, the app that the person opens. *Remote*, the part that the shell loads while it runs.
+
+## Acceptance criteria
+
+1. **Given** a seller in the web app, **when** they open `/vender`, **then** the shell loads the seller area from its own files, and publishing works as today.
+2. **Given** a person who is signed in, **when** they open the seller area, **then** they are still signed in, and the new auction appears in the catalogue without a reload.
+3. **Given** that the seller area cannot be loaded, **then** the rest of the app works, and `/vender` shows a message and a button to try again.
+4. **Given** a change only in the seller area, **when** it is merged, **then** its own job builds and delivers it, and the files of the shell do not change.
+5. **Given** the Android and desktop apps, **then** the seller area works with the version that the app carries inside.
+6. **Given** a new version of the seller area, **when** a person who already used the app opens it, **then** they get the new version.
+
+## Contract
+
+| Interface | Change |
+|---|---|
+| `/remotes/seller/remoteEntry.js` | New file, on the same origin as the web app |
+| Remote `seller` | Exposes `./SellerRoutes`: publish (`/vender`), published (`/vender/publicada/:id`) and "My auctions" |
+| Shared, one copy | `react`, `react-dom`, `react-router`, `@tanstack/react-query`, `zustand`, and the session of the shell |
+
+The API does not change.
+
+## Plan
+
+- **`apps/seller`:** the pages of `Sell.tsx`, the photo code with its WebAssembly files, and the list "My auctions", which today is in the account page.
+- **What both need** (API client, session, design tokens, shared components) moves to `packages/web-core`. Without this step the remote would import the files of the shell, and the two builds would not be independent.
+- **Delivery to QA and PROD:** a job that runs when `apps/seller` changes and copies its files to `/remotes/seller/`. The job of the shell must not delete that folder.
+- **Android and desktop:** the build of each app copies the remote inside its web files. The address is the same, so the code does not change.
+- **ADR-0008** records the decision and its cost.
+
+**Risks**
+
+| Risk | What reduces it |
+|---|---|
+| Our service worker keeps every script for ever, and `remoteEntry.js` always has the same name, so the seller area would stay in its first version | The service worker does not keep `remoteEntry.js`, and the server sends it with `no-cache`. Criterion 6 checks it |
+| Two versions that do not agree | The shell and the remote are tested together before each delivery to QA |
+| Moving shared files touches many pages while other pull requests are open (#332, #333, #334) | Start after they are merged |
+| The first load is slower | The remote is loaded only in the seller area. Measure with PageSpeed before and after |
+
+## Tasks
+
+- [ ] ADR-0008
+- [ ] `packages/web-core`, without changes on screen
+- [ ] `apps/seller` and its routes in the shell, with the message of criterion 3
+- [ ] Service worker and cache headers
+- [ ] Build and delivery jobs
+- [ ] Android and desktop
+- [ ] Tests and measurements
+
+## Test plan
+
+| Criterion | How it is verified | Type |
+|---|---|---|
+| 1, 2 | The browser tests of publishing that exist, against the two builds | E2E |
+| 3 | Block `/remotes/**` and open `/vender` and `/subastas` | E2E |
+| 4 | Change a text of the seller area, and compare the files of the shell | CI, manual |
+| 5 | Open `/vender` in the APK and in the Windows app | Manual |
+| 6 | Open the app, change the remote, and open it again | E2E |
+
+## Out of scope
+
+- Other remotes, or another repository.
+- A different framework in the remote.
+
+## Open questions for the Product Owner
+
+1. **When?** The estimate is 16 h, and it moves files that the beta uses. The beta closes on 2027-01-04. **Proposal:** approve the spec now, and build it after the release of 1.2.0. If the course needs it in the beta, a smaller first version could have only criteria 1 to 3, in the web app.
+2. Does "My auctions" go to the seller area, or does it stay in the account? **Proposal:** the seller area has it, and the account has a link.
