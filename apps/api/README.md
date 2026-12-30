@@ -133,6 +133,16 @@ sent again after that.
 QA Beanstalk environment (GPW-170, GPW-237, see `infra/beanstalk/README.md`). The Stripe webhook endpoint is
 `https://d3c4b42o70et93.cloudfront.net/api/webhooks/stripe` with the events `payment_intent.succeeded`, `payment_intent.payment_failed` and `setup_intent.succeeded`. PROD keeps payments off.
 
+## E-mails of a closed auction with n8n (GPW-154)
+
+After each close the API calls a workflow of n8n, which writes the e-mails. It is only for local use: see
+[`infra/n8n/README.md`](../../infra/n8n/README.md).
+
+| Variable | Value | Without it |
+|---|---|---|
+| `APP_N8N_WEBHOOK_URL` | Address of the webhook, `http://n8n:5678/webhook/auction-closed` in Docker | The API calls nobody |
+| `APP_N8N_WEBHOOK_TOKEN` | The token that n8n expects in the header `X-Webhook-Token` | With the address set, the API does not start |
+
 ## Tests
 
 `./mvnw verify` runs the unit tests and the integration tests against PostgreSQL 17 in Docker (Testcontainers), so Docker must be running.
