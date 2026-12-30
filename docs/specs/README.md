@@ -137,7 +137,7 @@ Changes to an auction and its bids go through the aggregate, inside one transact
 | GPW-152 | [Suggest the title and the description of an item from its photo](GPW-152-ai-suggestion.md) | Steven Morales | Approved |
 | GPW-143 | [Add a persistent dark mode and check WCAG 2.2 AA accessibility on the main screens](GPW-143-dark-mode-a11y.md) | Joel Paredes | Approved |
 | GPW-149 | [The story of each auction in MongoDB](GPW-149-mongodb-audit.md) | Julián Guevara | Approved |
-| GPW-160 | [Tailwind with the design tokens, and the Formik, Chakra UI and MUI modules](GPW-160-ui-libraries.md) | Jhon Avila | Draft |
+| GPW-160 | [Tailwind with the design tokens, and the Formik, Chakra UI and MUI modules](GPW-160-ui-libraries.md) | Jhon Avila | Approved |
 | GPW-161 | [Dashboard for the administrator](GPW-161-admin-dashboard.md) | Jhon Avila | Approved |
 | GPW-168 | [Stop the PROD deployment when the SonarCloud quality gate fails](GPW-168-security-gate.md) | Joel Paredes | Draft |
 | GPW-153 | [Search auctions by meaning, and an assistant for the bidding rules](GPW-153-search-assistant.md) | Julián Guevara | Draft |
