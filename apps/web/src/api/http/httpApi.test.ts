@@ -54,6 +54,14 @@ describe('createHttpCatalogApi', () => {
     });
   });
 
+  it('sends the Idempotency-Key of the publication when there is one (GPW-229)', async () => {
+    const { http, post } = fakeHttp({ id: 'a4' });
+
+    await createHttpCatalogApi(http).createAuction('jwt-1', newAuction, 'key-1');
+
+    expect(post.mock.calls[0][1].headers).toEqual({ 'Idempotency-Key': 'key-1' });
+  });
+
   it('does not send an image that is not a web address, since photo upload comes later', async () => {
     const { http, post } = fakeHttp({ id: 'a3' });
 
@@ -79,6 +87,13 @@ describe('createHttpAccountsApi', () => {
 
     await expect(createHttpAccountsApi(http).login('ana@correo.com', 'secreto123')).resolves.toEqual(session);
     expect(post).toHaveBeenCalledWith('/api/auth/login', { body: { email: 'ana@correo.com', password: 'secreto123' } });
+  });
+
+  it('starts a card registration with the token and no body (GPW-66)', async () => {
+    const { http, post } = fakeHttp({ clientSecret: 's', publishableKey: 'k' });
+
+    await expect(createHttpAccountsApi(http).startCardRegistration('jwt-1')).resolves.toEqual({ clientSecret: 's', publishableKey: 'k' });
+    expect(post).toHaveBeenCalledWith('/api/payments/card-registrations', { token: 'jwt-1' });
   });
 
   it('reads the signed-in user from GET /api/auth/me with the token', async () => {
