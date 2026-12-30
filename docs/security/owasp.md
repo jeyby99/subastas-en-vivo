@@ -39,6 +39,7 @@ SSRF, category A10 in 2021, is now part of A01. Live Auctions makes no server-si
 **Control.**
 - Deny by default. The Spring Security filter chain requires a valid JWT on every endpoint, except those marked `security: []` in [`openapi.yaml`](../api/openapi.yaml): register, login, list auctions, auction detail and bid history.
 - Role checks: `SELLER` to publish, `BUYER` to bid. A missing role returns `403 FORBIDDEN`.
+- Staff routes (`/api/admin/**`) have their own chain and accept only Keycloak tokens with `ADMIN` (GPW-146). Without `APP_STAFF_ISSUER` they answer `404`.
 - Ownership checks inside the domain:
   - The `Auction` aggregate rejects a bid from its own seller with `403 SELLER_CANNOT_BID`.
   - Editing or cancelling an auction checks that the caller is its seller.
@@ -69,13 +70,15 @@ SSRF, category A10 in 2021, is now part of A01. Live Auctions makes no server-si
   - Sends `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: strict-origin-when-cross-origin`.
   - Has `server_tokens off`.
   - Runs as a non-root user on port 8080 (`ghcr.io/nginx/nginx-unprivileged`).
-  - Sends a `Content-Security-Policy` (GPW-122). Scripts load only from the app's own origin, with no
-    inline or `eval` code. `/api` and `/ws` are on that same origin. The font is part of
+  - Sends a `Content-Security-Policy` (GPW-122). Scripts load only from the app's own origin and from Stripe (next
+    point), with no inline or `eval` code. `/api` and `/ws` are on that same origin. The font is part of
     the build (GPW-233); only `data:` images are added. Plugins are blocked and no other site can frame the app.
     Every E2E test fails if a page reports a violation (`apps/web/e2e/fixtures.ts`).
   - `script-src` also has `'wasm-unsafe-eval'`, for the photo codecs (GPW-155, ADR-0004 update). It allows
-    WebAssembly only: `eval`, inline scripts and other sites stay blocked. CloudFront sends the same policy, and
+    WebAssembly only: `eval` and inline scripts stay blocked. CloudFront sends the same policy, and
     `csp.test.ts` compares the three copies.
+  - Stripe is the only other site that can run scripts, open a frame and receive calls (GPW-66, ADR-0004 update).
+    Its script is downloaded only on the card screen. The card is typed in its frame, so our code never sees it.
   - The build adds the same policy as a `<meta>` tag (`apps/web/src/csp.ts`, ADR-0004), because the
     Android and desktop apps load the files without Nginx. Its `connect-src` also allows the API Gateway
     address of the apps. A unit test keeps it equal to the Nginx header.
@@ -86,7 +89,7 @@ SSRF, category A10 in 2021, is now part of A01. Live Auctions makes no server-si
   - CORS allows only the web, mobile and desktop origins of each environment, read from configuration.
   - Only `/actuator/health` is exposed.
   - Spring profiles `qa` and `prod` turn off stack traces in error responses.
-- The desktop app opens external `https://` links in the system browser (`shell.openExternal`) and does not load remote code.
+- The desktop app opens external `https://` links in the system browser (`shell.openExternal`) and loads no remote code, except Stripe.js on the card screen (GPW-66).
 
 **Why this control.** The headers cost one line each in Nginx and protect every page at once, which is cheaper than handling each risk in React. A CORS allow-list that comes from configuration lets QA and PROD differ without code changes. A wildcard would let any website use a stolen token from a user's browser. Running as non-root limits what an attacker gains from an exploit in Nginx.
 
@@ -282,13 +285,13 @@ Findings on 2026-12-02:
 - The API logs failed logins, `403` errors and rate-limit hits, each with a request ID and, if there is a session, the user ID (GPW-127). The client gets the same ID in `X-Request-Id`. No e-mail and no IP.
 - It never logs passwords, JWTs, `Authorization` headers or card tokens. A Logback mask is a second barrier, and a test checks it.
 - Errors of the web app and the API go to Sentry, which e-mails the team when a new kind of error appears (GPW-142). Off when no DSN is set. The web SDK collects no user, cookies, headers, bodies or query strings, and a `beforeSend` hook replaces e-mail addresses and tokens; the API SDK sends no personal data and no request bodies.
-- To add: the logs in CloudWatch and an alert when failed logins spike (second part of GPW-127).
+- To turn on: `infra/beanstalk/enable-alerts.sh` sends the logs to CloudWatch and e-mails the team after 20 failed logins in 5 minutes (second part of GPW-127). The owner of the AWS account runs it in each environment.
 
 **Why this control.** We log the events an attacker would cause, not everything, so that the signal stays readable. Not logging secrets is safer than trying to protect log files after the fact.
 
 **Where.** Sentry: `apps/web/src/monitoring.ts` and `apps/api/src/main/resources/application.properties` (GPW-142). Security events and request ID: `apps/api/.../shared/security/SecurityEventLog.java`, tested by `SecurityEventLogTest`; the JSON format is set in `infra/beanstalk/docker-compose.yml` (GPW-127). The contract already says that the password is never returned or logged.
 
-**Status.** Partly done: error alerts with Sentry (GPW-142) and structured logs of the security events (GPW-127). The alarm is planned.
+**Status.** Partly done: error alerts with Sentry (GPW-142) and structured logs of the security events (GPW-127). The alarm has its script and is not turned on yet.
 
 ## A10 Mishandling of Exceptional Conditions
 

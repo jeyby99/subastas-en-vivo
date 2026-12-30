@@ -20,7 +20,22 @@ export type ErrorCode =
   | 'BID_TOO_LOW'
   | 'EMAIL_TAKEN'
   | 'INVALID_CREDENTIALS'
-  | 'TOO_MANY_ATTEMPTS';
+  | 'TOO_MANY_ATTEMPTS'
+  | 'PAYMENTS_UNAVAILABLE'
+  | 'PAYMENT_PENDING'
+  | 'TOO_MANY_REQUESTS'
+  | 'IDEMPOTENCY_KEY_REUSED';
+
+/** A purchase whose charge was declined, until it is paid or its time ends (GPW-85, GPW-206). */
+export interface PendingPayment {
+  auctionId: string;
+  title: string;
+  amount: number;
+  /** End of the 24 hours to pay. Only the API decides it. */
+  deadline: string;
+  /** `FAILED`: a new card pays it. `PENDING`: its new charge is in progress. */
+  paymentStatus: 'FAILED' | 'PENDING';
+}
 
 export interface User {
   id: string;
@@ -29,6 +44,8 @@ export interface User {
   city: string;
   roles: Role[];
   cardVerified: boolean;
+  /** The nearest deadline first. While it has one, the user cannot bid. Absent until the API has GPW-85. */
+  pendingPayments?: PendingPayment[];
 }
 
 /** Public data of the winning bidder. Never carries the e-mail. */
@@ -92,6 +109,12 @@ export interface ApiError {
 export interface Session {
   token: string;
   user: User;
+}
+
+/** What Stripe.js needs to save a card (GPW-237). `clientSecret` is never stored or logged. */
+export interface CardRegistration {
+  clientSecret: string;
+  publishableKey: string;
 }
 
 export interface NewAuction {

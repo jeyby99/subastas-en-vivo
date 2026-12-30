@@ -1240,6 +1240,187 @@ main {
   font-size: 18px;
 }
 
+.account-card-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+}
+
+/* Tu tarjeta (GPW-66). The fields are a frame of Stripe, styled from lib/stripe.ts. */
+.card-panel {
+  width: 100%;
+  max-width: 520px;
+  margin-inline: auto;
+}
+
+.test-note {
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-subtle);
+  font-size: 14px;
+}
+
+.test-note svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.card-step {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+
+.card-step:focus {
+  outline: none;
+}
+
+.card-ok {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-status-success-text);
+  font-weight: 600;
+}
+
+/* A link inside a sentence is not told only by its color (WCAG 1.4.1). */
+.account p a:not(.btn) {
+  text-decoration: underline;
+}
+
+/* App / Payment Notice (GPW-206) */
+.pay-notices {
+  display: grid;
+  gap: var(--space-3);
+  width: 100%;
+  max-width: 560px;
+}
+
+.pay-notice {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  padding: var(--space-4);
+  border: 1px solid;
+  border-radius: var(--radius-lg);
+  font-size: 15px;
+}
+
+.pay-notice.tone-danger {
+  border-color: var(--color-status-danger-border);
+  background: var(--color-status-danger-subtle);
+}
+
+.pay-notice.tone-danger > svg,
+.pay-notice.tone-danger .pay-notice-title {
+  color: var(--color-status-danger-text);
+}
+
+.pay-notice.tone-accent {
+  border-color: var(--color-accent-gold);
+  background: var(--color-accent-gold-subtle);
+}
+
+.pay-notice.tone-accent > svg,
+.pay-notice.tone-accent .pay-notice-title {
+  color: var(--color-accent-gold-text);
+}
+
+.pay-notice.tone-success {
+  border-color: var(--color-status-success-border);
+  background: var(--color-status-success-subtle);
+}
+
+.pay-notice.tone-success > svg,
+.pay-notice.tone-success .pay-notice-title {
+  color: var(--color-status-success-text);
+}
+
+.pay-notice > svg {
+  flex: none;
+}
+
+.pay-notice > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.pay-notice-title {
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.pay-notice ul {
+  margin: 0;
+  padding-left: var(--space-4);
+}
+
+.pay-notice .btn {
+  margin-top: var(--space-3);
+}
+
+.to-pay {
+  display: grid;
+  gap: var(--space-2);
+  margin-block: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-lg);
+  font-size: 15px;
+}
+
+.to-pay h2 {
+  font-size: 17px;
+}
+
+.to-pay ul {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.to-pay li,
+.to-pay-total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.to-pay li .muted {
+  display: block;
+  font-size: 14px;
+}
+
+.to-pay-total {
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-border-default);
+  font-weight: 800;
+}
+
+.card-panel > .pay-notice {
+  margin-top: var(--space-4);
+}
+
+/* A message of more than one line in the bid panel: a full pill would cut its corners. */
+.bid-status.unsold,
+.bid-status.message {
+  align-items: flex-start;
+  padding: 10px var(--space-3);
+  border-radius: var(--radius-md);
+  font-size: 14px;
+}
+
+.bid-status.message svg {
+  flex: none;
+}
+
 .account-actions {
   display: flex;
   flex-wrap: wrap;

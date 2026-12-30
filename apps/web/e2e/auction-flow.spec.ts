@@ -23,7 +23,8 @@ test('the web image sends a strict Content-Security-Policy', async ({ request })
   test.skip(!process.env.E2E_BASE_URL, 'Only the web image (Nginx) sends the header, not vite preview.');
   for (const path of ['/subastas', '/health', '/assets/missing-chunk-0000.js']) {
     const policy = (await request.get(path)).headers()['content-security-policy'] ?? '';
-    expect(policy, path).toContain("script-src 'self' 'wasm-unsafe-eval';");
+    // The only other origin that may run scripts is Stripe, for the card fields (GPW-66).
+    expect(policy, path).toContain("script-src 'self' 'wasm-unsafe-eval' https://js.stripe.com https://*.js.stripe.com;");
     expect(policy, path).toContain("object-src 'none'");
     expect(policy, path).toContain("frame-ancestors 'none'");
     // WebAssembly is the only exception (GPW-155).

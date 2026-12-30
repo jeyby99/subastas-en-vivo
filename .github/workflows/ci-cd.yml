@@ -7,7 +7,7 @@
 #                              and reused below
 #                              | Android APKs: QA debug, PROD release signed and verified (apps/mobile, run artifacts)
 #                              | Desktop app (apps/desktop): Windows setup and macOS .dmg (run artifacts)
-#   3. Tests on the image:     E2E/functional (Playwright) | load (k6)
+#   3. Tests on the image:     E2E/functional (Playwright) | load (k6) | way back to the previous API (GPW-92)
 #   4. Publish:                push the tested images to Docker Hub    (push to test or main only;
 #                              on main, only if the SonarCloud quality gate passes, GPW-168)
 #   5. Deploy:                 test -> QA automatically, main -> PROD after manual approval
@@ -41,6 +41,10 @@ env:
   # GPW-100: only the builds that deploy (a push to test or main) use VITE_API_MODE_<env> = http.
   # Pull requests and dev keep the sample data, because the E2E tests run the web image without an API.
   DEPLOY_BUILD: ${{ github.event_name == 'push' && (github.ref_name == 'test' || github.ref_name == 'main') }}
+  # GPW-123: only dev, test and main store Docker layers. The other runs only read them: a run started by
+  # hand on a feature branch stored a copy that no other branch can read, and filled the 10 GB of Actions
+  # cache that the repository has. In a pull request the name is "<number>/merge", so it stores nothing.
+  STORE_DOCKER_LAYERS: ${{ github.ref_name == 'dev' || github.ref_name == 'test' || github.ref_name == 'main' }}
   # The desktop workspace pulls in Electron; CI does not need its binary.
   ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
 
@@ -208,9 +212,17 @@ jobs:
       - name: Check the script that creates the managed database and the cache
         run: bash scripts/check-data-services.sh
 
+      # GPW-127: with a pretend AWS, so it needs no account and sends no e-mail.
+      - name: Check the script that turns on the alerts
+        run: bash scripts/check-alerts.sh
+
       # GPW-92: the daily backup and its restore, with a temporary database and without AWS.
       - name: Check the database backup and its restore
         run: bash scripts/check-database-backup.sh
+
+      # GPW-92: the same copy, put in a new server. With a pretend AWS, so it changes nothing.
+      - name: Check the script that restores a server
+        run: bash scripts/check-restore-server.sh
 
       # GPW-200: the move to a managed database and back, with two temporary databases.
       - name: Check the copy of the data between two databases
@@ -333,9 +345,7 @@ jobs:
           tags: live-auctions-web:ci
           outputs: type=docker,dest=${{ runner.temp }}/web-image.tar
           cache-from: type=gha
-          # Pull requests read the layers of their base branch but do not store a copy of their own:
-          # the copies filled the 10 GB of Actions cache that the repository has.
-          cache-to: ${{ github.event_name != 'pull_request' && 'type=gha,mode=max' || '' }}
+          cache-to: ${{ env.STORE_DOCKER_LAYERS == 'true' && 'type=gha,mode=max' || '' }}
 
       # OWASP A03 (GPW-123): scan the image file before any job tests or pushes it.
       # The report lists every high and critical finding; the gate fails on critical
@@ -409,7 +419,7 @@ jobs:
           tags: live-auctions-api:ci
           outputs: type=docker,dest=${{ runner.temp }}/api-image.tar
           cache-from: type=gha,scope=api-image
-          cache-to: ${{ github.event_name != 'pull_request' && 'type=gha,mode=max,scope=api-image' || '' }}
+          cache-to: ${{ env.STORE_DOCKER_LAYERS == 'true' && 'type=gha,mode=max,scope=api-image' || '' }}
 
       # The Trivy databases (about 1.1 GB with the Java one) are stored once a week and only from dev;
       # pull requests to dev reuse them. Trivy replaces a database that is out of date before it
@@ -788,6 +798,34 @@ jobs:
           path: k6-summary.json
           if-no-files-found: ignore
           retention-days: 7
+
+  # GPW-92: the way back after a deployment. With the migrations of this commit already applied, the
+  # version that runs today (QA, or PROD in a pull request to main) must still start and work.
+  # Every pull request, not only the ones with a migration: the data that the new code writes matters
+  # too, and it reuses the image built above. Not after a push: on test and main, "qa" and "prod"
+  # become the new version, and it was already checked in the promotion.
+  api-rollback:
+    name: API - go back to the previous version
+    needs: api-image
+    if: github.event_name != 'push' && needs.api-image.outputs.built == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Download the API image
+        uses: actions/download-artifact@v8
+        with:
+          name: api-image
+          path: ${{ runner.temp }}
+
+      # The previous image is public on Docker Hub, so the job needs no secret.
+      - name: Start the previous version on the database of this one
+        env:
+          PREVIOUS: jeyby99/live-auctions-api:${{ github.base_ref == 'main' && 'prod' || 'qa' }}
+        run: |
+          docker load --input "$RUNNER_TEMP/api-image.tar"
+          bash scripts/check-api-rollback.sh live-auctions-api:ci "$PREVIOUS"
 
   # ---------------------------------------------------------------- 4. Publish
   publish-image:

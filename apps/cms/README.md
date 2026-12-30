@@ -21,8 +21,11 @@ Open http://127.0.0.1:1337/admin to create a local administrator and edit conten
 | --- | --- | --- |
 | Landing sections | `title`, `body`, `position` | `GET /api/landing-sections?sort=position:asc` |
 | Featured auctions | `title`, `summary`, `position` | `GET /api/featured-auctions?sort=position:asc` |
+| Info pages | `title`, `slug`, `summary`, `position`, `sections` (`heading` and `body`, plain text) | `GET /api/info-pages?sort=position:asc&populate=sections` |
 
 Only published entries are returned by the public list endpoints. Edit and publish entries in the Strapi admin. Featured auctions are editorial previews for the demo.
+
+The landing page reads only the info pages (GPW-69): see [its README](../landing/README.md#informational-pages). Their sample content is `apps/landing/src/content/info-pages.json`, so Strapi needs that folder next to it when it starts.
 
 ## Read the content from Astro
 
