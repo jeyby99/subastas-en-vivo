@@ -101,7 +101,7 @@ class SecurityConfiguration {
     }
 
     /** Same body as ApiError, written by hand because these errors happen before the controllers. */
-    private static void writeError(HttpServletResponse response, int status, String code, String message)
+    static void writeError(HttpServletResponse response, int status, String code, String message)
             throws IOException {
         response.setStatus(status);
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);

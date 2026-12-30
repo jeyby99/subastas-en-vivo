@@ -118,7 +118,7 @@ export function Layout() {
             </div>
           )}
           <Link className={screen ? 'brand wide-only' : 'brand'} to="/">
-            <Icon name="gavel" size={20} />
+            <img src="/icon.svg" alt="" width={32} height={32} />
             Subastas en vivo
           </Link>
           <div className="navbar-search">{searchField('search-desktop')}</div>

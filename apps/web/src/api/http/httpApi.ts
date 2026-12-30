@@ -32,6 +32,9 @@ export function createHttpApi(http: HttpClient, realtime: Realtime): AuctionApi 
     simulateRivalBid: prototypeOnly,
     closeNow: prototypeOnly,
     simulatePayment: prototypeOnly,
+    simulateDeclinedPayment: prototypeOnly,
+    endPaymentWindow: prototypeOnly,
+    simulateNewCard: prototypeOnly,
     // The real server closes auctions on its own schedule.
     closeDueAuctions: () => Promise.resolve(),
     resetDemo: prototypeOnly,
@@ -44,10 +47,11 @@ export function createHttpCatalogApi(http: HttpClient): CatalogApi {
 
     getAuction: (id) => http.get<Auction>(auctionPath(id)),
 
-    createAuction: (token, input: NewAuction) =>
+    createAuction: (token, input: NewAuction, idempotencyKey) =>
       http.post<Auction>('/api/auctions', {
         token,
         body: { ...input, imageUrl: publicImageUrl(input.imageUrl) },
+        headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
       }),
   };
 }

@@ -1,0 +1,52 @@
+{
+  "realm": "live-auctions",
+  "displayName": "Live Auctions (staff)",
+  "enabled": true,
+  "registrationAllowed": false,
+  "resetPasswordAllowed": false,
+  "bruteForceProtected": true,
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 28800,
+  "roles": {
+    "realm": [{ "name": "ADMIN", "description": "Reads every auction with its people and its payment" }]
+  },
+  "clients": [
+    {
+      "clientId": "live-auctions-staff",
+      "name": "Live Auctions staff",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": ["https://oauth.pstmn.io/v1/callback"],
+      "webOrigins": [],
+      "attributes": { "pkce.code.challenge.method": "S256" },
+      "protocolMappers": [
+        {
+          "name": "audience of our API",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "live-auctions-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "staff",
+      "email": "staff@example.com",
+      "emailVerified": true,
+      "firstName": "Test",
+      "lastName": "Staff",
+      "enabled": true,
+      "realmRoles": ["ADMIN"],
+      "credentials": [{ "type": "password", "value": "${KEYCLOAK_STAFF_PASSWORD}", "temporary": false }]
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 # Live Auctions stack built from this repository (GPW-103):
-# PostgreSQL, the Spring Boot API and Nginx serving the web app with /api and /ws sent to the API.
+# PostgreSQL with a read replica, Valkey as the cache, MongoDB for the audit trail, the Spring Boot API, and
+# Nginx serving the web app with /api and /ws sent to the API.
 #
 #   docker compose up --build        then open http://localhost:8080
 #   docker compose down              stop it (add -v to delete the database too)
@@ -15,12 +16,61 @@ services:
       POSTGRES_DB: live_auctions
       POSTGRES_USER: live_auctions
       POSTGRES_PASSWORD: live_auctions
+    command: postgres -c hba_file=/etc/postgresql/pg_hba.conf -c wal_keep_size=256MB
     volumes:
       - db-data:/var/lib/postgresql/data
+      - ./infra/postgres/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U live_auctions -d live_auctions"]
       interval: 5s
       timeout: 3s
+      retries: 10
+
+  # Read replica of db (GPW-227, ADR-0007): the API reads the auctions here and writes in db. Without it
+  # everything still works:  docker compose stop db-replica
+  db-replica:
+    image: postgres:17-alpine
+    user: postgres
+    entrypoint: ["sh", "/start-replica.sh"]
+    environment:
+      POSTGRES_DB: live_auctions
+      POSTGRES_USER: live_auctions
+      POSTGRES_PASSWORD: live_auctions
+    volumes:
+      - db-replica-data:/var/lib/postgresql/data
+      - ./infra/postgres/start-replica.sh:/start-replica.sh:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U live_auctions -d live_auctions"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Cache of the auction queries (GPW-148). It keeps nothing on disk, and the API works without it:
+  #   docker compose stop cache
+  cache:
+    image: valkey/valkey:8-alpine
+    command: valkey-server --save "" --maxmemory 64mb --maxmemory-policy allkeys-lru
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Audit trail (GPW-149): a copy of the story of each auction. The API works without it:
+  #   docker compose stop mongo
+  mongo:
+    image: mongo:8.0
+    # Without a limit it takes half of the memory of Docker.
+    command: mongod --bind_ip_all --wiredTigerCacheSizeGB 0.25
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
       retries: 10
 
   api:
@@ -29,6 +79,11 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/live_auctions
       SPRING_DATASOURCE_USERNAME: live_auctions
       SPRING_DATASOURCE_PASSWORD: live_auctions
+      APP_READ_DATASOURCE_URL: jdbc:postgresql://db-replica:5432/live_auctions
+      # APP_VALKEY_URL= docker compose up  starts the API without the cache.
+      APP_VALKEY_URL: ${APP_VALKEY_URL-redis://cache:6379}
+      # APP_MONGODB_URI= docker compose up  starts the API without the audit trail.
+      APP_MONGODB_URI: ${APP_MONGODB_URI-mongodb://mongo:27017/live_auctions}
       APP_CORS_ALLOWED_ORIGINS: http://localhost:${WEB_PORT:-8080},http://localhost:5173,https://localhost,app://web
             # Local-only signing key (Base64 of "local-only-jwt-secret-for-live-auctions"); QA and PROD set their own secret.
       APP_JWT_SECRET: bG9jYWwtb25seS1qd3Qtc2VjcmV0LWZvci1saXZlLWF1Y3Rpb25z
@@ -36,18 +91,35 @@ services:
       APP_DOCS_ENABLED: "true"
       APP_DOCS_USER: docs
       APP_DOCS_PASSWORD: local-only-docs-password
+      # E-mails of a closed auction with n8n (GPW-154). Without the address in .env, the API calls nobody:
+      # see infra/n8n/README.md.
+      APP_N8N_WEBHOOK_URL: ${APP_N8N_WEBHOOK_URL:-}
+      APP_N8N_WEBHOOK_TOKEN: ${APP_N8N_WEBHOOK_TOKEN:-}
       # Stripe in test mode (GPW-133), taken from your shell or a local .env file, never written here.
       # Empty: auctions close without charging anybody. See apps/api/README.md.
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
       # Public key of the same account, for the card form (GPW-237). Empty: nobody can register a card.
       STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:-}
+      # Staff routes (GPW-146). Without an issuer in .env they answer 404: see infra/keycloak/README.md.
+      # The API reads the public keys inside Docker, so that address is not the one of the browser.
+      APP_STAFF_ISSUER: ${APP_STAFF_ISSUER:-}
+      APP_STAFF_JWKS_URL: http://keycloak:8080/realms/live-auctions/protocol/openid-connect/certs
+      # The API tells this service about each closed auction (GPW-157). It works the same without it.
+      APP_NOTIFICATIONS_ADDRESS: notifications:50051
     depends_on:
       db:
         condition: service_healthy
     ports:
       # Direct access for API tools such as Postman: http://localhost:8081/api/auctions
       - "127.0.0.1:${API_PORT:-8081}:8080"
+
+  # gRPC server that writes the notices of each closed auction in its log (GPW-157). No published port:
+  # only the API calls it.  docker compose logs notifications      Guide: apps/notifications/README.md
+  notifications:
+    build:
+      context: .
+      dockerfile: apps/notifications/Dockerfile
 
   web:
     build:
@@ -62,6 +134,53 @@ services:
         condition: service_healthy
     ports:
       - "${WEB_PORT:-8080}:8080"
+
+  # E-mails of a closed auction (GPW-154), only for local use. n8n and its test mailbox start only when
+  # asked for:  docker compose --profile automation up      Guide: infra/n8n/README.md
+  n8n:
+    image: n8nio/n8n:3.7.6
+    profiles: [automation]
+    entrypoint: ["tini", "--", "sh", "/workflow/start.sh"]
+    environment:
+      # From your .env file, never written here. Empty by default, because Compose reads this service also
+      # without the profile. start.sh checks it.
+      APP_N8N_WEBHOOK_TOKEN: ${APP_N8N_WEBHOOK_TOKEN:-}
+      # One run at a time: two equal calls at the same moment would both pass "Only the first call".
+      N8N_CONCURRENCY_PRODUCTION_LIMIT: "1"
+      # The data of a run has names and e-mails. n8n deletes it after 7 days.
+      EXECUTIONS_DATA_MAX_AGE: "168"
+      # start.sh saves the credentials before the server starts. With the rotation of keys, which n8n 3
+      # turns on by default, there would be no key to encrypt them yet.
+      N8N_ENV_FEAT_ENCRYPTION_KEY_ROTATION: "false"
+      # Safari does not keep a secure cookie on http://localhost, so nobody could sign in.
+      N8N_SECURE_COOKIE: "false"
+      # n8n sends no usage data, and does not look for new versions or templates.
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+      N8N_TEMPLATES_ENABLED: "false"
+    depends_on:
+      mailpit:
+        condition: service_healthy
+    volumes:
+      - ./infra/n8n:/workflow:ro
+      - n8n-data:/home/node/.n8n
+    ports:
+      - "127.0.0.1:${N8N_PORT:-5678}:5678"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:5678/healthz/readiness"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 180s
+    mem_limit: 1g
+
+  # Shows every e-mail in the browser, and sends none. Its image has its own health check.
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    profiles: [automation]
+    ports:
+      - "127.0.0.1:${MAILPIT_PORT:-8025}:8025"
+    mem_limit: 128m
 
   # Mock server of docs/api/openapi.yaml (GPW-234): answers without the API or the database.
   # It starts only when asked for:  docker compose up mock      Guide: infra/mock/README.md
@@ -83,5 +202,50 @@ services:
       timeout: 3s
       retries: 10
 
+  # Sign-in of the staff (GPW-146), only for local use: development mode, without a volume. It starts only
+  # when asked for:  docker compose --profile staff up      Guide: infra/keycloak/README.md
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.4
+    profiles: [staff]
+    environment:
+      # From your .env file, never written here. Empty by default, because Compose reads this service also
+      # without the profile: a required variable would stop the whole stack. The command checks them.
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-}
+      KEYCLOAK_STAFF_PASSWORD: ${KEYCLOAK_STAFF_PASSWORD:-}
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-}
+      # The address of the browser is the issuer of every token, also when the API asks from its container.
+      KC_HOSTNAME: http://localhost:${KEYCLOAK_PORT:-8180}
+      KC_HEALTH_ENABLED: "true"
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        for name in KEYCLOAK_ADMIN_PASSWORD KEYCLOAK_STAFF_PASSWORD; do
+          if [ -z "$${!name}" ]; then
+            echo "$$name is missing. Write it in the .env file next to compose.yaml: see infra/keycloak/README.md" >&2
+            exit 1
+          fi
+        done
+        exec /opt/keycloak/bin/kc.sh start-dev --import-realm
+    volumes:
+      - ./infra/keycloak/live-auctions-realm.json:/opt/keycloak/data/import/live-auctions-realm.json:ro
+    ports:
+      - "127.0.0.1:${KEYCLOAK_PORT:-8180}:8080"
+    healthcheck:
+      # The image has no curl.
+      test:
+        - CMD
+        - /bin/bash
+        - -c
+        - "{ printf 'HEAD /health/ready HTTP/1.0\\r\\n\\r\\n' >&0; grep 'HTTP/1.0 200'; } 0<>/dev/tcp/localhost/9000"
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 90s
+    mem_limit: 1g
+
 volumes:
+  n8n-data:
   db-data:
+  db-replica-data:
+  mongo-data:

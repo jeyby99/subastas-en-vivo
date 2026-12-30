@@ -1,5 +1,6 @@
 import { Client, type IMessage } from '@stomp/stompjs';
 import type { AuctionEvent } from '../types';
+import { APP_ORIGINS, withoutTrailingSlash } from './httpClient';
 
 /** The part of the @stomp/stompjs client this module uses, so tests can pass a fake one. */
 export type StompConnection = Pick<
@@ -28,10 +29,15 @@ const TOPICS = ['price', 'bids', 'status'] as const;
 const EVENT_TYPES = new Set<string>(['price', 'bid', 'status', 'created']);
 
 /**
- * STOMP endpoint of the API. The browser uses its own origin, where Nginx (or the Vite proxy) sends
- * /ws to the API; the Android and desktop apps use the API address they were built with.
+ * STOMP endpoint of the API. The browser always uses its own origin, where Nginx, CloudFront or the Vite
+ * proxy sends /ws to the API. The Android and desktop apps use the address they were built with: the
+ * domain (VITE_WS_BASE_URL), because the API Gateway does not carry WebSockets (GPW-205), or the API one.
  */
-export function brokerUrl(baseUrl: string, page: Pick<Location, 'protocol' | 'host'>): string {
+export function brokerUrl(
+  addresses: { app?: string; ws?: string },
+  page: Pick<Location, 'origin' | 'protocol' | 'host'>,
+): string {
+  const baseUrl = APP_ORIGINS.includes(page.origin) ? withoutTrailingSlash(addresses.ws || addresses.app || '') : '';
   if (baseUrl) return `${baseUrl.replace(/^http(s?):\/\//i, 'ws$1://')}/ws`;
   return `${page.protocol === 'https:' ? 'wss' : 'ws'}://${page.host}/ws`;
 }

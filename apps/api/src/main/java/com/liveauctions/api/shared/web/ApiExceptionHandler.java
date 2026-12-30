@@ -1,7 +1,9 @@
 package com.liveauctions.api.shared.web;
 
 import com.liveauctions.api.auction.domain.AuctionNotFoundException;
+import com.liveauctions.api.auction.domain.IdempotencyKeyReusedException;
 import com.liveauctions.api.auction.domain.InvalidAuctionException;
+import com.liveauctions.api.auction.domain.PaymentPendingException;
 import jakarta.servlet.ServletException;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -57,11 +59,25 @@ class ApiExceptionHandler {
         return ApiError.of("SELLER_CANNOT_BID", e.getMessage());
     }
 
+    /** The same Idempotency-Key with other data (GPW-229): nothing was changed. */
+    @ExceptionHandler(IdempotencyKeyReusedException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    ApiError idempotencyKeyReused(IdempotencyKeyReusedException e) {
+        return ApiError.of("IDEMPOTENCY_KEY_REUSED", e.getMessage());
+    }
+
     /** params.minimum lets the client show the lowest valid amount right away. */
     @ExceptionHandler(BidTooLowException.class)
     @ResponseStatus(HttpStatus.CONFLICT)
     ApiError bidTooLow(BidTooLowException e) {
         return new ApiError("BID_TOO_LOW", e.getMessage(), Map.of("minimum", e.minimum()));
+    }
+
+    /** params.auctionId lets the client open the purchase to pay (GPW-86). */
+    @ExceptionHandler(PaymentPendingException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    ApiError paymentPending(PaymentPendingException e) {
+        return new ApiError("PAYMENT_PENDING", e.getMessage(), Map.of("auctionId", e.auctionId()));
     }
 
     /** A query or path value of the wrong type, e.g. ?status=FINISHED or an id that is not a UUID. */

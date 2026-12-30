@@ -4,6 +4,7 @@ import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { Layout } from './components/Layout';
 import { catalogPersistence } from './lib/catalogCache';
+import { retryLoad } from './lib/loadError';
 
 const Account = lazy(() => import('./pages/Account').then((page) => ({ default: page.Account })));
 const Card = lazy(() => import('./pages/Card').then((page) => ({ default: page.Card })));
@@ -23,7 +24,7 @@ const Devtools = import.meta.env.DEV
   : null;
 
 const queryClient = new QueryClient({
-  defaultOptions: { queries: { staleTime: 5_000, refetchOnWindowFocus: true } },
+  defaultOptions: { queries: { staleTime: 5_000, refetchOnWindowFocus: true, retry: retryLoad } },
 });
 const persistOptions = catalogPersistence();
 
@@ -34,7 +35,18 @@ export function App() {
         <Suspense fallback={<p role="status">Cargando…</p>}>
           <Routes>
             <Route element={<Layout />}>
-              <Route index element={<Navigate to="/subastas" replace />} />
+              <Route
+                index
+                element={
+                  <>
+                    <Navigate to="/subastas" replace />
+                    {/* As tall as the screen: without it the footer shows here and jumps when the auctions arrive (GPW-233). */}
+                    <p className="muted page-loading" role="status">
+                      Cargando…
+                    </p>
+                  </>
+                }
+              />
               <Route path="subastas" element={<AuctionList />} />
               <Route path="subastas/:id" element={<AuctionRoom />} />
               <Route path="ingresar" element={<Login />} />
