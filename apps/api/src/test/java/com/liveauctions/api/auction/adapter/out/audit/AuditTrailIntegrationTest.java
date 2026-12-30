@@ -22,6 +22,7 @@ import com.liveauctions.api.auction.domain.Category;
 import com.liveauctions.api.auction.domain.NewAuction;
 import com.liveauctions.api.auction.domain.NewBid;
 import com.liveauctions.api.payment.application.port.in.ConfirmPaymentUseCase;
+import com.liveauctions.api.payment.application.port.in.EndRecoveryUseCase;
 import com.liveauctions.api.payment.application.port.out.PaymentNotifications;
 import com.liveauctions.api.payment.application.port.out.PaymentProvider;
 import com.liveauctions.api.payment.domain.PaymentRequest;
@@ -114,6 +115,9 @@ class AuditTrailIntegrationTest {
     private ConfirmPaymentUseCase payments;
 
     @Autowired
+    private EndRecoveryUseCase endRecovery;
+
+    @Autowired
     private PaymentNotifications notifications;
 
     @Autowired
@@ -148,23 +152,27 @@ class AuditTrailIntegrationTest {
         assertThatThrownBy(() -> bid(auction, sara, "120")).isInstanceOf(BidTooLowException.class);
         UUID winning = bid(auction, sara, "125.5");
         close(auction);
-        UUID attempt = sentAttemptOf(winning);
+        UUID attempt = sentAttemptOf(winning, 1);
 
         confirm(ProviderEvent.PAYMENT_SUCCEEDED, attempt);
 
         List<Document> trail = trailOf(auction);
         assertThat(trail).extracting(event -> event.getString("type")).containsExactly("AUCTION_PUBLISHED",
-                "BID_ACCEPTED", "BID_ACCEPTED", "AUCTION_CLOSED", "PAYMENT_CHANGED", "SALE_DECIDED");
-        assertThat(trail).extracting(event -> event.getLong("version")).containsExactly(1L, 2L, 3L, 4L, 5L, 5L);
+                "BID_ACCEPTED", "BID_REJECTED", "BID_ACCEPTED", "AUCTION_CLOSED", "PAYMENT_CHANGED", "SALE_DECIDED");
+        assertThat(trail).extracting(event -> event.getLong("version")).containsExactly(1L, 2L, null, 3L, 4L, 5L, 5L);
         assertThat(trail.get(1)).containsEntry("_id", auction.id() + ":BID_ACCEPTED:" + losing);
         assertThat(detail(trail, 0)).containsEntry("startingPrice", "120.00").containsKeys("sellerId", "closesAt");
-        assertThat(detail(trail, 2)).containsOnly(entry("bidId", winning), entry("userId", sara),
+        assertThat(trail.get(2)).containsEntry("_id", auction.id() + ":BID_REJECTED:" + jdbc.queryForObject(
+                "select id from rejected_bids where auction_id = ?", UUID.class, auction.id()));
+        assertThat(detail(trail, 2)).containsOnly(entry("userId", sara), entry("amount", "120.00"),
+                entry("reason", "BID_TOO_LOW"));
+        assertThat(detail(trail, 3)).containsOnly(entry("bidId", winning), entry("userId", sara),
                 entry("amount", "125.50"));
-        assertThat(detail(trail, 3)).containsOnly(entry("winnerId", sara), entry("winnerBidId", winning),
+        assertThat(detail(trail, 4)).containsOnly(entry("winnerId", sara), entry("winnerBidId", winning),
                 entry("finalPrice", "125.50"));
-        assertThat(detail(trail, 4)).containsOnly(entry("bidId", winning), entry("attempt", 1),
+        assertThat(detail(trail, 5)).containsOnly(entry("bidId", winning), entry("attempt", 1),
                 entry("status", "SUCCEEDED"), entry("amount", "125.50"));
-        assertThat(detail(trail, 5)).containsOnly(entry("outcome", "SOLD"));
+        assertThat(detail(trail, 6)).containsOnly(entry("outcome", "SOLD"));
 
         // The same news again, as from another instance: nothing changes.
         notifications.paymentChanged(auction.id());
@@ -174,12 +182,13 @@ class AuditTrailIntegrationTest {
         assertThat(report.complete()).isTrue();
         assertThat(report.events()).extracting(AuditEvent::id)
                 .containsExactlyElementsOf(trail.stream().map(event -> event.getString("_id")).toList());
-        assertThat(report.events().get(3).detail()).isEqualTo(detail(trail, 3));
+        assertThat(report.events().get(4).detail()).isEqualTo(detail(trail, 4));
 
-        // Criterion 5: without any one of its events, the trail is not complete.
+        // Criterion 5: without any one of its events, the trail is not complete. It says nothing about rejected bids.
         for (Document event : trail) {
             saved.deleteOne(event);
-            assertThat(auditTrail.auditTrailOf(auction.id()).complete()).as(event.getString("_id")).isFalse();
+            assertThat(auditTrail.auditTrailOf(auction.id()).complete()).as(event.getString("_id"))
+                    .isEqualTo(event.getString("type").equals("BID_REJECTED"));
             saved.insertOne(event);
         }
 
@@ -203,33 +212,59 @@ class AuditTrailIntegrationTest {
         assertThat(auditTrail.auditTrailOf(auction.id()).complete()).isFalse();
     }
 
-    /** GPW-85 can do both things before anyone is told, so one call must bring both attempts. */
+    /** GPW-85 declines an attempt and starts the next one before anyone is told: one call must bring both. */
     @Test
     void aDeclinedAttemptAndTheNextOneAreBothInTheTrail() {
         Auction auction = publish();
-        UUID winning = bid(auction, createUser("Sara Buyer"), "120");
+        UUID sara = createUser("Sara Buyer");
+        UUID winning = bid(auction, sara, "125.5");
         close(auction);
-        sentAttemptOf(winning);
-        jdbc.update("update payment_attempts set status = 'FAILED', updated_at = ? where bid_id = ?",
-                Timestamp.from(Instant.now()), winning);
-        Timestamp later = Timestamp.from(Instant.now().plusMillis(5));
-        jdbc.update("""
-                insert into payment_attempts (id, bid_id, attempt_number, status, amount, currency, created_at, updated_at)
-                values (?, ?, 2, 'PENDING', 120, 'usd', ?, ?)
-                """, UUID.randomUUID(), winning, later, later);
+        UUID declined = sentAttemptOf(winning, 1);
+        saveCard(sara);
 
-        notifications.paymentChanged(auction.id());
+        confirm(ProviderEvent.PAYMENT_FAILED, declined);
+
+        List<Document> trail = trailOf(auction);
+        assertThat(trail).extracting(event -> event.getString("type")).containsExactlyInAnyOrder("AUCTION_PUBLISHED",
+                "BID_ACCEPTED", "AUCTION_CLOSED", "PAYMENT_CHANGED", "PAYMENT_CHANGED");
+        Document first = payment(trail, 1, "FAILED");
+        Document next = payment(trail, 2, "PENDING");
+
+        // An attempt that has no answer yet is not a missing event.
+        saved.deleteOne(next);
+        assertThat(auditTrail.auditTrailOf(auction.id()).complete()).isTrue();
+        saved.deleteOne(first);
+        assertThat(auditTrail.auditTrailOf(auction.id()).complete()).isFalse();
+        saved.insertMany(List.of(first, next));
+
+        confirm(ProviderEvent.PAYMENT_SUCCEEDED, sentAttemptOf(winning, 2));
+
+        trail = trailOf(auction);
+        assertThat(payment(trail, 2, "SUCCEEDED")).isNotNull();
+        assertThat(detail(trail, trail.size() - 1)).containsOnly(entry("outcome", "SOLD"));
+        assertThat(auditTrail.auditTrailOf(auction.id()).complete()).isTrue();
+    }
+
+    /** Criterion 8, with the job of GPW-89 that ends the 24 hours. */
+    @Test
+    void aPurchaseThatNobodyPaidInTimeEndsWithoutASale() {
+        Auction auction = publish();
+        UUID winning = bid(auction, createUser("Sara Buyer"), "125.5");
+        close(auction);
+        confirm(ProviderEvent.PAYMENT_FAILED, sentAttemptOf(winning, 1));
+        assertThat(trailOf(auction)).extracting(event -> event.getString("type")).doesNotContain("SALE_DECIDED");
+        jdbc.update("update payment_attempts set recovery_deadline = ? where bid_id = ?",
+                Timestamp.from(Instant.now()), winning);
+
+        endRecovery.closeUnpaidAuctions();
 
         List<Document> trail = trailOf(auction);
         assertThat(trail).extracting(event -> event.getString("type")).containsExactly("AUCTION_PUBLISHED",
-                "BID_ACCEPTED", "AUCTION_CLOSED", "PAYMENT_CHANGED", "PAYMENT_CHANGED");
+                "BID_ACCEPTED", "AUCTION_CLOSED", "PAYMENT_CHANGED", "SALE_DECIDED");
         assertThat(detail(trail, 3)).contains(entry("attempt", 1), entry("status", "FAILED"));
-        assertThat(detail(trail, 4)).contains(entry("attempt", 2), entry("status", "PENDING"));
-
-        // An attempt that has no answer yet is not a missing event.
-        saved.deleteOne(trail.get(4));
+        assertThat(detail(trail, 4)).containsOnly(entry("outcome", "CLOSED_WITHOUT_SALE"));
         assertThat(auditTrail.auditTrailOf(auction.id()).complete()).isTrue();
-        saved.deleteOne(trail.get(3));
+        saved.deleteOne(trail.get(4));
         assertThat(auditTrail.auditTrailOf(auction.id()).complete()).isFalse();
     }
 
@@ -239,6 +274,7 @@ class AuditTrailIntegrationTest {
         Auction auction = publish();
         UUID sara = createUser("Sara Buyer");
         UUID bid = bid(auction, sara, "120");
+        assertThatThrownBy(() -> bid(auction, sara, "120")).isInstanceOf(BidTooLowException.class);
         trailOf(auction);
         String route = "/api/admin/auctions/" + auction.id() + "/audit";
 
@@ -249,9 +285,11 @@ class AuditTrailIntegrationTest {
                           {"type": "AUCTION_PUBLISHED", "at": "%s", "version": 1,
                            "detail": {"sellerId": "%s", "startingPrice": "120.00", "closesAt": "%s"}},
                           {"type": "BID_ACCEPTED", "version": 2,
-                           "detail": {"bidId": "%s", "userId": "%s", "amount": "120.00"}}]}
+                           "detail": {"bidId": "%s", "userId": "%s", "amount": "120.00"}},
+                          {"type": "BID_REJECTED", "version": null,
+                           "detail": {"userId": "%s", "amount": "120.00", "reason": "BID_TOO_LOW"}}]}
                         """.formatted(auction.id(), auction.createdAt().truncatedTo(ChronoUnit.MILLIS),
-                        auction.seller().id(), auction.closesAt(), bid, sara)))
+                        auction.seller().id(), auction.closesAt(), bid, sara, sara)))
                 .andExpect(jsonPath("$.events[0].id").doesNotExist());
         saved.deleteOne(new Document("_id", auction.id() + ":BID_ACCEPTED:" + bid));
         http.perform(get(route).header("Authorization", "Bearer " + keycloak.adminToken()))
@@ -308,10 +346,29 @@ class AuditTrailIntegrationTest {
     }
 
     /** The charge runs on its own thread: wait until the simulated Stripe has answered. */
-    private UUID sentAttemptOf(UUID bidId) {
-        String sent = "select id from payment_attempts where bid_id = ? and provider_reference is not null";
-        await().until(() -> !jdbc.queryForList(sent, UUID.class, bidId).isEmpty());
-        return jdbc.queryForObject(sent, UUID.class, bidId);
+    private UUID sentAttemptOf(UUID bidId, int number) {
+        String sent = """
+                select id from payment_attempts
+                where bid_id = ? and attempt_number = ? and provider_reference is not null
+                """;
+        await().until(() -> !jdbc.queryForList(sent, UUID.class, bidId, number).isEmpty());
+        return jdbc.queryForObject(sent, UUID.class, bidId, number);
+    }
+
+    /** A verified card of this user, so a declined purchase is charged again at once. */
+    private void saveCard(UUID user) {
+        Timestamp now = Timestamp.from(Instant.now());
+        jdbc.update("insert into payment_customers (user_id, customer_reference, created_at) values (?, ?, ?)",
+                user, "cus_" + user, now);
+        jdbc.update("""
+                insert into card_registrations (id, user_id, setup_reference, payment_method_reference, created_at, verified_at)
+                values (?, ?, ?, ?, ?, ?)
+                """, UUID.randomUUID(), user, "seti_" + user, "pm_" + user, now, now);
+    }
+
+    private static Document payment(List<Document> trail, int attempt, String status) {
+        return trail.stream().filter(event -> event.getString("_id").endsWith(":" + attempt + ":" + status))
+                .findFirst().orElseThrow();
     }
 
     private void confirm(String type, UUID attempt) {

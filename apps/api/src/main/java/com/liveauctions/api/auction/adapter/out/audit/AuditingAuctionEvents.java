@@ -6,6 +6,7 @@ import com.liveauctions.api.auction.domain.Auction;
 import com.liveauctions.api.auction.domain.AuctionOutcome;
 import com.liveauctions.api.auction.domain.AuditEvent;
 import com.liveauctions.api.auction.domain.Bid;
+import com.liveauctions.api.auction.domain.RejectedBid;
 import com.liveauctions.api.shared.mongodb.ConditionalOnMongoDb;
 import java.time.Clock;
 import org.springframework.stereotype.Component;
@@ -31,6 +32,11 @@ class AuditingAuctionEvents implements AuctionEvents {
     @Override
     public void bidAccepted(Auction auction, Bid bid) {
         trail.add(AuditEvent.bidAccepted(auction, bid));
+    }
+
+    @Override
+    public void bidRejected(RejectedBid bid) {
+        trail.add(AuditEvent.bidRejected(bid));
     }
 
     /** Also after each change of the payment (AuctionStatusNotifier): that is when most sales are decided. */

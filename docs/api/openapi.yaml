@@ -1112,6 +1112,7 @@ components:
           type: boolean
           description: >-
             `false` when MongoDB did not get an event that PostgreSQL knows, for example because it was stopped.
+            It says nothing about the rejected bids.
         events:
           type: array
           items:
@@ -1123,14 +1124,15 @@ components:
       properties:
         type:
           type: string
-          enum: [AUCTION_PUBLISHED, BID_ACCEPTED, AUCTION_CLOSED, PAYMENT_CHANGED, SALE_DECIDED]
+          enum: [AUCTION_PUBLISHED, BID_ACCEPTED, BID_REJECTED, AUCTION_CLOSED, PAYMENT_CHANGED, SALE_DECIDED]
         at:
           type: string
           format: date-time
         version:
           type: integer
           format: int64
-          description: The version of the auction at that moment.
+          nullable: true
+          description: The version of the auction at that moment. `null` in `BID_REJECTED`, which does not change the auction.
         detail:
           type: object
           description: Depends on the type. It has the ids of the people, never their names or e-mails.

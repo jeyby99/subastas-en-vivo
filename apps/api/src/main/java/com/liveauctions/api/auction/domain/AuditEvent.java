@@ -10,11 +10,11 @@ import java.util.UUID;
  * One moment in the story of an auction (GPW-149). The same moment always gets the same id, so the trail
  * keeps it once. It has the ids of the people, never their names or e-mails.
  *
- * @param version the version of the auction at that moment
+ * @param version the version of the auction at that moment; null for a rejected bid, which does not change it
  */
-public record AuditEvent(String id, UUID auctionId, Type type, Instant at, long version, Map<String, String> detail) {
+public record AuditEvent(String id, UUID auctionId, Type type, Instant at, Long version, Map<String, String> detail) {
 
-    public enum Type { AUCTION_PUBLISHED, BID_ACCEPTED, AUCTION_CLOSED, PAYMENT_CHANGED, SALE_DECIDED }
+    public enum Type { AUCTION_PUBLISHED, BID_ACCEPTED, BID_REJECTED, AUCTION_CLOSED, PAYMENT_CHANGED, SALE_DECIDED }
 
     public static AuditEvent published(Auction auction) {
         return of(auction, Type.AUCTION_PUBLISHED, "", auction.createdAt(), Map.of(
@@ -28,6 +28,15 @@ public record AuditEvent(String id, UUID auctionId, Type type, Instant at, long 
                 "bidId", bid.id().toString(),
                 "userId", bid.bidderId().toString(),
                 "amount", text(bid.amount())));
+    }
+
+    /** The id is the one of its record in PostgreSQL. */
+    public static AuditEvent bidRejected(RejectedBid bid) {
+        return new AuditEvent(bid.auctionId() + ":" + Type.BID_REJECTED + ":" + bid.id(), bid.auctionId(),
+                Type.BID_REJECTED, bid.at(), null, Map.of(
+                        "userId", bid.bidderId().toString(),
+                        "amount", text(bid.amount()),
+                        "reason", bid.reason().name()));
     }
 
     /** Without the outcome: a payment change also brings a closed auction here, and it must be the same event. */

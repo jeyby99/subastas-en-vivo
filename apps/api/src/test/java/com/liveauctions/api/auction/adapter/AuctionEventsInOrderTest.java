@@ -6,8 +6,10 @@ import com.liveauctions.api.auction.application.port.out.AuctionEvents;
 import com.liveauctions.api.auction.domain.Auction;
 import com.liveauctions.api.auction.domain.AuctionStatus;
 import com.liveauctions.api.auction.domain.Bid;
+import com.liveauctions.api.auction.domain.BidRejection;
 import com.liveauctions.api.auction.domain.BidStatus;
 import com.liveauctions.api.auction.domain.Category;
+import com.liveauctions.api.auction.domain.RejectedBid;
 import com.liveauctions.api.auction.domain.Seller;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -26,6 +28,8 @@ class AuctionEventsInOrderTest {
             null, AuctionStatus.OPEN, NOW, 1, NOW);
     private static final Bid BID = new Bid(UUID.randomUUID(), AUCTION.id(), UUID.randomUUID(), "Luis", BigDecimal.TEN,
             BidStatus.ACCEPTED, "key-1", NOW);
+    private static final RejectedBid REJECTED = new RejectedBid(UUID.randomUUID(), AUCTION.id(), UUID.randomUUID(),
+            BigDecimal.ONE, BidRejection.BID_TOO_LOW, NOW);
 
     private final List<String> told = new ArrayList<>();
 
@@ -36,10 +40,12 @@ class AuctionEventsInOrderTest {
 
         events.auctionPublished(AUCTION);
         events.bidAccepted(AUCTION, BID);
+        events.bidRejected(REJECTED);
         events.auctionClosed(AUCTION);
 
         assertThat(told).containsExactly("cache published", "screens published", "audit published",
-                "cache bid", "screens bid", "audit bid", "cache closed", "screens closed", "audit closed");
+                "cache bid", "screens bid", "audit bid", "cache rejected", "screens rejected", "audit rejected",
+                "cache closed", "screens closed", "audit closed");
     }
 
     @Test
@@ -81,6 +87,11 @@ class AuctionEventsInOrderTest {
         @Override
         public void bidAccepted(Auction auction, Bid bid) {
             told.add(name + " bid");
+        }
+
+        @Override
+        public void bidRejected(RejectedBid bid) {
+            told.add(name + " rejected");
         }
 
         @Override

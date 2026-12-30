@@ -10,7 +10,7 @@ import java.util.UUID;
 /** AuditTrail of the contract. The id of an event stays inside: it only keeps the trail without repeated events. */
 record AuditTrailResponse(UUID auctionId, boolean complete, List<AuditEventResponse> events) {
 
-    record AuditEventResponse(AuditEvent.Type type, Instant at, long version, Map<String, String> detail) {
+    record AuditEventResponse(AuditEvent.Type type, Instant at, Long version, Map<String, String> detail) {
     }
 
     static AuditTrailResponse of(AuditReport report) {
