@@ -167,6 +167,10 @@ describe('request limit (GPW-226)', () => {
 
     const error = (await failure(http.get('/api/auctions'))) as ApiError;
 
-    expect(error).toEqual({ code: 'TOO_MANY_REQUESTS', message: 'Demasiadas solicitudes. Espera 1 segundo e intenta de nuevo.' });
+    expect(error).toEqual({
+      code: 'TOO_MANY_REQUESTS',
+      message: 'Demasiadas solicitudes. Espera 1 segundo e intenta de nuevo.',
+      params: { retryAfterSeconds: 1 },
+    });
   });
 });
