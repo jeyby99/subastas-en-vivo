@@ -19,7 +19,7 @@ Integration tests of the contract in [`docs/api/openapi.yaml`](../openapi.yaml),
 | 3. Bidding | Seller bids, first bid, retry with the same key, bid too low, missing `Idempotency-Key`, history, new price | `SELLER_CANNOT_BID`, `201` then `200` with the same bid, `BID_TOO_LOW` with `params.minimum`, one bid in the history, `version = 2` |
 | 4. Closed auction | Publish an auction that closes in 61 seconds, then bid after it closes | `AUCTION_CLOSED`. Slow on purpose: it waits about one minute |
 | 5. SOAP example | `NumberToWords` of a public SOAP service | XML envelope answer. Not run in CI; see the [SOAP vs REST study](../../training/soap-vs-rest/README.md) |
-| 6. Payments webhook and health | Start a card registration, Stripe webhook with a false signature, auctions of the staff, health check | `201`, or `503` `PAYMENTS_UNAVAILABLE` without Stripe keys; `INVALID_SIGNATURE`; `404` without Keycloak; `200` with `status` `UP`. Every endpoint of the contract has at least one request |
+| 6. Payments webhook and health | Start a card registration, Stripe webhook with a false signature, auctions of the staff, audit trail of an auction, health check | `201`, or `503` `PAYMENTS_UNAVAILABLE` without Stripe keys; `INVALID_SIGNATURE`; `404` without Keycloak; `200` with `status` `UP`. Every endpoint of the contract has at least one request |
 
 How the variables work:
 
