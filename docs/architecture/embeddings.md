@@ -82,7 +82,7 @@ The API checks the sources, not the model. An invented rule is removed, and with
 |---|---|---|
 | No settings, as in QA and PROD today | `503 ASSISTANT_UNAVAILABLE` | Nothing of the assistant is created |
 | Gemini refuses or does not answer in 15 seconds | `503` | Publishing, bidding and closing do not wait for it |
-| The vector database is stopped or frozen | `503` in 4 seconds at most for each query | The same |
+| The vector database is stopped or frozen | `503` after about 4 seconds | The same |
 | The limit of the day is used up | `429` with `Retry-After` | The same |
 
 `AssistantIntegrationTest` proves each row with a real pgvector and a fake Gemini.
