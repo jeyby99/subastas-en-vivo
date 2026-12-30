@@ -66,6 +66,11 @@ public record PaymentAttempt(
                 && !otherCard.equals(card);
     }
 
+    /** True when this attempt was declined and the time to pay with another card is over (GPW-89). */
+    public boolean windowEnded(Instant now) {
+        return status == PaymentStatus.FAILED && recoveryDeadline != null && !now.isBefore(recoveryDeadline);
+    }
+
     /** An event for another amount or currency is not about this payment (GPW-17 study). */
     public boolean matches(Long eventAmountInCents, String eventCurrency) {
         return eventAmountInCents != null && eventAmountInCents == amountInCents()

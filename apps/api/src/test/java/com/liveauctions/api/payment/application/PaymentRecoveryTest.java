@@ -22,7 +22,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** GPW-85, criteria 1 to 5 and 9: from a declined charge to the next one, with the real use cases. */
+/** GPW-85, criteria 1 to 5, 8 and 9: from a declined charge to the next one or to the end, with the real use cases. */
 class PaymentRecoveryTest {
 
     private static final UUID SARA = UUID.randomUUID();
@@ -42,6 +42,8 @@ class PaymentRecoveryTest {
             charges::chargeWinner, screens, alerts, store.transactions, clock);
     private final VerifyCardService newCards = new VerifyCardService(cards, cards, cards, store, store, recovery,
             charges::chargeWinner, screens, store.transactions, clock);
+    private final EndRecoveryService end =
+            new EndRecoveryService(store, store, screens, store.transactions, clock);
 
     @BeforeEach
     void saraHasACard() {
@@ -190,6 +192,45 @@ class PaymentRecoveryTest {
 
         assertThat(last(auction).isSent()).isTrue();
         assertThat(List.copyOf(store.attempts.values())).hasSize(2);
+    }
+
+    @Test
+    void anUnpaidAuctionClosesWithoutASaleAtTheDeadlineAndNotBefore() {
+        UUID auction = win("125.50");
+        decline(auction);
+        screens.changed.clear();
+
+        clock.now = START.plus(DAY).minusMillis(1);
+        assertThat(end.closeUnpaidAuctions()).isZero();
+        clock.now = START.plus(DAY);
+        assertThat(end.closeUnpaidAuctions()).isEqualTo(1);
+        assertThat(end.closeUnpaidAuctions()).isZero();
+
+        assertThat(store.unsoldAuctions).containsExactly(auction);
+        assertThat(screens.changed).containsExactly(auction);
+        assertThat(screens.insideTransaction).isFalse();
+        register("pm_2");
+        assertThat(provider.requests).hasSize(1); // invariant 4: no charge after the end
+    }
+
+    /** Invariant 3: the charge started in time, so its answer decides, also after the deadline. */
+    @Test
+    void aChargeInProgressAtTheDeadlineIsWaitedFor() {
+        UUID paid = win("125.50");
+        UUID declined = win("200.00");
+        decline(paid);
+        decline(declined);
+        clock.now = START.plus(DAY).minusSeconds(60);
+        register("pm_2");
+        clock.now = START.plus(DAY).plusSeconds(60);
+
+        assertThat(end.closeUnpaidAuctions()).isZero();
+        answer(paid, ProviderEvent.PAYMENT_SUCCEEDED);
+        decline(declined);
+        assertThat(end.closeUnpaidAuctions()).isEqualTo(1);
+
+        assertThat(store.soldAuctions).containsExactly(paid);
+        assertThat(store.unsoldAuctions).containsExactly(declined);
     }
 
     private UUID win(String amount) {

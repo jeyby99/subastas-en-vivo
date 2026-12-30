@@ -116,6 +116,8 @@ To test it without the form, run the same SetupIntent from Postman: see
   starts at once. The deadline is in `payment_attempts.recovery_deadline` and another decline never moves it.
   The same registered card is never charged twice for one purchase. If the winner registers the same physical card
   again, Stripe gives it a new id, so it is a new try.
+- **When the 24 hours end,** the job of the retries closes the auction as `CLOSED_WITHOUT_SALE` (GPW-89). It waits
+  for a charge in progress. An attempt with a `send_error` is also in progress for the API: see the next section.
 
 ### When Stripe refuses a charge
 

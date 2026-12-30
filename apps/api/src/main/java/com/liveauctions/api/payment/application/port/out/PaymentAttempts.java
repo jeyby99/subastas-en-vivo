@@ -38,6 +38,12 @@ public interface PaymentAttempts {
      */
     List<UUID> findUnpaidAuctions(UUID userId);
 
+    /**
+     * Closed auctions whose last attempt was declined and whose deadline is not after this moment, the oldest
+     * deadline first. An auction with a charge in progress is not one of them.
+     */
+    List<UUID> findEndedWindows(Instant now, int limit);
+
     /** Records the provider's id of an attempt that has none yet. */
     void recordProviderReference(UUID attemptId, String providerReference, Instant now);
 

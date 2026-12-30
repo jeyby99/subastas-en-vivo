@@ -40,6 +40,7 @@ final class InMemoryPayments implements PaymentAttempts, ProviderEvents, Auction
     final Set<String> events = new HashSet<>();
     final Map<UUID, Long> auctionVersions = new HashMap<>();
     final Set<UUID> soldAuctions = new HashSet<>();
+    final Set<UUID> unsoldAuctions = new HashSet<>();
     final List<UUID> lockedAuctions = new ArrayList<>();
     /** Attempt id → reason, for attempts the provider refused for good. */
     final Map<UUID, String> sendErrors = new HashMap<>();
@@ -85,6 +86,13 @@ final class InMemoryPayments implements PaymentAttempts, ProviderEvents, Auction
     public List<UUID> findUnpaidAuctions(UUID userId) {
         return winningBids.values().stream().filter(bid -> bid.bidderId().equals(userId))
                 .map(WinningBid::auctionId).sorted().toList();
+    }
+
+    @Override
+    public List<UUID> findEndedWindows(Instant now, int limit) {
+        return winningBids.keySet().stream()
+                .filter(auctionId -> findLast(auctionId).filter(last -> last.windowEnded(now)).isPresent())
+                .limit(limit).toList();
     }
 
     @Override
@@ -169,6 +177,14 @@ final class InMemoryPayments implements PaymentAttempts, ProviderEvents, Auction
             soldAuctions.add(auctionId);
             winningBids.remove(auctionId); // a SOLD auction has no bid left to charge
         }
+    }
+
+    @Override
+    public void closeWithoutSale(UUID auctionId) {
+        requireTransaction();
+        auctionVersions.merge(auctionId, 1L, Long::sum);
+        unsoldAuctions.add(auctionId);
+        winningBids.remove(auctionId);
     }
 
     PaymentAttempt only() {
