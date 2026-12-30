@@ -126,9 +126,8 @@ def main():
     compose("restart", "api")
     compose("up", "--no-build", "--wait", "--wait-timeout", "120", "api")
     expect(200, "Keycloak stopped and the API started again, the public catalogue", "GET", "/api/auctions")
-    status, body = call("GET", STAFF_ROUTE, staff)
-    check(status >= 400, f"Without the keys the staff route must stay closed, but it answered {status}")
-    print(f"Keycloak stopped and the API started again, the staff route: {status}, with the fields {sorted(body)}")
+    body = expect(503, "Without the keys, the staff route", "GET", STAFF_ROUTE, staff)
+    check(body["code"] == "STAFF_SIGN_IN_UNAVAILABLE", f"The body is not the one of the contract: {sorted(body)}")
 
 
 try:
