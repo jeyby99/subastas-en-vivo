@@ -111,6 +111,10 @@ jobs:
       # GPW-236: the only step that puts the API under load. It ends in less than a minute.
       - uses: grafana/setup-k6-action@v1
 
+      # GPW-93: half a minute of the live room, so that the script of the long test keeps working.
+      - name: Bid and follow the price in five live rooms with k6
+        run: k6 run --quiet -e SECONDS=30 apps/web/load/k6-live-room.js
+
       - name: Bid and read at the same time with k6
         run: k6 run --summary-export newman/k6-auctions.json apps/web/load/k6-auctions.js
 
