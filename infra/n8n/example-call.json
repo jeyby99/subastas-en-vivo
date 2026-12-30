@@ -1,0 +1,10 @@
+{
+  "event": "AUCTION_CLOSED",
+  "auctionId": "5c5bed78-9778-4738-ab6b-f8cc72ee5c26",
+  "title": "Vintage camera",
+  "outcome": "WITH_WINNER",
+  "closedAt": "2026-12-28T15:04:05Z",
+  "finalPrice": "125.00",
+  "seller": { "name": "Ana P.", "email": "ana@example.com" },
+  "winner": { "name": "Carlos R.", "email": "carlos@example.com" }
+}
