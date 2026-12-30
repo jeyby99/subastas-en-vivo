@@ -41,13 +41,11 @@ Jira: GPW-236. Reviewed on 2026-12-24 against `dev` at `827f8fa`. BR-010 and BR-
 | Validations of a bid | `AuctionBiddingTest`, `BidControllerTest` | `auction-flow.spec.ts`, `real-api.spec.ts` |
 | Outbid notice, without reloading | `RealtimeEventsTest` | `real-api.spec.ts` |
 | Automatic closing and a single winner | `AuctionClosingIntegrationTest`, `ClosingServiceTest` | `real-api.spec.ts`, `closed-status.spec.ts` |
-| Register a card | `RegisterCardServiceTest`, `VerifyCardServiceTest`, `CardRegistrationIntegrationTest` | None: the form is GPW-66 |
+| Register a card | `RegisterCardServiceTest`, `VerifyCardServiceTest`, `CardRegistrationIntegrationTest` | `Card.test.tsx` (Vitest), without the page of Stripe |
 | Charge, declined card and signed webhook | `ChargeWinnerServiceTest`, `StripePaymentProviderTest`, `StripeWebhookIntegrationTest` | `closed-status.spec.ts`, with sample data |
-| Nothing counts twice: bid, charge and Stripe event | `BiddingRulesIntegrationTest`, `ConfirmPaymentServiceTest` | Retry of each bid in `k6-auctions.js` |
+| Nothing counts twice: auction, bid, charge and Stripe event | `AuctionCommandServiceTest`, `AuctionControllerTest`, `BiddingRulesIntegrationTest`, `ConfirmPaymentServiceTest` | Retry of each bid in `k6-auctions.js` |
 | The seller cannot bid | `BidControllerTest`, `BiddingRulesIntegrationTest` | `real-api.spec.ts` |
 | Errors | `ApiExceptionHandlerTest`, `OpenApiContractTest` | `*.load.test.tsx` (Vitest) |
-
-**Not protected yet:** publishing the same auction twice (GPW-229).
 
 ## Rules built in part
 
@@ -91,7 +89,7 @@ Each change of the table was made alone in a copy of `apps/api`, and the whole s
 | Own computer, 2026-12-24 | 237, smallest raise $5 | 17 ms | 10 ms | 0 of 2,702 |
 | QA `1.2.0-qa.750`, 2026-12-29 at 12:03, by Joel ([#309](https://github.com/jeyby99/subastas-en-vivo/pull/309#issuecomment-8193438300)) | 127, and 64 refused with `BID_TOO_LOW` | 163 ms | 173 ms | 0 of 1,967 |
 
-The first run proves the rules under load, but not the speed: the client, the API and the database were on the same computer. The run on QA went from one computer to the CloudFront address. Its bids took less than the second of NFR-005, and there was no `429`.
+The first run proves the rules under load, but not the speed: the client, the API and the database were on the same computer. The run on QA went from one computer to the CloudFront address. There, 95% of the bids took less than the second of NFR-005, and there was no `429`.
 
 **Not measured yet (GPW-93):** 50 users in 5 auctions for 10 minutes, the time that a price takes to reach the other screens, and 1,000 bids at once.
 
