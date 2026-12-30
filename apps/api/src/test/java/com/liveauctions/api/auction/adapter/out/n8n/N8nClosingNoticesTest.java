@@ -12,9 +12,7 @@ import com.liveauctions.api.auction.domain.AuctionStatus;
 import com.liveauctions.api.auction.domain.Category;
 import com.liveauctions.api.auction.domain.Seller;
 import com.liveauctions.api.auction.domain.Winner;
-import com.liveauctions.api.user.application.port.in.CurrentUserUseCase;
 import com.liveauctions.api.user.domain.Role;
-import com.liveauctions.api.user.domain.UnknownUserException;
 import com.liveauctions.api.user.domain.UserAccount;
 import java.math.BigDecimal;
 import java.net.URI;
@@ -24,7 +22,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -49,7 +46,7 @@ class N8nClosingNoticesTest {
     private static final UserAccount CARLOS = user("Carlos R.", "carlos@example.com");
     private static final String WARNING = "n8n did not take the notice";
 
-    private final Map<UUID, UserAccount> accounts = Map.of(ANA.id(), ANA, CARLOS.id(), CARLOS);
+    private final FakeAccounts accounts = new FakeAccounts(Map.of(ANA.id(), ANA, CARLOS.id(), CARLOS));
     private final LoggingSystem logging = LoggingSystem.get(getClass().getClassLoader());
     private FakeN8n n8n;
     private N8nClosingNotices notices;
@@ -209,9 +206,7 @@ class N8nClosingNoticesTest {
     }
 
     private N8nClosingNotices noticesTo(URI webhook, Duration... waits) {
-        CurrentUserUseCase users = id -> Optional.ofNullable(accounts.get(id))
-                .orElseThrow(() -> new UnknownUserException(id));
-        return new N8nClosingNotices(webhook, "the-token", users, List.of(waits));
+        return new N8nClosingNotices(webhook, "the-token", accounts, List.of(waits));
     }
 
     private static UserAccount user(String name, String email) {
