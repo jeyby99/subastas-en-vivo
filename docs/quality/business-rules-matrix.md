@@ -54,16 +54,16 @@ Jira: GPW-236. Reviewed on 2026-12-24 against `dev` at `827f8fa`. BR-010 and BR-
 | Rule | State | Where it will be done |
 |---|---|---|
 | BR-001 Verified card to bid | In part: it asks for a session and the buyer role, not for the card | GPW-66 |
+| BR-011 24 hours to solve a declined charge, then the next bidder | In part: the 24 hours work (`PaymentRecoveryTest`, `StripeWebhookIntegrationTest`). When they end, the auction closes without a sale instead of charging the next bidder. The Product Owner accepted this exception on 2026-12-28 | GPW-88 |
+| BR-013 An account with an unpaid charge cannot bid | In part: the block starts with the decline (`BiddingServiceTest`, `StripeWebhookIntegrationTest`), but it ends with the 24 hours, paid or not. The Product Owner accepted this exception on 2026-12-28 | GPW-88 |
+| BR-019 Closed without a sale when the next bidder fails | In part: it closes when the first winner does not pay in 24 hours, because there is no next bidder yet | GPW-88 |
 
 ## Rules not built
 
 | Rule | Task |
 |---|---|
-| BR-011 24 hours to solve a declined charge, then the next bidder | GPW-85, GPW-88 |
 | BR-012 Penalty of 10 % for withdrawing | GPW-87 |
-| BR-013 An account with an unpaid charge cannot bid | GPW-86 |
 | BR-017 Edit or cancel before the first bid | GPW-67, GPW-68 |
-| BR-019 Closed without a sale when the next bidder fails | GPW-89 |
 
 BR-020 does not exist in the SRS.
 
@@ -95,8 +95,10 @@ This proves the rules under load. It says nothing about the speed of QA: the cli
 **To run it on QA** (only on a date agreed with the team, because it writes real rows):
 
 ```bash
-k6 run -e BASE_URL=https://grupo2qa.programacionwebuce.net -e QA_APPROVED=yes apps/web/load/k6-auctions.js
+k6 run -e BASE_URL=https://d3c4b42o70et93.cloudfront.net -e QA_APPROVED=yes apps/web/load/k6-auctions.js
 ```
+
+That is the CloudFront address of QA, with the same API and database. The script refuses the course domain: it is behind the Cloudflare zone of the instructor, which all the groups share and which answers `429` after about 20 requests in less than 10 seconds (GPW-147).
 
 Run it before GPW-226 reaches QA. After that, all the requests of one computer share one limit, so most of them get `429`, and the script counts them in `rate_limited`.
 
