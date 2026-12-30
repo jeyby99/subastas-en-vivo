@@ -1,5 +1,6 @@
 package com.liveauctions.api.user.adapter.in.web;
 
+import com.liveauctions.api.shared.valkey.SharedCounters;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -15,7 +16,8 @@ import org.springframework.stereotype.Component;
  *
  * <p>The IP is {@code request.getRemoteAddr()}. With {@code server.forward-headers-strategy=native},
  * Tomcat reads {@code X-Forwarded-For} only from private proxies such as Nginx, so a client cannot
- * fake it; behind the API Gateway, GatewayClientAddressFilter sets it. Kept in memory: each API replica counts on its own.
+ * fake it; behind the API Gateway, GatewayClientAddressFilter sets it. The instances share the count (GPW-199,
+ * point 4). Each one also keeps its own in memory, for when Valkey does not answer.
  */
 @Component
 class SignInLimitPerClient {
@@ -27,19 +29,25 @@ class SignInLimitPerClient {
     }
 
     private final Map<String, Failures> failures = new ConcurrentHashMap<>();
+    private final SharedCounters shared;
     private final Clock clock;
     private final int maximumFailures;
     private final Duration window;
 
-    SignInLimitPerClient(Clock clock,
+    SignInLimitPerClient(SharedCounters shared, Clock clock,
             @Value("${app.security.sign-in.max-failures-per-client:20}") int maximumFailures,
             @Value("${app.security.sign-in.window:PT15M}") Duration window) {
+        this.shared = shared;
         this.clock = clock;
         this.maximumFailures = maximumFailures;
         this.window = window;
     }
 
     boolean isBlocked(String client) {
+        var count = shared.read(key(client));
+        if (count.isPresent()) {
+            return count.getAsLong() >= maximumFailures;
+        }
         Failures current = failures.get(client);
         return current != null && current.count() >= maximumFailures && !expired(current);
     }
@@ -51,6 +59,11 @@ class SignInLimitPerClient {
         failures.compute(client, (key, current) -> current == null || expired(current)
                 ? new Failures(1, clock.instant())
                 : new Failures(current.count() + 1, current.since()));
+        shared.increment(key(client), window);
+    }
+
+    private static String key(String client) {
+        return "sign-in:client:" + client;
     }
 
     private boolean expired(Failures current) {

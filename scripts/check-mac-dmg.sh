@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Opens the .dmg files, copies the app out like a user does and checks its signature (GPW-221).
-# The build for the processor of this Mac is also started.
+# The build for the processor of this Mac is also started, and its window is saved in <folder>/mac-window.png.
 #   bash scripts/check-mac-dmg.sh <folder with the .dmg files>
 set -euo pipefail
 
@@ -29,5 +29,9 @@ for arch in arm64 x64; do
     fi
     kill "$pid"
     echo "The $arch app starts and stays open"
+
+    # Nobody in the team has a Mac: the picture shows how the window looks. It never fails the check.
+    open "$dmg" && sleep 8 && screencapture -x "$folder/mac-window.png" ||
+      echo "::warning::No picture of the macOS window."
   fi
 done

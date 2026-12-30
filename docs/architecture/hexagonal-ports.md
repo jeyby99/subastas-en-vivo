@@ -38,6 +38,7 @@ flowchart LR
         AR([AuctionRepository]) --> APA[AuctionPersistenceAdapter]
         BR([BidRepository]) --> BPA[BidPersistenceAdapter]
         RB([RejectedBids]) --> JRB[JdbcRejectedBids]
+        CN([ClosingNotices])
         TX([Transactions]) --> ST[SpringTransactions]
         AE([AuctionEvents]) --> AEO[AuctionEventsInOrder]
         AEO -->|first| CCE[CacheClearingAuctionEvents]
@@ -46,6 +47,7 @@ flowchart LR
         AAE --> AT([AuditTrail]) --> MAT[MongoAuditTrail]
         PH([PaymentHistory]) --> JPH[JdbcPaymentHistory, payment module]
         WP([WinnerPayments]) --> CWO[ChargeWinnerOnClose, payment module]
+        CN([ClosingNotices]) --> GCN[GrpcClosingNotices]
     end
     AC --> LA & GA & PA
     ATC --> GAT
@@ -59,13 +61,14 @@ flowchart LR
     AQS --> AQ
     ACS --> AR & TX & AE
     BS --> AR & BR & RB & TX & AE
-    CLS --> AR & BR & TX & AE & WP
+    CLS --> AR & BR & TX & AE & WP & CN
     ATS --> AR & PH & AT
     CAQ & CCE --> VK[(Valkey)]
     MAT -->|its own thread| MDB[(MongoDB)]
     RAQ --> RDB[(PostgreSQL read replica)]
     AQA & APA & BPA & JRB --> DB[(PostgreSQL, primary)]
     SAE --> WS[/STOMP clients/]
+    GCN --> NS[/Notification service, gRPC/]
 ```
 
 ## Payment

@@ -9,9 +9,15 @@ import com.liveauctions.api.auction.domain.Auction;
 import com.liveauctions.api.auction.domain.Category;
 import com.liveauctions.api.auction.domain.NewAuction;
 import com.liveauctions.api.auction.domain.NewBid;
+import com.liveauctions.api.shared.ratelimit.RequestCounter;
 import com.liveauctions.api.shared.realtime.LiveMessages;
+import com.liveauctions.api.user.application.port.out.LoginAttempts;
 import java.lang.reflect.Type;
 import java.math.BigDecimal;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -121,6 +127,56 @@ class TwoInstancesTest {
 
         assertThat(otherInstance.poll(5, TimeUnit.SECONDS)).isNotNull().containsEntry("version", 2);
         assertThat(otherInstance.poll(1, TimeUnit.SECONDS)).as("a second copy").isNull();
+    }
+
+    /** GPW-226, criterion 5: 6 writes to each instance, and the 11th and 12th are over the limit of 10. */
+    @Test
+    void theInstancesCountTheRequestsOfAHostTogether() {
+        long minute = Instant.now().getEpochSecond() / 60;
+        String host = "writes:" + UUID.randomUUID();
+        List<Integer> counts = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            counts.add(first.getBean(RequestCounter.class).increment(host, minute));
+            counts.add(second.getBean(RequestCounter.class).increment(host, minute));
+        }
+
+        assertThat(counts).containsExactly(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12);
+    }
+
+    /** GPW-199, point 4: changing of instance gives nobody more attempts. */
+    @Test
+    void theInstancesCountTheFailedSignInsTogether() throws Exception {
+        LoginAttempts one = first.getBean(LoginAttempts.class);
+        LoginAttempts other = second.getBean(LoginAttempts.class);
+        for (int i = 0; i < 3; i++) {
+            one.recordFailure("ana@test.local");
+        }
+        other.recordFailure("ana@test.local");
+        assertThat(other.isBlocked("ana@test.local")).isFalse();
+        other.recordFailure("ana@test.local");
+
+        assertThat(one.isBlocked("ana@test.local")).isTrue();
+        assertThat(other.isBlocked("ana@test.local")).isTrue();
+        other.reset("ana@test.local");
+        assertThat(one.isBlocked("ana@test.local")).isFalse();
+
+        // The limit of the client IP: 20 failures, each one with another e-mail.
+        for (int i = 0; i < 10; i++) {
+            assertThat(failedSignIn(first)).isEqualTo(401);
+            assertThat(failedSignIn(second)).isEqualTo(401);
+        }
+        assertThat(failedSignIn(first)).isEqualTo(429);
+        assertThat(failedSignIn(second)).isEqualTo(429);
+    }
+
+    private static int failedSignIn(ConfigurableApplicationContext instance) throws Exception {
+        String port = instance.getEnvironment().getProperty("local.server.port");
+        HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/auth/login"))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("""
+                        {"email": "%s@test.local", "password": "not-the-password"}""".formatted(UUID.randomUUID())))
+                .build();
+        return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
     }
 
     /** Real events in both directions: the number of subscriptions in Valkey does not say whose they are. */
