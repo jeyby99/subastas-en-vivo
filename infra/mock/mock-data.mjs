@@ -80,7 +80,15 @@ export function buildExamples(now = Date.now()) {
   const open = model.find((entry) => entry.key === 'open');
   const account = (key) => {
     const { id, email, displayName, city } = user(key);
-    return { id, email, displayName, city, roles: ['BUYER', 'SELLER'], cardVerified: false };
+    return { id, email, displayName, city, roles: ['BUYER', 'SELLER'], cardVerified: false, pendingPayments: [] };
+  };
+  const declined = model.find((entry) => entry.key === 'paymentDeclined').auction;
+  const pendingPayment = {
+    auctionId: declined.id,
+    title: declined.title,
+    amount: declined.finalPrice,
+    deadline: new Date(now + 23 * 3_600_000).toISOString(),
+    paymentStatus: 'FAILED',
   };
   const session = (key) => ({ token: 'mock-token-not-valid-in-any-environment', user: account(key) });
   const named = (pick) => Object.fromEntries(model.map((entry) => [entry.key, pick(entry)]));
@@ -100,7 +108,12 @@ export function buildExamples(now = Date.now()) {
   return {
     register: { 201: { ana: session('ana') } },
     login: { 200: { [data.signedIn]: session(data.signedIn) } },
-    me: { 200: { [data.signedIn]: account(data.signedIn) } },
+    me: {
+      200: {
+        [data.signedIn]: account(data.signedIn),
+        pendingPayment: { ...account(data.signedIn), cardVerified: true, pendingPayments: [pendingPayment] },
+      },
+    },
     listAuctions: {
       200: {
         all: list(() => true),

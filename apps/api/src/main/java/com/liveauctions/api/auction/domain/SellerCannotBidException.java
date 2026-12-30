@@ -1,9 +1,9 @@
 package com.liveauctions.api.auction.domain;
 
 /** A seller tried to bid on their own auction. */
-public class SellerCannotBidException extends RuntimeException {
+public class SellerCannotBidException extends BidRejectedException {
 
     public SellerCannotBidException() {
-        super("You cannot bid on your own auction.");
+        super(BidRejection.SELLER_CANNOT_BID, "You cannot bid on your own auction.");
     }
 }
