@@ -1,5 +1,9 @@
 package com.liveauctions.api.auction.adapter;
 
+import com.liveauctions.api.assistant.application.DailyLimit;
+import com.liveauctions.api.assistant.application.PassageIndex;
+import com.liveauctions.api.assistant.application.port.out.Embeddings;
+import com.liveauctions.api.assistant.application.port.out.VectorStore;
 import com.liveauctions.api.auction.application.AuctionCommandService;
 import com.liveauctions.api.auction.application.AuctionQueryService;
 import com.liveauctions.api.auction.application.AuditTrailService;
@@ -17,6 +21,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
 import com.liveauctions.api.auction.application.BiddingService;
 import com.liveauctions.api.auction.application.ClosingService;
+import com.liveauctions.api.auction.application.SearchByMeaningService;
 import com.liveauctions.api.auction.application.StaffAuctionService;
 import com.liveauctions.api.auction.application.port.out.BidRepository;
 import com.liveauctions.api.auction.application.port.out.RejectedBids;
@@ -25,6 +30,7 @@ import com.liveauctions.api.auction.application.port.out.UnpaidPurchases;
 import com.liveauctions.api.auction.application.port.out.AuctionEvents;
 import com.liveauctions.api.auction.application.port.out.StaffAuctions;
 import com.liveauctions.api.auction.application.port.out.WinnerPayments;
+import com.liveauctions.api.shared.assistant.ConditionalOnAssistant;
 
 /** Wires the framework-free application layer into Spring. */
 @Configuration
@@ -43,9 +49,10 @@ class AuctionConfiguration {
     @Primary
     AuctionEvents auctionEvents(@Qualifier("cacheClearingAuctionEvents") Optional<AuctionEvents> cache,
                                 @Qualifier("stompAuctionEvents") AuctionEvents screens,
-                                @Qualifier("auditingAuctionEvents") Optional<AuctionEvents> audit) {
+                                @Qualifier("auditingAuctionEvents") Optional<AuctionEvents> audit,
+                                @Qualifier("auctionIndexer") Optional<AuctionEvents> search) {
         return new AuctionEventsInOrder(
-                Stream.of(cache, Optional.of(screens), audit).flatMap(Optional::stream).toList());
+                Stream.of(cache, Optional.of(screens), audit, search).flatMap(Optional::stream).toList());
     }
 
     @Bean
@@ -64,6 +71,14 @@ class AuctionConfiguration {
     AuditTrailService auditTrailService(AuctionRepository auctionRepository, PaymentHistory payments,
                                         AuditTrail trail) {
         return new AuditTrailService(auctionRepository, payments, trail);
+    }
+
+    @Bean
+    @ConditionalOnAssistant
+    SearchByMeaningService searchByMeaningService(AuctionQueryService auctions, Embeddings embeddings,
+                                                  VectorStore vectors, DailyLimit limit, Clock clock) {
+        return new SearchByMeaningService(auctions, new PassageIndex("auctions", embeddings, vectors), embeddings,
+                limit, clock);
     }
 
     @Bean
