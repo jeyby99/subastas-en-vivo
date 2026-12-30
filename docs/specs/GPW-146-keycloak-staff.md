@@ -37,7 +37,7 @@ On 2026-12-27 the Product Owner brought this story back into Sprint 5 as a first
 | Interface | Change |
 |---|---|
 | `GET /api/admin/auctions` | New, in `docs/api/openapi.yaml` with its own security scheme. Answers `id`, `title`, `status`, `outcome`, `currentPrice`, `bidCount`, `closesAt`, `sellerName`, `sellerEmail`, `winnerName`, `winnerEmail` and `paymentStatus`; page of 50 with `?page=` |
-| Errors | `401 UNAUTHORIZED`, `403 FORBIDDEN` and `404 NOT_FOUND`, with the body of today |
+| Errors | `401 UNAUTHORIZED`, `403 FORBIDDEN` and `404 NOT_FOUND`, with the body of today. New: `503 STAFF_SIGN_IN_UNAVAILABLE` |
 | `APP_STAFF_ISSUER` | Address of the realm as the browser sees it. Empty (the default) turns the staff routes off |
 | `APP_STAFF_JWKS_URL` | Where the API reads the public keys of Keycloak. Inside Docker it is not the address of the browser |
 | `docker compose --profile staff up` | Keycloak on `http://localhost:8180`, only from the same computer |
@@ -57,7 +57,7 @@ Why the route shows e-mails: the public catalogue already lists every auction, s
 |---|---|
 | A mistake opens staff data to everybody | Separate chain, closed by default; criteria 3 to 5 are automatic tests |
 | A person who was removed still has a token | The access token lasts 5 minutes; without the account it cannot be renewed |
-| Keycloak is down | The API reads the keys on the first staff request, not at the start: only the staff routes fail |
+| Keycloak is down | The API reads the keys on the first staff request, not at the start: only the staff routes fail, with `503 STAFF_SIGN_IN_UNAVAILABLE`. If it remembers the keys, a valid token still works for some minutes (agreed with the Tech Lead in #294) |
 | The token names `localhost`, but the API runs in another container | Two settings: the issuer to compare, and the internal address of the keys |
 | Keycloak does not fit in QA (`t3.small`, 2 GB for everything) | It recommends a limit of 2 GB for small production use. This version runs on our computers only |
 
