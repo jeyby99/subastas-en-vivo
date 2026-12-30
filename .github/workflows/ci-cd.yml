@@ -220,6 +220,10 @@ jobs:
       - name: Check the database backup and its restore
         run: bash scripts/check-database-backup.sh
 
+      # GPW-92: the same copy, put in a new server. With a pretend AWS, so it changes nothing.
+      - name: Check the script that restores a server
+        run: bash scripts/check-restore-server.sh
+
       # GPW-200: the move to a managed database and back, with two temporary databases.
       - name: Check the copy of the data between two databases
         run: bash scripts/check-database-copy.sh
@@ -798,12 +802,12 @@ jobs:
   # GPW-92: the way back after a deployment. With the migrations of this commit already applied, the
   # version that runs today (QA, or PROD in a pull request to main) must still start and work.
   # Every pull request, not only the ones with a migration: the data that the new code writes matters
-  # too, and it reuses the image built above. Only pull requests: on test and main, "qa" and "prod"
+  # too, and it reuses the image built above. Not after a push: on test and main, "qa" and "prod"
   # become the new version, and it was already checked in the promotion.
   api-rollback:
     name: API - go back to the previous version
     needs: api-image
-    if: github.event_name == 'pull_request' && needs.api-image.outputs.built == 'true'
+    if: github.event_name != 'push' && needs.api-image.outputs.built == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
