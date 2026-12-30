@@ -3,6 +3,7 @@ package com.liveauctions.api.payment.application;
 import com.liveauctions.api.auction.application.port.out.Transactions;
 import com.liveauctions.api.payment.application.port.in.ConfirmPaymentUseCase;
 import com.liveauctions.api.payment.application.port.out.AuctionSettlement;
+import com.liveauctions.api.payment.application.port.out.PaymentAlerts;
 import com.liveauctions.api.payment.application.port.out.PaymentAttempts;
 import com.liveauctions.api.payment.application.port.out.PaymentNotifications;
 import com.liveauctions.api.payment.application.port.out.ProviderEvents;
@@ -21,21 +22,27 @@ import java.util.UUID;
  */
 public class ConfirmPaymentService implements ConfirmPaymentUseCase {
 
+    /** The code of the bank is in the line that the provider adapter writes, with the same attempt. */
+    static final String DECLINED = "declined";
+
     private static final System.Logger LOG = System.getLogger(ConfirmPaymentService.class.getName());
 
     private final ProviderEvents events;
     private final PaymentAttempts attempts;
     private final AuctionSettlement settlement;
     private final PaymentNotifications notifications;
+    private final PaymentAlerts alerts;
     private final Transactions transactions;
     private final Clock clock;
 
     public ConfirmPaymentService(ProviderEvents events, PaymentAttempts attempts, AuctionSettlement settlement,
-                                 PaymentNotifications notifications, Transactions transactions, Clock clock) {
+                                 PaymentNotifications notifications, PaymentAlerts alerts,
+                                 Transactions transactions, Clock clock) {
         this.events = events;
         this.attempts = attempts;
         this.settlement = settlement;
         this.notifications = notifications;
+        this.alerts = alerts;
         this.transactions = transactions;
         this.clock = clock;
     }
@@ -45,7 +52,10 @@ public class ConfirmPaymentService implements ConfirmPaymentUseCase {
         Outcome outcome = transactions.inTransaction(() -> confirmInTransaction(event));
         // inTransaction has returned: the change is committed before anyone hears about it.
         if (outcome.confirmation() == Confirmation.APPLIED) {
-            notifications.paymentChanged(outcome.auctionId());
+            notifications.paymentChanged(outcome.attempt().auctionId());
+            if (outcome.failed()) {
+                alerts.chargeFailed(outcome.attempt(), DECLINED);
+            }
         }
         return outcome.confirmation();
     }
@@ -79,7 +89,7 @@ public class ConfirmPaymentService implements ConfirmPaymentUseCase {
         }
         attempts.settle(attempt.id(), next, event.paymentReference(), now);
         settlement.recordPayment(auctionId, next == PaymentStatus.SUCCEEDED);
-        return new Outcome(Confirmation.APPLIED, auctionId);
+        return new Outcome(Confirmation.APPLIED, attempt, next == PaymentStatus.FAILED);
     }
 
     /** The platform's own attempt id travels in the payment's metadata; the provider id is the fallback. */
@@ -98,9 +108,9 @@ public class ConfirmPaymentService implements ConfirmPaymentUseCase {
         return Outcome.of(Confirmation.IGNORED);
     }
 
-    private record Outcome(Confirmation confirmation, UUID auctionId) {
+    private record Outcome(Confirmation confirmation, PaymentAttempt attempt, boolean failed) {
         static Outcome of(Confirmation confirmation) {
-            return new Outcome(confirmation, null);
+            return new Outcome(confirmation, null, false);
         }
     }
 }

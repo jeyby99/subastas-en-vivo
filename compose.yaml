@@ -79,6 +79,12 @@ services:
       # Empty: auctions close without charging anybody. See apps/api/README.md.
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      # Public key of the same account, for the card form (GPW-237). Empty: nobody can register a card.
+      STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:-}
+      # Staff routes (GPW-146). Without an issuer in .env they answer 404: see infra/keycloak/README.md.
+      # The API reads the public keys inside Docker, so that address is not the one of the browser.
+      APP_STAFF_ISSUER: ${APP_STAFF_ISSUER:-}
+      APP_STAFF_JWKS_URL: http://keycloak:8080/realms/live-auctions/protocol/openid-connect/certs
     depends_on:
       db:
         condition: service_healthy
@@ -92,6 +98,8 @@ services:
       dockerfile: apps/web/Dockerfile
       args:
         BUILD_MODE: qa
+        # The web app uses the API of this stack, not its in-browser sample data (GPW-100).
+        VITE_API_MODE: http
     depends_on:
       api:
         condition: service_healthy
@@ -117,6 +125,48 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  # Sign-in of the staff (GPW-146), only for local use: development mode, without a volume. It starts only
+  # when asked for:  docker compose --profile staff up      Guide: infra/keycloak/README.md
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.4
+    profiles: [staff]
+    environment:
+      # From your .env file, never written here. Empty by default, because Compose reads this service also
+      # without the profile: a required variable would stop the whole stack. The command checks them.
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-}
+      KEYCLOAK_STAFF_PASSWORD: ${KEYCLOAK_STAFF_PASSWORD:-}
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-}
+      # The address of the browser is the issuer of every token, also when the API asks from its container.
+      KC_HOSTNAME: http://localhost:${KEYCLOAK_PORT:-8180}
+      KC_HEALTH_ENABLED: "true"
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        for name in KEYCLOAK_ADMIN_PASSWORD KEYCLOAK_STAFF_PASSWORD; do
+          if [ -z "$${!name}" ]; then
+            echo "$$name is missing. Write it in the .env file next to compose.yaml: see infra/keycloak/README.md" >&2
+            exit 1
+          fi
+        done
+        exec /opt/keycloak/bin/kc.sh start-dev --import-realm
+    volumes:
+      - ./infra/keycloak/live-auctions-realm.json:/opt/keycloak/data/import/live-auctions-realm.json:ro
+    ports:
+      - "127.0.0.1:${KEYCLOAK_PORT:-8180}:8080"
+    healthcheck:
+      # The image has no curl.
+      test:
+        - CMD
+        - /bin/bash
+        - -c
+        - "{ printf 'HEAD /health/ready HTTP/1.0\\r\\n\\r\\n' >&0; grep 'HTTP/1.0 200'; } 0<>/dev/tcp/localhost/9000"
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 90s
+    mem_limit: 1g
 
 volumes:
   db-data:

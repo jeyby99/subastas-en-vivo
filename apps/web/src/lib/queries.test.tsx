@@ -3,14 +3,21 @@ import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, expect, it, vi } from 'vitest';
 import type { Auction, AuctionEvent } from '../api';
-import { applyEvent, CLOSING_FALLBACK_MS, keys, useClosingFallback, useWatchAuction } from './queries';
+import {
+  applyEvent, CLOSING_FALLBACK_MS, keys, readAuction, readAuctions, useClosingFallback, useWatchAuction,
+} from './queries';
 
-const { watchAuction, stop } = vi.hoisted(() => {
+const { watchAuction, stop, getAuction, listAuctions } = vi.hoisted(() => {
   const stop = vi.fn();
-  return { stop, watchAuction: vi.fn((_id: string, _onResync: () => void) => stop) };
+  return {
+    stop,
+    watchAuction: vi.fn((_id: string, _onResync: () => void) => stop),
+    getAuction: vi.fn(),
+    listAuctions: vi.fn(),
+  };
 });
 
-vi.mock('../api', () => ({ api: { watchAuction }, isDemo: false }));
+vi.mock('../api', () => ({ api: { watchAuction, getAuction, listAuctions }, isDemo: false }));
 
 function Room({ id }: { id: string }) {
   useWatchAuction(id);
@@ -83,6 +90,46 @@ describe('applyEvent with a status event', () => {
     applyEvent(client, closedEvent({ outcome: 'SOLD', paymentStatus: 'SUCCEEDED', version: 6 }));
     applyEvent(client, closedEvent({ version: 5 }));
     expect(client.getQueryData<Auction>(keys.auction('a1'))).toMatchObject({ outcome: 'SOLD', paymentStatus: 'SUCCEEDED' });
+  });
+});
+
+describe('an answer of the API that is behind the screen (GPW-227)', () => {
+  const shown = auction({ currentPrice: 300, version: 6 });
+
+  it('keeps the auction with the higher version, also when the event arrives during the read', async () => {
+    const client = new QueryClient();
+    client.setQueryData(keys.auction('a1'), auction({ version: 4 }));
+    getAuction.mockImplementationOnce(async () => {
+      client.setQueryData(keys.auction('a1'), shown);
+      return auction({ version: 5 });
+    });
+    expect(await readAuction(client, 'a1')).toEqual(shown);
+  });
+
+  it('takes the answer when its version is the same or higher, and when nothing is on screen', async () => {
+    const client = new QueryClient();
+    for (const version of [6, 6, 7]) {
+      const read = auction({ version, paymentStatus: 'SUCCEEDED' });
+      getAuction.mockResolvedValueOnce(read);
+      expect(await readAuction(client, 'a1')).toEqual(read);
+      client.setQueryData(keys.auction('a1'), shown);
+    }
+  });
+
+  it('compares each auction of the list, and follows the answer for which ones there are', async () => {
+    const client = new QueryClient();
+    client.setQueryData(keys.auctions, [shown, auction({ id: 'gone' })]);
+    const [behind, added] = [auction({ version: 5 }), auction({ id: 'new', version: 0 })];
+    listAuctions.mockResolvedValueOnce([behind, added]);
+    expect(await readAuctions(client)).toEqual([shown, added]);
+  });
+
+  it('does not trust the list stored in a previous visit', async () => {
+    const client = new QueryClient();
+    client.setQueryData(keys.auctions, [shown], { updatedAt: 1 });
+    const restored = auction({ version: 1 });
+    listAuctions.mockResolvedValueOnce([restored]);
+    expect(await readAuctions(client)).toEqual([restored]);
   });
 });
 

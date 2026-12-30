@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 
-// GPW-143: WCAG 2.2 AA on the four main screens, in both themes, plus how the theme is chosen.
+// GPW-143: WCAG 2.2 AA on the main screens, in both themes, plus how the theme is chosen.
 // The themes are reached the way a visitor reaches them: through the system color scheme.
 
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
@@ -36,6 +36,23 @@ const screens: Record<string, (page: Page) => Promise<void>> = {
     await signIn(page, 'Vendedora de la cámara');
     await page.goto('/vender');
     await expect(page.locator('main h1')).toBeVisible();
+  },
+  'sign-up with errors': async (page) => {
+    await page.goto('/crear-cuenta');
+    await page.getByRole('button', { name: 'Crear cuenta' }).click();
+    await expect(page.getByText('Ingresa tu nombre.')).toBeVisible();
+  },
+  card: async (page) => {
+    await signIn(page, 'Comprador');
+    await page.goto('/cuenta');
+    await page.getByRole('link', { name: 'Cambiar tarjeta' }).click();
+    await expect(page.getByText('El prototipo no registra tarjetas')).toBeVisible();
+  },
+  account: async (page) => {
+    await signIn(page, 'Vendedora de la cámara');
+    await page.goto('/cuenta');
+    await expect(page.getByRole('heading', { name: 'Mis subastas' })).toBeVisible();
+    await expect(page.locator('.rows a').first()).toBeVisible();
   },
 };
 

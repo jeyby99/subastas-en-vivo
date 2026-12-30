@@ -1,5 +1,5 @@
 import type { AuctionApi } from '../client';
-import type { Auction, Bid, NewAuction, Session, User } from '../types';
+import type { Auction, Bid, CardRegistration, NewAuction, Session, User } from '../types';
 import type { HttpClient } from './httpClient';
 import type { Realtime } from './realtime';
 
@@ -7,7 +7,7 @@ import type { Realtime } from './realtime';
 export type CatalogApi = Pick<AuctionApi, 'listAuctions' | 'getAuction' | 'createAuction'>;
 
 /** The Accounts part of AuctionApi over REST (GPW-99). */
-export type AccountsApi = Pick<AuctionApi, 'register' | 'login' | 'me'>;
+export type AccountsApi = Pick<AuctionApi, 'register' | 'login' | 'me' | 'startCardRegistration'>;
 
 /** The Bidding part of AuctionApi: REST for bids, STOMP for what other people do (GPW-101). */
 export type BiddingApi = Pick<AuctionApi, 'bidHistory' | 'placeBid' | 'subscribe' | 'watchAuction' | 'watchConnection'>;
@@ -60,6 +60,8 @@ export function createHttpAccountsApi(http: HttpClient): AccountsApi {
     login: (email, password) => http.post<Session>('/api/auth/login', { body: { email, password } }),
 
     me: (token) => http.get<User>('/api/auth/me', { token }),
+
+    startCardRegistration: (token) => http.post<CardRegistration>('/api/payments/card-registrations', { token }),
   };
 }
 

@@ -19,6 +19,8 @@ body {
   line-height: 1.5;
   color: var(--color-text-primary);
   background: var(--color-bg-page);
+  /* The page covers the whole screen (viewport-fit=cover), so nothing goes under a notch on its side. */
+  padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
 }
 
 h1,
@@ -66,6 +68,7 @@ textarea {
 .navbar {
   position: sticky;
   top: 0;
+  padding-top: env(safe-area-inset-top);
   z-index: 20;
   background: var(--color-bg-inverse);
   color: var(--color-text-inverse);
@@ -103,7 +106,7 @@ textarea {
 .navbar-search input {
   width: 100%;
   height: 36px;
-  border: 0;
+  border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-sm);
   padding: 0 var(--space-3);
   background: var(--color-bg-input);
@@ -177,10 +180,28 @@ textarea {
 
 .mobile-search input {
   width: 100%;
-  height: 40px;
-  border: 0;
+  height: 48px;
+  border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-sm);
-  padding: 0 var(--space-3);
+  padding: 0 var(--space-3) 0 40px;
+  background: var(--color-bg-input);
+  color: var(--color-text-primary);
+  font-size: 16px;
+}
+
+.mobile-search form {
+  position: relative;
+}
+
+.mobile-search form > svg {
+  position: absolute;
+  left: 12px;
+  top: 15px;
+  color: var(--color-text-secondary);
+}
+
+.navbar-search form > svg {
+  display: none;
 }
 
 main {
@@ -212,7 +233,8 @@ main {
   grid-template-columns: repeat(4, 1fr);
   background: var(--color-bg-surface);
   border-top: 1px solid var(--color-border-default);
-  padding: var(--space-2) 0 calc(var(--space-2) + env(safe-area-inset-bottom));
+  padding: var(--space-2) env(safe-area-inset-right) calc(var(--space-2) + env(safe-area-inset-bottom))
+    env(safe-area-inset-left);
 }
 
 .tabbar a {
@@ -234,6 +256,25 @@ main {
   font-size: 12px;
   text-align: center;
   padding: 6px var(--space-4);
+}
+
+/*
+ * QA only (GPW-218). It is above the header and leaves with the scroll. It reserves the top safe area and
+ * covers the space that the header reserves, so that space is added once and is still there after the scroll.
+ */
+.qa-bar {
+  position: relative;
+  z-index: 21;
+  padding: calc(var(--space-1) + env(safe-area-inset-top)) var(--space-4) var(--space-1);
+  background: var(--color-qa-bg);
+  color: var(--color-qa-text);
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.qa-bar + .navbar {
+  margin-top: calc(env(safe-area-inset-top) * -1);
 }
 
 /* ---------- Atoms ---------- */
@@ -406,7 +447,7 @@ main {
   width: 100%;
   min-height: 44px;
   padding: 10px var(--space-3);
-  border: 1px solid var(--color-border-default);
+  border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-sm);
   background: var(--color-bg-input);
   font-weight: 400;
@@ -855,6 +896,25 @@ main {
   font-weight: 700;
 }
 
+/* A bid with no answer yet (GPW-231): dashed and muted, so nobody takes it as an accepted one. */
+.bid-pending {
+  display: grid;
+  grid-template-columns: 1fr auto 72px;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border: 1px dashed var(--color-text-on-inverse-muted);
+  border-radius: var(--radius-md);
+  color: var(--color-text-on-inverse-muted);
+  font-size: 14px;
+}
+
+.bid-pending span:last-child {
+  font-size: 12px;
+  text-align: right;
+}
+
 .history time {
   font-size: 12px;
   color: var(--color-text-on-inverse-muted);
@@ -895,6 +955,10 @@ main {
   background: var(--color-status-success-subtle);
   color: var(--color-status-success-text);
   font-weight: 600;
+}
+
+.toast > svg {
+  flex-shrink: 0;
 }
 
 .toast.error,
@@ -969,6 +1033,16 @@ main {
 .thumb-row .thumb {
   width: 56px;
   height: 56px;
+}
+
+.auth-link {
+  margin-top: var(--space-4);
+  text-align: center;
+}
+
+/* A link inside a sentence needs more than its colour (WCAG 1.4.1). */
+.panel:has(.card-box) .auth-link a {
+  text-decoration: underline;
 }
 
 .demo-accounts {
@@ -1067,6 +1141,22 @@ main {
   outline-offset: 2px;
 }
 
+.photo-notice {
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-accent-gold-subtle);
+  color: var(--color-accent-gold-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.photo-notice svg {
+  flex: none;
+  margin-top: 2px;
+}
+
 .preview {
   display: grid;
   gap: var(--space-3);
@@ -1150,6 +1240,59 @@ main {
   font-size: 18px;
 }
 
+.account-card-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+}
+
+/* Tu tarjeta (GPW-66). The fields are a frame of Stripe, styled from lib/stripe.ts. */
+.card-panel {
+  width: 100%;
+  max-width: 520px;
+  margin-inline: auto;
+}
+
+.test-note {
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-subtle);
+  font-size: 14px;
+}
+
+.test-note svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.card-step {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+
+.card-step:focus {
+  outline: none;
+}
+
+.card-ok {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-status-success-text);
+  font-weight: 600;
+}
+
+.account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
 .rows {
   list-style: none;
   margin: var(--space-3) 0 0;
@@ -1208,9 +1351,646 @@ main {
   font-weight: 800;
 }
 
+/* ---------- Phones ---------- */
+
+/* The bid panel is one element with two layouts (GPW-232): a card beside the photo from tablet up, and on
+   phones a bar with the price, the time and the bid form that stays above the navigation. */
+.bid-bar {
+  display: contents;
+}
+
+.room-header-title,
+.bid-bar-notice {
+  display: none;
+}
+
+.card-note {
+  order: 1;
+  /* The note belongs to the form, which is closer than the other blocks of the panel. */
+  margin-top: calc(var(--space-2) * -1);
+}
+
+.history {
+  order: 2;
+}
+
+.presenter {
+  order: 3;
+}
+
+@media (max-width: 767.98px) {
+  /* Touch targets of at least 44 px. */
+  .btn-sm,
+  .chip,
+  .mobile-search input {
+    min-height: 44px;
+  }
+
+  .navbar-icon {
+    width: 44px;
+    height: 44px;
+  }
+
+  .brand,
+  .back,
+  .presenter summary {
+    min-height: 44px;
+  }
+
+  .presenter summary {
+    align-content: center;
+  }
+
+  .tabbar a {
+    min-height: 44px;
+  }
+
+  /* The room has its own header, and its bar takes the place of the footer. */
+  .app:has(.room-header) .navbar,
+  .app:has(.room-header) .app-footer {
+    display: none;
+  }
+
+  main:has(.room-header) {
+    padding: 0 0 var(--tabbar-height);
+    display: flex;
+    flex-direction: column;
+  }
+
+  .room-header {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    min-height: calc(56px + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) var(--space-4) 0 var(--space-1);
+    background: var(--color-bg-inverse);
+    color: var(--color-text-inverse);
+  }
+
+  .app:has(.qa-bar) .room-header {
+    margin-top: calc(env(safe-area-inset-top) * -1);
+  }
+
+  .room-header .back {
+    justify-content: center;
+    width: 44px;
+    margin: 0;
+    flex: none;
+    color: inherit;
+  }
+
+  .room-header .back svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .room-header .back span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .room-header-title {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    font-size: 17px;
+    font-weight: 700;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .room-header + .page-loading {
+    padding: var(--space-4);
+  }
+
+  main:has(.room-header) > .toast {
+    margin: var(--space-4) var(--space-4) 0;
+  }
+
+  .room {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .room-info {
+    padding: 0 var(--space-4);
+  }
+
+  .room-media {
+    margin: 0 calc(var(--space-4) * -1);
+  }
+
+  .room-media .thumb {
+    border-radius: 0;
+  }
+
+  .stat {
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  .stat strong {
+    font-size: 17px;
+  }
+
+  /* Its parts become items of .room, so the bar can stick while the whole room scrolls. */
+  .bid-panel {
+    display: contents;
+    color: inherit;
+  }
+
+  .bid-bar {
+    order: 4;
+    position: sticky;
+    bottom: var(--tabbar-height);
+    z-index: 10;
+    margin-top: auto;
+    display: grid;
+    gap: 10px;
+    padding: var(--space-3) var(--space-4);
+    background: var(--color-bg-inverse);
+    color: var(--color-text-inverse);
+    box-shadow: var(--shadow-raised);
+  }
+
+  /* A lost connection is explained next to the disabled button, not at the top of the page. */
+  .room-notice {
+    display: none;
+  }
+
+  .bid-bar-notice {
+    display: block;
+  }
+
+  .bid-bar-notice .toast {
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+    font-size: 14px;
+  }
+
+  .bid-bar .bid-panel-head {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 var(--space-3);
+  }
+
+  .bid-bar .price-xl {
+    font-size: 30px;
+  }
+
+  .bid-bar .label {
+    font-size: 12px;
+    color: var(--color-text-on-inverse-secondary);
+  }
+
+  .bid-bar .countdown {
+    font-size: 16px;
+    font-weight: 700;
+  }
+
+  .bid-bar .bid-form {
+    grid-template-columns: 120px 1fr;
+  }
+
+  .bid-bar .bid-form input,
+  .bid-bar .btn {
+    height: 48px;
+    font-size: 16px;
+  }
+
+  .bid-bar .bid-form input {
+    font-size: 18px;
+    font-weight: 700;
+  }
+
+  .bid-bar .btn:disabled {
+    opacity: 1;
+    background: var(--color-bg-inverse-raised);
+    color: var(--color-text-on-inverse-secondary);
+  }
+
+  .bid-bar .field-error {
+    grid-column: 1 / -1;
+    font-size: 14px;
+  }
+
+  .bid-bar .bid-note {
+    font-size: 14px;
+    color: var(--color-text-on-inverse-secondary);
+  }
+
+  .room .history,
+  .room .card-note,
+  .room .presenter {
+    margin: 0 var(--space-4);
+  }
+
+  .room .presenter {
+    margin-bottom: var(--space-4);
+    border-color: var(--color-border-default);
+  }
+
+  .room .card-note {
+    order: 2;
+    margin-bottom: var(--space-4);
+  }
+
+  .room .history {
+    padding: 0;
+    border: 0;
+  }
+
+  .history h2 {
+    font-size: 18px;
+  }
+
+  .history ol {
+    gap: 0;
+  }
+
+  .history li {
+    grid-template-columns: 1fr auto auto;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 44px;
+    border-top: 1px solid var(--color-border-default);
+    font-size: 15px;
+  }
+
+  .history li.mine span:first-child {
+    color: inherit;
+  }
+
+  .history time,
+  .history .bid-note,
+  .card-note,
+  .presenter summary,
+  .presenter .bid-note {
+    color: var(--color-text-secondary);
+  }
+
+  /* A focused control scrolls clear of the header and the bar (WCAG 2.2, 2.4.11). */
+  .history button,
+  .presenter summary,
+  .presenter button {
+    scroll-margin: 72px 0 300px;
+  }
+
+  /* ----- Header with the title of the screen ----- */
+
+  .screen-title {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    font-size: 18px;
+    font-weight: 700;
+  }
+
+  .screen-title .back {
+    justify-content: center;
+    width: 44px;
+    margin: 0 0 0 calc(var(--space-3) * -1);
+    flex: none;
+    color: inherit;
+  }
+
+  .navbar-inner {
+    padding-right: var(--space-1);
+  }
+
+  /* ----- List, publish, sign-in and account ----- */
+
+  main {
+    padding-top: var(--space-4);
+  }
+
+  .chip {
+    font-size: 15px;
+  }
+
+  .no-results {
+    display: grid;
+    gap: var(--space-3);
+    margin-top: var(--space-4);
+    border: 1px solid var(--color-border-default);
+    border-radius: var(--radius-lg);
+    background: var(--color-bg-surface);
+  }
+
+  .no-results > p {
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--color-text-primary);
+  }
+
+  .no-results .btn {
+    margin-top: var(--space-3);
+  }
+
+  /* The form goes on the page, with no card around it. */
+  .panel {
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  /* The header already shows this title: here it stays for screen readers. */
+  .sell h1,
+  .panel:has(.card-box) h1 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .field {
+    font-size: 14px;
+  }
+
+  /* 16 px: with less, iPhone zooms in when the field gets the focus. */
+  .field input,
+  .field select,
+  .field textarea {
+    min-height: 48px;
+    font-size: 16px;
+  }
+
+  .field ::placeholder,
+  .mobile-search ::placeholder {
+    color: var(--color-text-secondary);
+    opacity: 1;
+  }
+
+  .field-error,
+  .hint {
+    font-size: 14px;
+  }
+
+  .form .toast {
+    margin: 0;
+  }
+
+  .toast svg {
+    display: block;
+    flex: none;
+    margin-top: 2px;
+  }
+
+  main:not(:has(.room-header)) .btn-block,
+  .account-actions .btn {
+    width: 100%;
+    min-height: 48px;
+    font-size: 16px;
+  }
+
+  .auth-link {
+    margin-top: var(--space-1);
+  }
+
+  .auth-link a,
+  .demo-accounts button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    font-weight: 600;
+  }
+
+  .card-box {
+    background: var(--color-bg-surface);
+  }
+
+  .check {
+    gap: var(--space-3);
+    align-items: center;
+    min-height: 44px;
+    font-size: 15px;
+  }
+
+  .check input {
+    margin: 0;
+    width: 24px;
+    height: 24px;
+  }
+
+  .upload {
+    align-content: center;
+    min-height: 132px;
+    border: 1px dashed var(--color-border-strong);
+    background: var(--color-bg-surface);
+    font-size: 16px;
+  }
+
+  .upload.has-photo {
+    gap: var(--space-3);
+    min-height: 72px;
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: 15px;
+  }
+
+  .upload.has-photo div {
+    display: grid;
+    gap: var(--space-1);
+    text-align: left;
+  }
+
+  .upload .hint {
+    font-weight: 400;
+  }
+
+  .upload strong {
+    color: var(--color-text-primary);
+  }
+
+  /* The action of the screen stays above the navigation, like the bar of the auction room. */
+  main:has(.form-actions) {
+    padding-bottom: var(--tabbar-height);
+  }
+
+  .app:has(.form-actions) .app-footer {
+    display: none;
+  }
+
+  .form-actions {
+    position: sticky;
+    bottom: var(--tabbar-height);
+    z-index: 10;
+    margin: 0 calc(var(--space-4) * -1);
+    padding: var(--space-3) var(--space-4);
+    border-top: 1px solid var(--color-border-default);
+    background: var(--color-bg-surface);
+  }
+
+  .form-actions .btn:disabled {
+    opacity: 1;
+    background: var(--color-bg-subtle);
+    color: var(--color-text-secondary);
+  }
+
+  .form input,
+  .form select,
+  .form textarea,
+  .form button {
+    scroll-margin: 110px 0 170px;
+  }
+
+  .success {
+    padding-top: var(--space-6);
+  }
+
+  .success h1 {
+    font-size: 24px;
+  }
+
+  .success-icon {
+    width: 64px;
+    height: 64px;
+    color: var(--color-status-success-text);
+  }
+
+  .success .card {
+    width: 100%;
+    text-align: left;
+  }
+
+  .account-head {
+    gap: var(--space-3);
+    padding: var(--space-4);
+    border: 1px solid var(--color-border-default);
+    border-radius: var(--radius-lg);
+    background: var(--color-bg-surface);
+  }
+
+  .account-head > div {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .account-head h1 {
+    font-size: 20px;
+  }
+
+  .account-head p {
+    font-size: 14px;
+  }
+
+  .account-card {
+    display: block;
+    font-weight: 600;
+  }
+
+  .account-card.verified {
+    color: var(--color-status-success-text);
+  }
+
+  .account h2 {
+    font-size: 18px;
+  }
+
+  .account .btn-block {
+    margin-top: var(--space-2);
+  }
+
+  .rows li a {
+    align-items: center;
+    padding: 10px var(--space-3);
+    border-radius: var(--radius-md);
+  }
+
+  .row-photo .thumb {
+    width: 48px;
+    height: 48px;
+    border-radius: var(--radius-sm);
+  }
+
+  .row-text {
+    flex: 1;
+    display: grid;
+    min-width: 0;
+    font-size: 15px;
+    font-weight: 700;
+  }
+
+  .row-detail {
+    font-size: 14px;
+    font-weight: 400;
+    color: var(--color-text-secondary);
+  }
+
+  .row-status {
+    flex: none;
+    padding: var(--space-1) 10px;
+    border-radius: var(--radius-full);
+    background: var(--color-bg-subtle);
+    color: var(--color-text-secondary);
+    font-size: 13px;
+    font-weight: 700;
+  }
+
+  .row-status.good {
+    background: var(--color-status-success-subtle);
+    color: var(--color-status-success-text);
+  }
+
+  .row-status.bad {
+    background: var(--color-status-danger-subtle);
+    color: var(--color-status-danger-text);
+  }
+
+  .wide-only {
+    display: none;
+  }
+}
+
+/* A short screen: the keyboard is open, the phone is on its side or the text is very large. */
+@media (max-width: 767.98px) and (max-height: 500px) {
+  .bid-bar,
+  .form-actions,
+  .room-header {
+    position: static;
+  }
+
+  /* While the buyer bids, the bar uses the space of the navigation. */
+  .app:has(.bid-form:focus-within) .tabbar,
+  .app:has(.form :is(input, textarea):focus) .tabbar {
+    display: none;
+  }
+
+  .bid-bar:has(.bid-form:focus-within) {
+    position: sticky;
+    bottom: 0;
+  }
+
+  main:has(.bid-form:focus-within) {
+    padding-bottom: 0;
+  }
+}
+
 /* ---------- Tablet ---------- */
 
 @media (min-width: 768px) {
+  .phone-only {
+    display: none;
+  }
+
+  .upload > .wide-only {
+    display: contents;
+  }
+
   main {
     padding: var(--space-8) var(--space-6);
   }

@@ -37,6 +37,7 @@ const MESSAGES: Record<ErrorCode, string> = {
   EMAIL_TAKEN: 'Ya existe una cuenta con ese correo.',
   INVALID_CREDENTIALS: 'El correo o la contraseña no son correctos.',
   TOO_MANY_ATTEMPTS: 'Demasiados intentos fallidos. Intenta de nuevo en 15 minutos.',
+  PAYMENTS_UNAVAILABLE: 'El registro de tarjetas no está disponible en este momento.',
   TOO_MANY_REQUESTS: 'Demasiadas solicitudes. Espera unos segundos e intenta de nuevo.',
   IDEMPOTENCY_KEY_REUSED: 'Esta solicitud ya se envió con otros datos. Revisa el formulario e intenta de nuevo.',
 };
