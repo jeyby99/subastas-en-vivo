@@ -35,10 +35,12 @@ flowchart LR
         AR([AuctionRepository]) --> APA[AuctionPersistenceAdapter]
         BR([BidRepository]) --> BPA[BidPersistenceAdapter]
         RB([RejectedBids]) --> JRB[JdbcRejectedBids]
+        CN([ClosingNotices])
         TX([Transactions]) --> ST[SpringTransactions]
         AE([AuctionEvents]) --> CCE[CacheClearingAuctionEvents]
         CCE --> SAE[StompAuctionEvents]
         WP([WinnerPayments]) --> CWO[ChargeWinnerOnClose, payment module]
+        CN([ClosingNotices]) --> GCN[GrpcClosingNotices]
     end
     AC --> LA & GA & PA
     BC --> PB & BH
@@ -50,11 +52,12 @@ flowchart LR
     AQS --> AQ
     ACS --> AR & TX & AE
     BS --> AR & BR & RB & TX & AE
-    CLS --> AR & BR & TX & AE & WP
+    CLS --> AR & BR & TX & AE & WP & CN
     CAQ & CCE --> VK[(Valkey)]
     RAQ --> RDB[(PostgreSQL read replica)]
     AQA & APA & BPA & JRB --> DB[(PostgreSQL, primary)]
     SAE --> WS[/STOMP clients/]
+    GCN --> NS[/Notification service, gRPC/]
 ```
 
 ## Payment

@@ -1,5 +1,7 @@
 # Bid processing UML
 
+> **Target design of Sprint 1.** What is built and runs today is in the [as-built, sections 5 and 6](../architecture/as-built.md#5-software-low-level).
+
 Aligned with the business flows of GPW-29 and with ADR-0002. Three diagrams: the domain classes, Flow 01 (place a bid), and Flows 02 and 03 (close an auction, failed payment and second bidder).
 
 ## Class diagram
