@@ -16,6 +16,7 @@ on:
       - 'infra/postgres/**'
       - 'apps/web/load/k6-api-reads.js'
       - 'docs/api/openapi.yaml'
+      - 'infra/n8n/**'
       - 'infra/mock/**'
       - 'infra/keycloak/**'
       - '.github/workflows/api-integration.yml'
@@ -199,3 +200,14 @@ jobs:
       - name: Stop the stack
         if: always()
         run: docker compose -f infra/compose.local.yml down --volumes
+
+  # GPW-154: n8n starts with its workflow, and each call sends the right e-mails, once.
+  n8n:
+    name: n8n - e-mails of a closed auction
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Start n8n, call the workflow and read the e-mails
+        run: bash infra/n8n/check.sh
