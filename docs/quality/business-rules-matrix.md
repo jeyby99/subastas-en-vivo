@@ -95,8 +95,10 @@ This proves the rules under load. It says nothing about the speed of QA: the cli
 **To run it on QA** (only on a date agreed with the team, because it writes real rows):
 
 ```bash
-k6 run -e BASE_URL=https://grupo2qa.programacionwebuce.net -e QA_APPROVED=yes apps/web/load/k6-auctions.js
+k6 run -e BASE_URL=https://d3c4b42o70et93.cloudfront.net -e QA_APPROVED=yes apps/web/load/k6-auctions.js
 ```
+
+That is the CloudFront address of QA, with the same API and database. The script refuses the course domain: it is behind the Cloudflare zone of the instructor, which all the groups share and which answers `429` after about 20 requests in less than 10 seconds (GPW-147).
 
 Run it before GPW-226 reaches QA. After that, all the requests of one computer share one limit, so most of them get `429`, and the script counts them in `rate_limited`.
 
