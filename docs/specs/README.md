@@ -136,6 +136,7 @@ Changes to an auction and its bids go through the aggregate, inside one transact
 | GPW-152 | [Suggest the title and the description of an item from its photo](GPW-152-ai-suggestion.md) | Steven Morales | Approved |
 | GPW-143 | [Add a persistent dark mode and check WCAG 2.2 AA accessibility on the main screens](GPW-143-dark-mode-a11y.md) | Joel Paredes | Approved |
 | GPW-168 | [Stop the PROD deployment when the SonarCloud quality gate fails](GPW-168-security-gate.md) | Joel Paredes | Draft |
+| GPW-153 | [Search auctions by meaning, and an assistant for the bidding rules](GPW-153-search-assistant.md) | Julián Guevara | Draft |
 | GPW-157 | [The API tells a notification service about each closed auction, over gRPC](GPW-157-grpc-notifications.md) | Steven Morales | Approved |
 | GPW-162 | [Notify the instructor on WhatsApp when a pull request to main is opened](GPW-162-whatsapp-main-pr.md) | Jhon Avila | Approved |
 | GPW-170 | [Turn on Stripe charging, Sentry, Swagger UI and the real API for the Android and Windows apps in QA](GPW-170-qa-integrations.md) | Julián Guevara | Approved |
