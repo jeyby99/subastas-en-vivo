@@ -4,11 +4,11 @@ Jira: GPW-112. Owner: Joel. Reviewer: Jhon.
 
 This document maps each risk of the [OWASP Top 10:2025](https://owasp.org/Top10/) to Live Auctions. For each risk it gives the threat in our system, the control we chose and why, where the control lives, and whether it is done. The 2021 category is shown too, because some course material still uses it.
 
-**State on 2026-12-30.** The text describes the code of `dev` (commit `e730dd4`). QA and PROD run older code; [What each environment has](#what-each-environment-has) shows the difference.
+**State on 2026-12-30.** The text describes the code of `dev` (commit `c1a5b39`). QA and PROD run older code; [What each environment has](#what-each-environment-has) shows the difference.
 
 | Where | Version | Code |
 |---|---|---|
-| `dev` | not released | `origin/dev`, `e730dd4` |
+| `dev` | not released | `origin/dev`, `c1a5b39` |
 | QA | `1.2.0-qa.891` | `origin/test`, `aa75dff` |
 | PROD | `1.1.0` | `origin/main`, `2d796a9` |
 
@@ -30,7 +30,7 @@ Status values:
 | A07 | A07 | Authentication Failures | Partial (sign-in and request limits done; no refresh token and no sign-out on the server) |
 | A08 | A08 | Software or Data Integrity Failures | Partial (desktop installers not signed with a paid certificate) |
 | A09 | A09 | Security Logging and Alerting Failures | Partial (security events and alert lines done; e-mail alarms not recorded as turned on) |
-| A10 | — | Mishandling of Exceptional Conditions | Partial (a frozen read replica has no time limit yet, #353) |
+| A10 | — | Mishandling of Exceptional Conditions | Done |
 
 SSRF, category A10 in 2021, is now part of A01. Live Auctions makes no server-side requests to URLs that users supply, so it has no SSRF surface today: it stores the photo address of an auction and never fetches it. A future photo upload must accept a file, not a URL to fetch.
 
@@ -351,8 +351,9 @@ Findings on 2026-12-02:
 - API, done: an unknown route answers `404` and not `500` (`ApiExceptionHandlerTest`, GPW-142).
 - API, done: [`ClosingScheduler`] closes due auctions every second (GPW-130, `AuctionClosingIntegrationTest`).
 - API, done: a charge that did not reach Stripe is sent again with the same key (`PaymentRetryScheduler`); without Valkey each instance counts the limits on its own.
+- API, done: a read replica that does not answer delays a query 2 seconds at most, and then the queries use the primary (GPW-227, #353, `ReadReplicaTest`).
 
-**Status.** Partial. Open: a frozen read replica keeps the queries waiting (fix in #353). QA and PROD have no replica.
+**Status.** Done in `dev`. QA and PROD do not have the change of #353, but they have no replica.
 
 ## Sprint 2 code check
 
@@ -384,7 +385,6 @@ What is still open on 2026-12-30, the most important first.
 | No refresh token and no sign-out on the server; `register` says that an e-mail has an account | A07 | No Jira task (refresh token: US-03) | Jhon |
 | The API accepts a photo at any `http://` or `https://` address, and the CSP shows only photos of our own origin | A02, A05 | No Jira task | Jhon, Julian |
 | The audit trail of the auctions is not merged | A09 | GPW-149 | Julian |
-| A frozen read replica has no time limit (local stack only) | A10 | GPW-227, #353 | Julian |
 | SonarCloud reads only `apps/web/src`, not the Java code | A03 | No Jira task | Joel |
 
 Tasks created for Sprint 3 (label `security`, 2026-12-02):
