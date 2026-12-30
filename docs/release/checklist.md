@@ -6,6 +6,8 @@ Copy the table into a record file named `docs/release/YYYY-MM-DD-<environment>.m
 
 If an item fails, fix it on the spot in a `hotfix/GPW-<n>-<short-name>` branch, deploy again and repeat the whole checklist.
 
+If the new version cannot stay, or the server or its data is lost, follow the [recovery guide](recovery-guide.md).
+
 ## Release information
 
 | Field | QA | PROD |
