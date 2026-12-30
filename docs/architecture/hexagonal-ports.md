@@ -33,6 +33,7 @@ flowchart LR
         AR([AuctionRepository]) --> APA[AuctionPersistenceAdapter]
         BR([BidRepository]) --> BPA[BidPersistenceAdapter]
         RB([RejectedBids]) --> JRB[JdbcRejectedBids]
+        CN([ClosingNotices])
         TX([Transactions]) --> ST[SpringTransactions]
         AE([AuctionEvents]) --> SAE[StompAuctionEvents]
         WP([WinnerPayments]) --> CWO[ChargeWinnerOnClose, payment module]
