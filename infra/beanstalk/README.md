@@ -103,13 +103,13 @@ The bundle can run with its own database or with a managed one. Two environment 
 | Environment | `COMPOSE_PROFILES` | `SPRING_DATASOURCE_URL` | Database |
 |---|---|---|---|
 | Single instance (QA and PROD today) | `local-db` | not set | The `db` container and its volume, as always |
-| Load balanced (planned in GPW-199) | not set | `jdbc:postgresql://<address>:5432/live_auctions` | Amazon RDS, shared by the instances |
+| Two instances (`create-ha-environment.sh` sets it) | not set | `jdbc:postgresql://<address>:5432/live_auctions?sslmode=require` | Amazon RDS, shared by the instances |
 
 > [!IMPORTANT]
 > **Order.** Set `COMPOSE_PROFILES=local-db` in QA and in PROD **before** this version of the bundle
-> reaches each one: run `create-environment.sh qa` (or `prod`) again, which sets it and restarts the API
-> once. Without either property the API has no database, so the deployment job stops before it changes
-> the environment.
+> reaches each one: [download](#create-them-once-each) `create-environment.sh` again, because an older copy
+> does not set it, and run it for `qa` (or `prod`). The API restarts once. Without either property the API
+> has no database, so the deployment job stops before it changes the environment.
 
 With a managed database, leave `BACKUP_TARGET` empty: RDS makes its own [daily backups](#database-backups-gpw-92).
 

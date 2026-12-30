@@ -22,11 +22,17 @@ names=(APP_VALKEY_URL APP_READ_DATASOURCE_URL APP_GATEWAY_SECRET APP_DOCS_ENABLE
 base=(POSTGRES_DB=check POSTGRES_USER=check POSTGRES_PASSWORD=check APP_JWT_SECRET=check
   APP_CORS_ALLOWED_ORIGINS=http://check)
 
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cp "$bundle" "$work/docker-compose.yml"
+
 render() {
-  # A clean set of the optional names, so a value from the calling shell cannot hide a missing default.
+  # Beanstalk writes the properties in a .env file next to the bundle, so the check does the same.
+  printf '%s\n' "${base[@]}" "$@" > "$work/.env"
+  # A value from the calling shell would win over that file and hide a missing default.
   local unset_args=()
-  for name in "${names[@]}" COMPOSE_PROFILES SPRING_DATASOURCE_URL; do unset_args+=(-u "$name"); done
-  env "${unset_args[@]}" "${base[@]}" "$@" docker compose -f "$bundle" config --format json
+  for name in "${names[@]}" "${base[@]%%=*}" COMPOSE_PROFILES SPRING_DATASOURCE_URL; do unset_args+=(-u "$name"); done
+  env "${unset_args[@]}" docker compose -f "$work/docker-compose.yml" config --format json
 }
 
 # Compares the environment of each service with the expected values. Prints one line per mismatch.
@@ -99,5 +105,5 @@ check_database() {
 render COMPOSE_PROFILES=local-db \
   | check_database "Local database (COMPOSE_PROFILES=local-db)" "api db web" "jdbc:postgresql://db:5432/check"
 
-render SPRING_DATASOURCE_URL=jdbc:postgresql://managed.example:5432/check \
-  | check_database "Managed database (SPRING_DATASOURCE_URL)" "api web" "jdbc:postgresql://managed.example:5432/check"
+render SPRING_DATASOURCE_URL=jdbc:postgresql://managed.example:5432/check?sslmode=require \
+  | check_database "Managed database (SPRING_DATASOURCE_URL)" "api web" "jdbc:postgresql://managed.example:5432/check?sslmode=require"
