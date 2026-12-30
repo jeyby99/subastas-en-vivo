@@ -93,10 +93,6 @@ textarea {
   white-space: nowrap;
 }
 
-.brand svg {
-  color: var(--color-accent-gold);
-}
-
 .navbar-search {
   flex: 1;
   max-width: 420px;
