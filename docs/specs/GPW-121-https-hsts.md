@@ -95,7 +95,31 @@ redirect (criterion 2), and no response had HSTS (criterion 3).
 - **Test:** `apps/web/e2e/auction-flow.spec.ts` checks the redirect and HSTS against the web image. After
   each deployment, `curl -I` on `http://` and `https://` of the domain.
 
+## State on 2026-12-30
+
+**The plan that was replaced** is the one of 2026-12-03: CloudFront in front of the load balancer of the lab (the
+Plan, Contract and Tasks of this file, and criteria 7 and 8). **What replaced it:** Cloudflare in front of the
+course domains, with the redirect and HSTS in `apps/web/nginx.conf` (#232, the change above), and the load
+balancer of GPW-200 for the encryption up to AWS ([GPW-199](GPW-199-high-availability.md), point 5). The Let's
+Encrypt container of #162 is not part of it. The criteria are not changed.
+
+| Criterion | QA (`1.2.0-qa.891`) | PROD (`1.1.0`) |
+|---|---|---|
+| 1. HTTPS with `/api` and `/ws` on the same origin | Yes; `/ws` not checked this day | The address is HTTPS, but the API answers `403` to that origin |
+| 2. `http://` redirects | Yes | No: needs the next release |
+| 3. HSTS | Yes | No: needs the next release |
+| 4. Secure context, install on Android | Not checked this day | Not checked |
+| 5. No CSP violation on the HTTPS address | Not checked (the E2E tests check the web image) | Not checked |
+| 6. CORS has the HTTPS origin | Yes | No (`403`) |
+| 7. Only CloudFront reaches the load balancer | **Open**, now for the load balancer of GPW-200: the fixed IPs answer over plain HTTP | **Open** |
+| 8. The lab blocks CloudFront | Does not apply: the lab is retired (GPW-196) | Does not apply |
+| 9. Documents | `docs/security/owasp.md` has the state; the addresses are in `infra/beanstalk/README.md` | The same |
+
+Checked on 2026-12-30 with `GET` requests to both domains.
+
 ## Tasks
+
+These tasks belong to the replaced plan, so they are not ticked.
 
 - [ ] Check that the lab allows CloudFront.
 - [ ] Add the distribution and the headers policy to the template.
