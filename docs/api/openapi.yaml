@@ -368,6 +368,9 @@ paths:
         The card is verified only when Stripe sends the signed event `setup_intent.succeeded`, a few
         seconds later: read `GET /api/auth/me` until `cardVerified` is `true`. A new card replaces the
         verified one only at that moment. The registration that started last wins.
+
+        The new card also pays the purchases of the user whose charge was declined less than 24 hours ago: the
+        API charges them by itself, and each auction publishes a `status` event.
       responses:
         '429':
           $ref: '#/components/responses/TooManyRequests'

@@ -110,6 +110,12 @@ To test it without the form, run the same SetupIntent from Postman: see
   These attempts have an empty `customer_reference`, and they do not prove that the winner's card works.
 - **If the bank declines the card,** Stripe answers `402` with the id of the payment. The API saves that id,
   and the signed event `payment_intent.payment_failed` moves the attempt to `FAILED`. It is not sent again.
+- **After a decline, the winner has 24 hours to register another card (GPW-85).** When Stripe verifies it, the
+  API saves the next attempt of each declined purchase of that user, with the same amount and deadline and its
+  own idempotency key, and sends it. If the card had already changed during the declined charge, the next attempt
+  starts at once. The deadline is in `payment_attempts.recovery_deadline` and another decline never moves it.
+  The same registered card is never charged twice for one purchase. If the winner registers the same physical card
+  again, Stripe gives it a new id, so it is a new try.
 
 ### When Stripe refuses a charge
 

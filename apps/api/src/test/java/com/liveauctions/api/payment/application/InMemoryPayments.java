@@ -15,6 +15,7 @@ import com.liveauctions.api.payment.domain.SavedCard;
 import com.liveauctions.api.payment.domain.WinningBid;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -54,14 +55,36 @@ final class InMemoryPayments implements PaymentAttempts, ProviderEvents, Auction
     public PaymentAttempt saveFirstAttempt(WinningBid winningBid, String currency, SavedCard card, Instant now) {
         requireTransaction();
         return attempts.values().stream()
-                .filter(a -> a.bidId().equals(winningBid.bidId()) && a.attemptNumber() == 1)
-                .findFirst()
+                .filter(a -> a.bidId().equals(winningBid.bidId()))
+                .max(Comparator.comparing(PaymentAttempt::attemptNumber))
                 .orElseGet(() -> {
                     PaymentAttempt attempt = new PaymentAttempt(UUID.randomUUID(), winningBid.auctionId(),
-                            winningBid.bidId(), 1, PaymentStatus.PENDING, winningBid.amount(), currency, card, null, now);
+                            winningBid.bidId(), 1, PaymentStatus.PENDING, winningBid.amount(), currency, card, null, now,
+                            null);
                     attempts.put(attempt.id(), attempt);
                     return attempt;
                 });
+    }
+
+    @Override
+    public void saveNextAttempt(PaymentAttempt declined, SavedCard card, Instant now) {
+        requireTransaction();
+        PaymentAttempt attempt = new PaymentAttempt(UUID.randomUUID(), declined.auctionId(), declined.bidId(),
+                declined.attemptNumber() + 1, PaymentStatus.PENDING, declined.amount(), declined.currency(), card,
+                null, now, declined.recoveryDeadline());
+        attempts.put(attempt.id(), attempt);
+    }
+
+    @Override
+    public Optional<PaymentAttempt> findLast(UUID auctionId) {
+        return attempts.values().stream().filter(a -> a.auctionId().equals(auctionId))
+                .max(Comparator.comparing(PaymentAttempt::attemptNumber));
+    }
+
+    @Override
+    public List<UUID> findUnpaidAuctions(UUID userId) {
+        return winningBids.values().stream().filter(bid -> bid.bidderId().equals(userId))
+                .map(WinningBid::auctionId).sorted().toList();
     }
 
     @Override
@@ -69,7 +92,7 @@ final class InMemoryPayments implements PaymentAttempts, ProviderEvents, Auction
         requireTransaction();
         PaymentAttempt a = attempts.get(attemptId);
         if (a.providerReference() == null) {
-            attempts.put(a.id(), with(a, a.status(), providerReference));
+            attempts.put(a.id(), with(a, a.status(), providerReference, a.recoveryDeadline()));
         }
     }
 
@@ -118,10 +141,12 @@ final class InMemoryPayments implements PaymentAttempts, ProviderEvents, Auction
     }
 
     @Override
-    public void settle(UUID attemptId, PaymentStatus status, String providerReference, Instant now) {
+    public void settle(UUID attemptId, PaymentStatus status, String providerReference, Instant recoveryDeadline,
+                       Instant now) {
         requireTransaction();
         PaymentAttempt a = attempts.get(attemptId);
-        attempts.put(a.id(), with(a, status, a.providerReference() != null ? a.providerReference() : providerReference));
+        attempts.put(a.id(), with(a, status, a.providerReference() != null ? a.providerReference() : providerReference,
+                recoveryDeadline));
     }
 
     @Override
@@ -156,12 +181,13 @@ final class InMemoryPayments implements PaymentAttempts, ProviderEvents, Auction
     void makeOlder(UUID attemptId, Instant createdAt) {
         PaymentAttempt a = attempts.get(attemptId);
         attempts.put(a.id(), new PaymentAttempt(a.id(), a.auctionId(), a.bidId(), a.attemptNumber(), a.status(),
-                a.amount(), a.currency(), a.card(), a.providerReference(), createdAt));
+                a.amount(), a.currency(), a.card(), a.providerReference(), createdAt, a.recoveryDeadline()));
     }
 
-    private static PaymentAttempt with(PaymentAttempt a, PaymentStatus status, String providerReference) {
+    private static PaymentAttempt with(PaymentAttempt a, PaymentStatus status, String providerReference,
+                                       Instant recoveryDeadline) {
         return new PaymentAttempt(a.id(), a.auctionId(), a.bidId(), a.attemptNumber(), status, a.amount(),
-                a.currency(), a.card(), providerReference, a.createdAt());
+                a.currency(), a.card(), providerReference, a.createdAt(), recoveryDeadline);
     }
 
     private void requireTransaction() {

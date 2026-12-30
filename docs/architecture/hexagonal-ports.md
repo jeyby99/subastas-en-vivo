@@ -66,24 +66,33 @@ flowchart LR
         CP([ConfirmPaymentUseCase])
         CWS[ChargeWinnerService]
         CPS[ConfirmPaymentService]
+        VC([VerifyCardUseCase])
+        VCS[VerifyCardService]
+        REC[PaymentRecovery]
     end
     subgraph OUT[Output ports and adapters]
         PP([PaymentProvider]) --> SPP[StripePaymentProvider or DisabledPaymentProvider]
         PAT([PaymentAttempts]) --> JPS[JdbcPaymentStore]
         PE([ProviderEvents]) --> JPS
         ASE([AuctionSettlement]) --> JPS
+        PC([PaymentCards]) --> JPC[JdbcPaymentCards]
+        WP([WinnerPayments, auction module])
         PN([PaymentNotifications]) --> ASN[AuctionStatusNotifier]
         TX([Transactions, auction module]) --> ST[SpringTransactions]
     end
     CWO --> CW
     PRS --> CW
-    SWC --> CP
+    SWC --> CP & VC
     CW -.-> CWS
     CP -.-> CPS
+    VC -.-> VCS
     CWS --> PP & PAT & TX
-    CPS --> PE & PAT & ASE & PN & TX
+    CPS --> PE & PAT & ASE & PN & TX & REC & WP
+    VCS --> PE & PC & PAT & ASE & PN & TX & REC & WP
+    REC --> PAT & PC
+    WP -->|the next charge| CWO
     SPP --> STRIPE[/Stripe/]
-    JPS --> DB[(PostgreSQL)]
+    JPS & JPC --> DB[(PostgreSQL)]
     ASN --> AUC[auction CurrentAuctionUseCase and AuctionEvents]
 ```
 
@@ -118,6 +127,7 @@ flowchart LR
 |---|---|---|---|
 | Auction (`ClosingService`) | Payment | Auction's output port `WinnerPayments`, implemented by payment's `ChargeWinnerOnClose` | The auction module says "charge this winner" without knowing Stripe |
 | Payment (`AuctionStatusNotifier`) | Auction | Auction's input port `CurrentAuctionUseCase` and output port `AuctionEvents` | A payment result is announced with the same status event as a closing |
+| Payment (`ConfirmPaymentService`, `VerifyCardService`) | Auction | Auction's output port `WinnerPayments`, implemented by payment itself | The next charge of a declined purchase (GPW-85) goes out on the same threads as the first one |
 | Payment (`ChargeWinnerService`, `ConfirmPaymentService`) | Auction | Auction's output port `Transactions` | One transaction helper for both modules, behind a port |
 | Auction domain | Payment domain | `PaymentStatus` | The auction shows the status of its payment |
 

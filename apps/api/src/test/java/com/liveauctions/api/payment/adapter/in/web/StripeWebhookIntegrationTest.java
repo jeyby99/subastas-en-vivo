@@ -31,9 +31,12 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -186,14 +189,17 @@ class StripeWebhookIntegrationTest {
         return user;
     }
 
-    private void insertRegistration(UUID user, String verifiedCard, Duration age) {
+    /** Returns the id of Stripe for the registration. */
+    private String insertRegistration(UUID user, String verifiedCard, Duration age) {
         Timestamp createdAt = Timestamp.from(Instant.now().minus(age));
+        String setupReference = "seti_" + UUID.randomUUID();
         jdbc.update("""
                 insert into card_registrations (id, user_id, setup_reference, payment_method_reference, verified_at,
                                                 created_at)
                 values (?, ?, ?, ?, ?, ?)
-                """, UUID.randomUUID(), user, "seti_" + UUID.randomUUID(), verifiedCard,
+                """, UUID.randomUUID(), user, setupReference, verifiedCard,
                 verifiedCard == null ? null : createdAt, createdAt);
+        return setupReference;
     }
 
     private Map<String, Object> attemptOf(UUID bidId) {
@@ -210,6 +216,25 @@ class StripeWebhookIntegrationTest {
                  "data":{"object":{"id":"%s","object":"payment_intent","amount":%d,"currency":"usd",
                  "status":"succeeded","metadata":{"attemptId":"%s"}}}}
                 """.formatted(eventId, Instant.now().getEpochSecond(), type, paymentIntent, amount, attemptId);
+    }
+
+    private static String cardEvent(String setupReference, String customer, String card) {
+        return """
+                {"id":"evt_%s","object":"event","api_version":"2025-01-27.acacia","created":%d,
+                 "type":"setup_intent.succeeded","data":{"object":{"id":"%s","object":"setup_intent",
+                 "customer":"%s","payment_method":"%s","status":"succeeded","usage":"off_session"}}}
+                """.formatted(UUID.randomUUID(), Instant.now().getEpochSecond(), setupReference, customer, card);
+    }
+
+    /** Every attempt of a bid, the first one first. */
+    private List<Map<String, Object>> attemptsOf(UUID bidId) {
+        return jdbc.queryForList("select * from payment_attempts where bid_id = ? order by attempt_number", bidId);
+    }
+
+    private void decline(Map<String, Object> attempt) throws Exception {
+        deliver(event("evt_" + UUID.randomUUID(), "payment_intent.payment_failed",
+                (String) attempt.get("provider_reference"), attempt.get("id"), 12_550L))
+                .andExpect(jsonPath("$.result").value("APPLIED"));
     }
 
     private ResultActions deliver(String payload, String signature) throws Exception {
@@ -399,6 +424,70 @@ class StripeWebhookIntegrationTest {
         assertThat(attemptOf(winning.bid().id())).containsEntry("status", "FAILED");
         mvc.perform(get("/api/auctions/{id}", auction.id()))
                 .andExpect(jsonPath("$.paymentStatus").value("FAILED"));
+    }
+
+    /** GPW-85, criteria 1 to 3 and 10. */
+    @Test
+    void aDeclinedWinnerPaysWithANewCardBeforeTheSameDeadline() throws Exception {
+        String customer = "cus_" + UUID.randomUUID();
+        UUID sara = createBuyerWithCard(new SavedCard(customer, "pm_" + UUID.randomUUID()));
+        Auction auction = publish();
+        UUID bid = closeWithWinner(auction, sara).bid().id();
+        long closedVersion = (Long) auctionRow(auction.id()).get("version");
+
+        decline(attemptOf(bid));
+
+        Timestamp deadline = (Timestamp) attemptOf(bid).get("recovery_deadline");
+        assertThat(deadline.toInstant()).isBetween(Instant.now().plus(23, ChronoUnit.HOURS),
+                Instant.now().plus(24, ChronoUnit.HOURS));
+
+        String newCard = "pm_" + UUID.randomUUID();
+        deliver(cardEvent(insertRegistration(sara, null, Duration.ZERO), customer, newCard))
+                .andExpect(jsonPath("$.result").value("APPLIED"));
+
+        await().atMost(Duration.ofSeconds(10))
+                .until(() -> attemptsOf(bid).get(1).get("provider_reference") != null);
+        Map<String, Object> next = attemptsOf(bid).get(1);
+        assertThat(next).containsEntry("status", "PENDING").containsEntry("payment_method_reference", newCard)
+                .containsEntry("recovery_deadline", deadline);
+        assertThat(stripe.requests).hasSize(2).extracting(PaymentRequest::amountInCents).containsOnly(12_550L);
+        assertThat(auctionRow(auction.id())).containsEntry("outcome", "PENDING")
+                .containsEntry("version", closedVersion + 2);
+        String answer = mvc.perform(get("/api/auctions/{id}", auction.id()))
+                .andExpect(jsonPath("$.paymentStatus").value("PENDING"))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(answer).doesNotContainIgnoringCase("deadline");
+
+        deliver(event("evt_" + UUID.randomUUID(), "payment_intent.succeeded",
+                (String) next.get("provider_reference"), next.get("id"), 12_550L))
+                .andExpect(jsonPath("$.result").value("APPLIED"));
+
+        assertThat(auctionRow(auction.id())).containsEntry("outcome", "SOLD");
+    }
+
+    /** GPW-85, invariant 2. */
+    @Test
+    void twoNewCardsAtTheSameTimeStartOnlyOneCharge() throws Exception {
+        String customer = "cus_" + UUID.randomUUID();
+        UUID sara = createBuyerWithCard(new SavedCard(customer, "pm_" + UUID.randomUUID()));
+        UUID bid = closeWithWinner(publish(), sara).bid().id();
+        decline(attemptOf(bid));
+        CyclicBarrier together = new CyclicBarrier(2);
+
+        List<CompletableFuture<Void>> events = Stream.of(Duration.ofMinutes(2), Duration.ofMinutes(1))
+                .map(age -> insertRegistration(sara, null, age))
+                .map(setup -> CompletableFuture.runAsync(() -> {
+                    try {
+                        together.await();
+                        deliver(cardEvent(setup, customer, "pm_" + UUID.randomUUID()))
+                                .andExpect(jsonPath("$.result").value("APPLIED"));
+                    } catch (Exception e) {
+                        throw new IllegalStateException(e);
+                    }
+                })).toList();
+        events.forEach(CompletableFuture::join);
+
+        assertThat(attemptsOf(bid)).hasSize(2);
     }
 
     @Test
