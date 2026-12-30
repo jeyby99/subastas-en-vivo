@@ -2,12 +2,14 @@
 #   docker build -t live-auctions-api apps/api
 # The tests run in the CI job "API - build and tests (Maven)", so the image build skips them.
 
-# Stage 1: build the Spring Boot jar with the Maven wrapper.
-FROM eclipse-temurin:17-jdk-alpine AS build
+# Stage 1: build the Spring Boot jar with the Maven wrapper. Not Alpine: the compiler of the gRPC contract
+# (GPW-157) needs glibc.
+FROM eclipse-temurin:17-jdk AS build
 WORKDIR /app
 COPY .mvn .mvn
 COPY mvnw pom.xml ./
 COPY scripts/download-dependencies.sh scripts/
+COPY src/main/proto src/main/proto
 # A Windows checkout may turn the scripts into CRLF, which /bin/sh cannot run.
 RUN sed -i 's/\r$//' mvnw scripts/download-dependencies.sh && chmod +x mvnw \
   && sh scripts/download-dependencies.sh

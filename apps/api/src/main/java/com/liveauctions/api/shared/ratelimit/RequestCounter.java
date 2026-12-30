@@ -1,8 +1,7 @@
 package com.liveauctions.api.shared.ratelimit;
 
 /**
- * Counts requests per key within one fixed minute (GPW-226). In memory for now; GPW-199 adds the
- * Valkey adapter, so that two instances share the count.
+ * Counts requests per key within one fixed minute (GPW-226).
  */
 public interface RequestCounter {
 

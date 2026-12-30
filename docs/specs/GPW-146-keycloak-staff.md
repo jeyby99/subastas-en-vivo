@@ -63,12 +63,13 @@ Why the route shows e-mails: the public catalogue already lists every auction, s
 
 ## Tasks
 
-- [ ] Keycloak in Compose, realm and guide (3 h)
-- [ ] Security chain, with the tests of criteria 3, 4 and 5 first (3 h)
-- [ ] Query, contract and Postman request (3 h)
-- [ ] Full test with real sign-in, and evidence (1 h)
+- [x] Keycloak in Compose, realm and guide (3 h)
+- [x] Security chain, with the tests of criteria 3, 4 and 5 first (3 h)
+- [x] Query, contract and Postman request (3 h)
+- [x] Full test with a real sign-in, in the pipeline (`api-integration.yml`)
+- [ ] The same sign-in by hand from Postman, with evidence
 
-Two pull requests to `dev`: the first task, and then the API.
+Five pull requests, because each one has at most 400 lines: #276 (Keycloak), then #284, #289 and #290 (API), and #294 (test with a real sign-in).
 
 ## Test plan
 

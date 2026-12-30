@@ -2,6 +2,10 @@
 syntax = "proto3";
 package liveauctions.notifications.v1;
 
+// Only for the classes that Maven generates in the API.
+option java_package = "com.liveauctions.notifications.v1";
+option java_multiple_files = true;
+
 service Notifications {
   rpc AuctionClosed(AuctionClosedRequest) returns (AuctionClosedReply);
 }
