@@ -70,6 +70,9 @@ class OpenApiConfiguration {
             Map.entry("IDEMPOTENCY_KEY_REUSED", new ErrorExample("409",
                     "This Idempotency-Key was already used with other data.", Map.of())),
             Map.entry("BID_TOO_LOW", new ErrorExample("409", "The minimum bid is 125.00.", Map.of("minimum", 125.00))),
+            Map.entry("PAYMENT_PENDING", new ErrorExample("409",
+                    "You have a pending payment. Pay it with another card to bid again.",
+                    Map.of("auctionId", "7f3f7c1e-52a8-4f0a-9a55-6f3b1a0c9d21"))),
             Map.entry("TOO_MANY_ATTEMPTS", new ErrorExample("429",
                     "Too many failed sign-ins. Try again in 15 minutes.", Map.of())),
             Map.entry("TOO_MANY_REQUESTS", new ErrorExample("429",
@@ -98,7 +101,8 @@ class OpenApiConfiguration {
             Map.entry("POST /api/auctions/{id}/bids", new ContractOperation("Bids", false,
                     List.of("201", "200", "400", "401", "403", "404", "409", "429"),
                     List.of("VALIDATION_ERROR", "UNAUTHORIZED", "FORBIDDEN", "SELLER_CANNOT_BID", "NOT_FOUND",
-                            "AUCTION_CLOSED", "BID_TOO_LOW", "IDEMPOTENCY_KEY_REUSED", "TOO_MANY_REQUESTS"))),
+                            "AUCTION_CLOSED", "BID_TOO_LOW", "IDEMPOTENCY_KEY_REUSED", "PAYMENT_PENDING",
+                            "TOO_MANY_REQUESTS"))),
             Map.entry("POST /api/payments/card-registrations", new ContractOperation("Payments", false,
                     List.of("201", "401", "429", "503"),
                     List.of("UNAUTHORIZED", "TOO_MANY_REQUESTS", "PAYMENTS_UNAVAILABLE"))),
@@ -119,7 +123,8 @@ class OpenApiConfiguration {
             "401", "No valid token, or wrong e-mail or password",
             "403", "The user's role cannot do this",
             "404", "The auction does not exist, or the staff routes are off here",
-            "409", "Conflicts with the current state, e.g. EMAIL_TAKEN, AUCTION_CLOSED, BID_TOO_LOW or IDEMPOTENCY_KEY_REUSED",
+            "409", "Conflicts with the current state, e.g. EMAIL_TAKEN, AUCTION_CLOSED, BID_TOO_LOW, PAYMENT_PENDING or "
+                    + "IDEMPOTENCY_KEY_REUSED",
             "429", "Too many requests (TOO_MANY_REQUESTS, see Retry-After) or failed sign-ins (TOO_MANY_ATTEMPTS)",
             "503", "Payments are off, or Stripe did not answer (PAYMENTS_UNAVAILABLE)");
 

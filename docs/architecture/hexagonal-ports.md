@@ -37,6 +37,7 @@ flowchart LR
         RFQ --> AQA[AuctionQueryAdapter]
         AR([AuctionRepository]) --> APA[AuctionPersistenceAdapter]
         BR([BidRepository]) --> BPA[BidPersistenceAdapter]
+        RB([RejectedBids]) --> JRB[JdbcRejectedBids]
         TX([Transactions]) --> ST[SpringTransactions]
         AE([AuctionEvents]) --> AEO[AuctionEventsInOrder]
         AEO -->|first| CCE[CacheClearingAuctionEvents]
@@ -57,13 +58,13 @@ flowchart LR
     GAT -.-> ATS
     AQS --> AQ
     ACS --> AR & TX & AE
-    BS --> AR & BR & TX & AE
+    BS --> AR & BR & RB & TX & AE
     CLS --> AR & BR & TX & AE & WP
     ATS --> AR & PH & AT
     CAQ & CCE --> VK[(Valkey)]
     MAT -->|its own thread| MDB[(MongoDB)]
     RAQ --> RDB[(PostgreSQL read replica)]
-    AQA & APA & BPA --> DB[(PostgreSQL, primary)]
+    AQA & APA & BPA & JRB --> DB[(PostgreSQL, primary)]
     SAE --> WS[/STOMP clients/]
 ```
 
@@ -81,26 +82,39 @@ flowchart LR
         CP([ConfirmPaymentUseCase])
         CWS[ChargeWinnerService]
         CPS[ConfirmPaymentService]
+        VC([VerifyCardUseCase])
+        VCS[VerifyCardService]
+        REC[PaymentRecovery]
+        ER([EndRecoveryUseCase])
+        ERS[EndRecoveryService]
     end
     subgraph OUT[Output ports and adapters]
         PP([PaymentProvider]) --> SPP[StripePaymentProvider or DisabledPaymentProvider]
         PAT([PaymentAttempts]) --> JPS[JdbcPaymentStore]
         PE([ProviderEvents]) --> JPS
         ASE([AuctionSettlement]) --> JPS
+        PC([PaymentCards]) --> JPC[JdbcPaymentCards]
+        WP([WinnerPayments, auction module])
         PN([PaymentNotifications]) -->|first| ASN[AuctionStatusNotifier]
         PN -->|second| PAU[PaymentAudit]
         PAU --> PH([PaymentHistory, auction module]) --> JPH[JdbcPaymentHistory]
         TX([Transactions, auction module]) --> ST[SpringTransactions]
     end
     CWO --> CW
-    PRS --> CW
-    SWC --> CP
+    PRS --> CW & ER
+    SWC --> CP & VC
     CW -.-> CWS
     CP -.-> CPS
+    VC -.-> VCS
+    ER -.-> ERS
     CWS --> PP & PAT & TX
-    CPS --> PE & PAT & ASE & PN & TX
+    CPS --> PE & PAT & ASE & PN & TX & REC & WP
+    VCS --> PE & PC & PAT & ASE & PN & TX & REC & WP
+    REC --> PAT & PC
+    ERS --> PAT & ASE & PN & TX
+    WP -->|the next charge| CWO
     SPP --> STRIPE[/Stripe/]
-    JPS & JPH --> DB[(PostgreSQL)]
+    JPS & JPC & JPH --> DB[(PostgreSQL)]
     ASN --> AUC[auction CurrentAuctionUseCase and AuctionEvents]
     PAU --> AUT[auction CurrentAuctionUseCase and AuditTrail]
 ```
@@ -137,8 +151,11 @@ flowchart LR
 | Auction (`ClosingService`) | Payment | Auction's output port `WinnerPayments`, implemented by payment's `ChargeWinnerOnClose` | The auction module says "charge this winner" without knowing Stripe |
 | Auction (`AuditTrailService`) | Payment | Auction's output port `PaymentHistory`, implemented by payment's `JdbcPaymentHistory` | The trail is complete only when it has each payment attempt with an answer |
 | Payment (`AuctionStatusNotifier`) | Auction | Auction's input port `CurrentAuctionUseCase` and output port `AuctionEvents` | A payment result is announced with the same status event as a closing |
+| Auction (`BiddingService`) | Payment | Auction's output port `UnpaidPurchases`, implemented by payment's `JdbcPendingPayments` | A declined winner cannot bid (GPW-86) |
+| User (`UserService`) | Payment | User's output port `PendingPayments`, implemented by the same class | `GET /api/auth/me` tells what the user must pay |
+| Payment (`ConfirmPaymentService`, `VerifyCardService`) | Auction | Auction's output port `WinnerPayments`, implemented by payment itself | The next charge of a declined purchase (GPW-85) goes out on the same threads as the first one |
 | Payment (`PaymentAudit`) | Auction | Auction's input port `CurrentAuctionUseCase` and output port `AuditTrail` | The payment is part of the story of the auction |
 | Payment (`ChargeWinnerService`, `ConfirmPaymentService`) | Auction | Auction's output port `Transactions` | One transaction helper for both modules, behind a port |
-| Auction domain | Payment domain | `PaymentStatus` and `PaymentStep` | The auction shows the status of its payment, and its audit trail has each step |
+| Auction domain, user domain | Payment domain | `PaymentStatus` and `PaymentStep` | The auction and the account show the status of the payment, and the audit trail has each step |
 
 The wiring of each module (which adapter goes behind each port) is in its configuration class: `AuctionConfiguration`, `PaymentConfiguration` and `UserConfiguration`.

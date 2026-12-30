@@ -16,11 +16,33 @@ public interface PaymentAttempts {
     Optional<WinningBid> findWinningBid(UUID auctionId);
 
     /**
-     * Saves attempt 1 of the bid, or returns the one that already exists (never two), with its own card.
+     * Saves attempt 1 of the bid with this card. When the bid already has attempts, it saves nothing (never two
+     * first ones) and returns the last one, with its own card.
      *
      * @param card the winner's card in use, or null when they have none
      */
     PaymentAttempt saveFirstAttempt(WinningBid winningBid, String currency, SavedCard card, Instant now);
+
+    /**
+     * Saves the attempt that follows a declined one (GPW-85): the same bid, amount, currency and deadline, with
+     * another card. The caller holds the lock of the auction, so two of them never start at once.
+     */
+    void saveNextAttempt(PaymentAttempt declined, SavedCard card, Instant now);
+
+    /** The attempt with the highest number of an auction. */
+    Optional<PaymentAttempt> findLast(UUID auctionId);
+
+    /**
+     * The closed auctions that this user won and has not paid, also with a charge in progress, always in the
+     * same order, so two transactions that lock them never wait for each other.
+     */
+    List<UUID> findUnpaidAuctions(UUID userId);
+
+    /**
+     * Closed auctions whose last attempt was declined and whose deadline is not after this moment, the oldest
+     * deadline first. An auction with a charge in progress is not one of them.
+     */
+    List<UUID> findEndedWindows(Instant now, int limit);
 
     /** Records the provider's id of an attempt that has none yet. */
     void recordProviderReference(UUID attemptId, String providerReference, Instant now);
@@ -47,6 +69,7 @@ public interface PaymentAttempts {
     /** Locks the attempt row until the transaction ends and reads it again. */
     Optional<PaymentAttempt> lock(UUID attemptId);
 
-    /** Moves a PENDING attempt to its final status. */
-    void settle(UUID attemptId, PaymentStatus status, String providerReference, Instant now);
+    /** Moves a PENDING attempt to its final status, with its recovery deadline (null if it was never declined). */
+    void settle(UUID attemptId, PaymentStatus status, String providerReference, Instant recoveryDeadline,
+                Instant now);
 }

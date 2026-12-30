@@ -15,6 +15,7 @@ import com.liveauctions.api.user.domain.Role;
 import com.liveauctions.api.user.domain.UnknownUserException;
 import com.liveauctions.api.user.domain.UserAccount;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -28,7 +29,7 @@ class UserServiceTest {
 
     private final InMemoryAccounts accounts = new InMemoryAccounts();
     private final UserService service = new UserService(accounts, new FakeHasher(),
-        account -> "token-for-" + account.id(), new CountingAttempts());
+        account -> "token-for-" + account.id(), new CountingAttempts(), userId -> List.of());
 
     private static Registration registration(String email) {
         return new Registration("Ana", email, "secret-123", "Quito");
