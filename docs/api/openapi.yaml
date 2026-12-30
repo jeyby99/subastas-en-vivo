@@ -603,6 +603,53 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /api/admin/auctions/{id}/audit:
+    get:
+      tags: [Staff]
+      operationId: getAuditTrail
+      summary: Read the story of one auction
+      description: |
+        Only for the staff, as in `listAuctionsForStaff`. It answers the audit trail of the auction (GPW-149):
+        its publication, bids, close, payments and end of the sale, in order. The trail is a copy in MongoDB,
+        and PostgreSQL has the record that counts. Without MongoDB, as in QA and PROD, it answers `404`.
+      security:
+        - staffAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AuctionId'
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: The audit trail.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditTrail'
+              example:
+                auctionId: b0000000-0000-4000-8000-000000000001
+                complete: true
+                events:
+                  - type: AUCTION_PUBLISHED
+                    at: '2026-12-27T14:00:00Z'
+                    version: 1
+                    detail:
+                      sellerId: a0000000-0000-4000-8000-000000000001
+                      startingPrice: '120.00'
+                      closesAt: '2026-12-27T15:00:00Z'
+                  - type: BID_ACCEPTED
+                    at: '2026-12-27T14:30:00.123Z'
+                    version: 2
+                    detail:
+                      bidId: 51ffc060-0000-4000-8000-000000000001
+                      userId: a0000000-0000-4000-8000-000000000002
+                      amount: '125.00'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
 components:
   securitySchemes:
     staffAuth:
@@ -1014,6 +1061,42 @@ components:
           allOf:
             - $ref: '#/components/schemas/PaymentStatus'
           nullable: true
+
+    AuditTrail:
+      type: object
+      description: The story of an auction, for the staff.
+      required: [auctionId, complete, events]
+      properties:
+        auctionId:
+          type: string
+        complete:
+          type: boolean
+          description: >-
+            `false` when MongoDB did not get an event that PostgreSQL knows, for example because it was stopped.
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditEvent'
+
+    AuditEvent:
+      type: object
+      required: [type, at, version, detail]
+      properties:
+        type:
+          type: string
+          enum: [AUCTION_PUBLISHED, BID_ACCEPTED, AUCTION_CLOSED, PAYMENT_CHANGED, SALE_DECIDED]
+        at:
+          type: string
+          format: date-time
+        version:
+          type: integer
+          format: int64
+          description: The version of the auction at that moment.
+        detail:
+          type: object
+          description: Depends on the type. It has the ids of the people, never their names or e-mails.
+          additionalProperties:
+            type: string
 
     NewBid:
       type: object
