@@ -43,10 +43,10 @@ export function useSession(): SessionValue {
     client.removeQueries({ queryKey: ['me'] });
   }, [clear, client]);
 
-  // Drop the token only when the API rejects it. After a network failure it is kept, so a reload
+  // Drop the token only when the API rejects it. After a network failure or too many requests it is kept, so a reload
   // signs the user back in once the API answers again.
   useEffect(() => {
-    if (token && isApiError(me.error)) forget();
+    if (token && isApiError(me.error) && me.error.code === 'UNAUTHORIZED') forget();
   }, [forget, me.error, token]);
 
   const accept = useCallback(

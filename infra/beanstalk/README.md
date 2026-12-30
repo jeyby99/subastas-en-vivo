@@ -297,6 +297,9 @@ bash restore-backup.sh qa    # the next day, and at least once per sprint
 `restore-backup.sh` restores the newest copy into a temporary database, prints the rows of each table
 and the time it took, and fails if the copy is older than 25 hours. QA and PROD do not change.
 
+To put a copy in a server, for example after losing one, follow the [recovery guide](../../docs/release/recovery-guide.md): it uses
+[`restore-server.sh`](restore-server.sh).
+
 - **The copies have personal data** (e-mails and password hashes): only the account owner reads them.
   The servers can add copies, not read or delete them. The bucket keeps the old version of an expired
   copy for 7 more days, so the data is stored for up to 14 days.
