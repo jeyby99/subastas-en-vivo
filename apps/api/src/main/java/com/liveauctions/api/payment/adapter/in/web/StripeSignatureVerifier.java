@@ -1,10 +1,13 @@
 package com.liveauctions.api.payment.adapter.in.web;
 
+import com.liveauctions.api.payment.domain.CardEvent;
 import com.liveauctions.api.payment.domain.ProviderEvent;
+import com.liveauctions.api.payment.domain.VerifiedEvent;
 import com.stripe.exception.EventDataObjectDeserializationException;
 import com.stripe.exception.SignatureVerificationException;
 import com.stripe.model.Event;
 import com.stripe.model.PaymentIntent;
+import com.stripe.model.SetupIntent;
 import com.stripe.model.StripeObject;
 import com.stripe.net.Webhook;
 import java.util.Map;
@@ -26,7 +29,7 @@ class StripeSignatureVerifier {
         this.webhookSecret = webhookSecret;
     }
 
-    ProviderEvent verify(String payload, String signature) {
+    VerifiedEvent verify(String payload, String signature) {
         if (webhookSecret == null || webhookSecret.isBlank()) {
             throw new InvalidWebhookException("STRIPE_WEBHOOK_SECRET is not set: no event can be trusted", null);
         }
@@ -41,7 +44,7 @@ class StripeSignatureVerifier {
         } catch (RuntimeException e) {
             throw new InvalidWebhookException("The body is not a Stripe event", e);
         }
-        return toProviderEvent(event);
+        return CardEvent.CARD_VERIFIED.equals(event.getType()) ? toCardEvent(event) : toProviderEvent(event);
     }
 
     /**
@@ -57,23 +60,35 @@ class StripeSignatureVerifier {
         if (withoutPayment.result() == null) {
             return withoutPayment; // a type the platform does not handle: nothing to read
         }
+        PaymentIntent intent = read(event, PaymentIntent.class);
+        Map<String, String> metadata = intent.getMetadata() == null ? Map.of() : intent.getMetadata();
+        return new ProviderEvent(event.getId(), event.getType(), intent.getId(), uuid(metadata.get("attemptId")),
+                intent.getAmount(), intent.getCurrency());
+    }
+
+    /** The same rules for a verified card (GPW-237). Only Stripe's ids are read, no data of the card. */
+    private static CardEvent toCardEvent(Event event) {
+        SetupIntent intent = read(event, SetupIntent.class);
+        return new CardEvent(event.getId(), event.getType(), intent.getId(), intent.getCustomer(),
+                intent.getPaymentMethod());
+    }
+
+    private static <T extends StripeObject> T read(Event event, Class<T> type) {
         StripeObject object;
         try {
             object = event.getDataObjectDeserializer().deserializeUnsafe();
         } catch (EventDataObjectDeserializationException | RuntimeException e) {
             throw unreadable(event, e);
         }
-        if (!(object instanceof PaymentIntent intent)) {
+        if (!type.isInstance(object)) {
             throw unreadable(event, null);
         }
-        Map<String, String> metadata = intent.getMetadata() == null ? Map.of() : intent.getMetadata();
-        return new ProviderEvent(event.getId(), event.getType(), intent.getId(), uuid(metadata.get("attemptId")),
-                intent.getAmount(), intent.getCurrency());
+        return type.cast(object);
     }
 
     private static IllegalStateException unreadable(Event event, Exception cause) {
         return new IllegalStateException(
-                "Cannot read the payment of Stripe event " + event.getId() + " (" + event.getType() + ")", cause);
+                "Cannot read the object of Stripe event " + event.getId() + " (" + event.getType() + ")", cause);
     }
 
     private static UUID uuid(String value) {

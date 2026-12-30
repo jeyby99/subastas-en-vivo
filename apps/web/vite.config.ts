@@ -37,6 +37,9 @@ export default defineConfig(({ mode }) => ({
   plugins: [react(), contentSecurityPolicy(loadEnv(mode, process.cwd(), 'VITE_').VITE_API_BASE_URL || undefined)],
   // Small fonts stay as files: the policy allows fonts from 'self' only, not data: (GPW-233).
   build: { assetsInlineLimit: (file) => (file.endsWith('.woff2') ? false : undefined) },
+  // The photo codecs find their .wasm file next to their own code (GPW-155).
+  worker: { format: 'es' },
+  optimizeDeps: { exclude: ['@jsquash/jpeg', '@jsquash/png', '@jsquash/resize'] },
   server: { host: '127.0.0.1', port: 5173, proxy },
   preview: { host: '127.0.0.1', port: 4173, proxy },
   test: {

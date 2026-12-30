@@ -3,8 +3,14 @@ package com.liveauctions.api.payment.adapter;
 import com.liveauctions.api.auction.application.port.out.Transactions;
 import com.liveauctions.api.payment.application.ChargeWinnerService;
 import com.liveauctions.api.payment.application.ConfirmPaymentService;
+import com.liveauctions.api.payment.application.RegisterCardService;
+import com.liveauctions.api.payment.application.VerifyCardService;
 import com.liveauctions.api.payment.application.port.out.AuctionSettlement;
+import com.liveauctions.api.payment.application.port.out.CardProvider;
+import com.liveauctions.api.payment.application.port.out.CardVerifications;
+import com.liveauctions.api.payment.application.port.out.PaymentAlerts;
 import com.liveauctions.api.payment.application.port.out.PaymentAttempts;
+import com.liveauctions.api.payment.application.port.out.PaymentCards;
 import com.liveauctions.api.payment.application.port.out.PaymentNotifications;
 import com.liveauctions.api.payment.application.port.out.PaymentProvider;
 import com.liveauctions.api.payment.application.port.out.ProviderEvents;
@@ -20,9 +26,9 @@ import org.springframework.context.annotation.Primary;
 class PaymentConfiguration {
 
     @Bean
-    ChargeWinnerService chargeWinnerService(PaymentAttempts attempts, PaymentProvider provider,
-                                            Transactions transactions, Clock clock) {
-        return new ChargeWinnerService(attempts, provider, transactions, clock);
+    ChargeWinnerService chargeWinnerService(PaymentAttempts attempts, PaymentCards cards, PaymentProvider provider,
+                                            PaymentAlerts alerts, Transactions transactions, Clock clock) {
+        return new ChargeWinnerService(attempts, cards, provider, alerts, transactions, clock);
     }
 
     /** The screens first, then the audit trail (GPW-149). Neither of them throws. */
@@ -39,7 +45,19 @@ class PaymentConfiguration {
     @Bean
     ConfirmPaymentService confirmPaymentService(ProviderEvents events, PaymentAttempts attempts,
                                                 AuctionSettlement settlement, PaymentNotifications notifications,
-                                                Transactions transactions, Clock clock) {
-        return new ConfirmPaymentService(events, attempts, settlement, notifications, transactions, clock);
+                                                PaymentAlerts alerts, Transactions transactions, Clock clock) {
+        return new ConfirmPaymentService(events, attempts, settlement, notifications, alerts, transactions, clock);
+    }
+
+    @Bean
+    RegisterCardService registerCardService(CardProvider provider, PaymentCards cards, Transactions transactions,
+                                            Clock clock) {
+        return new RegisterCardService(provider, cards, transactions, clock);
+    }
+
+    @Bean
+    VerifyCardService verifyCardService(ProviderEvents events, PaymentCards cards, CardVerifications verifications,
+                                        Transactions transactions, Clock clock) {
+        return new VerifyCardService(events, cards, verifications, transactions, clock);
     }
 }

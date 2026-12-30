@@ -13,9 +13,11 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
 import com.liveauctions.api.auction.application.BiddingService;
 import com.liveauctions.api.auction.application.ClosingService;
+import com.liveauctions.api.auction.application.StaffAuctionService;
 import com.liveauctions.api.auction.application.port.out.BidRepository;
 import com.liveauctions.api.auction.application.port.out.Transactions;
 import com.liveauctions.api.auction.application.port.out.AuctionEvents;
+import com.liveauctions.api.auction.application.port.out.StaffAuctions;
 import com.liveauctions.api.auction.application.port.out.WinnerPayments;
 
 /** Wires the framework-free application layer into Spring. */
@@ -49,6 +51,11 @@ class AuctionConfiguration {
     @Bean
     AuctionQueryService auctionQueryService(AuctionQueries auctionQueries) {
         return new AuctionQueryService(auctionQueries);
+    }
+
+    @Bean
+    StaffAuctionService staffAuctionService(StaffAuctions staffAuctions) {
+        return new StaffAuctionService(staffAuctions);
     }
 
     @Bean

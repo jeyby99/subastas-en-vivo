@@ -56,7 +56,7 @@ class SecurityConfiguration {
                         .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login").permitAll()
                         // Stripe's webhook has no JWT: its Stripe-Signature is checked by the controller (GPW-133).
                         .requestMatchers(HttpMethod.POST, "/api/webhooks/stripe").permitAll()
-                        .requestMatchers("/actuator/health", "/error").permitAll()
+                        .requestMatchers("/actuator/health", "/actuator/health/lb", "/error").permitAll()
                         .requestMatchers("/ws/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auctions").hasRole("SELLER")
                         .requestMatchers(HttpMethod.POST, "/api/auctions/*/bids").hasRole("BUYER")
@@ -101,7 +101,7 @@ class SecurityConfiguration {
     }
 
     /** Same body as ApiError, written by hand because these errors happen before the controllers. */
-    private static void writeError(HttpServletResponse response, int status, String code, String message)
+    static void writeError(HttpServletResponse response, int status, String code, String message)
             throws IOException {
         response.setStatus(status);
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
