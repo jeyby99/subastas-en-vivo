@@ -104,12 +104,21 @@ Two parts, each one useful alone:
 
 ## Tasks
 
-- [ ] Vector database in the local stack, and the ports with a fake provider
-- [ ] Embeddings of the auctions, and the search
-- [ ] The two operations in `RequestLimitFilter`, each one with the pull request that adds it
-- [ ] Rules file, and the assistant
-- [ ] Adapter of Gemini, and the 20 questions with real answers
-- [ ] The diagram in `docs/architecture`
+- [x] Vector database in the local stack, and the ports with a fake provider
+- [x] Embeddings of the auctions, and the search
+- [x] The two operations in `RequestLimitFilter`
+- [x] Rules file, and the assistant
+- [x] Adapter of Gemini, and the evaluation with 20 questions and 5 searches (`AssistantEvaluationTest`)
+- [ ] Run the evaluation with a real key, choose the maximum distance and save the results
+- [x] The diagram in `docs/architecture` ([embeddings.md](../architecture/embeddings.md))
+
+## Notes of the implementation
+
+- `gemini-embedding-2` has no `taskType` parameter. The task goes before the text, in the format of its guide, and each text needs its own request inside `batchEmbedContents`: several texts together give a single embedding.
+- The vectors of the auctions and of the rules are in one table, with a column for the collection.
+- The background work has its own thread. The scheduler of Spring has one thread and closes the auctions every second, so a slow provider there would break invariant 1.
+- The search always answers the closest auctions, also when none is really similar, so "it is in the results" proves little with few auctions. The evaluation asks for the right one in the first place, among twelve.
+- Both parts go in one pull request, when the whole story works in the local stack.
 
 ## Test plan
 

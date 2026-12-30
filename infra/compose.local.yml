@@ -34,6 +34,12 @@ services:
       file: ../compose.yaml
       service: mongo
 
+  # Only with  --profile assistant  (GPW-153).
+  vectors:
+    extends:
+      file: ../compose.yaml
+      service: vectors
+
   api:
     # Built from apps/api. Published on http://localhost:8081 (API_PORT), as in ../compose.yaml.
     extends:
@@ -44,3 +50,4 @@ volumes:
   db-data:
   db-replica-data:
   mongo-data:
+  vectors-data:
