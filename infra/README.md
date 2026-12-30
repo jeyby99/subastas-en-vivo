@@ -10,6 +10,7 @@ Containers and deployment definitions (Docker, AWS).
 | `postgres/` | Files of the local databases: who can connect, and how the read replica starts (GPW-227) |
 | `compose.qa.yml`, `compose.prod.yml` | Stack of each server: pulls the Docker Hub images of that environment and runs one API replica |
 | `qa.env.example`, `prod.env.example` | Values each server needs. Copy to `qa.env` or `prod.env` on the server; those files are ignored by Git |
+| [Cloudflare](../docs/security/cloudflare.md) | What Cloudflare does in front of the QA and PROD domains, how to check it and what is still open (GPW-147) |
 | [`aws/`](aws/README.md) | AWS QA and PROD environments (GPW-113): CloudFormation template (EC2, load balancer, API Gateway) and the server bootstrap script |
 
 Images (GPW-110):
@@ -37,7 +38,7 @@ docker compose up --build         # first run takes a few minutes: Maven and npm
 | http://localhost:8081/api/auctions | API directly (only from this machine) |
 | http://localhost:8081/actuator/health | API health |
 
-To call the contract without the API or the database, or to load sample auctions in the local database, see [`mock/README.md`](mock/README.md).
+To call the contract without the API or the database, or to load sample auctions in the local database, see [`mock/README.md`](mock/README.md). For the sign-in of the staff with Keycloak, see [`keycloak/README.md`](keycloak/README.md).
 
 Change the ports with `WEB_PORT` and `API_PORT` if 8080 or 8081 are taken, for example `WEB_PORT=8090 docker compose up --build`. Stop with `docker compose down`; add `-v` to delete the database. Flyway creates the schema when the API starts.
 
@@ -52,7 +53,7 @@ docker compose start db-replica                                               # 
 
 To measure the reads, run [`k6-api-reads.js`](../apps/web/load/k6-api-reads.js) with the replica on, stop it, and run it again: `k6 run apps/web/load/k6-api-reads.js`. The workflow [`api-integration.yml`](../.github/workflows/api-integration.yml) does the same.
 
-The database password in `compose.yaml` is for local use only. The web app still uses the in-browser mock until GPW-99 to GPW-101 connect it to the API.
+The database password in `compose.yaml` is for local use only. The web app of this stack uses the API, so the catalog starts empty: register a seller and publish an auction. After an update of the code, run `docker compose up --build` again, because the data source is chosen when the image is built.
 
 If an image pull fails with `401 Unauthorized`, Docker has an old Docker Hub login stored. Run `docker logout` (public images do not need a login) or `docker login` again, then retry.
 

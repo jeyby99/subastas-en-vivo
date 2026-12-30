@@ -19,11 +19,11 @@ info:
     |---|---|---|
     | 400 | `VALIDATION_ERROR` | A field is missing or invalid; `params.field` names it |
     | 400 | `INVALID_SIGNATURE` | Stripe webhook only: missing, wrong or expired `Stripe-Signature` |
-    | 401 | `UNAUTHORIZED` | Missing, invalid or expired JWT |
+    | 401 | `UNAUTHORIZED` | Missing, invalid or expired JWT; on the staff routes, anything but a Keycloak token |
     | 401 | `INVALID_CREDENTIALS` | Wrong email or password on sign-in |
     | 403 | `FORBIDDEN` | Signed in, but without the role the endpoint needs |
     | 403 | `SELLER_CANNOT_BID` | The bidder is the seller of the auction |
-    | 404 | `NOT_FOUND` | The auction does not exist |
+    | 404 | `NOT_FOUND` | The auction does not exist, or the staff routes are off here |
     | 409 | `EMAIL_TAKEN` | An account with that email already exists |
     | 409 | `AUCTION_CLOSED` | The auction is not `OPEN` or the server time is past `closesAt` |
     | 409 | `BID_TOO_LOW` | `amount` is below the minimum; `params.minimum` carries it |
@@ -31,6 +31,7 @@ info:
     | 429 | `TOO_MANY_ATTEMPTS` | Five failed sign-ins for the same email within 15 minutes |
     | 429 | `TOO_MANY_REQUESTS` | A request limit was reached; `Retry-After` and `params.retryAfterSeconds` say how many seconds to wait |
     | 500 | `INTERNAL_ERROR` | An unexpected error on the server; the message never carries details. Any operation |
+    | 503 | `PAYMENTS_UNAVAILABLE` | Card registration only: payments are off in this environment, or Stripe did not answer |
 
     **Request limits (GPW-226).** Per host (client IP), in fixed minutes: 10 writes shared by
     `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auctions` and `POST /api/auctions/{id}/bids`,
@@ -72,16 +73,22 @@ info:
     appear once the auction is `CLOSED` with a winner. `outcome` stays `PENDING` until the payment.
 
     **Payments (GPW-133).** After a close with a winner, the server charges the winning bid with Stripe in
-    test mode, for the amount of that bid; no client sends an amount and no app calls a payment endpoint.
+    test mode, for the amount of that bid; no client sends an amount and no app asks for a charge.
     Stripe reports the result to `POST /api/webhooks/stripe`; `paymentStatus` then becomes `SUCCEEDED`
     (and `outcome` becomes `SOLD`) or `FAILED`, with a new `version` and a `StatusEvent`.
+
+    **Cards (GPW-237).** A signed-in user starts a registration with `POST /api/payments/card-registrations`
+    and types the card in Stripe's own fields: its number, expiry date and security code never reach this
+    API. `cardVerified` becomes `true` only when Stripe reports it to `POST /api/webhooks/stripe`. A
+    winner pays with their verified card. Bids do not ask for one yet, so a winner without a card pays
+    with Stripe's shared test card.
 
     **Commands and queries (GPW-227, ADR-0007).** The three auction queries (`GET /api/auctions`,
     `GET /api/auctions/{id}` and its bids) can read a replica of the database; `X-Read-Source` says which one
     answered. Every other operation uses the primary, so a command always answers with the state it wrote.
 
-    **Out of scope for now:** card verification and real cards, the 24-hour payment recovery (Flow 03),
-    photo upload, pagination of the auction list.
+    **Out of scope for now:** real cards, the 24-hour payment recovery (Flow 03), photo upload, pagination
+    of the auction list.
 servers:
   - url: http://localhost:8080
     description: Local stack (Spring Boot default port)
@@ -93,7 +100,9 @@ tags:
   - name: Bids
     description: Bid history and bid placement
   - name: Payments
-    description: Payment provider callbacks (not called by the apps)
+    description: Card registration, and the callbacks of the payment provider (not called by the apps)
+  - name: Staff
+    description: Only for the people of the team, who sign in with Keycloak (GPW-146)
 
 paths:
   /api/auth/register:
@@ -104,7 +113,7 @@ paths:
       description: |
         Creates a user with the roles `BUYER` and `SELLER` and signs them in.
         The password is stored with BCrypt and never returned or logged.
-        Card verification (Stripe SetupIntent) is left for Sprint 3, so `cardVerified` is `false`.
+        `cardVerified` is `false`: the user registers a card later with `POST /api/payments/card-registrations`.
       security: []
       requestBody:
         required: true
@@ -346,6 +355,43 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /api/payments/card-registrations:
+    post:
+      tags: [Payments]
+      operationId: startCardRegistration
+      summary: Start the registration of the signed-in user's card
+      description: |
+        Creates a Stripe SetupIntent in test mode for the signed-in user. It takes no body: the browser
+        gives the two values of the answer to Stripe.js, and the user types the card in Stripe's fields.
+        Stripe tells the browser when a card is declined; the same `clientSecret` accepts another try.
+
+        The card is verified only when Stripe sends the signed event `setup_intent.succeeded`, a few
+        seconds later: read `GET /api/auth/me` until `cardVerified` is `true`. A new card replaces the
+        verified one only at that moment. The registration that started last wins.
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '201':
+          description: Registration started. Do not store or log `clientSecret`; the API does not either.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CardRegistration'
+              example:
+                clientSecret: seti_example_secret_example
+                publishableKey: pk_test_example
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '503':
+          description: '`PAYMENTS_UNAVAILABLE`: payments are off here, or Stripe did not answer. Nothing was saved.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: PAYMENTS_UNAVAILABLE
+                message: Card registration is not available now. Try again later.
+
   /api/webhooks/stripe:
     post:
       tags: [Payments]
@@ -354,10 +400,11 @@ paths:
       description: |
         Called by Stripe, never by the apps. No JWT: the `Stripe-Signature` header, checked against the raw
         body with the webhook secret, is the authentication, and a timestamp older than 5 minutes is rejected.
-        Handles `payment_intent.succeeded` and `payment_intent.payment_failed`. Every verified event gets
-        `200`, also a repeated one (applied once) and one the platform does not know (logged), so Stripe
-        stops resending it. The exception is a payment event the API cannot read: it answers `500` without
-        recording the event, so Stripe sends it again.
+        Handles `payment_intent.succeeded`, `payment_intent.payment_failed` and `setup_intent.succeeded`,
+        which verifies the card of a registration. Every verified event gets `200`, also a repeated one
+        (applied once) and one the platform does not know (logged), so Stripe stops resending it. The
+        exception is a payment or card event the API cannot read: it answers `500` without recording the
+        event, so Stripe sends it again.
       security: []
       parameters:
         - name: Stripe-Signature
@@ -376,7 +423,7 @@ paths:
               additionalProperties: true
       responses:
         '200':
-          description: The event was verified. `result` says whether it changed a payment.
+          description: The event was verified. `result` says whether it changed a payment or a card.
           content:
             application/json:
               schema:
@@ -503,8 +550,65 @@ paths:
                     code: IDEMPOTENCY_KEY_REUSED
                     message: This Idempotency-Key was already used with other data.
 
+  /api/admin/auctions:
+    get:
+      tags: [Staff]
+      operationId: listAuctionsForStaff
+      summary: List every auction with its people and its payment
+      description: |
+        Only for the staff: a Keycloak token with the role `ADMIN`. The JWT of a buyer or a seller answers
+        `401`. Newest first, 50 in each page; a page after the last one is empty. Without Keycloak, as in
+        QA and PROD, it answers `404`.
+      security:
+        - staffAuth: []
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: The auctions of the page.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/StaffAuction'
+              example:
+                - id: b0000000-0000-4000-8000-000000000001
+                  title: Vintage camera
+                  status: CLOSED
+                  outcome: PENDING
+                  currentPrice: 125.5
+                  bidCount: 2
+                  closesAt: '2026-12-27T15:00:00Z'
+                  sellerName: Ana
+                  sellerEmail: ana@example.test
+                  winnerName: Luis
+                  winnerEmail: luis@example.test
+                  paymentStatus: FAILED
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
 components:
   securitySchemes:
+    staffAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: 'Send `Authorization: Bearer <token>` with a token of the Keycloak realm `live-auctions`.'
     bearerAuth:
       type: http
       scheme: bearer
@@ -606,6 +710,17 @@ components:
       type: string
       enum: [PENDING, SUCCEEDED, FAILED]
       description: Status of the winner's latest payment attempt. Never carries provider ids or card data.
+    CardRegistration:
+      type: object
+      description: What Stripe.js needs to save the card. Never card data.
+      required: [clientSecret, publishableKey]
+      properties:
+        clientSecret:
+          type: string
+          description: Lets the browser complete this registration, and only this one.
+        publishableKey:
+          type: string
+          description: Public key of the Stripe account of this environment, always a test key (`pk_test_...`).
     WebhookReceipt:
       type: object
       required: [received, result]
@@ -656,6 +771,7 @@ components:
         - TOO_MANY_REQUESTS
         - IDEMPOTENCY_KEY_REUSED
         - INVALID_SIGNATURE
+        - PAYMENTS_UNAVAILABLE
         - INTERNAL_ERROR
     ApiError:
       type: object
@@ -734,7 +850,7 @@ components:
             $ref: '#/components/schemas/Role'
         cardVerified:
           type: boolean
-          description: Always `false` in Sprint 2; set by the Stripe card check in Sprint 3.
+          description: '`true` once Stripe has verified a card of the user (`POST /api/payments/card-registrations`).'
 
     NewAuction:
       type: object
@@ -858,6 +974,43 @@ components:
         createdAt:
           type: string
           format: date-time
+
+    StaffAuction:
+      type: object
+      description: The only schema with e-mails. The winner is null without one.
+      required: [id, title, status, outcome, currentPrice, bidCount, closesAt, sellerName, sellerEmail,
+        winnerName, winnerEmail, paymentStatus]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        status:
+          $ref: '#/components/schemas/AuctionStatus'
+        outcome:
+          $ref: '#/components/schemas/AuctionOutcome'
+        currentPrice:
+          $ref: '#/components/schemas/Money'
+        bidCount:
+          type: integer
+          minimum: 0
+        closesAt:
+          type: string
+          format: date-time
+        sellerName:
+          type: string
+        sellerEmail:
+          type: string
+        winnerName:
+          type: string
+          nullable: true
+        winnerEmail:
+          type: string
+          nullable: true
+        paymentStatus:
+          allOf:
+            - $ref: '#/components/schemas/PaymentStatus'
+          nullable: true
 
     NewBid:
       type: object

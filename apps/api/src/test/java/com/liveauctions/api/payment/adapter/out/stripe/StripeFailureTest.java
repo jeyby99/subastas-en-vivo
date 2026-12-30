@@ -21,7 +21,8 @@ import org.junit.jupiter.api.Test;
  */
 class StripeFailureTest {
 
-    private static final PaymentRequest REQUEST = new PaymentRequest(UUID.randomUUID(), UUID.randomUUID(), 4_250L, "usd");
+    private static final PaymentRequest REQUEST = new PaymentRequest(UUID.randomUUID(), UUID.randomUUID(), 4_250L, "usd",
+            null);
 
     private static PaymentProviderException classify(StripeException e) {
         return StripePaymentProvider.failure(REQUEST, e);
