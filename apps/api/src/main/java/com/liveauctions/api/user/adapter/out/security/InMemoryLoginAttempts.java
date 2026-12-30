@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * Five failed sign-ins for one email within 15 minutes block it until the window ends.
- * Kept in memory, so each API replica counts on its own; a shared store (Redis) can replace it later.
+ * The count of one instance: SharedLoginAttempts uses it when Valkey does not answer.
  */
 @Component
 class InMemoryLoginAttempts implements LoginAttempts {

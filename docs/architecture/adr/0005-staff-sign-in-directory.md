@@ -29,7 +29,7 @@ The API runs on AWS (`infra/README.md`), outside any company network, and is alr
 | Changes in `apps/web` | A staff sign-in form | A "Sign in with Microsoft" button for staff | None | None in the first version; later a staff sign-in button |
 | Cost for the course | High: needs a Windows Server domain to test | Medium: a free Entra ID tenant and an app registration | None | Medium: no account to ask for, but one more server to run and update |
 
-## Decision (proposed)
+## Decision
 
 1. **Staff sign in with Keycloak** (option D) through OpenID Connect: authorization code flow with PKCE. The realm role `ADMIN` becomes `ROLE_ADMIN` in the API.
 2. **Buyers and sellers keep our own accounts and JWT** in every case. A directory is for people an organization manages, not for the public.

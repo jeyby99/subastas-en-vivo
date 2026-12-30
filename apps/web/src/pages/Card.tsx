@@ -1,8 +1,12 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, Navigate } from 'react-router';
-import { api, isDemo, type CardRegistration, type User } from '../api';
+import { api, isDemo, type CardRegistration, type NewCardAnswer, type PendingPayment, type User } from '../api';
 import { Icon } from '../components/Icon';
+import { PaymentNotice, PurchasesToPay } from '../components/PaymentNotice';
+import { formatPrice } from '../lib/format';
+import { chargeState, formatDeadline, toPay, totalOf, usePendingPayments, type ChargeState } from '../lib/pendingPayments';
+import { keys } from '../lib/queries';
 import { useSession } from '../lib/session';
 import { openCardFields, type CardFields } from '../lib/stripe';
 import { useSubmitOnce } from '../lib/submitOnce';
@@ -11,8 +15,11 @@ import { useTheme } from '../lib/theme';
 const CHECK_EVERY_MS = 2_000;
 const CHECKS = 10;
 
-/** `replaced`: there was a verified card before, so the API cannot say when the new one takes its place. */
-type Step = 'form' | 'waiting' | 'late' | 'verified' | 'replaced';
+/**
+ * `replaced`: there was a verified card before, so the API cannot say when the new one takes its place.
+ * `paying`: the new card pays the declined purchases, and the API answers for each one (GPW-206).
+ */
+type Step = 'form' | 'waiting' | 'late' | 'verified' | 'replaced' | 'paying';
 
 function Problem({ text, onRetry }: { text: string; onRetry(): void }) {
   return (
@@ -25,7 +32,16 @@ function Problem({ text, onRetry }: { text: string; onRetry(): void }) {
   );
 }
 
-function CardForm({ registration, onAccepted }: { registration: CardRegistration; onAccepted(): void }) {
+interface CardFormProps {
+  registration: CardRegistration;
+  /** What is charged as soon as the card is saved; 0 when nothing is owed. */
+  total: number;
+  /** Runs before the card is sent. */
+  onSend(): void;
+  onAccepted(): void;
+}
+
+function CardForm({ registration, total, onSend, onAccepted }: CardFormProps) {
   const { shown } = useTheme();
   const box = useRef<HTMLDivElement>(null);
   const fields = useRef<CardFields | null>(null);
@@ -60,7 +76,10 @@ function CardForm({ registration, onAccepted }: { registration: CardRegistration
 
   const save = useSubmitOnce({
     mutationFn: (card: CardFields) => card.confirm(),
-    onMutate: () => setError(null),
+    onMutate: () => {
+      setError(null);
+      onSend();
+    },
     onSuccess: (result) => {
       if (result.accepted) onAccepted();
       else setError(result.message);
@@ -95,14 +114,129 @@ function CardForm({ registration, onAccepted }: { registration: CardRegistration
         </p>
       )}
       <p className="hint">
-        Al guardarla, aceptas que tu tarjeta quede registrada en Stripe y que se cobre en ella el precio final si ganas una subasta.
+        {total > 0
+          ? `Al guardarla, aceptas que tu tarjeta quede registrada en Stripe, que se cobren ahora ${formatPrice(total)} en ella y también el precio final de las subastas que ganes.`
+          : 'Al guardarla, aceptas que tu tarjeta quede registrada en Stripe y que se cobre en ella el precio final si ganas una subasta.'}
       </p>
       <button className="btn btn-primary btn-block" type="submit" disabled={state !== 'ready' || save.isPending}>
-        <Icon name="lock" size={16} /> {save.isPending ? 'Guardando…' : 'Guardar tarjeta'}
+        <Icon name="lock" size={16} /> {save.isPending ? 'Guardando…' : total > 0 ? `Guardar tarjeta y pagar ${formatPrice(total)}` : 'Guardar tarjeta'}
       </button>
     </form>
   );
 }
+
+/** Prototype only: there is no Stripe, so these buttons choose what it answers to the new card. */
+function DemoCard({ several, onAnswer }: { several: boolean; onAnswer(answer: NewCardAnswer): void }) {
+  return (
+    <div className="card-step">
+      <p>El prototipo no registra tarjetas. Elige qué responde Stripe a la tarjeta nueva:</p>
+      <button className="btn btn-primary" type="button" onClick={() => onAnswer('paid')}>
+        Simular tarjeta aceptada
+      </button>
+      {several && (
+        <button className="btn btn-secondary" type="button" onClick={() => onAnswer('first-paid')}>
+          Simular que solo paga la primera
+        </button>
+      )}
+      <button className="btn btn-secondary" type="button" onClick={() => onAnswer('declined')}>
+        Simular tarjeta rechazada
+      </button>
+    </div>
+  );
+}
+
+/** A purchase when the card was sent, with the version of its auction to know which answer is new. */
+interface Sent extends PendingPayment {
+  versionBefore: number | undefined;
+}
+
+function ChargeResult({ purchase, state, slow }: { purchase: PendingPayment; state: ChargeState; slow: boolean }) {
+  const amount = formatPrice(purchase.amount);
+  const item = `«${purchase.title}»`;
+  switch (state) {
+    case 'paid':
+      return (
+        <PaymentNotice tone="success" title="Pago confirmado">
+          <p>{item} es tuyo por {amount}.</p>
+        </PaymentNotice>
+      );
+    case 'declined':
+      return (
+        <PaymentNotice tone="danger" title={`No pudimos cobrar ${amount}`}>
+          <p>
+            La tarjeta nueva también fue rechazada para {item}. Puedes probar con otra hasta el {formatDeadline(purchase.deadline)}. No hay
+            penalización.
+          </p>
+        </PaymentNotice>
+      );
+    case 'too-late':
+      return (
+        <PaymentNotice tone="danger" title="El tiempo para pagar ya había terminado">
+          <p>Tu tarjeta quedó guardada, pero no se cobró nada por {item}. La subasta cerró sin venta.</p>
+        </PaymentNotice>
+      );
+    default:
+      return (
+        <PaymentNotice tone="accent" title={slow ? 'El cobro está tardando' : 'Estamos intentando el cobro otra vez'}>
+          <p>
+            Stripe aceptó tu tarjeta nueva. Estamos cobrando {amount} por {item}. Puedes salir de esta pantalla: el resultado estará en «Mi
+            cuenta».
+          </p>
+        </PaymentNotice>
+      );
+  }
+}
+
+/** The result of each purchase, as the API says it. */
+function ChargeResults({ sent, onAnotherCard }: { sent: Sent[]; onAnotherCard(): void }) {
+  const client = useQueryClient();
+  const [checks, setChecks] = useState(0);
+  const auctions = useAuctionsOf(sent);
+  const results = sent.map((purchase, index) => ({ purchase, state: chargeState(auctions[index]?.data, purchase.versionBefore) }));
+  const charging = results.some(({ state }) => state === 'charging');
+  const slow = checks >= CHECKS;
+
+  // The event of each auction is faster. This is for the one that does not arrive.
+  const ids = sent.map((purchase) => purchase.auctionId).join(' ');
+  useEffect(() => {
+    if (!charging || slow) return undefined;
+    const timer = window.setTimeout(() => {
+      setChecks((done) => done + 1);
+      ids.split(' ').forEach((id) => void client.invalidateQueries({ queryKey: keys.auction(id), exact: true }));
+    }, CHECK_EVERY_MS);
+    return () => window.clearTimeout(timer);
+  }, [charging, checks, client, ids, slow]);
+
+  return (
+    <>
+      {results.map(({ purchase, state }) => (
+        <ChargeResult key={purchase.auctionId} purchase={purchase} state={state} slow={slow} />
+      ))}
+      {charging && slow && (
+        <button className="btn btn-secondary" type="button" onClick={() => setChecks(0)}>
+          Comprobar otra vez
+        </button>
+      )}
+      {!charging && results.some(({ state }) => state === 'declined') && (
+        <button className="btn btn-primary" type="button" onClick={onAnotherCard}>
+          Usar otra tarjeta
+        </button>
+      )}
+      <Link className="btn btn-secondary" to={sent.length === 1 ? `/subastas/${sent[0]!.auctionId}` : '/cuenta'}>
+        {sent.length === 1 ? 'Volver a la subasta' : 'Ir a mi cuenta'}
+      </Link>
+    </>
+  );
+}
+
+const useAuctionsOf = (purchases: PendingPayment[]) =>
+  useQueries({
+    queries: purchases.map(({ auctionId }) => ({
+      queryKey: keys.auction(auctionId),
+      queryFn: () => api.getAuction(auctionId),
+      refetchOnMount: 'always' as const,
+    })),
+  });
 
 /** Asks the API until the signed event of Stripe has verified the card. The answer to the browser is not a proof. */
 async function waitForCard(refresh: () => Promise<User | null>, isCurrent: () => boolean): Promise<boolean> {
@@ -120,6 +254,15 @@ async function waitForCard(refresh: () => Promise<User | null>, isCurrent: () =>
 export function Card() {
   const { user, token, ready, refresh } = useSession();
   const [step, setStep] = useState<Step>('form');
+  const owed = usePendingPayments();
+  // Every purchase seen in this visit: one whose time ends while the page is open leaves `owed`, and the
+  // person must still know that it was too late.
+  const [seen, setSeen] = useState<PendingPayment[]>([]);
+  const added = owed.filter((purchase) => !seen.some((known) => known.auctionId === purchase.auctionId));
+  if (added.length > 0) setSeen([...seen, ...added]);
+  const auctions = useAuctionsOf(seen);
+  const sent = useRef<Sent[]>([]);
+  const [round, setRound] = useState(0);
   const current = useRef(true);
   const hadCard = useRef(false);
   const result = useRef<HTMLDivElement>(null);
@@ -131,7 +274,7 @@ export function Card() {
   }, []);
 
   const registration = useQuery({
-    queryKey: ['card-registration', token],
+    queryKey: ['card-registration', token, round],
     queryFn: () => api.startCardRegistration(token!),
     enabled: Boolean(token) && !isDemo,
     // Each visit starts one registration, and its secret leaves the memory with the screen.
@@ -155,19 +298,49 @@ export function Card() {
     const verified = await waitForCard(refresh, () => current.current);
     if (current.current) setStep(verified ? 'verified' : 'late');
   };
+  const ended = seen.filter((_, index) => auctions[index]?.data?.outcome === 'CLOSED_WITHOUT_SALE');
+  const send = () => {
+    sent.current = seen.flatMap((purchase, index) => {
+      const auction = auctions[index]?.data;
+      if (auction?.outcome === 'SOLD') return [];
+      // A charge of the old card in progress can still fail once before the new card is used.
+      const versionBefore = auction && auction.version + (auction.paymentStatus === 'PENDING' ? 1 : 0);
+      return [{ ...purchase, versionBefore }];
+    });
+  };
+  const anotherCard = () => {
+    setSeen(owed);
+    setRound((done) => done + 1); // the registration of the last card is already used
+    setStep('form');
+  };
   const accepted = () => {
-    if (hadCard.current) setStep('replaced');
+    if (sent.current.length > 0) setStep('paying');
+    else if (hadCard.current) setStep('replaced');
     else void check();
   };
   if (step === 'form') hadCard.current = user.cardVerified;
 
+  const due = toPay(owed);
   const content = () => {
+    // Without the version of each auction, the answer to the new card looks the same as the old one.
+    if (auctions.some((auction) => auction.isPending)) return <p className="muted card-step" role="status">Preparando el registro…</p>;
+    if (isDemo && due.length > 0) {
+      return (
+        <DemoCard
+          several={due.length > 1}
+          onAnswer={(answer) => {
+            send();
+            void api.simulateNewCard(token!, answer).then(accepted);
+          }}
+        />
+      );
+    }
     if (isDemo) return <p className="card-step">El prototipo no registra tarjetas: todas las cuentas de ejemplo ya tienen una.</p>;
     if (registration.isError) {
       return <Problem text="El registro de tarjetas no está disponible en este momento." onRetry={() => void registration.refetch()} />;
     }
     if (!registration.data) return <p className="muted card-step" role="status">Preparando el registro…</p>;
-    return <CardForm registration={registration.data} onAccepted={accepted} />;
+    return <CardForm registration={registration.data} total={totalOf(due)} onSend={send} onAccepted={accepted} />;
   };
 
   return (
@@ -183,10 +356,17 @@ export function Card() {
               Los datos van directo a Stripe: esta app no los ve ni los guarda.
               {user.cardVerified && ' Tu tarjeta actual sigue activa hasta que Stripe confirme la nueva.'}
             </p>
+            {ended.map((purchase) => (
+              <PaymentNotice key={purchase.auctionId} tone="danger" title="Se acabó el tiempo para pagar">
+                <p>«{purchase.title}» cerró sin venta y no se cobró nada.</p>
+              </PaymentNotice>
+            ))}
+            {owed.length > 0 && <PurchasesToPay owed={owed} />}
             {content()}
           </>
         ) : (
           <div className="card-step" ref={result} tabIndex={-1} role="status">
+            {step === 'paying' && <ChargeResults sent={sent.current} onAnotherCard={anotherCard} />}
             {step === 'waiting' && <p>Stripe aceptó tu tarjeta. Esperando la confirmación…</p>}
             {step === 'late' && (
               <>
@@ -206,7 +386,7 @@ export function Card() {
                 <Icon name="check" /> Stripe aceptó tu tarjeta nueva. Reemplaza a la anterior en unos segundos.
               </p>
             )}
-            {step !== 'waiting' && (
+            {step !== 'waiting' && step !== 'paying' && (
               <Link className="btn btn-primary" to="/subastas">
                 Ver subastas
               </Link>
