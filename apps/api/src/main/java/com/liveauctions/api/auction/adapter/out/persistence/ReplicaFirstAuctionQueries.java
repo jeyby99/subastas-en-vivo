@@ -19,7 +19,6 @@ import java.util.function.Function;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.annotation.Primary;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -33,7 +32,6 @@ import org.springframework.stereotype.Component;
  * {@code /actuator/health} DOWN.
  */
 @Component
-@Primary
 class ReplicaFirstAuctionQueries implements AuctionQueries {
 
     private static final Logger log = LoggerFactory.getLogger(ReplicaFirstAuctionQueries.class);

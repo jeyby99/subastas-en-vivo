@@ -1,6 +1,6 @@
 # Ports and adapters of the API, as built
 
-Jira: GPW-228. The real input ports, services, output ports and adapters of `apps/api`, module by module, taken from the code of `dev` on 2026-12-22 and updated by GPW-227. The rules that keep this shape are in [ADR-0003](adr/0003-hexagonal-api.md) and are checked on every build by `HexagonalArchitectureTest`. Since GPW-227 (ADR-0007) the auction module separates commands and queries: queries use only the port `AuctionQueries`, and commands never use it. With `APP_READ_DATASOURCE_URL` the queries read a replica of the database, and the primary when it does not answer.
+Jira: GPW-228. The real input ports, services, output ports and adapters of `apps/api`, module by module, taken from the code of `dev` on 2026-12-22 and updated by GPW-227. The rules that keep this shape are in [ADR-0003](adr/0003-hexagonal-api.md) and are checked on every build by `HexagonalArchitectureTest`. Since GPW-227 (ADR-0007) the auction module separates commands and queries: queries use only the port `AuctionQueries`, and commands never use it. With `APP_READ_DATASOURCE_URL` the queries read a replica of the database, and the primary when it does not answer. With `APP_VALKEY_URL` (GPW-148) a cache sits in front of them, and the events clear it before they go out. Without that variable, `AuctionQueries` goes straight to `ReplicaFirstAuctionQueries`, and `AuctionEvents` to `StompAuctionEvents`.
 
 How to read the diagrams: on the left, the inbound adapters (who calls); in the middle, the input ports (interfaces) and the service that implements them; on the right, the output ports and the adapter that implements each one. Arrows go in the direction of the call.
 
@@ -27,7 +27,9 @@ flowchart LR
         CLS[ClosingService]
     end
     subgraph OUT[Output ports and adapters]
-        AQ([AuctionQueries]) --> RFQ[ReplicaFirstAuctionQueries]
+        AQ([AuctionQueries]) --> CAQ[CachedAuctionQueries]
+        CAQ --> RFQ[ReplicaFirstAuctionQueries]
+        CAQ -->|after a change| AQA
         RFQ --> RAQ[ReplicaAuctionQueries]
         RFQ --> AQA[AuctionQueryAdapter]
         AR([AuctionRepository]) --> APA[AuctionPersistenceAdapter]
@@ -35,7 +37,8 @@ flowchart LR
         RB([RejectedBids]) --> JRB[JdbcRejectedBids]
         CN([ClosingNotices])
         TX([Transactions]) --> ST[SpringTransactions]
-        AE([AuctionEvents]) --> SAE[StompAuctionEvents]
+        AE([AuctionEvents]) --> CCE[CacheClearingAuctionEvents]
+        CCE --> SAE[StompAuctionEvents]
         WP([WinnerPayments]) --> CWO[ChargeWinnerOnClose, payment module]
         CN([ClosingNotices]) --> GCN[GrpcClosingNotices]
     end
@@ -50,6 +53,7 @@ flowchart LR
     ACS --> AR & TX & AE
     BS --> AR & BR & RB & TX & AE
     CLS --> AR & BR & TX & AE & WP & CN
+    CAQ & CCE --> VK[(Valkey)]
     RAQ --> RDB[(PostgreSQL read replica)]
     AQA & APA & BPA & JRB --> DB[(PostgreSQL, primary)]
     SAE --> WS[/STOMP clients/]
