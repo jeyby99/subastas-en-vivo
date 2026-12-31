@@ -275,6 +275,14 @@ class CatalogGraphQlTest {
                 .contains("\"VALIDATION_ERROR\"", "\"field\":\"q\"");
     }
 
+    /** PostgreSQL fails with a null character. It answered 500 in REST too, and the alarm counted it. */
+    @Test
+    void aSearchWithANullCharacterIsAMistakeOfTheClient() throws Exception {
+        assertThat(error("{ auctions(q: \"a\\u0000b\") { id } }"))
+                .contains("\"VALIDATION_ERROR\"", "\"field\":\"q\"");
+        assertThat(this.<Map<String, Object>>rest("/api/auctions?q=a%00b")).containsEntry("code", "VALIDATION_ERROR");
+    }
+
     /** Criterion 7. */
     @ParameterizedTest
     @ValueSource(strings = {
