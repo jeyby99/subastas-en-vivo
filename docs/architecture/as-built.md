@@ -323,7 +323,7 @@ none yet, and the API does not need any of them to sell an auction:
 | Valkey | `APP_VALKEY_URL` | Cache of the auction queries (GPW-148); live events and limits shared by the instances (GPW-150) |
 | MongoDB | `APP_MONGODB_URI` | Audit trail of each auction, for the staff (GPW-149) |
 | Notification service, gRPC | `APP_NOTIFICATIONS_ADDRESS` | A notice of each closed auction (GPW-157) |
-| n8n | `APP_N8N_WEBHOOK_URL` | The e-mails of a closed auction (GPW-154) |
+| n8n | `APP_N8N_WEBHOOK_URL` | The e-mails of a closed auction (GPW-154) and of a declined charge (GPW-85) |
 
 ### 5.2 Web app layers
 
