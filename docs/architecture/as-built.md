@@ -249,6 +249,9 @@ flowchart LR
 The contract between F and B is [`docs/api/openapi.yaml`](../api/openapi.yaml). `OpenApiContractTest`
 fails if the controllers and the contract stop matching.
 
+Partner systems can read the result of an auction over SOAP (GPW-158): `POST /api/soap`, with its WSDL at
+`/api/soap/auctions.wsdl`. Its contract is [`auctions.xsd`](../../apps/api/src/main/resources/soap/auctions.xsd).
+
 The landing page (`apps/landing`, Astro) is a separate static site: it reads `GET /api/auctions` of QA
 when Cloudflare Pages builds it, and runs no server.
 
@@ -266,6 +269,7 @@ flowchart LR
         AC["AuctionController"]
         BC["BidController"]
         SAC["StaffAuctionController"]
+        ARE["AuctionResultEndpoint<br/>(SOAP)"]
         CRC["CardRegistrationController"]
         AuC["AuthController<br/>SignInLimitPerClient"]
         SW["StripeWebhookController<br/>StripeSignatureVerifier"]
