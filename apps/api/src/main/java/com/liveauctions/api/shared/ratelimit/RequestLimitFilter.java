@@ -47,9 +47,9 @@ class RequestLimitFilter extends OncePerRequestFilter {
             matcher(HttpMethod.POST, "/api/payments/card-registrations"), // GPW-237
             matcher(HttpMethod.POST, "/api/assistant/auction-search"), // GPW-153
             matcher(HttpMethod.POST, "/api/assistant/questions"));
-    /** Spring also answers HEAD with the GET controllers. */
-    private static final RequestMatcher READS =
-            new OrRequestMatcher(matcher(HttpMethod.GET, "/api/**"), matcher(HttpMethod.HEAD, "/api/**"));
+    /** Spring also answers HEAD with the GET controllers. GraphQL only reads, but always with POST (GPW-156). */
+    private static final RequestMatcher READS = new OrRequestMatcher(matcher(HttpMethod.GET, "/api/**"),
+            matcher(HttpMethod.HEAD, "/api/**"), matcher(HttpMethod.POST, "/api/graphql"));
     private static final String MESSAGE = "Too many requests. Try again in a few seconds.";
 
     private final RequestCounter counter;
