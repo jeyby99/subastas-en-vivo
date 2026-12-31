@@ -85,6 +85,16 @@ docker compose logs api | grep -i "audit trail"                               # 
 
 Those events do not come back when MongoDB does. Start the API without the trail with `APP_MONGODB_URI= docker compose up -d api`. MongoDB is only in the local stack: QA and PROD do not have it.
 
+**Search by meaning and assistant (GPW-153).** They need a key of Google Gemini and a second PostgreSQL with pgvector (`vectors`), so they are off until you ask for them. Create a free key at [aistudio.google.com](https://aistudio.google.com), without a billing account, and write it in a `.env` file next to `compose.yaml` (Git ignores it) as `APP_AI_API_KEY=...`. Then:
+
+```bash
+docker compose --profile assistant up --build -d
+docker compose logs api | grep -i assistant          # nothing here means that nothing failed
+docker compose stop vectors                          # both operations answer 503; bids and closes still work
+```
+
+Call the two operations of the tag *Assistant* in Swagger with the token of a user. Without the key they answer `503 ASSISTANT_UNAVAILABLE`. The texts go to Google, and in the free tier it can use them to improve its products: never write personal data. How it works: [embeddings.md](../docs/architecture/embeddings.md).
+
 The database password in `compose.yaml` is for local use only. The web app of this stack uses the API, so the catalog starts empty: register a seller and publish an auction. After an update of the code, run `docker compose up --build` again, because the data source is chosen when the image is built.
 
 If an image pull fails with `401 Unauthorized`, Docker has an old Docker Hub login stored. Run `docker logout` (public images do not need a login) or `docker login` again, then retry.

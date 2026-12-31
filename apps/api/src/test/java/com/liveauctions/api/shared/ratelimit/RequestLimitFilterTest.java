@@ -63,6 +63,18 @@ class RequestLimitFilterTest {
                 UsernamePasswordAuthenticationToken.authenticated(user, null, List.of()));
     }
 
+    /** GPW-153, criterion 6: one person cannot use the limit of the day of the assistant in a few seconds. */
+    @Test
+    void theOperationsOfTheAssistantShareTheWritesOfTheHost() throws Exception {
+        for (int i = 0; i < 5; i++) {
+            assertThat(send("POST", "/api/assistant/auction-search", "203.0.113.7").getStatus()).isEqualTo(200);
+            assertThat(send("POST", "/api/assistant/questions", "203.0.113.7").getStatus()).isEqualTo(200);
+        }
+
+        assertThat(send("POST", "/api/assistant/questions", "203.0.113.7").getStatus()).isEqualTo(429);
+        assertThat(send("POST", "/api/assistant/auction-search", "203.0.113.7").getStatus()).isEqualTo(429);
+    }
+
     @Test
     void theEleventhWriteOfAHostInOneMinuteGets429WithRetryAfter() throws Exception {
         for (int i = 0; i < 4; i++) {

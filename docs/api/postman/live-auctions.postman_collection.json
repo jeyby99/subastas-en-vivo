@@ -1895,6 +1895,195 @@
           ]
         },
         {
+          "id": "58276421-325e-5cd7-b375-d9c492c674af",
+          "name": "Search the auctions by meaning",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{buyerToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"algo para tomar fotos\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/assistant/auction-search",
+            "description": "**Search open auctions by their meaning** (`searchAuctionsByMeaning`)\n\n- **Access:** any signed-in user\n- **Receives:** `text`, 200 characters at most\n- **Returns:** `200` a list of `Auction`, the closest first, 10 at most\n- **Errors:** `400` VALIDATION_ERROR, `401` UNAUTHORIZED, `429` TOO_MANY_REQUESTS, `503` ASSISTANT_UNAVAILABLE\n\nWithout a key of Google Gemini, as in CI, the right answer is `503`. With it, each run uses one of the calls of the day, and the text goes to Google."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('Status is 200, or 503 without the assistant', () => pm.expect(pm.response.code).to.be.oneOf([200, 503]));",
+                  "if (pm.response.code === 200) {",
+                  "    pm.test('At most 10 auctions, all of them open', () => {",
+                  "        pm.expect(body).to.be.an('array').with.lengthOf.at.most(10);",
+                  "        body.forEach((auction) => pm.expect(auction.status).to.eql('OPEN'));",
+                  "    });",
+                  "} else {",
+                  "    pm.test('The code is ASSISTANT_UNAVAILABLE', () => pm.expect(body.code).to.eql('ASSISTANT_UNAVAILABLE'));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "id": "8b12d4d9-159f-5c33-bdcc-614f9d3de114",
+              "name": "200 OK (example values)",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{buyerToken}}"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"text\": \"algo para tomar fotos\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": "{{baseUrl}}/api/assistant/auction-search"
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "[\n  {\n    \"id\": \"16725810-eccd-4229-82e1-0e84e480fdd4\",\n    \"sellerId\": \"035150f6-3d48-4cb9-bc4c-4fc272d9d61a\",\n    \"sellerName\": \"Ana Torres\",\n    \"sellerCity\": \"Quito\",\n    \"title\": \"Canon AE-1 camera\",\n    \"description\": \"Film camera in good condition.\",\n    \"category\": \"CAMERAS\",\n    \"imageUrl\": null,\n    \"startingPrice\": 120.0,\n    \"currentPrice\": 120.0,\n    \"minimumRaise\": 5.0,\n    \"bidCount\": 1,\n    \"watchers\": 0,\n    \"status\": \"OPEN\",\n    \"closesAt\": \"2026-12-21T21:45:52.978Z\",\n    \"leaderId\": \"ed3e2c6a-2feb-4fa2-867c-1427304117aa\",\n    \"winnerBidId\": null,\n    \"outcome\": \"PENDING\",\n    \"winner\": null,\n    \"finalPrice\": null,\n    \"paymentStatus\": null,\n    \"version\": 2,\n    \"createdAt\": \"2026-12-21T21:44:51.112583Z\"\n  }\n]"
+            }
+          ]
+        },
+        {
+          "id": "d0aa4f69-f3ae-5e19-8c0a-766406ab8ba6",
+          "name": "Ask about the rules",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{buyerToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"question\": \"¿Cuánto tengo que subir una puja?\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/assistant/questions",
+            "description": "**Ask how the auctions work** (`askAboutTheRules`)\n\n- **Access:** any signed-in user\n- **Receives:** `question`, 300 characters at most\n- **Returns:** `200` `Answer`: `answered`, `answer`, `sources`\n- **Errors:** `400` VALIDATION_ERROR, `401` UNAUTHORIZED, `429` TOO_MANY_REQUESTS, `503` ASSISTANT_UNAVAILABLE\n\nWithout a key of Google Gemini, as in CI, the right answer is `503`. With it, each run uses one of the calls of the day, and the text goes to Google."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('Status is 200, or 503 without the assistant', () => pm.expect(pm.response.code).to.be.oneOf([200, 503]));",
+                  "if (pm.response.code === 200) {",
+                  "    pm.test('An answer has a source, and no answer has none', () => pm.expect(body.sources.length > 0).to.eql(body.answered));",
+                  "} else {",
+                  "    pm.test('The code is ASSISTANT_UNAVAILABLE', () => pm.expect(body.code).to.eql('ASSISTANT_UNAVAILABLE'));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "id": "5410c6d6-14df-5272-a0a8-accb28b1e90d",
+              "name": "200 OK (example values)",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{buyerToken}}"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"question\": \"¿Cuánto tengo que subir una puja?\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": "{{baseUrl}}/api/assistant/questions"
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"answered\": true,\n  \"answer\": \"Cada puja tiene que superar el precio actual en 5 dólares como mínimo.\",\n  \"sources\": [\n    {\n      \"rule\": \"BR-003\",\n      \"title\": \"Cuánto hay que pujar\"\n    }\n  ]\n}"
+            }
+          ]
+        },
+        {
           "id": "bb26c2a5-b24b-5c1d-a7e3-d20e9bdebf04",
           "name": "Health check",
           "request": {
