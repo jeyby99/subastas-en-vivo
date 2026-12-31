@@ -42,7 +42,15 @@ export function serializeCatalog(client: PersistedClient): string {
           queryKey: catalog.queryKey,
           queryHash: catalog.queryHash,
           // Only the data: the state also has the last error, which is of no use in another visit.
-          state: { data: data.map(withoutPersonalData), dataUpdatedAt, status: 'success' },
+          // The two counters are necessary: TanStack Query adds 1 to them, and without a number they become NaN,
+          // which is never equal to itself, so a failed reload painted the list without end (blank page).
+          state: {
+            data: data.map(withoutPersonalData),
+            dataUpdatedAt,
+            status: 'success',
+            dataUpdateCount: 0,
+            errorUpdateCount: 0,
+          },
         },
       ],
     },
