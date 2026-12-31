@@ -6,7 +6,7 @@ Integration tests of the contract in [`docs/api/openapi.yaml`](../openapi.yaml),
 |---|---|
 | `live-auctions.postman_collection.json` | The collection: eight folders, 42 requests, each with tests |
 | `stripe-test-api.postman_collection.json` | The five calls to Stripe itself, in test mode: see [Stripe in test mode](#stripe-in-test-mode) |
-| `local.postman_environment.json` | `baseUrl` of the local stack (`http://localhost:8081`), and the address and the password of Keycloak for folder 8 |
+| `local.postman_environment.json` | `baseUrl` of the local stack (`http://localhost:8081`), and the address and the password of Keycloak for folder 9 |
 | `qa.postman_environment.json` | `baseUrl` of QA (`https://grupo2qa.programacionwebuce.net`, GPW-202) |
 | `mock.postman_environment.json` | `baseUrl` of the [mock server](../../../infra/mock/README.md) (`http://localhost:4010`, GPW-234), to send single requests without the API. The collections need the real API, because the mock server has no memory |
 
@@ -21,7 +21,7 @@ Integration tests of the contract in [`docs/api/openapi.yaml`](../openapi.yaml),
 | 5. SOAP example | `NumberToWords` of a public SOAP service | XML envelope answer. Not run in CI; see the [SOAP vs REST study](../../training/soap-vs-rest/README.md) |
 | 6. Payments webhook and health | Start a card registration, Stripe webhook with a false signature, auctions of the staff, audit trail of an auction, health check | `201`, or `503` `PAYMENTS_UNAVAILABLE` without Stripe keys; `INVALID_SIGNATURE`; `404` without Keycloak; `200` with `status` `UP`. Every endpoint of the contract has at least one request |
 | 7. Auction result over SOAP | Read the WSDL, result of the auction of folder 4 over SOAP and over REST, unknown auction, wrong identifier (GPW-158) | The operation and the address; `CLOSED_WITHOUT_SALE` in both; `Client` faults with `NOT_FOUND` and `VALIDATION_ERROR` |
-| 8. Staff sign-in (local only) | Sign in with Keycloak, then the staff route with the role `ADMIN` and without a token | `200` and `401`. Not run in CI, and it sends nothing without the password of Keycloak or against QA. How to run it: [`infra/keycloak`](../../../infra/keycloak/README.md#run-the-folder-of-postman) |
+| 9. Staff sign-in (local only) | Sign in with Keycloak, then the staff route with the role `ADMIN` and without a token | `200` and `401`. Not run in CI, and it sends nothing without the password of Keycloak or against QA. How to run it: [`infra/keycloak`](../../../infra/keycloak/README.md#run-the-folder-of-postman) |
 
 How the variables work:
 
