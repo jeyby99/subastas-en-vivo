@@ -66,19 +66,20 @@ if [ "$1" = --test ]; then
 
   address=$(aws elasticbeanstalk describe-environments --environment-names "$ENV_NAME" \
     --query 'Environments[0].EndpointURL' --output text)
-  echo "1/3 Fails to sign in 20 times in $ENV_NAME. This computer cannot sign in there for 15 minutes"
+  echo "1/3 Fails to sign in 20 times in $ENV_NAME, in 2 minutes. This computer cannot sign in there for 15 minutes"
   since=$(date +%s)000
   for try in $(seq 20); do # one address each: after 5 failures the API blocks the address
     code=$(curl -sS -m 15 -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' \
       -d "{\"email\":\"alarm-test-$since-$try@example.com\",\"password\":\"not-a-real-password\"}" \
       "http://$address/api/auth/login") || true
     [ "$code" = 401 ] || stop "Try $try answered $code, not 401. With 429, wait 15 minutes and repeat."
+    sleep 7 # the API accepts 10 writes a minute from one address (GPW-226)
   done
 
   echo "2/3 Waits for the 20 lines in $log"
   lines=0
   for _ in $(seq 20); do
-    lines=$(aws logs filter-log-events --log-group-name "$log" --filter-pattern '"SIGN_IN_FAILED"' \
+    lines=$(aws logs filter-log-events --log-group-name "$log" --filter-pattern '"event SIGN_IN_FAILED"' \
       --start-time "$since" --query 'events[].eventId' --output text | wc -w)
     [ "$lines" -lt 20 ] || break
     sleep "$WAIT_SECONDS"
@@ -109,11 +110,11 @@ done
 [ "$log" != None ] || stop "The log of the containers is not in CloudWatch. See the events of $ENV_NAME in the console."
 
 echo "2/4 Counts the failed sign-ins and the events of GPW-91"
-aws logs put-metric-filter --log-group-name "$log" --filter-name sign-in-failed --filter-pattern '"SIGN_IN_FAILED"' \
+# The phrase of the message, not only the event: the addresses that the visitors ask for are also in this log.
+aws logs put-metric-filter --log-group-name "$log" --filter-name sign-in-failed --filter-pattern '"event SIGN_IN_FAILED"' \
   --metric-transformations "metricName=SignInFailed-$TARGET,metricNamespace=LiveAuctions,metricValue=1,defaultValue=0"
 for row in "${EVENTS[@]}"; do
   IFS='|' read -r event metric _ <<< "$row"
-  # The phrase of the message, not only the event: a visitor who asks for /CHARGE_FAILED is also in this log.
   aws logs put-metric-filter --log-group-name "$log" --filter-name "$(name_of "$event")" --filter-pattern "\"event $event\"" \
     --metric-transformations "metricName=$metric-$TARGET,metricNamespace=LiveAuctions,metricValue=1,defaultValue=0"
 done

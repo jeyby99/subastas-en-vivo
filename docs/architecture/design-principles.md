@@ -12,7 +12,7 @@ Where Live Auctions applies the design principles and the architectures that the
 | Dependency Inversion (SOLID D) | Output ports in `application/port/out`, implemented by adapters | The domain and use cases do not depend on JPA, STOMP or BCrypt |
 | DRY | `Auction.minimumBid()`, `ApiError`, the query `keys` in `apps/web` | One place for each rule, error shape and cache key |
 | KISS | `InMemoryLoginAttempts`, the `Transactions` port | The simplest design that meets today's needs |
-| YAGNI | One API replica, no Redis, no message broker | We build what the sprint needs and record what can come later |
+| YAGNI | One API replica, no message broker; Valkey only when the reads needed a cache (GPW-148) | We build what the sprint needs and record what can come later |
 | Low coupling, high cohesion | Packages by feature (`auction`, `user`) and by layer inside each feature | A change to bidding stays inside `auction` |
 
 | Architecture | Folder | Decision |
@@ -93,7 +93,7 @@ Paths below are relative to `apps/api/src/main/java/com/liveauctions/api/` for t
 
 *Definition:* do not build a feature until it is needed.
 
-- No Redis, message broker or service split: one API replica and one database, as described in `infra/README.md`.
+- No message broker or service split: one API replica and one database for the writes, as described in `infra/README.md`. The read replica and the Valkey cache came when a requirement asked for them (GPW-227, GPW-148).
 - `InMemoryLoginAttempts` records in its comment that Redis can replace it later; it is not built now.
 - Each spec lists what is left out on purpose in its *Out of scope* section. For example, `docs/specs/GPW-95-auth-jwt.md` leaves out refresh tokens and a login counter shared between replicas.
 

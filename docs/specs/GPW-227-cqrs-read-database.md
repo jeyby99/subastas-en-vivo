@@ -83,9 +83,11 @@ The decisions above are the ones that were approved. Joel and Steven accepted th
 - [x] Split the ports and services; tests keep passing
 - [x] Query adapter, both data sources, fallback, primary lookup before `404`, `X-Read-Source` and the health check
 - [x] Replica in the Compose stacks and an integration test with two databases
-- [ ] Cache, eviction and the fresh mark (GPW-148)
+- [x] Cache, eviction and the fresh mark (GPW-148, #307 and #308)
 - [x] Web rule for older versions
 - [x] New k6 script of the API, with and without the replica
+- [x] Script that creates the replica in AWS and turns it on
+- [ ] Replica turned on in QA, after the move to two instances (GPW-200)
 
 ## Test plan
 

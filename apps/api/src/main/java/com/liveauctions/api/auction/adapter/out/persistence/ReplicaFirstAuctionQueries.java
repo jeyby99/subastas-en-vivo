@@ -19,7 +19,6 @@ import java.util.function.Function;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.annotation.Primary;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -33,7 +32,6 @@ import org.springframework.stereotype.Component;
  * {@code /actuator/health} DOWN.
  */
 @Component
-@Primary
 class ReplicaFirstAuctionQueries implements AuctionQueries {
 
     private static final Logger log = LoggerFactory.getLogger(ReplicaFirstAuctionQueries.class);
@@ -109,8 +107,9 @@ class ReplicaFirstAuctionQueries implements AuctionQueries {
         config.setInitializationFailTimeout(-1); // the API starts also when the replica is down
         config.setConnectionTimeout(PATIENCE.toMillis());
         config.setValidationTimeout(PATIENCE.toMillis() / 2);
-        config.addDataSourceProperty("connectTimeout", PATIENCE.toSeconds());
-        config.addDataSourceProperty("socketTimeout", PATIENCE.toSeconds());
+        // As text: the PostgreSQL driver ignores a number without a warning, and then it waits for ever.
+        config.addDataSourceProperty("connectTimeout", String.valueOf(PATIENCE.toSeconds()));
+        config.addDataSourceProperty("socketTimeout", String.valueOf(PATIENCE.toSeconds()));
         return new HikariDataSource(config);
     }
 
