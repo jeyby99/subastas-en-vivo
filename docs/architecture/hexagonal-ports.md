@@ -142,12 +142,14 @@ flowchart LR
         UA([UserAccounts]) --> UAA[UserAccountsAdapter]
         PH([PasswordHasher]) --> BCR[BCryptPasswordHasher]
         TI([TokenIssuer]) --> JWT[JwtTokenIssuer]
-        LAT([LoginAttempts]) --> IML[InMemoryLoginAttempts]
+        LAT([LoginAttempts]) --> SLA[SharedLoginAttempts]
+        SLA -->|without Valkey| IML[InMemoryLoginAttempts]
     end
     AUC --> RU & LU & CU
     RU & LU & CU -.-> US
     US --> UA & PH & TI & LAT
     UAA --> DB[(PostgreSQL)]
+    SLA --> VK[(Valkey)]
 ```
 
 ## Between modules
