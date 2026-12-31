@@ -29,13 +29,28 @@ class RulesFileTest {
     /** The assistant must not promise a rule that is not built: the matrix says which ones are. */
     @Test
     void theAssistantOnlyKnowsRulesThatAreBuilt() throws IOException {
-        String matrix = Files.readString(MATRIX).replace("\r\n", "\n");
+        String matrix = matrix();
         String notBuilt = matrix.substring(matrix.indexOf("## Rules not built"), matrix.indexOf("## How it was checked"));
         String built = matrix.substring(matrix.indexOf("## Built rules"), matrix.indexOf("## Rules not built"));
 
         Set<String> known = rules.all().stream().map(Passage::id).collect(Collectors.toCollection(TreeSet::new));
 
         assertThat(known).isSubsetOf(codes(built)).doesNotContainAnyElementsOf(codes(notBuilt));
+    }
+
+    /** The matrix says that this ends with GPW-66. Then both texts change together, or this test fails. */
+    @Test
+    void theAssistantSaysWhichCardPaysWhenTheWinnerHasNone() throws IOException {
+        boolean paysWithTheTestCard = matrix()
+                .contains("a winner without a verified card still pays with the shared Stripe test card");
+
+        assertThat(rules.all()).filteredOn(rule -> rule.id().equals("BR-010")).singleElement()
+                .satisfies(rule -> assertThat(rule.text().contains("no registró una tarjeta"))
+                        .isEqualTo(paysWithTheTestCard));
+    }
+
+    private static String matrix() throws IOException {
+        return Files.readString(MATRIX).replace("\r\n", "\n");
     }
 
     private static Set<String> codes(String text) {

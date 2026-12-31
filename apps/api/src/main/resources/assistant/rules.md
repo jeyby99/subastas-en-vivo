@@ -40,7 +40,7 @@ Mientras la subasta está abierta no se cobra nada a nadie. Las personas que no 
 
 ## BR-010 Cuánto paga el ganador y cómo
 
-El ganador paga el precio final, que es su puja más alta. El cobro es automático al cerrar la subasta, con la tarjeta que registró en su cuenta.
+El ganador paga el precio final, que es su puja más alta. El cobro es automático al cerrar la subasta, con la tarjeta que registró en su cuenta. Por ahora los pagos son de prueba y nadie paga dinero real: si el ganador no registró una tarjeta, el cobro se hace con una tarjeta de prueba de la plataforma.
 
 ## BR-011 Qué pasa si rechazan la tarjeta del ganador
 
