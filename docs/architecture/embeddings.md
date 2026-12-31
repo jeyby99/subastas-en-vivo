@@ -84,7 +84,8 @@ The API checks the sources, not the model. An invented rule is removed, and with
 | Gemini is full: it answers `503` | The answer, if a second call one second later works. If not, `503` | The same as in the next row |
 | Gemini refuses or does not answer in 15 seconds | `503` | Publishing, bidding and closing do not wait for it |
 | The vector database is stopped or frozen | `503` after about 4 seconds | The same |
-| The limit of the day is used up | `429` with `Retry-After` | The same |
+| One person used their 20 of the day | `429` with `Retry-After`, only for that person | The same |
+| Everybody together used the 100 of the day | `429` with `Retry-After` | The same |
 
 `AssistantIntegrationTest` proves each row with a real pgvector and a fake Gemini.
 
@@ -94,5 +95,6 @@ The API checks the sources, not the model. An invented rule is removed, and with
 |---|---|---|
 | Exact comparison, without an HNSW index | There are hundreds of auctions: it is fast and never misses one | Tens of thousands of open auctions |
 | One passage for each rule | A rule is short, and its code is the source that the person sees | Longer documents, which need to be cut in parts |
-| The limit of the day lives in memory | One instance, and the limit protects a free tier | Several instances: count in Valkey |
+| The limits of the day live in memory | One instance, and they protect a free tier | Several instances: count in Valkey |
+| One person uses a fifth of the limit of the day | At least five people are needed to use all of it | More people than one classroom: raise both limits |
 | The maximum distance is a setting | It depends on the embedding model | The evaluation with 20 questions decides its value |

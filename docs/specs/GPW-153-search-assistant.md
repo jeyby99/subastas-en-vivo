@@ -118,7 +118,7 @@ Two parts, each one useful alone:
 - [x] Adapter of Gemini, and the evaluation with 20 questions and 5 searches (`AssistantEvaluationTest`)
 - [x] Run the evaluation with a real key, choose the maximum distance and save the results
 - [x] The diagram in `docs/architecture` ([embeddings.md](../architecture/embeddings.md))
-- [ ] A limit for each person, and BR-010 with the card of a winner who registered none
+- [x] A limit for each person, and BR-010 with the card of a winner who registered none
 
 ## Notes of the implementation
 

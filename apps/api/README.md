@@ -161,7 +161,8 @@ After each close the API calls a workflow of n8n, which writes the e-mails. It i
 | `APP_AI_API_KEY` | Key of Google Gemini. It is a secret: keep it in the `.env` file next to `compose.yaml` |
 | `APP_AI_MODEL` | Language model, `gemini-3.5-flash-lite` in the local stack |
 | `APP_AI_EMBEDDING_MODEL` | Model of the embeddings, `gemini-embedding-2` in the local stack. A change prepares all the vectors again |
-| `APP_AI_DAILY_LIMIT` | Searches and questions of everybody in one day (UTC). 100 by default |
+| `APP_AI_DAILY_LIMIT` | Searches and questions of everybody in one day (UTC). 100 by default. `0` stops them |
+| `APP_AI_DAILY_LIMIT_PER_USER` | The most of them that one user can make. 20 by default. The counts are in memory: they start again with the API |
 | `APP_ASSISTANT_MAXIMUM_DISTANCE` | A rule farther than this from the question is not used. The evaluation below decides it |
 
 How to start it: [`infra/README.md`](../../infra/README.md). Its architecture: [`embeddings.md`](../../docs/architecture/embeddings.md). The rules that it knows are in [`rules.md`](src/main/resources/assistant/rules.md), in Spanish: when a rule changes in the code, change it there too.
