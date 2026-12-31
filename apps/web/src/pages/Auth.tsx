@@ -253,11 +253,19 @@ export function SignUp() {
           </div>
           <fieldset className="card-box">
             <legend>Tarjeta para pujar</legend>
-            <div className="secure-field">Número de tarjeta · MM/AA · CVC</div>
-            <p className="hint">
-              En el producto real estos campos los muestra el proveedor de pagos (Stripe) y la tarjeta nunca toca nuestros
-              servidores. En el prototipo la verificación es simulada.
-            </p>
+            {isDemo ? (
+              <>
+                <div className="secure-field">Número de tarjeta · MM/AA · CVC</div>
+                <p className="hint">
+                  En el producto real estos campos los muestra el proveedor de pagos (Stripe) y la tarjeta nunca toca nuestros
+                  servidores. En el prototipo la verificación es simulada.
+                </p>
+              </>
+            ) : (
+              <p className="hint">
+                La registras después, en Cuenta. Stripe recibe los datos de la tarjeta: nunca llegan a nuestros servidores.
+              </p>
+            )}
           </fieldset>
           <label className="check">
             <input type="checkbox" {...register('terms', { required: 'Debes aceptar los términos.' })} />
