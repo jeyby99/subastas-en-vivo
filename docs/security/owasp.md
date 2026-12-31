@@ -4,11 +4,11 @@ Jira: GPW-112. Owner: Joel. Reviewer: Jhon.
 
 This document maps each risk of the [OWASP Top 10:2025](https://owasp.org/Top10/) to Live Auctions. For each risk it gives the threat in our system, the control we chose and why, where the control lives, and whether it is done. The 2021 category is shown too, because some course material still uses it.
 
-**State on 2026-12-30.** The text describes the code of `dev` (commit `c1a5b39`). QA and PROD run older code; [What each environment has](#what-each-environment-has) shows the difference.
+**State on 2026-12-31.** The text describes the code of `dev` (commit `cb6a327`). QA and PROD run older code; [What each environment has](#what-each-environment-has) shows the difference.
 
 | Where | Version | Code |
 |---|---|---|
-| `dev` | not released | `origin/dev`, `c1a5b39` |
+| `dev` | not released | `origin/dev`, `cb6a327` |
 | QA | `1.2.0-qa.891` | `origin/test`, `aa75dff` |
 | PROD | `1.1.0` | `origin/main`, `2d796a9` |
 
@@ -32,7 +32,7 @@ Status values:
 | A09 | A09 | Security Logging and Alerting Failures | Partial (security events and alert lines done; e-mail alarms not recorded as turned on) |
 | A10 | — | Mishandling of Exceptional Conditions | Done |
 
-SSRF, category A10 in 2021, is now part of A01. Live Auctions makes no server-side requests to URLs that users supply, so it has no SSRF surface today: it stores the photo address of an auction and never fetches it. A future photo upload must accept a file, not a URL to fetch.
+SSRF, category A10 in 2021, is now part of A01. Live Auctions makes no server-side requests to URLs that users supply, so it has no SSRF surface today: it stores the photo address of an auction and never fetches it, and the XML of SOAP cannot make it open another address (A05). A future photo upload must accept a file, not a URL to fetch.
 
 ## What each environment has
 
@@ -48,6 +48,7 @@ SSRF, category A10 in 2021, is now part of A01. Live Auctions makes no server-si
 | Lines that the alarms read (#281, #287, #320) | Yes | Yes | No |
 | E-mail alarms in AWS (#275, #292) | Script | Not recorded as run | No |
 | Record of rejected bids (#324) | Yes | Yes | No |
+| Audit trail of each auction (#314, #315, #344) | Where there is a MongoDB | No | No |
 | Staff routes with Keycloak (GPW-146) | Local stack | Off (`404`) | Not in this version |
 | Daily database backup (GPW-92) | Script | Not turned on | No |
 
@@ -62,7 +63,7 @@ QA and PROD run one instance each.
 - A client could read or change another user's data by changing an ID in the URL.
 
 **Control.**
-- Deny by default. The Spring Security filter chain requires a valid JWT on every endpoint, except those marked `security: []` in [`openapi.yaml`](../api/openapi.yaml): register, login, list auctions, auction detail and bid history.
+- Deny by default. The Spring Security filter chain requires a valid JWT on every endpoint, except those marked `security: []` in [`openapi.yaml`](../api/openapi.yaml): register, login, list auctions, auction detail and bid history. The SOAP service for partner systems (`/api/soap`, GPW-158) is public too: it gives only what the auction detail already shows.
 - Role checks: `SELLER` to publish, `BUYER` to bid. A missing role returns `403 FORBIDDEN`.
 - Staff routes (`/api/admin/**`) have their own chain and accept only Keycloak tokens with `ADMIN` (GPW-146). Without `APP_STAFF_ISSUER` they answer `404`.
 - Ownership checks inside the domain:
@@ -103,8 +104,8 @@ QA and PROD run one instance each.
     Every E2E test fails if a page reports a violation (`apps/web/e2e/fixtures.ts`).
   - `script-src` also has `'wasm-unsafe-eval'`, for the photo codecs (GPW-155, ADR-0004 update). It allows
     WebAssembly only: `eval` and inline scripts stay blocked. The CloudFront policy in the repository is the
-    same ([`csp.test.ts`] compares the three copies), but the distribution on AWS still sent an older one on
-    2026-12-30.
+    same ([`csp.test.ts`] compares the three copies), and the distribution on AWS sends the same one
+    (checked on 2026-12-31).
   - Stripe is the only other site that can run scripts, open a frame and receive calls (GPW-66, ADR-0004 update).
     Its script is downloaded only on the card screen. The card is typed in its frame, so our code never sees it.
   - The build adds the same policy as a `<meta>` tag (`apps/web/src/csp.ts`, ADR-0004), because the
@@ -131,7 +132,7 @@ QA and PROD run one instance each.
 - API headers: Spring Security's defaults (`nosniff`, `X-Frame-Options`, `Cache-Control`). Only `health` is exposed, with `show-details=never`; `/actuator/health/lb` adds the database for the load balancer. Errors never carry a stack trace (`ApiExceptionHandler`), so no `qa` or `prod` profile is needed for that.
 - Release checklist item 6.1 checks CORS.
 
-**Status.** Partial. In QA the domain redirects `http://` and sends HSTS. PROD still answers `http://` with `200`, and it answers `403` to the origin of its own domain, so nobody can sign in there (both checked on 2026-12-30). The fixed IPs answer over plain `http://`, without Cloudflare, until the load balancer of GPW-200.
+**Status.** Partial. In QA the domain redirects `http://` and sends HSTS. PROD still answers `http://` with `200`, and it answers `403` to the origin of its own domain, so nobody can sign in there (both checked on 2026-12-31). The fixed IPs answer over plain `http://`, without Cloudflare, until the load balancer of GPW-200.
 
 ## A03 Software Supply Chain Failures
 
@@ -159,7 +160,7 @@ QA and PROD run one instance each.
   - The job fails on a critical finding that already has a fixed version, so `publish-image` never pushes that image to Docker Hub.
   - The Trivy action is pinned to a commit SHA, not to a tag, because its tags were hijacked in a supply-chain attack in March 2026.
 - The web image runs `apk upgrade` on top of its base image, so the Alpine security fixes released since the base image was built are installed (GPW-123). The image then runs again as the non-root user 101.
-- To add: turn on Dependabot alerts and Dependabot security updates in **Settings > Code security** (a repository admin must do it; both were still off on 2026-12-30).
+- To add: turn on Dependabot alerts and Dependabot security updates in **Settings > Code security** (a repository admin must do it; both were still off on 2026-12-31).
 
 **Why this control.** Lockfiles and `npm ci` make builds repeatable, so a new malicious version cannot slip in between the tests and the deploy. Dependabot is free on GitHub and covers all four ecosystems we use without extra infrastructure. `npm audit` stops a known vulnerable package before it reaches a build. A Trivy scan catches problems in the OS packages of the base image and in the jars of the API, which `npm audit` does not see. The gates block only what is in the shipped apps and has a fix, so the team can always act on a red build; everything else is reported, not hidden.
 
@@ -168,7 +169,7 @@ QA and PROD run one instance each.
 - `apk upgrade` in `apps/web/Dockerfile`: done.
 - `.github/dependabot.yml`: done.
 - `.github/workflows/pr-checks.yml` accepts Dependabot PRs, whose titles and branches have no Jira key: done.
-- Dependabot alerts and security updates: repository settings, off (2026-12-30).
+- Dependabot alerts and security updates: repository settings, off (2026-12-31).
 
 **Status.** Partial. The CI scans and the version updates are done; the alerts and security updates must be turned on in the settings.
 
@@ -218,6 +219,7 @@ Findings on 2026-12-02:
 **Control.**
 - Spring Data JPA repositories with named parameters, and `JdbcTemplate` with `?` parameters. No value of a request is joined into SQL, and the Flyway migrations are static.
 - Validation of every request with the limits from the contract. The API does it in the constructors of the domain records (`Registration`, `Credentials`, `NewAuction`, `NewBid`) instead of with Bean Validation annotations, so the same rules hold for any adapter, not only HTTP.
+- SOAP messages (GPW-158) are checked against the schema `auctions.xsd`, and one with a `DOCTYPE` is rejected, so its entities are never read (`AuctionResultSoapTest`).
 - React escapes text by default. The code does not use `dangerouslySetInnerHTML`, and the CSP (A02, done in GPW-122) is a second barrier: it blocks inline scripts, so injected markup cannot run code.
 
 **Why this control.** Parameterized queries remove SQL injection at the source, while escaping and blocklists only catch the cases someone thought of. Validation at the API edge rejects bad input once, for every client: web, Android and desktop. React's escaping covers XSS without a sanitizing library, as long as we never render HTML from users.
@@ -326,7 +328,7 @@ Findings on 2026-12-02:
 
 **Where.** Sentry: `apps/web/src/monitoring.ts` and `apps/api/src/main/resources/application.properties` (GPW-142). Security events and request ID: [`SecurityEventLog`], tested by `SecurityEventLogTest`; the JSON format is set in `infra/beanstalk/docker-compose.yml` (GPW-127). Alert lines: `ChargeFailedLog`, `ApiHealthTask` and `BidLimitAlertFilter`, each with its test (GPW-91). The alarm script is checked in CI against a pretend AWS (`scripts/check-alerts.sh`). The contract already says that the password is never returned or logged.
 
-**Status.** Partial. The code is in `dev` and QA, not in PROD. The four alarms have their script, and no run in QA or PROD is recorded. The audit trail of each auction (GPW-149) is not merged, and the uptime checks (GPW-222) are not created.
+**Status.** Partial. The code is in `dev` and QA, not in PROD. The four alarms have their script, and no run in QA or PROD is recorded. The audit trail of each auction (GPW-149) is in `dev`, but QA and PROD have no MongoDB for it. [Site24x7](../devops/uptime-alerts.md) checks the web and the API of QA and PROD every 5 minutes since 2026-12-30 (GPW-222); its e-mails still go to one member and not to the four.
 
 ## A10 Mishandling of Exceptional Conditions
 
@@ -372,7 +374,7 @@ The other findings of the same check are in the list below.
 
 ## Open risks for the backlog
 
-What is still open on 2026-12-30, the most important first.
+What is still open on 2026-12-31, the most important first.
 
 | Gap | Category | Task | Who |
 |---|---|---|---|
@@ -381,10 +383,10 @@ What is still open on 2026-12-30, the most important first.
 | The database backups are not turned on | A08 | GPW-92 | Jhon |
 | Plain HTTP from Cloudflare to AWS, and the fixed IPs answer without Cloudflare | A02, A04 | GPW-200, GPW-121 | Jhon, instructor |
 | Dependabot alerts and security updates are off | A03 | GPW-123 | Joel |
-| The public bid history and the live bid event return `idempotencyKey` and `bidderId` | A01 | No Jira task | Jhon |
+| The public bid history and the live bid event return `idempotencyKey` and `bidderId` | A01 | No Jira task | Steven |
 | No refresh token and no sign-out on the server; `register` says that an e-mail has an account | A07 | No Jira task (refresh token: US-03) | Jhon |
 | The API accepts a photo at any `http://` or `https://` address, and the CSP shows only photos of our own origin | A02, A05 | No Jira task | Jhon, Julian |
-| The audit trail of the auctions is not merged | A09 | GPW-149 | Julian |
+| QA and PROD have no MongoDB, so they keep no audit trail of the auctions | A09 | GPW-149 | Julian, Jhon |
 | SonarCloud reads only `apps/web/src`, not the Java code | A03 | No Jira task | Joel |
 
 Tasks created for Sprint 3 (label `security`, 2026-12-02):
