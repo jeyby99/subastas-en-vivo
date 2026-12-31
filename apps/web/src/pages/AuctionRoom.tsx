@@ -6,10 +6,12 @@ import { api, isApiError, isDemo, type Auction, type Bid, type PendingPayment, t
 import { minimumBid } from '../api/mock/engine';
 import { Countdown, ProductThumb, StatusBadge } from '../components/AuctionCard';
 import { Icon } from '../components/Icon';
+import { RetryButton } from '../components/RetryButton';
 import { describeBidError } from '../lib/bidError';
 import { bidStatusView } from '../lib/bidStatus';
 import { useOnline } from '../lib/connection';
 import { formatAgo, formatPrice, newIdempotencyKey } from '../lib/format';
+import { loadErrorText } from '../lib/loadError';
 import { blockedText, formatDeadline, toPay, usePendingPayments } from '../lib/pendingPayments';
 import { addBid, keys, useAuction, useBidHistory, useClosingFallback, useNow, useWatchAuction } from '../lib/queries';
 import { auctionResult } from '../lib/result';
@@ -38,7 +40,7 @@ function RoomHeader({ title }: { title?: string }) {
 }
 
 /** Why bidding waits after a lost connection (GPW-78). */
-function ConnectionNotice({ online, failed, onRetry }: { online: boolean; failed: boolean; onRetry(): void }) {
+function ConnectionNotice({ online, failed, retry }: { online: boolean; failed: boolean; retry: ReactNode }) {
   if (!online) {
     return (
       <div className="toast error" role="alert">
@@ -59,16 +61,14 @@ function ConnectionNotice({ online, failed, onRetry }: { online: boolean; failed
     <div className="toast error" role="alert">
       <Icon name="info" />
       <span>No pudimos actualizar la subasta. El precio puede haber cambiado, así que no puedes pujar.</span>
-      <button className="btn btn-secondary btn-sm" type="button" onClick={onRetry}>
-        Reintentar
-      </button>
+      {retry}
     </div>
   );
 }
 
 function Room({ id }: { id: string }) {
-  const { data: auction, isPending, error, refetch } = useAuction(id);
-  const { data: history } = useBidHistory(id);
+  const { data: auction, isPending, error, errorUpdatedAt, refetch } = useAuction(id);
+  const { data: history, error: historyError, errorUpdatedAt: historyFailedAt } = useBidHistory(id);
   useWatchAuction(id);
   const { user } = useSession();
   const now = useNow();
@@ -131,17 +131,27 @@ function Room({ id }: { id: string }) {
   if (!auction) {
     return (
       <div className="empty">
-        <p>No pudimos cargar la subasta.</p>
-        <button className="btn btn-secondary" type="button" onClick={() => void refetch()}>
-          Reintentar
-        </button>
+        <p role="alert">{loadErrorText(error, 'No pudimos cargar la subasta.')}</p>
+        <RetryButton error={error} failedAt={errorUpdatedAt} onRetry={() => void refetch()} />
       </div>
     );
   }
 
   const upToDate = online && data === 'fresh';
   const notice = upToDate ? null : (
-    <ConnectionNotice online={online} failed={data === 'failed'} onRetry={() => setData('stale')} />
+    <ConnectionNotice
+      online={online}
+      failed={data === 'failed'}
+      // The reload also asks for the bids, and they can be the only part that failed.
+      retry={
+        <RetryButton
+          small
+          error={error ?? historyError}
+          failedAt={error ? errorUpdatedAt : historyFailedAt}
+          onRetry={() => setData('stale')}
+        />
+      }
+    />
   );
 
   return (
@@ -218,14 +228,12 @@ function describedBy(invalidAmount: boolean, failedBid: boolean): string | undef
 
 /** Shown instead of the bid history while it loads or when it could not be loaded. */
 function HistoryPending({ auctionId }: { auctionId: string }) {
-  const { isError, refetch } = useBidHistory(auctionId);
+  const { isError, error, errorUpdatedAt, refetch } = useBidHistory(auctionId);
   if (!isError) return <p className="bid-note">Cargando pujas…</p>;
   return (
     <div className="history-error">
-      <p className="bid-note">No pudimos cargar las pujas.</p>
-      <button className="btn btn-secondary btn-sm" type="button" onClick={() => void refetch()}>
-        Reintentar
-      </button>
+      <p className="bid-note" role="alert">{loadErrorText(error, 'No pudimos cargar las pujas.')}</p>
+      <RetryButton small error={error} failedAt={errorUpdatedAt} onRetry={() => void refetch()} />
     </div>
   );
 }

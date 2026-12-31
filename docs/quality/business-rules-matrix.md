@@ -2,7 +2,7 @@
 
 Jira: GPW-236. Reviewed on 2026-12-24 against `dev` at `827f8fa`. BR-010 and BR-014 were reviewed again on 2026-12-27, with GPW-237. The rules are the ones of the SRS, version 1.2 (GPW-27, Confluence).
 
-**14 of the 20 rules are built, and each one has a test.** One more is built in part, and five are not built.
+**14 of the 20 rules are built, and each one has a test.** Four more are built in part, and two are not built.
 
 ## Built rules
 

@@ -1,0 +1,9 @@
+{
+  "event": "CHARGE_DECLINED",
+  "auctionId": "5c5bed78-9778-4738-ab6b-f8cc72ee5c26",
+  "attemptId": "0b7c1f7e-3f0a-4d55-9a53-1c9a1c1b8e85",
+  "title": "Vintage camera",
+  "amount": "125.00",
+  "deadline": "2026-12-29T15:04:05Z",
+  "winner": { "name": "Carlos R.", "email": "carlos@example.com" }
+}
