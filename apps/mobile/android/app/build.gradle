@@ -34,17 +34,18 @@ android {
         versionName = (project.findProperty('liveAuctionsVersionName') ?: '0.0.0').toString()
         // One build per environment: ./gradlew assembleDebug -PliveAuctionsEnv=qa (or local, or prod, the default).
         // The QA and local apps get their own id and name, so they can live next to the PROD app on the same phone.
+        // The icon of the QA app has a red QA mark (GPW-244).
         // Only the local app, which loads the Vite dev server of the computer (npm run sync:local), may use plain http.
         def liveAuctionsEnv = (project.findProperty('liveAuctionsEnv') ?: 'prod').toString()
         if (liveAuctionsEnv == 'qa') {
             applicationIdSuffix = ".qa"
-            manifestPlaceholders = [appLabel: "Subastas QA", usesCleartextTraffic: "false"]
+            manifestPlaceholders = [appLabel: "Subastas QA", appIcon: "@mipmap/ic_launcher_qa", usesCleartextTraffic: "false"]
         } else if (liveAuctionsEnv == 'local') {
             applicationIdSuffix = ".local"
             versionNameSuffix = "-local"
-            manifestPlaceholders = [appLabel: "Subastas Local", usesCleartextTraffic: "true"]
+            manifestPlaceholders = [appLabel: "Subastas Local", appIcon: "@mipmap/ic_launcher", usesCleartextTraffic: "true"]
         } else {
-            manifestPlaceholders = [appLabel: "Subastas en vivo", usesCleartextTraffic: "false"]
+            manifestPlaceholders = [appLabel: "Subastas en vivo", appIcon: "@mipmap/ic_launcher", usesCleartextTraffic: "false"]
         }
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {

@@ -11,12 +11,13 @@ version: 2
 
 updates:
   # Root npm workspaces (apps/web, apps/desktop, apps/mobile) share one lockfile.
-  # apps/landing and apps/cms are not workspaces and have their own lockfiles.
+  # apps/landing, apps/cms and apps/notifications are not workspaces and have their own lockfiles.
   - package-ecosystem: npm
     directories:
       - /
       - /apps/landing
       - /apps/cms
+      - /apps/notifications
     target-branch: dev
     schedule:
       interval: weekly
@@ -43,12 +44,13 @@ updates:
       maven-minor-and-patch:
         update-types: [minor, patch]
 
-  # Base images of apps/web/Dockerfile and apps/api/Dockerfile. A new major of Node.js
+  # Base images of the Dockerfiles of apps/web, apps/api and apps/notifications. A new major of Node.js
   # or of the JDK is a platform decision (engines, CI, Java 17), not a routine bump.
   - package-ecosystem: docker
     directories:
       - /apps/web
       - /apps/api
+      - /apps/notifications
     target-branch: dev
     schedule:
       interval: weekly

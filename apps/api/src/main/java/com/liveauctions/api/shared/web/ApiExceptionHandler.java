@@ -1,8 +1,12 @@
 package com.liveauctions.api.shared.web;
 
+import com.liveauctions.api.assistant.domain.AssistantUnavailableException;
+import com.liveauctions.api.assistant.domain.DailyLimitReachedException;
+import com.liveauctions.api.assistant.domain.InvalidTextException;
 import com.liveauctions.api.auction.domain.AuctionNotFoundException;
 import com.liveauctions.api.auction.domain.IdempotencyKeyReusedException;
 import com.liveauctions.api.auction.domain.InvalidAuctionException;
+import com.liveauctions.api.auction.domain.PaymentPendingException;
 import jakarta.servlet.ServletException;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -72,6 +76,13 @@ class ApiExceptionHandler {
         return new ApiError("BID_TOO_LOW", e.getMessage(), Map.of("minimum", e.minimum()));
     }
 
+    /** params.auctionId lets the client open the purchase to pay (GPW-86). */
+    @ExceptionHandler(PaymentPendingException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    ApiError paymentPending(PaymentPendingException e) {
+        return new ApiError("PAYMENT_PENDING", e.getMessage(), Map.of("auctionId", e.auctionId()));
+    }
+
     /** A query or path value of the wrong type, e.g. ?status=FINISHED or an id that is not a UUID. */
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     org.springframework.http.ResponseEntity<ApiError> wrongType(MethodArgumentTypeMismatchException e) {
@@ -127,6 +138,30 @@ class ApiExceptionHandler {
     @ResponseStatus(HttpStatus.SERVICE_UNAVAILABLE)
     ApiError paymentsUnavailable(PaymentsUnavailableException e) {
         return ApiError.of("PAYMENTS_UNAVAILABLE", e.getMessage());
+    }
+
+    /** The text of a search or a question is empty or too long (GPW-153). */
+    @ExceptionHandler(InvalidTextException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    ApiError invalidText(InvalidTextException e) {
+        return ApiError.invalidField(e.field(), e.getMessage());
+    }
+
+    /** One person, or everybody, used up the AI for today (GPW-153). Same answer as RequestLimitFilter. */
+    @ExceptionHandler(DailyLimitReachedException.class)
+    ResponseEntity<ApiError> dailyLimitReached(DailyLimitReachedException e) {
+        long seconds = e.retryAfter().plusNanos(999_999_999).toSeconds(); // rounded up: one day is 86,400 at most
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header("Retry-After", String.valueOf(seconds))
+                .body(new ApiError("TOO_MANY_REQUESTS", e.getMessage(), Map.of("retryAfterSeconds", seconds)));
+    }
+
+    /** The AI provider or the vector database is off or did not answer (GPW-153). The log has the reason. */
+    @ExceptionHandler(AssistantUnavailableException.class)
+    @ResponseStatus(HttpStatus.SERVICE_UNAVAILABLE)
+    ApiError assistantUnavailable(AssistantUnavailableException e) {
+        log.warn("The assistant did not answer: {}", e.getMessage());
+        return ApiError.of("ASSISTANT_UNAVAILABLE", "The assistant is not available now. Try again later.");
     }
 
     /**

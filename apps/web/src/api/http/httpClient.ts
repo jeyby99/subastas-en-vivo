@@ -38,6 +38,8 @@ const MESSAGES: Record<ErrorCode, string> = {
   INVALID_CREDENTIALS: 'El correo o la contraseña no son correctos.',
   TOO_MANY_ATTEMPTS: 'Demasiados intentos fallidos. Intenta de nuevo en 15 minutos.',
   PAYMENTS_UNAVAILABLE: 'El registro de tarjetas no está disponible en este momento.',
+  ASSISTANT_UNAVAILABLE: 'El asistente no está disponible en este momento.',
+  PAYMENT_PENDING: 'Tienes un pago pendiente. Podrás pujar cuando se resuelva.',
   TOO_MANY_REQUESTS: 'Demasiadas solicitudes. Espera unos segundos e intenta de nuevo.',
   IDEMPOTENCY_KEY_REUSED: 'Esta solicitud ya se envió con otros datos. Revisa el formulario e intenta de nuevo.',
 };
@@ -94,7 +96,12 @@ export function createHttpClient({ baseUrl, fetch: fetchImpl, onUnauthorized }: 
     }
     if (response.status === 429) {
       // The stage limit of API Gateway answers 429 without a contract body.
-      const error: ApiError = { code: 'TOO_MANY_REQUESTS', message: waitMessage(response.headers.get('Retry-After')) };
+      const seconds = response.headers.get('Retry-After');
+      const error: ApiError = {
+        code: 'TOO_MANY_REQUESTS',
+        message: waitMessage(seconds),
+        params: { retryAfterSeconds: Number(seconds) },
+      };
       throw error;
     }
     throw new Error(`${method} ${path} failed with HTTP ${response.status}`);
@@ -110,14 +117,23 @@ export function createHttpClient({ baseUrl, fetch: fetchImpl, onUnauthorized }: 
  * Origins of the apps that load the web build from their own files: the Android app (Capacitor)
  * and the desktop app (Electron). They are the same app origins the API allows in CORS.
  */
-const APP_ORIGINS = ['https://localhost', 'app://web'];
+export const APP_ORIGINS = ['https://localhost', 'app://web'];
+
+/** A path is added after the address, so `https://gw.example/qa/` becomes `https://gw.example/qa`. */
+export function withoutTrailingSlash(address: string): string {
+  let end = address.length;
+  while (address[end - 1] === '/') end--;
+  return address.slice(0, end);
+}
 
 /**
- * The browser calls its own origin, where Nginx or the load balancer sends /api to the API.
- * The Android and desktop apps have no API behind their origin, so they call the environment's
- * API Gateway URL, set at build time in VITE_API_BASE_URL.
+ * Address of the API, set at build time (GPW-205). Empty means the origin of the page.
+ *
+ * The Android and desktop apps have no API behind their origin, so they call `app` (VITE_API_BASE_URL).
+ * The browser calls `web` (VITE_WEB_API_BASE_URL), the API Gateway of its environment. Without it, the
+ * browser calls its own origin, where Nginx, CloudFront or the Vite proxy sends /api to the API.
  */
-export function apiBaseUrl(pageOrigin: string, configured: string | undefined): string {
-  if (!APP_ORIGINS.includes(pageOrigin)) return '';
-  return (configured ?? '').replace(/\/+$/, '');
+export function apiBaseUrl(pageOrigin: string, configured: { app?: string; web?: string }): string {
+  const address = APP_ORIGINS.includes(pageOrigin) ? configured.app : configured.web;
+  return withoutTrailingSlash(address ?? '');
 }

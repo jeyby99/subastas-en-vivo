@@ -36,6 +36,9 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 class OpenApiConfiguration {
 
     static final String BEARER_AUTH = "bearerAuth";
+    /** The token of Keycloak, and the tag of the operations that need it (GPW-146). */
+    static final String STAFF_AUTH = "staffAuth";
+    private static final String STAFF = "Staff";
 
     /** Swagger UI page; springdoc serves its files under /api/docs/swagger-ui/ (application.properties). */
     static final String SWAGGER_UI = "/api/docs/swagger-ui/index.html";
@@ -67,41 +70,59 @@ class OpenApiConfiguration {
             Map.entry("IDEMPOTENCY_KEY_REUSED", new ErrorExample("409",
                     "This Idempotency-Key was already used with other data.", Map.of())),
             Map.entry("BID_TOO_LOW", new ErrorExample("409", "The minimum bid is 125.00.", Map.of("minimum", 125.00))),
+            Map.entry("PAYMENT_PENDING", new ErrorExample("409",
+                    "You have a pending payment. Pay it with another card to bid again.",
+                    Map.of("auctionId", "7f3f7c1e-52a8-4f0a-9a55-6f3b1a0c9d21"))),
             Map.entry("TOO_MANY_ATTEMPTS", new ErrorExample("429",
                     "Too many failed sign-ins. Try again in 15 minutes.", Map.of())),
             Map.entry("TOO_MANY_REQUESTS", new ErrorExample("429",
                     "Too many requests. Try again in a few seconds.", Map.of("retryAfterSeconds", 42))),
             Map.entry("PAYMENTS_UNAVAILABLE", new ErrorExample("503",
-                    "Card registration is not available now. Try again later.", Map.of())));
+                    "Card registration is not available now. Try again later.", Map.of())),
+            Map.entry("STAFF_SIGN_IN_UNAVAILABLE", new ErrorExample("503",
+                    "The staff sign-in is not available now. Try again later.", Map.of())),
+            Map.entry("ASSISTANT_UNAVAILABLE", new ErrorExample("503",
+                    "The assistant is not available now. Try again later.", Map.of())));
 
     /** Key: "METHOD path", as in docs/api/openapi.yaml. */
-    static final Map<String, ContractOperation> CONTRACT = Map.of(
-            "POST /api/auth/register", new ContractOperation("Auth", true, List.of("201", "400", "409", "429"),
-                    List.of("VALIDATION_ERROR", "EMAIL_TAKEN", "TOO_MANY_REQUESTS")),
-            "POST /api/auth/login", new ContractOperation("Auth", true, List.of("200", "400", "401", "429"),
-                    List.of("VALIDATION_ERROR", "INVALID_CREDENTIALS", "TOO_MANY_ATTEMPTS", "TOO_MANY_REQUESTS")),
-            "GET /api/auth/me", new ContractOperation("Auth", false, List.of("200", "401", "429"),
-                    List.of("UNAUTHORIZED", "TOO_MANY_REQUESTS")),
-            "GET /api/auctions", new ContractOperation("Auctions", true, List.of("200", "400", "429"),
-                    List.of("VALIDATION_ERROR", "TOO_MANY_REQUESTS")),
-            "POST /api/auctions", new ContractOperation("Auctions", false,
+    static final Map<String, ContractOperation> CONTRACT = Map.ofEntries(
+            Map.entry("POST /api/auth/register", new ContractOperation("Auth", true, List.of("201", "400", "409", "429"),
+                    List.of("VALIDATION_ERROR", "EMAIL_TAKEN", "TOO_MANY_REQUESTS"))),
+            Map.entry("POST /api/auth/login", new ContractOperation("Auth", true, List.of("200", "400", "401", "429"),
+                    List.of("VALIDATION_ERROR", "INVALID_CREDENTIALS", "TOO_MANY_ATTEMPTS", "TOO_MANY_REQUESTS"))),
+            Map.entry("GET /api/auth/me", new ContractOperation("Auth", false, List.of("200", "401", "429"),
+                    List.of("UNAUTHORIZED", "TOO_MANY_REQUESTS"))),
+            Map.entry("GET /api/auctions", new ContractOperation("Auctions", true, List.of("200", "400", "429"),
+                    List.of("VALIDATION_ERROR", "TOO_MANY_REQUESTS"))),
+            Map.entry("POST /api/auctions", new ContractOperation("Auctions", false,
                     List.of("201", "200", "400", "401", "403", "409", "429"),
                     List.of("VALIDATION_ERROR", "UNAUTHORIZED", "FORBIDDEN", "IDEMPOTENCY_KEY_REUSED",
-                            "TOO_MANY_REQUESTS")),
-            "GET /api/auctions/{id}", new ContractOperation("Auctions", true, List.of("200", "404", "429"),
-                    List.of("NOT_FOUND", "TOO_MANY_REQUESTS")),
-            "GET /api/auctions/{id}/bids", new ContractOperation("Bids", true, List.of("200", "404", "429"),
-                    List.of("NOT_FOUND", "TOO_MANY_REQUESTS")),
-            "POST /api/auctions/{id}/bids", new ContractOperation("Bids", false,
+                            "TOO_MANY_REQUESTS"))),
+            Map.entry("GET /api/auctions/{id}", new ContractOperation("Auctions", true, List.of("200", "404", "429"),
+                    List.of("NOT_FOUND", "TOO_MANY_REQUESTS"))),
+            Map.entry("GET /api/auctions/{id}/bids", new ContractOperation("Bids", true, List.of("200", "404", "429"),
+                    List.of("NOT_FOUND", "TOO_MANY_REQUESTS"))),
+            Map.entry("POST /api/auctions/{id}/bids", new ContractOperation("Bids", false,
                     List.of("201", "200", "400", "401", "403", "404", "409", "429"),
                     List.of("VALIDATION_ERROR", "UNAUTHORIZED", "FORBIDDEN", "SELLER_CANNOT_BID", "NOT_FOUND",
-                            "AUCTION_CLOSED", "BID_TOO_LOW", "IDEMPOTENCY_KEY_REUSED", "TOO_MANY_REQUESTS")),
-            "POST /api/payments/card-registrations", new ContractOperation("Payments", false,
+                            "AUCTION_CLOSED", "BID_TOO_LOW", "IDEMPOTENCY_KEY_REUSED", "PAYMENT_PENDING",
+                            "TOO_MANY_REQUESTS"))),
+            Map.entry("POST /api/payments/card-registrations", new ContractOperation("Payments", false,
                     List.of("201", "401", "429", "503"),
-                    List.of("UNAUTHORIZED", "TOO_MANY_REQUESTS", "PAYMENTS_UNAVAILABLE")),
+                    List.of("UNAUTHORIZED", "TOO_MANY_REQUESTS", "PAYMENTS_UNAVAILABLE"))),
+            Map.entry("POST /api/assistant/auction-search", assistantOperation()),
+            Map.entry("POST /api/assistant/questions", assistantOperation()),
             // Called by Stripe, not by the apps; its Stripe-Signature replaces the JWT (GPW-133).
-            "POST /api/webhooks/stripe", new ContractOperation("Payments", true, List.of("200", "400"),
-                    List.of("INVALID_SIGNATURE")));
+            Map.entry("POST /api/webhooks/stripe", new ContractOperation("Payments", true, List.of("200", "400"),
+                    List.of("INVALID_SIGNATURE"))),
+            Map.entry("GET /api/admin/auctions", new ContractOperation(STAFF, false,
+                    List.of("200", "400", "401", "403", "404", "429", "503"),
+                    List.of("VALIDATION_ERROR", "UNAUTHORIZED", "FORBIDDEN", "NOT_FOUND", "TOO_MANY_REQUESTS",
+                            "STAFF_SIGN_IN_UNAVAILABLE"))),
+            Map.entry("GET /api/admin/auctions/{id}/audit", new ContractOperation(STAFF, false,
+                    List.of("200", "401", "403", "404", "429", "503"),
+                    List.of("UNAUTHORIZED", "FORBIDDEN", "NOT_FOUND", "TOO_MANY_REQUESTS",
+                            "STAFF_SIGN_IN_UNAVAILABLE"))));
 
     private static final Map<String, String> DESCRIPTIONS = Map.of(
             "200", "OK",
@@ -109,10 +130,17 @@ class OpenApiConfiguration {
             "400", "The request is not valid (VALIDATION_ERROR), or the Stripe signature is not (INVALID_SIGNATURE)",
             "401", "No valid token, or wrong e-mail or password",
             "403", "The user's role cannot do this",
-            "404", "The auction does not exist",
-            "409", "Conflicts with the current state, e.g. EMAIL_TAKEN, AUCTION_CLOSED, BID_TOO_LOW or IDEMPOTENCY_KEY_REUSED",
+            "404", "The auction does not exist, or the staff routes are off here",
+            "409", "Conflicts with the current state, e.g. EMAIL_TAKEN, AUCTION_CLOSED, BID_TOO_LOW, PAYMENT_PENDING or "
+                    + "IDEMPOTENCY_KEY_REUSED",
             "429", "Too many requests (TOO_MANY_REQUESTS, see Retry-After) or failed sign-ins (TOO_MANY_ATTEMPTS)",
-            "503", "Payments are off, or Stripe did not answer (PAYMENTS_UNAVAILABLE)");
+            "503", "The service behind this operation is off or did not answer (PAYMENTS_UNAVAILABLE, "
+                    + "STAFF_SIGN_IN_UNAVAILABLE or ASSISTANT_UNAVAILABLE)");
+
+    private static ContractOperation assistantOperation() {
+        return new ContractOperation("Assistant", false, List.of("200", "400", "401", "429", "503"),
+                List.of("VALIDATION_ERROR", "UNAUTHORIZED", "TOO_MANY_REQUESTS", "ASSISTANT_UNAVAILABLE"));
+    }
 
     @Bean
     OpenAPI liveAuctionsOpenApi(ObjectProvider<BuildProperties> build) {
@@ -130,11 +158,14 @@ class OpenApiConfiguration {
                 // Relative server: "Try it out" calls the API on the same origin as the page, through the
                 // same load balancer or Nginx, whatever host name and scheme they use.
                 .servers(List.of(new Server().url("/")))
-                .components(new Components().addSecuritySchemes(BEARER_AUTH, new SecurityScheme()
-                        .type(SecurityScheme.Type.HTTP)
-                        .scheme("bearer")
-                        .bearerFormat("JWT")))
+                .components(new Components()
+                        .addSecuritySchemes(BEARER_AUTH, bearerToken())
+                        .addSecuritySchemes(STAFF_AUTH, bearerToken()))
                 .addSecurityItem(new SecurityRequirement().addList(BEARER_AUTH));
+    }
+
+    private static SecurityScheme bearerToken() {
+        return new SecurityScheme().type(SecurityScheme.Type.HTTP).scheme("bearer").bearerFormat("JWT");
     }
 
     /** Applies CONTRACT: tag, no token for public operations, and the documented status codes. */
@@ -162,6 +193,8 @@ class OpenApiConfiguration {
         if (contract.isPublic()) {
             // An empty list overrides the global bearerAuth: Swagger UI sends no token here.
             operation.setSecurity(List.of());
+        } else if (STAFF.equals(contract.tag())) {
+            operation.setSecurity(List.of(new SecurityRequirement().addList(STAFF_AUTH)));
         }
         Content success = operation.getResponses().entrySet().stream()
                 .filter(response -> response.getKey().startsWith("2"))

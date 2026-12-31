@@ -4,9 +4,11 @@ import com.liveauctions.api.shared.web.ClientAddress;
 import com.liveauctions.api.user.application.port.in.CurrentUserUseCase;
 import com.liveauctions.api.user.application.port.in.LoginUseCase;
 import com.liveauctions.api.user.application.port.in.RegisterUseCase;
+import com.liveauctions.api.user.application.port.in.Session;
 import com.liveauctions.api.user.domain.InvalidCredentialsException;
 import com.liveauctions.api.user.domain.TooManyLoginAttemptsException;
 import jakarta.servlet.http.HttpServletRequest;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -39,7 +41,7 @@ class AuthController {
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
     SessionResponse register(@RequestBody RegistrationRequest request) {
-        return SessionResponse.from(registerUseCase.register(request.toRegistration()));
+        return SessionResponse.from(registerUseCase.register(request.toRegistration()), List.of());
     }
 
     /** The client IP is a web detail, so its limit lives here; the use case limits each email. */
@@ -50,7 +52,8 @@ class AuthController {
             throw new TooManyLoginAttemptsException();
         }
         try {
-            return SessionResponse.from(loginUseCase.login(request.toCredentials()));
+            Session session = loginUseCase.login(request.toCredentials());
+            return SessionResponse.from(session, currentUserUseCase.pendingPayments(session.user().id()));
         } catch (InvalidCredentialsException e) {
             signInLimit.recordFailure(client);
             throw e;
@@ -59,6 +62,7 @@ class AuthController {
 
     @GetMapping("/me")
     UserResponse me(@AuthenticationPrincipal Jwt jwt) {
-        return UserResponse.from(currentUserUseCase.current(UUID.fromString(jwt.getSubject())));
+        UUID userId = UUID.fromString(jwt.getSubject());
+        return UserResponse.from(currentUserUseCase.current(userId), currentUserUseCase.pendingPayments(userId));
     }
 }

@@ -21,7 +21,7 @@ Status values:
 | A04 | A02 | Cryptographic Failures | Partial (BCrypt and JWT done; HTTPS up to Cloudflare or CloudFront, plain HTTP from there to the server) |
 | A05 | A03 | Injection | Done (code checked on 2026-12-03) |
 | A06 | A04 | Insecure Design | Partial (row lock and idempotency done; no bid rate limit) |
-| A07 | A07 | Authentication Failures | Partial (login limit per email and per client IP, tested; in memory per replica) |
+| A07 | A07 | Authentication Failures | Partial (login limit per email and per client IP, tested; one count for all the instances with Valkey, GPW-150) |
 | A08 | A08 | Software or Data Integrity Failures | Partial |
 | A09 | A09 | Security Logging and Alerting Failures | Partial (no secrets in logs, tested by GPW-120; Sentry alerts by GPW-142; security events in the log by GPW-127) |
 | A10 | — | Mishandling of Exceptional Conditions | Partial |
@@ -39,6 +39,7 @@ SSRF, category A10 in 2021, is now part of A01. Live Auctions makes no server-si
 **Control.**
 - Deny by default. The Spring Security filter chain requires a valid JWT on every endpoint, except those marked `security: []` in [`openapi.yaml`](../api/openapi.yaml): register, login, list auctions, auction detail and bid history.
 - Role checks: `SELLER` to publish, `BUYER` to bid. A missing role returns `403 FORBIDDEN`.
+- Staff routes (`/api/admin/**`) have their own chain and accept only Keycloak tokens with `ADMIN` (GPW-146). Without `APP_STAFF_ISSUER` they answer `404`.
 - Ownership checks inside the domain:
   - The `Auction` aggregate rejects a bid from its own seller with `403 SELLER_CANNOT_BID`.
   - Editing or cancelling an auction checks that the caller is its seller.

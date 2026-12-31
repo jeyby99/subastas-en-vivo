@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Joel Paredes |
 | Reviewer | Steven Morales and Jhon Avila |
-| Approved by (Product Owner) and date | Pending: Julián Guevara |
+| Approved by (Product Owner) and date | Julián Guevara, 2026-12-31 ([#327](https://github.com/jeyby99/subastas-en-vivo/pull/327)) |
 | Jira | GPW-147 (US-38), epic GPW-144 |
 | Requirements | Requirement 5 of the course; OWASP A02 and A04 (`docs/security/owasp.md`) |
 | Depends on | [GPW-199](GPW-199-high-availability.md) and GPW-200 (load balancer and its certificate) |
@@ -59,7 +59,7 @@ Not applicable: this task changes how the environments are reached, not the auct
 
 | Risk | How we reduce it |
 |---|---|
-| The instructor does not answer in time | Criteria 2 and 4 depend on him. The questions are written in `docs/security/cloudflare.md`; see question 3 below |
+| The instructor does not answer in time | Criteria 2 and 4 depend on him. The questions are written in `docs/security/cloudflare.md`; see answer 3 below |
 | *Full (strict)* is turned on before the certificate exists | The site answers an error (`525` or `526`). The rule is added only after `https://` on the load balancer works |
 | Cloudflare changes its ranges, and the load balancer rejects its new addresses | The monthly workflow opens a pull request; the script runs again after merging it |
 | The limit that somebody set on `/api` (about 20 requests in 10 seconds) blocks a classroom | It is not ours. Question 4 to the instructor. For the demo, a phone with mobile data as a second network |
@@ -91,11 +91,11 @@ Not applicable: this task changes how the environments are reached, not the auct
 - Cloudflare Pages, where the landing page is: it is another account and has its own HTTPS.
 - The load balancer and its certificate (GPW-200), and HSTS (GPW-121).
 
-## Open questions for the Product Owner
+## Questions, answered by the Product Owner (2026-12-31)
 
-1. The domains point to the load balancer and not to CloudFront. **Proposal:** accept it, for the reasons above.
-2. The limit on `/api/auth/*` is in the API and not in Cloudflare. **Proposal:** accept it.
-3. If the instructor does not answer before 2027-01-04, do we close the story with criteria 2 and 4 open? **Proposal:** yes, with both written as open gaps in `docs/security/cloudflare.md` and in the record of the sprint. The rest does not depend on him.
+1. The domains point to the load balancer and not to CloudFront. **Answer:** yes, for the reasons above.
+2. The limit on `/api/auth/*` is in the API and not in Cloudflare. **Answer:** yes, it stays in our API.
+3. If the instructor does not answer before 2027-01-04, do we close the story with criteria 2 and 4 open? **Answer:** yes, as long as both are written as open gaps in `docs/security/cloudflare.md` and in the record of the sprint. The rest does not depend on him.
 
 ## Sources
 

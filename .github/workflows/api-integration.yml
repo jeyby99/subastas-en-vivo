@@ -16,8 +16,10 @@ on:
       - 'infra/postgres/**'
       - 'apps/web/load/k6-api-reads.js'
       - 'docs/api/openapi.yaml'
+      - 'infra/n8n/**'
       - 'infra/mock/**'
       - 'infra/keycloak/**'
+      - 'apps/notifications/**'
       - '.github/workflows/api-integration.yml'
   push:
     branches: [dev]
@@ -63,6 +65,22 @@ jobs:
       - name: Start Keycloak and sign in
         run: bash infra/keycloak/check.sh
 
+      - uses: docker/setup-buildx-action@v4
+
+      # Reuses the layers of ci-cd.yml, as the job below. The tag is the name that Compose gives to the image.
+      - name: Build the API image
+        uses: docker/build-push-action@v7
+        with:
+          context: apps/api
+          tags: staff-route-check-api
+          load: true
+          cache-from: type=gha,scope=api-image
+
+      - name: Call the staff route with a real token
+        run: python3 -IB infra/keycloak/check_staff_route.py
+        env:
+          API_IMAGE_READY: 'true'
+
   newman:
     name: API - integration tests (Postman and Newman)
     runs-on: ubuntu-latest
@@ -89,7 +107,9 @@ jobs:
 
       - name: Start PostgreSQL and the API (Docker Compose)
         # --wait returns when the database and the API report healthy (/actuator/health).
-        run: docker compose -f infra/compose.local.yml up --no-build --detach --wait --wait-timeout 300
+        run: |
+          docker compose -f infra/compose.local.yml build notifications
+          docker compose -f infra/compose.local.yml up --no-build --detach --wait --wait-timeout 300
 
       - name: Run the collection with Newman
         run: |
@@ -97,7 +117,7 @@ jobs:
           npx --yes newman@6 run docs/api/postman/live-auctions.postman_collection.json \
             --environment docs/api/postman/local.postman_environment.json \
             --env-var baseUrl=http://localhost:8081 \
-            --folder "1. Accounts" --folder "2. Catalog" --folder "3. Bidding" --folder "4. Closed auction" --folder "6. Payments webhook and health" \
+            --folder "1. Accounts" --folder "2. Catalog" --folder "3. Bidding" --folder "4. Closed auction" --folder "6. Payments webhook and health" --folder "7. Auction result over SOAP" \
             --reporters cli,junit --reporter-junit-export newman/results.xml
 
       # GPW-220: the business flow from sign-in to payment. It waits for an auction to close (90 seconds).
@@ -108,16 +128,30 @@ jobs:
             --env-var baseUrl=http://localhost:8081 \
             --reporters cli,junit --reporter-junit-export newman/full-flow.xml
 
+      # GPW-157: the collections closed auctions with and without a winner, and the API told the gRPC service.
+      - name: Check the notices of the closed auctions
+        run: |
+          docker compose -f infra/compose.local.yml logs --no-log-prefix notifications | tee notices.log
+          grep '"role":"WINNER"' notices.log
+          grep 'closed without bids' notices.log
+
       # GPW-236: the only step that puts the API under load. It ends in less than a minute.
       - uses: grafana/setup-k6-action@v1
+
+      # GPW-93: half a minute of the live room, so that the script of the long test keeps working.
+      - name: Bid and follow the price in five live rooms with k6
+        run: k6 run --quiet -e SECONDS=30 apps/web/load/k6-live-room.js
 
       - name: Bid and read at the same time with k6
         run: k6 run --summary-export newman/k6-auctions.json apps/web/load/k6-auctions.js
 
-      # GPW-227: the same reads with the replica and without it. The second run also proves that the API
-      # keeps answering from the primary. The first ten seconds only warm up the API.
-      - name: Compare the reads with and without the replica (k6)
+      # GPW-227 and GPW-148: the same reads from the cache, the replica and the primary. The last run also
+      # proves that the API keeps answering without the replica. Ten seconds warm up each new API.
+      - name: Compare the reads from the cache, the replica and the primary (k6)
         run: |
+          k6 run --quiet --duration 10s apps/web/load/k6-api-reads.js > /dev/null
+          k6 run --quiet -e EXPECT=cache apps/web/load/k6-api-reads.js
+          APP_VALKEY_URL= docker compose -f infra/compose.local.yml up --no-build --detach --wait --wait-timeout 120 api
           k6 run --quiet --duration 10s apps/web/load/k6-api-reads.js > /dev/null
           k6 run --quiet -e EXPECT=replica apps/web/load/k6-api-reads.js
           docker compose -f infra/compose.local.yml stop db-replica
@@ -163,8 +197,9 @@ jobs:
           load: true
           cache-from: type=gha,scope=api-image
 
+      # Without the notification service: the auction must close and be charged as always (GPW-157, criterion 4).
       - name: Start PostgreSQL and the API (Docker Compose)
-        run: docker compose -f infra/compose.local.yml up --no-build --detach --wait --wait-timeout 300
+        run: docker compose -f infra/compose.local.yml up --no-build --detach --wait --wait-timeout 300 db-replica api
 
       - name: Install dependencies and the Chromium browser
         run: |
@@ -199,3 +234,14 @@ jobs:
       - name: Stop the stack
         if: always()
         run: docker compose -f infra/compose.local.yml down --volumes
+
+  # GPW-154: n8n starts with its workflow, and each call sends the right e-mails, once.
+  n8n:
+    name: n8n - e-mails of a closed auction
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Start n8n, call the workflow and read the e-mails
+        run: bash infra/n8n/check.sh

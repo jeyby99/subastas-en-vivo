@@ -152,6 +152,12 @@ describe('Login', () => {
 });
 
 describe('SignUp', () => {
+  it('sends the card to the account when the app runs against the API, without a field that does nothing', async () => {
+    await show('signup');
+    expect(container.querySelector('.card-box')?.textContent).toContain('La registras después, en Cuenta.');
+    expect(container.textContent).not.toMatch(/simulada|MM\/AA/);
+  });
+
   it('sends the registration of the contract, without the confirmation or the terms', async () => {
     session.register.mockResolvedValue(undefined);
     await show('signup');
