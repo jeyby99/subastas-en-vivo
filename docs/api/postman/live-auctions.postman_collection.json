@@ -2148,6 +2148,579 @@
           ]
         }
       ]
+    },
+    {
+      "id": "ead7dbf0-3f2d-5d74-856d-eadf11a3a3ee",
+      "name": "8. Catalog over GraphQL",
+      "description": "The same catalog, to ask only for the fields of each screen (GPW-156). It uses the auction and the bid of folders 2 and 3.",
+      "item": [
+        {
+          "id": "83cbcd04-7bec-58c5-aaba-16333b859512",
+          "name": "Open auctions with four fields",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/graphql",
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query OpenAuctions($q: String) {\n  auctions(status: OPEN, q: $q) {\n    id\n    title\n    currentPrice\n    bidCount\n  }\n}",
+                "variables": "{\n  \"q\": \"{{runId}}\"\n}"
+              }
+            },
+            "description": "**The list with only the fields that a card needs.** Public. `auctions` takes the filters of `GET /api/auctions`: `status`, `category` and `q`. The schema is `apps/api/src/main/resources/graphql/catalog.graphqls`; Postman can read it with *Schema > Using GraphQL introspection*."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Has no errors', () => pm.expect(pm.response.json()).to.not.have.property('errors'));",
+                  "const { auctions } = pm.response.json().data;",
+                  "pm.test('Finds the auction of this run, with the price of its bid', () => {",
+                  "    const auction = auctions.find((item) => item.id === pm.collectionVariables.get('auctionId'));",
+                  "    pm.expect(auction.currentPrice).to.eql(120);",
+                  "    pm.expect(auction.bidCount).to.eql(1);",
+                  "});",
+                  "pm.test('Has only the fields of the query', () => auctions.forEach((item) => pm.expect(Object.keys(item)).to.have.members(['id', 'title', 'currentPrice', 'bidCount'])));"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "id": "75711358-815b-5a87-bbcf-8ec4d756b9f1",
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/graphql",
+                "body": {
+                  "mode": "graphql",
+                  "graphql": {
+                    "query": "query OpenAuctions($q: String) {\n  auctions(status: OPEN, q: $q) {\n    id\n    title\n    currentPrice\n    bidCount\n  }\n}",
+                    "variables": "{\n  \"q\": \"{{runId}}\"\n}"
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"data\": {\n    \"auctions\": [\n      {\n        \"id\": \"9e11089b-97fa-446a-8a1c-7a47df97a9e1\",\n        \"title\": \"Postman test camera myc4ud6p2m4d\",\n        \"currentPrice\": 120.0,\n        \"bidCount\": 1\n      }\n    ]\n  }\n}"
+            }
+          ]
+        },
+        {
+          "id": "f729c1b2-b727-591a-8568-93c263a97c3d",
+          "name": "One auction with its bids",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/graphql",
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query Auction($id: ID!) {\n  auction(id: $id) {\n    title\n    currentPrice\n    version\n    seller {\n      name\n    }\n    bids(first: 5) {\n      id\n      bidderName\n      amount\n      status\n    }\n  }\n}",
+                "variables": "{\n  \"id\": \"{{auctionId}}\"\n}"
+              }
+            },
+            "description": "**The auction and its newest bids in one request.** With REST they are two: `GET /api/auctions/{id}` and `GET /api/auctions/{id}/bids`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Has no errors', () => pm.expect(pm.response.json()).to.not.have.property('errors'));",
+                  "const { auction } = pm.response.json().data;",
+                  "pm.test('Has the bid of folder 3', () => {",
+                  "    pm.expect(auction.version).to.eql(2);",
+                  "    pm.expect(auction.bids).to.have.lengthOf(1);",
+                  "    pm.expect(auction.bids[0].id).to.eql(pm.collectionVariables.get('bidId'));",
+                  "    pm.expect(auction.bids[0].status).to.eql('ACCEPTED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "id": "b12808a7-f140-59f3-a338-10f812672e26",
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/graphql",
+                "body": {
+                  "mode": "graphql",
+                  "graphql": {
+                    "query": "query Auction($id: ID!) {\n  auction(id: $id) {\n    title\n    currentPrice\n    version\n    seller {\n      name\n    }\n    bids(first: 5) {\n      id\n      bidderName\n      amount\n      status\n    }\n  }\n}",
+                    "variables": "{\n  \"id\": \"{{auctionId}}\"\n}"
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"data\": {\n    \"auction\": {\n      \"title\": \"Postman test camera myc4ud6p2m4d\",\n      \"currentPrice\": 120.0,\n      \"version\": 2,\n      \"seller\": {\n        \"name\": \"Postman Seller\"\n      },\n      \"bids\": [\n        {\n          \"id\": \"47c32549-2707-4c63-9631-189727279c45\",\n          \"bidderName\": \"Postman Buyer\",\n          \"amount\": 120.0,\n          \"status\": \"ACCEPTED\"\n        }\n      ]\n    }\n  }\n}"
+            }
+          ]
+        },
+        {
+          "id": "bed648e9-1c95-5c4f-9040-947e4d1af92e",
+          "name": "Auctions where the buyer placed a bid",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/graphql",
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query AuctionsWithABidOf($userId: ID!) {\n  auctions {\n    id\n    bids(bidderId: $userId, first: 1) {\n      id\n    }\n  }\n}",
+                "variables": "{\n  \"userId\": \"{{buyerId}}\"\n}"
+              }
+            },
+            "description": "**The query of \"Mi cuenta\".** With REST it was one request for each auction."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Has no errors', () => pm.expect(pm.response.json()).to.not.have.property('errors'));",
+                  "pm.test('Only the auction of this run has a bid of this buyer', () => {",
+                  "    const withBid = pm.response.json().data.auctions.filter((item) => item.bids.length > 0).map((item) => item.id);",
+                  "    pm.expect(withBid).to.eql([pm.collectionVariables.get('auctionId')]);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "id": "d01d1c19-b77d-5604-a557-92e535c3f8dc",
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/graphql",
+                "body": {
+                  "mode": "graphql",
+                  "graphql": {
+                    "query": "query AuctionsWithABidOf($userId: ID!) {\n  auctions {\n    id\n    bids(bidderId: $userId, first: 1) {\n      id\n    }\n  }\n}",
+                    "variables": "{\n  \"userId\": \"{{buyerId}}\"\n}"
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"data\": {\n    \"auctions\": [\n      {\n        \"id\": \"9e11089b-97fa-446a-8a1c-7a47df97a9e1\",\n        \"bids\": [\n          {\n            \"id\": \"47c32549-2707-4c63-9631-189727279c45\"\n          }\n        ]\n      },\n      {\n        \"id\": \"cf34a18f-5f65-4676-8aab-746bdf3f6049\",\n        \"bids\": []\n      }\n    ]\n  }\n}"
+            }
+          ]
+        },
+        {
+          "id": "ab8117b6-2f99-5877-96b7-f4d2a7ad3e66",
+          "name": "Unknown auction",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/graphql",
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query Auction($id: ID!) {\n  auction(id: $id) {\n    title\n  }\n}",
+                "variables": "{\n  \"id\": \"00000000-0000-0000-0000-000000000000\"\n}"
+              }
+            },
+            "description": "**The error is in the body, with HTTP `200`.** `errors[].extensions.code` has the same codes as REST."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('The auction is null, with the code NOT_FOUND', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.data.auction).to.be.null;",
+                  "    pm.expect(body.errors[0].extensions.code).to.eql('NOT_FOUND');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "id": "64ed7164-638e-5931-a47c-3cfefd657b36",
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/graphql",
+                "body": {
+                  "mode": "graphql",
+                  "graphql": {
+                    "query": "query Auction($id: ID!) {\n  auction(id: $id) {\n    title\n  }\n}",
+                    "variables": "{\n  \"id\": \"00000000-0000-0000-0000-000000000000\"\n}"
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"errors\": [\n    {\n      \"message\": \"The auction does not exist.\",\n      \"locations\": [\n        {\n          \"line\": 2,\n          \"column\": 3\n        }\n      ],\n      \"path\": [\n        \"auction\"\n      ],\n      \"extensions\": {\n        \"params\": {},\n        \"code\": \"NOT_FOUND\",\n        \"classification\": \"NOT_FOUND\"\n      }\n    }\n  ],\n  \"data\": {\n    \"auction\": null\n  }\n}"
+            }
+          ]
+        },
+        {
+          "id": "b1e6102a-9ce6-5a4f-af6d-8c253c7e76a2",
+          "name": "Number of bids out of range",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/graphql",
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query Auction($id: ID!) {\n  auction(id: $id) {\n    bids(first: 101) {\n      id\n    }\n  }\n}",
+                "variables": "{\n  \"id\": \"{{auctionId}}\"\n}"
+              }
+            },
+            "description": "`first` goes from 1 to 100."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Error code is VALIDATION_ERROR and names the field', () => {",
+                  "    const { extensions } = pm.response.json().errors[0];",
+                  "    pm.expect(extensions.code).to.eql('VALIDATION_ERROR');",
+                  "    pm.expect(extensions.params.field).to.eql('first');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "id": "b53b78a0-4357-5088-baf5-dab176c6e562",
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/graphql",
+                "body": {
+                  "mode": "graphql",
+                  "graphql": {
+                    "query": "query Auction($id: ID!) {\n  auction(id: $id) {\n    bids(first: 101) {\n      id\n    }\n  }\n}",
+                    "variables": "{\n  \"id\": \"{{auctionId}}\"\n}"
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"errors\": [\n    {\n      \"message\": \"The number of bids must be from 1 to 100.\",\n      \"locations\": [\n        {\n          \"line\": 3,\n          \"column\": 5\n        }\n      ],\n      \"path\": [\n        \"auction\",\n        \"bids\"\n      ],\n      \"extensions\": {\n        \"params\": {\n          \"field\": \"first\"\n        },\n        \"code\": \"VALIDATION_ERROR\",\n        \"classification\": \"BAD_REQUEST\"\n      }\n    }\n  ],\n  \"data\": {\n    \"auction\": null\n  }\n}"
+            }
+          ]
+        },
+        {
+          "id": "115f1612-4f65-56ae-ad93-1a785d1bbd11",
+          "name": "Query that is too expensive",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/graphql",
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "{\n  a: auctions {\n    id\n  }\n  b: auctions {\n    id\n  }\n}",
+                "variables": ""
+              }
+            },
+            "description": "**The cost of a query has a limit of 100.** Two lists do not fit, and nothing is read."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Is rejected without data', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.errors[0].message).to.include('complexity');",
+                  "    pm.expect(body.data || null).to.be.null;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "id": "9c7c5536-c0ce-51aa-8913-c611cca588d0",
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/graphql",
+                "body": {
+                  "mode": "graphql",
+                  "graphql": {
+                    "query": "{\n  a: auctions {\n    id\n  }\n  b: auctions {\n    id\n  }\n}",
+                    "variables": ""
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"errors\": [\n    {\n      \"message\": \"maximum query complexity exceeded 122 > 100\",\n      \"extensions\": {\n        \"classification\": \"ExecutionAborted\"\n      }\n    }\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "id": "593a7cbf-420d-5570-a12a-d4f67a84b6e8",
+          "name": "GraphQL cannot write",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/graphql",
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation {\n  placeBid(amount: 1000) {\n    id\n  }\n}",
+                "variables": ""
+              }
+            },
+            "description": "**The schema has no mutations.** The bids stay in REST, with their `Idempotency-Key`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('The mutation is rejected', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.errors[0].message).to.include('UnknownOperation');",
+                  "    pm.expect(body.data || null).to.be.null;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "id": "075791f6-2d17-5a91-9838-b199117915cb",
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/graphql",
+                "body": {
+                  "mode": "graphql",
+                  "graphql": {
+                    "query": "mutation {\n  placeBid(amount: 1000) {\n    id\n  }\n}",
+                    "variables": ""
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"errors\": [\n    {\n      \"message\": \"Validation error (UnknownOperation): The 'Mutation' operation is not supported by the schema\",\n      \"locations\": [\n        {\n          \"line\": 1,\n          \"column\": 1\n        }\n      ],\n      \"extensions\": {\n        \"classification\": \"ValidationError\"\n      }\n    }\n  ]\n}"
+            }
+          ]
+        }
+      ]
     }
   ]
 }

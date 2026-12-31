@@ -4,7 +4,7 @@ Integration tests of the contract in [`docs/api/openapi.yaml`](../openapi.yaml),
 
 | File | Content |
 |---|---|
-| `live-auctions.postman_collection.json` | The collection: six folders, 30 requests, each with tests |
+| `live-auctions.postman_collection.json` | The collection: seven folders, 40 requests, each with tests |
 | `stripe-test-api.postman_collection.json` | The five calls to Stripe itself, in test mode: see [Stripe in test mode](#stripe-in-test-mode) |
 | `local.postman_environment.json` | `baseUrl` of the local stack (`http://localhost:8081`) |
 | `qa.postman_environment.json` | `baseUrl` of QA (`https://grupo2qa.programacionwebuce.net`, GPW-202) |
@@ -20,6 +20,7 @@ Integration tests of the contract in [`docs/api/openapi.yaml`](../openapi.yaml),
 | 4. Closed auction | Publish an auction that closes in 61 seconds, then bid after it closes | `AUCTION_CLOSED`. Slow on purpose: it waits about one minute |
 | 5. SOAP example | `NumberToWords` of a public SOAP service | XML envelope answer. Not run in CI; see the [SOAP vs REST study](../../training/soap-vs-rest/README.md) |
 | 6. Payments webhook and health | Start a card registration, Stripe webhook with a false signature, auctions of the staff, audit trail of an auction, health check | `201`, or `503` `PAYMENTS_UNAVAILABLE` without Stripe keys; `INVALID_SIGNATURE`; `404` without Keycloak; `200` with `status` `UP`. Every endpoint of the contract has at least one request |
+| 8. Catalog over GraphQL | Open auctions with four fields, one auction with its bids, auctions where the buyer bid, unknown auction, wrong number of bids, a query that is too expensive, a mutation (GPW-156) | Only the fields of the query, the price and the bid of folder 3; `NOT_FOUND`, `VALIDATION_ERROR`; the last two are rejected |
 
 How the variables work:
 
@@ -69,7 +70,7 @@ Each member keeps the collection in a Postman workspace with the same name, **Li
    - `https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/docs/api/postman/full-flow.postman_collection.json`
    - `https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/docs/api/postman/local.postman_environment.json`
    - `https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/docs/api/postman/qa.postman_environment.json`
-3. Check that the workspace shows the collections **Live Auctions API** (six folders, 30 requests) and **Live Auctions - Full flow** (four folders), and the environments **Live Auctions local** and **Live Auctions QA**.
+3. Check that the workspace shows the collections **Live Auctions API** (seven folders, 40 requests) and **Live Auctions - Full flow** (four folders), and the environments **Live Auctions local** and **Live Auctions QA**.
 4. Leave the **Initial value** of `testPassword` empty. If you want a fixed password, write it only in **Current value**, which stays on your computer.
 5. Run it as in the previous section. **Live Auctions QA** uses the course domain and does not depend on the AWS lab. Every run creates test users and auctions in QA; never point it at PROD.
 
@@ -82,7 +83,7 @@ From the repository root, with the API running:
 ```bash
 npx newman run docs/api/postman/live-auctions.postman_collection.json \
   --environment docs/api/postman/local.postman_environment.json \
-  --folder "1. Accounts" --folder "2. Catalog" --folder "3. Bidding" --folder "4. Closed auction" --folder "6. Payments webhook and health"
+  --folder "1. Accounts" --folder "2. Catalog" --folder "3. Bidding" --folder "4. Closed auction" --folder "6. Payments webhook and health" --folder "8. Catalog over GraphQL"
 ```
 
 Against QA, use `--environment docs/api/postman/qa.postman_environment.json`.
@@ -91,7 +92,7 @@ Against QA, use `--environment docs/api/postman/qa.postman_environment.json`.
 
 ## In CI
 
-The workflow [`.github/workflows/api-integration.yml`](../../../.github/workflows/api-integration.yml) runs on every pull request that changes `apps/api`, this folder or the Compose files: it starts PostgreSQL and the API with Docker Compose, runs folders 1 to 4 and 6 with Newman and keeps the JUnit report as the artifact `newman-report`. A failing test fails the pull request.
+The workflow [`.github/workflows/api-integration.yml`](../../../.github/workflows/api-integration.yml) runs on every pull request that changes `apps/api`, this folder or the Compose files: it starts PostgreSQL and the API with Docker Compose, runs folders 1 to 4, 6 and 8 with Newman and keeps the JUnit report as the artifact `newman-report`. A failing test fails the pull request.
 
 ## Keep it up to date
 
