@@ -68,7 +68,7 @@ class HexagonalArchitectureTest {
 
     @Test
     void controllersUseInputPortsOnly() {
-        noClasses().that().resideInAPackage("..adapter.in.web..")
+        noClasses().that().resideInAnyPackage("..adapter.in.web..", "..adapter.in.soap..")
                 .should().dependOnClassesThat().resideInAPackage("..application.port.out..")
                 .orShould().dependOnClassesThat().resideInAPackage("..application")
                 .because("a controller calls a use case interface, never a service or an output port")

@@ -5,6 +5,9 @@ to the code and the database. The diagrams in [`docs/diagrams/`](../diagrams/) (
 are the target agreed in Sprint 1; this page is what was built. The next step, two instances behind a
 load balancer, is the plan of [ADR-0006](adr/0006-high-availability.md) (GPW-199), not yet built.
 
+Sections 5.1, 6 and 7 describe the code of `dev` on 2026-12-30. QA has every
+table since that day (#274 and #330); PROD gets `V4` to `V7` with its next release.
+
 The page goes from the widest view to the most detailed one:
 
 | Level | Infrastructure (where it runs) | Software (how it is built) |
@@ -241,10 +244,13 @@ flowchart LR
 |---|---|---|---|
 | Front end (F) | React 19, Vite, TanStack Query, Zustand | `apps/web` | Screens, client state, calls to the API, live updates |
 | Back end (B) | Spring Boot, Spring Security (JWT), STOMP | `apps/api` | Users, auctions, bids, closing, payments, realtime events |
-| Database (D) | PostgreSQL 17, Flyway | `apps/api/src/main/resources/db/migration` | Tables `users`, `user_roles`, `items`, `auctions`, `bids`, `payment_attempts`, `provider_events` ([7. Data model](#7-data-model-as-built)) |
+| Database (D) | PostgreSQL 17, Flyway | `apps/api/src/main/resources/db/migration` | Tables `users`, `user_roles`, `items`, `auctions`, `bids`, `rejected_bids`, `payment_attempts`, `payment_customers`, `card_registrations`, `provider_events` ([7. Data model](#7-data-model-as-built)) |
 
 The contract between F and B is [`docs/api/openapi.yaml`](../api/openapi.yaml). `OpenApiContractTest`
 fails if the controllers and the contract stop matching.
+
+Partner systems can read the result of an auction over SOAP (GPW-158): `POST /api/soap`, with its WSDL at
+`/api/soap/auctions.wsdl`. Its contract is [`auctions.xsd`](../../apps/api/src/main/resources/soap/auctions.xsd).
 
 The landing page (`apps/landing`, Astro) is a separate static site: it reads `GET /api/auctions` of QA
 when Cloudflare Pages builds it, and runs no server.
@@ -262,6 +268,9 @@ flowchart LR
     subgraph In["adapter/in (driving)"]
         AC["AuctionController"]
         BC["BidController"]
+        SAC["StaffAuctionController"]
+        ARE["AuctionResultEndpoint<br/>(SOAP)"]
+        CRC["CardRegistrationController"]
         AuC["AuthController<br/>SignInLimitPerClient"]
         SW["StripeWebhookController<br/>StripeSignatureVerifier"]
         CS["ClosingScheduler"]
@@ -270,23 +279,25 @@ flowchart LR
     end
 
     subgraph App["application"]
-        PIn["port/in<br/>PlaceBidUseCase, PublishAuctionUseCase,<br/>ListAuctionsUseCase, GetAuctionUseCase,<br/>BidHistoryUseCase, CloseAuctionUseCase,<br/>LoginUseCase, RegisterUseCase, CurrentUserUseCase,<br/>ChargeWinnerUseCase, ConfirmPaymentUseCase"]
-        Svc["Services<br/>AuctionService, BiddingService, ClosingService,<br/>UserService, ChargeWinnerService, ConfirmPaymentService"]
-        POut["port/out<br/>AuctionRepository, BidRepository, Transactions,<br/>AuctionEvents, WinnerPayments, UserAccounts,<br/>PasswordHasher, TokenIssuer, LoginAttempts,<br/>PaymentProvider, PaymentAttempts"]
+        PIn["port/in<br/>PlaceBidUseCase, PublishAuctionUseCase,<br/>ListAuctionsUseCase, GetAuctionUseCase,<br/>BidHistoryUseCase, CloseAuctionUseCase,<br/>CurrentAuctionUseCase, ListAuctionsForStaffUseCase,<br/>LoginUseCase, RegisterUseCase, CurrentUserUseCase,<br/>ChargeWinnerUseCase, ConfirmPaymentUseCase,<br/>RegisterCardUseCase, VerifyCardUseCase,<br/>EndRecoveryUseCase"]
+        Svc["Services<br/>AuctionCommandService, AuctionQueryService,<br/>StaffAuctionService, BiddingService, ClosingService,<br/>UserService, ChargeWinnerService, ConfirmPaymentService,<br/>RegisterCardService, VerifyCardService, EndRecoveryService"]
+        POut["port/out<br/>AuctionRepository, AuctionQueries, StaffAuctions,<br/>BidRepository, RejectedBids, UnpaidPurchases,<br/>Transactions, AuctionEvents, WinnerPayments,<br/>UserAccounts, PendingPayments, PasswordHasher,<br/>TokenIssuer, LoginAttempts, PaymentProvider,<br/>PaymentAttempts, PaymentCards, CardProvider,<br/>CardVerifications, AuctionSettlement, ProviderEvents,<br/>PaymentNotifications, PaymentAlerts"]
         PIn --> Svc --> POut
     end
 
     subgraph Dom["domain (business rules)"]
         D1["Auction, Bid, AuctionStatus, Winner"]
         D2["UserAccount, Credentials, Role"]
-        D3["PaymentAttempt, PaymentStatus"]
+        D3["PaymentAttempt, PaymentStatus,<br/>CardRegistration, SavedCard"]
     end
 
     subgraph Out["adapter/out (driven)"]
-        JPA["Persistence<br/>AuctionPersistenceAdapter, BidPersistenceAdapter,<br/>UserAccountsAdapter, JdbcPaymentStore"]
+        JPA["Persistence<br/>AuctionPersistenceAdapter, BidPersistenceAdapter,<br/>ReplicaFirstAuctionQueries, JdbcStaffAuctions,<br/>JdbcRejectedBids, SpringTransactions,<br/>UserAccountsAdapter, CardVerificationsAdapter,<br/>JdbcPaymentStore, JdbcPaymentCards,<br/>JdbcPendingPayments"]
         RT["Realtime<br/>StompAuctionEvents, AuctionStatusNotifier"]
-        SEC["Security<br/>BCryptPasswordHasher, JwtTokenIssuer,<br/>InMemoryLoginAttempts"]
-        STR["Stripe<br/>StripePaymentProvider<br/>(DisabledPaymentProvider without keys)"]
+        SEC["Security<br/>BCryptPasswordHasher, JwtTokenIssuer,<br/>SharedLoginAttempts"]
+        STR["Stripe<br/>StripePaymentProvider, StripeCardProvider<br/>(DisabledPaymentProvider and<br/>DisabledCardProvider without keys)"]
+        LOGS["Monitoring<br/>ChargeFailedLog"]
+        OPT["Optional, each with its variable<br/>cache, audit trail, notices of a closed auction"]
     end
 
     PG[("PostgreSQL")]
@@ -304,7 +315,19 @@ flowchart LR
 The ports of each module and the calls between modules are drawn in
 [`hexagonal-ports.md`](hexagonal-ports.md). Cross-cutting pieces in `shared/`: `SecurityConfiguration` (which routes need a JWT),
 `DocsSecurityConfiguration` (Swagger behind its own sign-in), `WebSocketConfiguration` (`/ws`, broker
-`/topic`), `CorsConfiguration`, `ApiExceptionHandler`, `OpenApiConfiguration`.
+`/topic`), `CorsConfiguration`, `ApiExceptionHandler`, `OpenApiConfiguration`, `StaffSecurityConfiguration` (the staff
+routes, with Keycloak), `SharedLiveMessages` (the live events between instances, with Valkey),
+`RequestLimitFilter` (GPW-226) and `monitoring/` (the lines that the alarms read, GPW-91).
+
+Four pieces work only when their variable has a value. The local stack can use all of them; QA and PROD use
+none yet, and the API does not need any of them to sell an auction:
+
+| Piece | Variable | What it does |
+|---|---|---|
+| Valkey | `APP_VALKEY_URL` | Cache of the auction queries (GPW-148); live events and limits shared by the instances (GPW-150) |
+| MongoDB | `APP_MONGODB_URI` | Audit trail of each auction, for the staff (GPW-149) |
+| Notification service, gRPC | `APP_NOTIFICATIONS_ADDRESS` | A notice of each closed auction (GPW-157) |
+| n8n | `APP_N8N_WEBHOOK_URL` | The e-mails of a closed auction (GPW-154) and of a declined charge (GPW-85) |
 
 ### 5.2 Web app layers
 
@@ -354,19 +377,20 @@ sequenceDiagram
     Sec->>BC: authenticated request
     BC->>BS: place(auctionId, bidderId, newBid)
     BS->>DB: BEGIN, SELECT ... FOR UPDATE on the auction row
-    BS->>BS: rules: open, not the seller, amount at least price + minimum raise,<br/>same Idempotency-Key returns the first result
+    BS->>BS: rules: same Idempotency-Key returns the first result, no payment pending,<br/>open, not the seller, amount at least price + minimum raise
     BS->>DB: INSERT bid, UPDATE current price, COMMIT
     BS->>ST: after the commit
     ST-->>Others: /topic/auctions/{id}/price and /bids
-    BC-->>Buyer: 201 Created (200 on a retry with the same key,<br/>403 SELLER_CANNOT_BID, 409 AUCTION_CLOSED or BID_TOO_LOW)
+    BC-->>Buyer: 201 Created (200 on a retry with the same key,<br/>403 SELLER_CANNOT_BID, 409 AUCTION_CLOSED, BID_TOO_LOW or PAYMENT_PENDING)
+    Note over BS,DB: a bid that breaks a rule rolls back and leaves<br/>a row in rejected_bids, in its own transaction (GPW-80)
 ```
 
 ## 7. Data model (as built)
 
-The tables that Flyway creates in `V1` to `V3`. The model of GPW-33
-([`gpw-33-relational-model.md`](../diagrams/gpw-33-relational-model.md)) is the Sprint 1 target: its
-`payment_cards` and `withdrawals` tables are not built yet (card verification and withdrawals, GPW-85
-and GPW-87), and the card is a flag on `users` for now.
+The tables that Flyway creates in `V1` to `V7`. The model of GPW-33
+([`gpw-33-relational-model.md`](../diagrams/gpw-33-relational-model.md)) is the Sprint 1 target. Two of its
+tables are different here: `payment_cards` became `payment_customers` and `card_registrations`, which keep
+only the ids of Stripe (GPW-237), and `withdrawals` is not built (GPW-87).
 
 ```mermaid
 erDiagram
@@ -378,6 +402,10 @@ erDiagram
   USERS |o--o{ AUCTIONS : leads
   BIDS |o--o| AUCTIONS : wins
   BIDS ||--o{ PAYMENT_ATTEMPTS : "charged through"
+  AUCTIONS ||--o{ REJECTED_BIDS : refuses
+  USERS ||--o{ REJECTED_BIDS : tried
+  USERS ||--o| PAYMENT_CUSTOMERS : "is in Stripe as"
+  PAYMENT_CUSTOMERS ||--o{ CARD_REGISTRATIONS : registers
   USERS {
     uuid id PK
     varchar email UK "lower case"
@@ -399,6 +427,8 @@ erDiagram
     varchar category "CAMERAS, MUSIC, BIKES, HOME"
     varchar image_url
     numeric starting_price
+    varchar idempotency_key
+    varchar request_fingerprint
     timestamptz created_at
   }
   AUCTIONS {
@@ -432,10 +462,33 @@ erDiagram
     numeric amount
     varchar currency
     varchar provider_reference UK "Stripe PaymentIntent"
+    varchar customer_reference
+    varchar payment_method_reference "the card of this charge"
     varchar send_error
-    timestamptz recovery_deadline
+    timestamptz recovery_deadline "24 h after a decline"
     timestamptz created_at
     timestamptz updated_at
+  }
+  REJECTED_BIDS {
+    uuid id PK
+    uuid auction_id FK
+    uuid user_id FK
+    numeric amount
+    varchar reason "AUCTION_CLOSED, SELLER_CANNOT_BID, BID_TOO_LOW, PAYMENT_PENDING"
+    timestamptz created_at
+  }
+  PAYMENT_CUSTOMERS {
+    uuid user_id PK,FK
+    varchar customer_reference UK "Stripe Customer"
+    timestamptz created_at
+  }
+  CARD_REGISTRATIONS {
+    uuid id PK
+    uuid user_id FK
+    varchar setup_reference UK "Stripe SetupIntent"
+    varchar payment_method_reference "empty until it is verified"
+    timestamptz created_at
+    timestamptz verified_at
   }
   PROVIDER_EVENTS {
     varchar event_id PK "Stripe event id"
@@ -450,12 +503,17 @@ erDiagram
 | The winning bid belongs to the same auction | `FOREIGN KEY (id, winner_bid_id) REFERENCES bids (auction_id, id)` |
 | One item is listed in one auction | `UNIQUE (item_id)` on `auctions` |
 | A winning bid has one first charge, however many times the closing runs | `UNIQUE (bid_id, attempt_number)` on `payment_attempts` |
+| A retried publication makes one auction | `UNIQUE (seller_id, idempotency_key)` on `items` (GPW-229) |
+| A charge keeps its card, also in a retry | `customer_reference` and `payment_method_reference` on `payment_attempts`, both or none (`CHECK`) |
+| A registration has a card only when Stripe verified it | `CHECK` on `card_registrations` |
 | Each Stripe event is applied once | `provider_events.event_id` as primary key |
 | Prices are positive, with two decimals | `CHECK` constraints and `NUMERIC(12, 2)` |
 
 Indexes: open auctions by closing time `(status, closes_at)`, bid history `(auction_id, created_at)`,
-bids of a user `(user_id, created_at)`, items of a seller `(seller_id)`, and the payment attempts that
-never reached Stripe (`created_at`, partial). `provider_events` has no link to the other tables on
+bids of a user `(user_id, created_at)`, items of a seller `(seller_id)`, rejected bids of an auction
+`(auction_id, created_at)`, the card in use of a user `(user_id, created_at)` of `card_registrations`
+(partial), the payment attempts that never reached Stripe (`created_at`, partial) and the ones that wait for
+another card (`recovery_deadline`, partial). `provider_events` has no link to the other tables on
 purpose: it only remembers which events were already applied.
 
 ## Sources
@@ -465,7 +523,7 @@ purpose: it only remembers which events were already applied.
 | 1, 2.1 | `infra/aws/cloudfront/README.md`, `infra/beanstalk/README.md`, `infra/beanstalk/docker-compose.yml`, `infra/beanstalk/create-environment.sh`, `apps/landing/README.md` |
 | 2.2 | `infra/aws/README.md`, `.github/workflows/ci-cd.yml` (no lab deploy job) |
 | 3 | `.github/workflows/` |
-| 4, 5.1 | `apps/api/src/main/java/com/liveauctions/api/`, `db/migration/V1` to `V3` |
+| 4, 5.1 | `apps/api/src/main/java/com/liveauctions/api/`, `db/migration/V1` to `V7` |
 | 5.2 | `apps/web/src/` |
 | 6 | `BidController`, `BiddingService`, `BidRepository.lockAuction`, `StompAuctionEvents`, `apps/web/nginx.conf` |
-| 7 | `apps/api/src/main/resources/db/migration/V1` to `V3` |
+| 7 | `apps/api/src/main/resources/db/migration/V1` to `V7` |

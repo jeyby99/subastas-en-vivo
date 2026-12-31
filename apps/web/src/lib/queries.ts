@@ -1,7 +1,7 @@
 // Server state with TanStack Query (studied in GPW-13), kept fresh by realtime events.
 import { hashKey, useQuery, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { api, isDemo, type Auction, type AuctionEvent, type Bid } from '../api';
+import { api, isDemo, type Auction, type AuctionEvent, type Bid, type User } from '../api';
 import { useLiveStore } from '../stores/live';
 import { displayStatus } from './format';
 
@@ -116,7 +116,12 @@ export function applyEvent(client: QueryClient, event: AuctionEvent) {
   if (event.type === 'bid') {
     client.setQueryData<Bid[]>(keys.bids(event.auctionId), (history) => addBid(history, event.bid));
   }
-  if (event.type === 'status') void client.invalidateQueries({ queryKey: keys.bids(event.auctionId) });
+  if (event.type !== 'status') return;
+  void client.invalidateQueries({ queryKey: keys.bids(event.auctionId) });
+  // What the winner owes is only in their user (GPW-206): the event never says it.
+  for (const [queryKey, user] of client.getQueriesData<User>({ queryKey: ['me'] })) {
+    if (user && user.id === event.winner?.id) void client.invalidateQueries({ queryKey });
+  }
 }
 
 /**

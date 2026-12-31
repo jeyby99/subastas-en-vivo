@@ -2,7 +2,7 @@
 
 Jira: GPW-236. Reviewed on 2026-12-24 against `dev` at `827f8fa`. BR-010 and BR-014 were reviewed again on 2026-12-27, with GPW-237. The rules are the ones of the SRS, version 1.2 (GPW-27, Confluence).
 
-**14 of the 20 rules are built, and each one has a test.** One more is built in part, and five are not built.
+**14 of the 20 rules are built, and each one has a test.** Four more are built in part, and two are not built.
 
 ## Built rules
 
@@ -41,29 +41,27 @@ Jira: GPW-236. Reviewed on 2026-12-24 against `dev` at `827f8fa`. BR-010 and BR-
 | Validations of a bid | `AuctionBiddingTest`, `BidControllerTest` | `auction-flow.spec.ts`, `real-api.spec.ts` |
 | Outbid notice, without reloading | `RealtimeEventsTest` | `real-api.spec.ts` |
 | Automatic closing and a single winner | `AuctionClosingIntegrationTest`, `ClosingServiceTest` | `real-api.spec.ts`, `closed-status.spec.ts` |
-| Register a card | `RegisterCardServiceTest`, `VerifyCardServiceTest`, `CardRegistrationIntegrationTest` | None: the form is GPW-66 |
+| Register a card | `RegisterCardServiceTest`, `VerifyCardServiceTest`, `CardRegistrationIntegrationTest` | `Card.test.tsx` (Vitest), without the page of Stripe |
 | Charge, declined card and signed webhook | `ChargeWinnerServiceTest`, `StripePaymentProviderTest`, `StripeWebhookIntegrationTest` | `closed-status.spec.ts`, with sample data |
-| Nothing counts twice: bid, charge and Stripe event | `BiddingRulesIntegrationTest`, `ConfirmPaymentServiceTest` | Retry of each bid in `k6-auctions.js` |
+| Nothing counts twice: auction, bid, charge and Stripe event | `AuctionCommandServiceTest`, `AuctionControllerTest`, `BiddingRulesIntegrationTest`, `ConfirmPaymentServiceTest` | Retry of each bid in `k6-auctions.js` |
 | The seller cannot bid | `BidControllerTest`, `BiddingRulesIntegrationTest` | `real-api.spec.ts` |
 | Errors | `ApiExceptionHandlerTest`, `OpenApiContractTest` | `*.load.test.tsx` (Vitest) |
-
-**Not protected yet:** publishing the same auction twice (GPW-229).
 
 ## Rules built in part
 
 | Rule | State | Where it will be done |
 |---|---|---|
 | BR-001 Verified card to bid | In part: it asks for a session and the buyer role, not for the card | GPW-66 |
+| BR-011 24 hours to solve a declined charge, then the next bidder | In part: the 24 hours work (`PaymentRecoveryTest`, `StripeWebhookIntegrationTest`). When they end, the auction closes without a sale instead of charging the next bidder. The Product Owner accepted this exception on 2026-12-28 | GPW-88 |
+| BR-013 An account with an unpaid charge cannot bid | In part: the block starts with the decline (`BiddingServiceTest`, `StripeWebhookIntegrationTest`), but it ends with the 24 hours, paid or not. The Product Owner accepted this exception on 2026-12-28 | GPW-88 |
+| BR-019 Closed without a sale when the next bidder fails | In part: it closes when the first winner does not pay in 24 hours, because there is no next bidder yet | GPW-88 |
 
 ## Rules not built
 
 | Rule | Task |
 |---|---|
-| BR-011 24 hours to solve a declined charge, then the next bidder | GPW-85, GPW-88 |
 | BR-012 Penalty of 10 % for withdrawing | GPW-87 |
-| BR-013 An account with an unpaid charge cannot bid | GPW-86 |
 | BR-017 Edit or cancel before the first bid | GPW-67, GPW-68 |
-| BR-019 Closed without a sale when the next bidder fails | GPW-89 |
 
 BR-020 does not exist in the SRS.
 
@@ -89,19 +87,24 @@ Each change of the table was made alone in a copy of `apps/api`, and the whole s
 | Run | Accepted bids | p95 of a bid | p95 of a read | Unexpected answers |
 |---|---|---|---|---|
 | Own computer, 2026-12-24 | 237, smallest raise $5 | 17 ms | 10 ms | 0 of 2,702 |
+| QA `1.2.0-qa.750`, 2026-12-29 at 12:03, by Joel ([#309](https://github.com/jeyby99/subastas-en-vivo/pull/309#issuecomment-8193438300)) | 127, and 64 refused with `BID_TOO_LOW` | 163 ms | 173 ms | 0 of 1,967 |
 
-This proves the rules under load. It says nothing about the speed of QA: the client, the API and the database were on the same computer. NFR-005 (1,000 bids at once) is not measured.
+The first run proves the rules under load, but not the speed: the client, the API and the database were on the same computer. The run on QA went from one computer to the CloudFront address. There, 95% of the bids took less than the second of NFR-005, and there was no `429`.
+
+**Not measured yet (GPW-93):** 50 users in 5 auctions for 10 minutes, the time that a price takes to reach the other screens, and 1,000 bids at once.
 
 **To run it on QA** (only on a date agreed with the team, because it writes real rows):
 
 ```bash
-k6 run -e BASE_URL=https://grupo2qa.programacionwebuce.net -e QA_APPROVED=yes apps/web/load/k6-auctions.js
+k6 run -e BASE_URL=https://d3c4b42o70et93.cloudfront.net -e QA_APPROVED=yes apps/web/load/k6-auctions.js
 ```
+
+That is the CloudFront address of QA, with the same API and database. The script refuses the course domain: it is behind the Cloudflare zone of the instructor, which all the groups share and which answers `429` after about 20 requests in less than 10 seconds (GPW-147).
 
 Run it before GPW-226 reaches QA. After that, all the requests of one computer share one limit, so most of them get `429`, and the script counts them in `rate_limited`.
 
 ## Still to do in GPW-236
 
 - [x] Run the browser flow and the load test in CI, against the real API
-- [ ] k6 run on QA, on a date agreed with the team
+- [x] k6 run on QA, on a date agreed with the team: 2026-12-29
 - [ ] A row here for each rule that is built from now on, with its test

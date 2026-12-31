@@ -7,8 +7,9 @@
  * and this policy is what keeps injected scripts from reading it.
  *
  * Differences with the header, both forced by the meta tag or by the apps:
- * - `connect-src` also allows the API Gateway address that the apps call (VITE_API_BASE_URL), with
- *   `wss:` for STOMP. In the browser the header still limits it to 'self' and Sentry.
+ * - `connect-src` names the addresses of this build (GPW-205): the API Gateway, and for the apps also the
+ *   one of STOMP with `wss:`. The header of Nginx is the same file in every environment, so it allows any
+ *   API Gateway of our region. The browser applies both, so the page reaches only its own one.
  * - `frame-ancestors` is left out: browsers ignore it in a meta tag.
  *
  * Both allow `'wasm-unsafe-eval'` in `script-src`: the photo codecs are WebAssembly (GPW-155). `eval` stays
@@ -25,11 +26,25 @@ const SENTRY_INGEST = 'https://*.sentry.io';
 /** Where Stripe.js and its frames come from (docs/specs/GPW-237-stripe-card.md). */
 const STRIPE_JS = 'https://js.stripe.com https://*.js.stripe.com';
 
-export function appContentSecurityPolicy(apiBaseUrl?: string): string {
+/** Addresses of one build. The web build sets only `web`; the Android and desktop ones, `app` and maybe `ws`. */
+export interface BuildAddresses {
+  /** VITE_API_BASE_URL */
+  app?: string;
+  /** VITE_WEB_API_BASE_URL */
+  web?: string;
+  /** VITE_WS_BASE_URL */
+  ws?: string;
+}
+
+export function appContentSecurityPolicy({ app, web, ws }: BuildAddresses = {}): string {
   const connect = ["'self'", SENTRY_INGEST, 'https://api.stripe.com'];
-  if (apiBaseUrl) {
-    const api = new URL(apiBaseUrl);
-    connect.push(api.origin, `${api.protocol === 'https:' ? 'wss:' : 'ws:'}//${api.host}`);
+  if (web) connect.push(new URL(web).origin);
+  if (app) connect.push(new URL(app).origin);
+  // Same rule as brokerUrl(): without an address for STOMP, the apps use the one of the API.
+  const broker = ws || app;
+  if (broker) {
+    const { protocol, host } = new URL(broker);
+    connect.push(`${protocol === 'https:' ? 'wss:' : 'ws:'}//${host}`);
   }
   return [
     "default-src 'self'",

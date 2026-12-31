@@ -1,0 +1,475 @@
+{
+  "id": "auctionClosedMail",
+  "name": "Auction closed: send the e-mails",
+  "nodes": [
+    {
+      "id": "auction-closed",
+      "name": "Auction closed",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "auction-closed",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "auction-closed",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "auctionClosedToken",
+          "name": "Token of the API"
+        }
+      }
+    },
+    {
+      "id": "only-new",
+      "name": "Only the first time of each call",
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "operation": "removeItemsSeenInPreviousExecutions",
+        "logic": "removeItemsWithAlreadySeenKeyValues",
+        "dedupeValue": "={{ $json.body.event }}:{{ $json.body.attemptId ?? $json.body.auctionId }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "outcome",
+      "name": "Which messages?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "is-declined",
+                    "leftValue": "={{ $json.body.event }}",
+                    "rightValue": "CHARGE_DECLINED",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "CHARGE_DECLINED"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "is-with-winner",
+                    "leftValue": "={{ $json.body.outcome }}",
+                    "rightValue": "WITH_WINNER",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "WITH_WINNER"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "is-without-bids",
+                    "leftValue": "={{ $json.body.outcome }}",
+                    "rightValue": "WITHOUT_BIDS",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "WITHOUT_BIDS"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Unknown"
+        }
+      }
+    },
+    {
+      "id": "winner-declined",
+      "name": "Winner: charge declined",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        660,
+        -320
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "winner-declined-to",
+              "name": "to",
+              "value": "={{ $json.body.winner.email }}",
+              "type": "string"
+            },
+            {
+              "id": "winner-declined-subject",
+              "name": "subject",
+              "value": "No pudimos cobrar tu compra",
+              "type": "string"
+            },
+            {
+              "id": "winner-declined-text",
+              "name": "text",
+              "value": "=Hola, {{ $json.body.winner.name }}:\n\nNo pudimos cobrar ${{ Number($json.body.amount).toLocaleString('es-EC', { minimumFractionDigits: 2 }) }} por «{{ $json.body.title }}».\n\nPuedes pagar con otra tarjeta hasta el {{ $json.body.deadline.toDateTime().setZone('America/Guayaquil').setLocale('es').toFormat(\"d 'de' LLLL 'de' yyyy 'a las' HH:mm\") }}. Entra en la aplicación, abre «Mi cuenta» y cambia tu tarjeta.\n\nMientras tanto no puedes pujar. Si no pagas a tiempo, la subasta se cierra sin venta. No hay penalización.\n\nSubastas en Vivo",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "seller-with-winner",
+      "name": "Seller: final price",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        660,
+        -160
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "seller-with-winner-to",
+              "name": "to",
+              "value": "={{ $json.body.seller.email }}",
+              "type": "string"
+            },
+            {
+              "id": "seller-with-winner-subject",
+              "name": "subject",
+              "value": "Tu subasta cerró",
+              "type": "string"
+            },
+            {
+              "id": "seller-with-winner-text",
+              "name": "text",
+              "value": "=Hola, {{ $json.body.seller.name }}:\n\nTu subasta «{{ $json.body.title }}» cerró el {{ $json.body.closedAt.toDateTime().setZone('America/Guayaquil').setLocale('es').toFormat(\"d 'de' LLLL 'de' yyyy 'a las' HH:mm\") }}.\n\nPrecio final: ${{ Number($json.body.finalPrice).toLocaleString('es-EC', { minimumFractionDigits: 2 }) }}\nGanador provisional: {{ $json.body.winner.name }}\n\nEl resultado es provisional hasta que se confirme el pago. Puedes ver el estado en la aplicación.\n\nSubastas en Vivo",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "winner",
+      "name": "Winner: provisional",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "winner-to",
+              "name": "to",
+              "value": "={{ $json.body.winner.email }}",
+              "type": "string"
+            },
+            {
+              "id": "winner-subject",
+              "name": "subject",
+              "value": "Eres el ganador provisional de una subasta",
+              "type": "string"
+            },
+            {
+              "id": "winner-text",
+              "name": "text",
+              "value": "=Hola, {{ $json.body.winner.name }}:\n\nTu puja fue la más alta en la subasta «{{ $json.body.title }}», que cerró el {{ $json.body.closedAt.toDateTime().setZone('America/Guayaquil').setLocale('es').toFormat(\"d 'de' LLLL 'de' yyyy 'a las' HH:mm\") }}.\n\nPrecio final: ${{ Number($json.body.finalPrice).toLocaleString('es-EC', { minimumFractionDigits: 2 }) }}\n\nEl resultado es provisional hasta que se confirme tu pago. Puedes ver el estado en la aplicación.\n\nSubastas en Vivo",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "seller-without-bids",
+      "name": "Seller: no bids",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        660,
+        160
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "seller-without-bids-to",
+              "name": "to",
+              "value": "={{ $json.body.seller.email }}",
+              "type": "string"
+            },
+            {
+              "id": "seller-without-bids-subject",
+              "name": "subject",
+              "value": "Tu subasta cerró sin pujas",
+              "type": "string"
+            },
+            {
+              "id": "seller-without-bids-text",
+              "name": "text",
+              "value": "=Hola, {{ $json.body.seller.name }}:\n\nTu subasta «{{ $json.body.title }}» cerró el {{ $json.body.closedAt.toDateTime().setZone('America/Guayaquil').setLocale('es').toFormat(\"d 'de' LLLL 'de' yyyy 'a las' HH:mm\") }} sin pujas, así que no hubo venta.\n\nSubastas en Vivo",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "all",
+      "name": "All the messages",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.3,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "numberInputs": 4
+      }
+    },
+    {
+      "id": "send",
+      "name": "Send the messages",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        0
+      ],
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "fromEmail": "Subastas en Vivo <no-reply@example.com>",
+        "toEmail": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "text",
+        "text": "={{ $json.text }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "smtp": {
+          "id": "mailServer",
+          "name": "Mail server"
+        }
+      }
+    },
+    {
+      "id": "unknown",
+      "name": "Unknown call",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        660,
+        320
+      ],
+      "parameters": {
+        "errorMessage": "The call is not a declined charge, and its outcome is not WITH_WINNER or WITHOUT_BIDS"
+      }
+    },
+    {
+      "id": "failed",
+      "name": "A message was not sent",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        1320,
+        100
+      ],
+      "parameters": {
+        "errorMessage": "={{ $json.error }}"
+      }
+    }
+  ],
+  "connections": {
+    "Auction closed": {
+      "main": [
+        [
+          {
+            "node": "Only the first time of each call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Only the first time of each call": {
+      "main": [
+        [
+          {
+            "node": "Which messages?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Which messages?": {
+      "main": [
+        [
+          {
+            "node": "Winner: charge declined",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Seller: final price",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Winner: provisional",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Seller: no bids",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Unknown call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Seller: final price": {
+      "main": [
+        [
+          {
+            "node": "All the messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Winner: provisional": {
+      "main": [
+        [
+          {
+            "node": "All the messages",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Seller: no bids": {
+      "main": [
+        [
+          {
+            "node": "All the messages",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Winner: charge declined": {
+      "main": [
+        [
+          {
+            "node": "All the messages",
+            "type": "main",
+            "index": 3
+          }
+        ]
+      ]
+    },
+    "All the messages": {
+      "main": [
+        [
+          {
+            "node": "Send the messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send the messages": {
+      "main": [
+        [],
+        [
+          {
+            "node": "A message was not sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

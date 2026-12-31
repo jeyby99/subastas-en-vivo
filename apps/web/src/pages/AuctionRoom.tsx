@@ -2,14 +2,17 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useLocation, useParams } from 'react-router';
-import { api, isApiError, isDemo, type Auction, type Bid, type User } from '../api';
+import { api, isApiError, isDemo, type Auction, type Bid, type PendingPayment, type User } from '../api';
 import { minimumBid } from '../api/mock/engine';
 import { Countdown, ProductThumb, StatusBadge } from '../components/AuctionCard';
 import { Icon } from '../components/Icon';
+import { RetryButton } from '../components/RetryButton';
 import { describeBidError } from '../lib/bidError';
 import { bidStatusView } from '../lib/bidStatus';
 import { useOnline } from '../lib/connection';
 import { formatAgo, formatPrice, newIdempotencyKey } from '../lib/format';
+import { loadErrorText } from '../lib/loadError';
+import { blockedText, formatDeadline, toPay, usePendingPayments } from '../lib/pendingPayments';
 import { addBid, keys, useAuction, useBidHistory, useClosingFallback, useNow, useWatchAuction } from '../lib/queries';
 import { auctionResult } from '../lib/result';
 import { useSession } from '../lib/session';
@@ -37,7 +40,7 @@ function RoomHeader({ title }: { title?: string }) {
 }
 
 /** Why bidding waits after a lost connection (GPW-78). */
-function ConnectionNotice({ online, failed, onRetry }: { online: boolean; failed: boolean; onRetry(): void }) {
+function ConnectionNotice({ online, failed, retry }: { online: boolean; failed: boolean; retry: ReactNode }) {
   if (!online) {
     return (
       <div className="toast error" role="alert">
@@ -58,16 +61,14 @@ function ConnectionNotice({ online, failed, onRetry }: { online: boolean; failed
     <div className="toast error" role="alert">
       <Icon name="info" />
       <span>No pudimos actualizar la subasta. El precio puede haber cambiado, así que no puedes pujar.</span>
-      <button className="btn btn-secondary btn-sm" type="button" onClick={onRetry}>
-        Reintentar
-      </button>
+      {retry}
     </div>
   );
 }
 
 function Room({ id }: { id: string }) {
-  const { data: auction, isPending, error, refetch } = useAuction(id);
-  const { data: history } = useBidHistory(id);
+  const { data: auction, isPending, error, errorUpdatedAt, refetch } = useAuction(id);
+  const { data: history, error: historyError, errorUpdatedAt: historyFailedAt } = useBidHistory(id);
   useWatchAuction(id);
   const { user } = useSession();
   const now = useNow();
@@ -130,17 +131,27 @@ function Room({ id }: { id: string }) {
   if (!auction) {
     return (
       <div className="empty">
-        <p>No pudimos cargar la subasta.</p>
-        <button className="btn btn-secondary" type="button" onClick={() => void refetch()}>
-          Reintentar
-        </button>
+        <p role="alert">{loadErrorText(error, 'No pudimos cargar la subasta.')}</p>
+        <RetryButton error={error} failedAt={errorUpdatedAt} onRetry={() => void refetch()} />
       </div>
     );
   }
 
   const upToDate = online && data === 'fresh';
   const notice = upToDate ? null : (
-    <ConnectionNotice online={online} failed={data === 'failed'} onRetry={() => setData('stale')} />
+    <ConnectionNotice
+      online={online}
+      failed={data === 'failed'}
+      // The reload also asks for the bids, and they can be the only part that failed.
+      retry={
+        <RetryButton
+          small
+          error={error ?? historyError}
+          failedAt={error ? errorUpdatedAt : historyFailedAt}
+          onRetry={() => setData('stale')}
+        />
+      }
+    />
   );
 
   return (
@@ -217,16 +228,36 @@ function describedBy(invalidAmount: boolean, failedBid: boolean): string | undef
 
 /** Shown instead of the bid history while it loads or when it could not be loaded. */
 function HistoryPending({ auctionId }: { auctionId: string }) {
-  const { isError, refetch } = useBidHistory(auctionId);
+  const { isError, error, errorUpdatedAt, refetch } = useBidHistory(auctionId);
   if (!isError) return <p className="bid-note">Cargando pujas…</p>;
   return (
     <div className="history-error">
-      <p className="bid-note">No pudimos cargar las pujas.</p>
-      <button className="btn btn-secondary btn-sm" type="button" onClick={() => void refetch()}>
-        Reintentar
-      </button>
+      <p className="bid-note" role="alert">{loadErrorText(error, 'No pudimos cargar las pujas.')}</p>
+      <RetryButton small error={error} failedAt={errorUpdatedAt} onRetry={() => void refetch()} />
     </div>
   );
+}
+
+/** Mobile / Payment Bar (GPW-206): why the charge failed or why the user cannot bid, and the way to pay. */
+function PaymentMessage({ text, pay }: { text: string; pay: string | null }) {
+  return (
+    <>
+      <p className={pay ? 'bid-status message failed' : 'bid-status message pending'} role="status">
+        <Icon name={pay ? 'info' : 'clock'} />
+        <span>{text}</span>
+      </p>
+      {pay && (
+        <Link className="btn btn-gold btn-block" to="/cuenta/tarjeta">
+          {pay}
+        </Link>
+      )}
+    </>
+  );
+}
+
+function ownPaymentText({ amount, deadline, paymentStatus }: PendingPayment): string {
+  if (paymentStatus === 'PENDING') return `Estamos cobrando ${formatPrice(amount)} en tu tarjeta nueva.`;
+  return `No pudimos cobrar ${formatPrice(amount)}. Paga antes del ${formatDeadline(deadline)}. No hay penalización.`;
 }
 
 /**
@@ -242,7 +273,11 @@ function BidPanel({ auction, history, user, now, upToDate, notice, onResult }: B
   // The browser clock only stops new bids; the result itself comes from the server (GPW-134).
   const closed = result.kind !== 'live' && result.kind !== 'ending';
   const isSeller = user?.id === auction.sellerId;
-  const canBid = !closed && !!user && !isSeller;
+  const owed = usePendingPayments();
+  /** The declined payment of this auction, only for its winner. */
+  const ownPayment = closed ? owed.find((purchase) => purchase.auctionId === auction.id) : undefined;
+  const couldBid = !closed && !!user && !isSeller;
+  const canBid = couldBid && owed.length === 0;
   const leading = !!user && auction.leaderId === user.id;
   const myLastBid = user ? history?.find((bid) => bid.bidderId === user.id) : undefined;
 
@@ -288,6 +323,8 @@ function BidPanel({ auction, history, user, now, upToDate, notice, onResult }: B
     },
     onError: (error) => {
       if (isApiError(error)) attempt.current = null;
+      // The user says what is owed, and its answer puts the way to pay in the place of the form (GPW-206).
+      if (isApiError(error) && error.code === 'PAYMENT_PENDING') void client.invalidateQueries({ queryKey: keys.me(token!) });
       const { text, minimum: serverMinimum } = describeBidError(error);
       setBidError(text);
       // The server knows the real minimum now: put it in the field so one click bids again.
@@ -323,6 +360,10 @@ function BidPanel({ auction, history, user, now, upToDate, notice, onResult }: B
     mutationFn: () => api.simulatePayment(auction.id),
     onError: (error) => onResult({ kind: 'error', text: isApiError(error) ? error.message : 'No se pudo simular.' }),
   });
+  const declined = useMutation({
+    mutationFn: () => api.simulateDeclinedPayment(auction.id),
+    onError: (error) => onResult({ kind: 'error', text: isApiError(error) ? error.message : 'No se pudo simular.' }),
+  });
   const canSimulatePayment = result.kind === 'closed' && !!auction.winner && auction.outcome === 'PENDING';
 
   const status = bidStatusView({
@@ -353,6 +394,8 @@ function BidPanel({ auction, history, user, now, upToDate, notice, onResult }: B
             <p className="label">
               {result.kind === 'closed' || result.kind === 'sold'
                 ? 'Precio final'
+                : closed && auction.bidCount > 0 && result.kind === 'unsold'
+                  ? 'Última puja'
                 : auction.bidCount > 0
                   ? 'Puja actual'
                   : 'Precio inicial'}
@@ -364,7 +407,9 @@ function BidPanel({ auction, history, user, now, upToDate, notice, onResult }: B
           <Countdown closesAt={auction.closesAt} now={now} />
         </div>
 
-        {status && (
+        {ownPayment ? (
+          <PaymentMessage text={ownPaymentText(ownPayment)} pay={ownPayment.paymentStatus === 'FAILED' ? 'Cambiar tarjeta y pagar' : null} />
+        ) : status && (
           <p className={`bid-status ${status.className}`} role="status">
             {['leading', 'won', 'sold'].includes(status.className) ? <Icon name="check" size={16} /> : null}
             {status.text}
@@ -377,6 +422,7 @@ function BidPanel({ auction, history, user, now, upToDate, notice, onResult }: B
           </Link>
         )}
         {!closed && isSeller && <p className="bid-note">Es tu subasta: no puedes pujar en ella.</p>}
+        {couldBid && owed.length > 0 && <PaymentMessage text={blockedText(owed)} pay={toPay(owed).length > 0 ? 'Ir al pago' : null} />}
         {canBid && (
           <form
             className="bid-form"
@@ -472,11 +518,20 @@ function BidPanel({ auction, history, user, now, upToDate, notice, onResult }: B
       {isDemo && canSimulatePayment && (
         <details className="presenter">
           <summary>Controles de demostración</summary>
-          <p className="bid-note">Simula la confirmación del pago que enviaría Stripe.</p>
+          <p className="bid-note">Simula la respuesta al cobro que enviaría Stripe.</p>
           <div className="row">
             <button className="btn btn-sm" type="button" onClick={() => payment.mutate()} disabled={payment.isPending}>
               Simular pago aprobado
             </button>
+            {auction.paymentStatus === 'FAILED' ? (
+              <button className="btn btn-sm" type="button" onClick={() => void api.endPaymentWindow(auction.id)}>
+                Terminar el plazo
+              </button>
+            ) : (
+              <button className="btn btn-sm" type="button" onClick={() => declined.mutate()} disabled={declined.isPending}>
+                Simular pago rechazado
+              </button>
+            )}
           </div>
         </details>
       )}

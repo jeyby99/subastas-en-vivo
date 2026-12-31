@@ -116,13 +116,13 @@ in CI, and both deployments wait for it.
 | `APP_DOCS_ENABLED` | `false`: `/api/docs` answers `404` | No | `true` (already set by `create-environment.sh qa`) |
 | `APP_DOCS_USER` | empty | No | A user name chosen by the account owner |
 | `APP_DOCS_PASSWORD` | empty | Yes | `openssl rand -base64 24`, run in CloudShell, so it never leaves the account |
+| `APP_SOAP_ADDRESS` | empty: the WSDL has the address of the request, which behind CloudFront is the server | No | Public address of the SOAP service (GPW-158): `https://grupo2qa.programacionwebuce.net/api/soap` |
 | `APP_MONITORING_STARTUP_CHECK` | `false` | No | `true` for one restart during the Sentry check, then `false` |
 
 One more property is only for an environment with an API Gateway (GPW-200): **`APP_GATEWAY_SECRET`**, the
 value of `/live-auctions/<env>/gateway-secret` in Parameter Store. With it, the API counts the failed
 sign-ins of each visitor by the address that the gateway writes. Without it, the API sees one address
-for all of them, and 20 failed sign-ins block everybody for 15 minutes. Set it **before** the web and
-the apps call the gateway.
+for all of them, and 20 failed sign-ins block everybody for 15 minutes. `create-gateway.sh --apply` sets it.
 
 > [!IMPORTANT]
 > **Order in QA.** `create-environment.sh qa` already sets `APP_DOCS_ENABLED=true`, and with docs on
@@ -179,7 +179,7 @@ Four optional properties change it; without them the bundle uses these defaults:
 | `APP_RATE_LIMIT_ENABLED` | `true` | `false` turns every limit off |
 | `APP_RATE_LIMIT_WRITES_PER_HOST` | `10` | Register, sign in, publish and bid together |
 | `APP_RATE_LIMIT_BIDS_PER_USER` | `10` | Bids of one signed-in user, from any host |
-| `APP_RATE_LIMIT_READS_PER_HOST` | `100` | Every `GET /api/**` |
+| `APP_RATE_LIMIT_READS_PER_HOST` | `100` | Every `GET /api/**`, and SOAP (GPW-158) |
 
 **Classroom demo in QA.** The whole lab goes out through one public address, so it shares one host
 limit. For the session, set `APP_RATE_LIMIT_WRITES_PER_HOST=300` and `APP_RATE_LIMIT_READS_PER_HOST=3000`
@@ -189,8 +189,8 @@ back after it, and record both changes in the release checklist.
 **Postman in QA.** The collections send their writes in a few seconds from one computer, so run them with a
 delay of 6.5 s between requests: Postman's *Delay* field, or `newman run ... --delay-request 6500`.
 
-Each instance counts on its own until the Valkey counter of GPW-199 exists, so keep one instance per
-environment until then.
+With two instances, both count together in Valkey (GPW-150). Without `APP_VALKEY_URL`, each instance counts
+on its own.
 
 ## Create them (once each)
 
@@ -245,10 +245,12 @@ earlier version, **Actions > Deploy** to the environment. The database volume is
 
 [`create-ha-environment.sh`](create-ha-environment.sh) creates `live-auctions-qa-ha` or `live-auctions-prod-ha`:
 two instances in two zones behind an Application Load Balancer. The current environment keeps serving and
-does not change. The account owner runs it in CloudShell, in this order:
+does not change. The account owner runs it in CloudShell, in this order (for the whole move, see
+[QA: every step in order](#qa-every-step-in-order)):
 
 1. Confirm the credit, the plan and its expiry date, and take a checked [backup](#database-backups-gpw-92).
-2. Deploy a version that answers `/health/api` and set `COMPOSE_PROFILES=local-db` in the current environment.
+2. Set `COMPOSE_PROFILES=local-db` in the current environment, and then deploy a version of the bundle that
+   accepts another database. Without that version the script stops.
 3. Run `create-data-services.sh`, which creates the shared database and cache.
 4. Create the environment:
 
@@ -263,19 +265,56 @@ run the last command again: it adds HTTPS to the load balancer.
 
 - **Keys:** the new environment gets the properties of the current one, without printing them. Only the
   ones of the database change, and `APP_VALKEY_URL` is added.
+- **Read replica (GPW-227):** [`create-read-replica.sh`](create-read-replica.sh) `qa --apply` creates it, sets
+  `APP_READ_DATASOURCE_URL` and checks that the queries of the auctions answer with `X-Read-Source: replica`. Run it
+  when the new environment already serves the domain: the servers restart, and it refuses to start an API that
+  `move-data.sh` stopped. It costs about USD 0.46 a day. `--off` sends the queries to the primary again, and
+  `scale-down.sh` deletes the replica.
 - **Live events (GPW-150):** each instance sends its events to the others through Valkey, at `APP_VALKEY_URL`.
   If Valkey stops, bids still work and each buyer sees only the ones of their own instance, until they reload
   or Valkey is back.
+- **Limits (GPW-150):** the request limit and the two sign-in limits count once for all the instances, also in
+  Valkey. If it stops, each instance counts on its own and the log has one warning every 5 seconds at most.
 - **Its own role:** `live-auctions-qa-server` or `live-auctions-prod-server`, also as instance profile. Its
   servers can add backups only in the folder of their environment, and cannot replace the versions that
   Beanstalk deploys. The current environments still share `aws-elasticbeanstalk-ec2-role`, which can write in
   both folders, so PROD is separate from QA only when the current ones are terminated.
 - **Not public yet.** Its database is empty until the data is copied, and the domain still points to the
   current environment. Its own address has no HTTPS: sign in there only with test accounts.
-- **Before the domain moves** to it, two things that are not in this script must be ready:
-  - The load balancer among the servers that Nginx trusts for the address of the visitor (GPW-226).
-    Without it, visitors share the limit of sign-in attempts again.
-  - `ci-cd.yml` deploying to this environment.
+- **On the domain, visitors share their limits until the web calls the gateway.** Nginx does not know the load
+  balancer, so the API sees the address of Cloudflare. Do steps 10 and 11 of the order below soon after step 9.
+
+### QA: every step in order
+
+The whole move of QA. Jhon runs the scripts in CloudShell, **us-east-1**, and downloads each one again just
+before: they change. Without `--apply` they only say what they would do, so run them that way first. Nothing
+here has run in AWS yet, so there are no real times: write down the ones you see.
+
+| # | Who and what | It is right when | To go back |
+|---|---|---|---|
+| 1 | Jhon: `enable-backups.sh qa`, **the day before**: the first copy is at 03:00. The API restarts. Then `restore-backup.sh qa` | It prints the rows of each table | Nothing to undo |
+| 2 | Jhon: the credit, the plan and its expiry date. Under USD 20 of margin, stop (GPW-199, point 10) | Joel has the three values | - |
+| 3 | Jhon: `create-environment.sh qa`, once [#235](https://github.com/jeyby99/subastas-en-vivo/pull/235) is in `dev`. The API restarts | `COMPOSE_PROFILES` is `local-db` in the environment properties | Nothing to undo: the old bundle ignores it |
+| 4 | Joel: promotion to `test` with that pull request | *Deploy QA to Beanstalk* is green and the auctions are still there | Deploy the previous version |
+| 5 | Jhon: `create-data-services.sh qa --apply` | It prints the addresses of the database and the cache | See below |
+| 6 | Jhon: `create-ha-environment.sh qa --apply`. Send Joel the record that it prints: the instructor adds it to Cloudflare. When the certificate is `ISSUED`, run it again | `Ready`, and the second time also `adding HTTPS` | See below |
+| 7 | Jhon: `create-gateway.sh qa --apply`. Send Joel the address, which ends in `/qa` | `Ready` | See below |
+| 8 | Jhon: `move-data.sh qa --apply`, a trial. QA stops for some minutes | The rows are the same, and QA works again | It undoes itself |
+| 9 | **With the instructor available.** Joel: `BEANSTALK_ENVIRONMENT_QA`, and no promotion until this step ends. Jhon: `move-data.sh qa --apply --replace --final`. **QA is down until** the instructor points the domain to `live-auctions-qa-ha.us-east-1.elasticbeanstalk.com` and sets its SSL mode to *Full (strict)*. Jhon: the origins of CloudFront, `/api/*` to the gateway (path `/qa`) and `/ws*` to the domain | `/health/api` answers on the domain, and the auctions are there | `move-data.sh qa --apply --replace --final --back`, the domain, its SSL mode and the origins as before, and delete the variable |
+| 10 | Joel: `APP_DOMAIN_QA`, `API_GATEWAY_URL_QA` and the [addresses of the web and the apps](../../docs/ci-cd/README.md#api-of-each-environment). Then a promotion to `test` | The deployment is green, and the browser calls `execute-api` | Put the variables back as they were and deploy again |
+| 11 | Jhon: `create-gateway.sh qa --close` | `Done`. Then a bid in the web, the apps and CloudFront, and a test charge | `create-gateway.sh qa --open` |
+| 12 | Jhon: `enable-alerts.sh qa` again. Everybody: the release checklist, also with one instance stopped | The checklist passes | - |
+
+- **Do steps 6 and 7 before 8.** The trial leaves the new API stopped, so both scripts would fail after it. Do
+  not start it to fix that: with both running, each one closes the same auctions and charges them.
+- **If a script stops halfway**, read its last line and run it again: it skips what exists.
+- **It costs money from step 5:** about USD 0.77 a day the database and the cache, and from step 6 about
+  USD 2.07 more, besides the USD 0.65 of the current environment. Stopping the app does not stop the cost.
+- **To give up before step 9:** the domain has not moved, so QA does not notice. If the API of the new
+  environment runs, terminate `live-auctions-qa-ha` in the console. Then `scale-down.sh qa --apply` deletes
+  the rest.
+- **The read replica (GPW-227) has no script yet.** Without it, the queries read the primary.
+- **Terminate `live-auctions-api-qa` only after the checklist passes.** It is the way back, and it has the old data.
 
 ## Database backups (GPW-92)
 
@@ -293,6 +332,9 @@ bash restore-backup.sh qa    # the next day, and at least once per sprint
 
 `restore-backup.sh` restores the newest copy into a temporary database, prints the rows of each table
 and the time it took, and fails if the copy is older than 25 hours. QA and PROD do not change.
+
+To put a copy in a server, for example after losing one, follow the [recovery guide](../../docs/release/recovery-guide.md): it uses
+[`restore-server.sh`](restore-server.sh).
 
 - **The copies have personal data** (e-mails and password hashes): only the account owner reads them.
   The servers can add copies, not read or delete them. The bucket keeps the old version of an expired
@@ -373,10 +415,18 @@ bash move-data.sh qa --apply --replace --final   # the real one; then move the d
 - **A trial leaves the API of the destination stopped.** With both running, each one would close the same
   auctions and charge them with its own key. Start it only to test, away from the end of an auction.
 
-## Alert on failed sign-ins (GPW-127)
+## Alerts by e-mail (GPW-127, GPW-91)
 
-[`enable-alerts.sh`](enable-alerts.sh) sends the logs of the environment to CloudWatch and e-mails the team when
-there are 20 or more failed sign-ins in 5 minutes ([spec](../../docs/specs/GPW-127-failed-login-alerts.md)).
+[`enable-alerts.sh`](enable-alerts.sh) sends the logs of the environment to CloudWatch and e-mails the team in
+four cases. The subject of the e-mail has the name of the alarm:
+
+| Alarm (`qa` or `prod` in the name) | It fires with, in 5 minutes | Task |
+|---|---|---|
+| `live-auctions-qa-failed-sign-ins` | 20 `SIGN_IN_FAILED` lines | [GPW-127](../../docs/specs/GPW-127-failed-login-alerts.md) |
+| `live-auctions-qa-charge-failed` | 1 `CHARGE_FAILED` line | GPW-91 |
+| `live-auctions-qa-error-rate-high` | 1 `ERROR_RATE_HIGH` line: at least 20 requests and more than 5% of them failed | GPW-91 |
+| `live-auctions-qa-bid-limit-repeated` | 1 `BID_LIMIT_REPEATED` line: a user passed the bid limit in 3 different minutes of the last 10. **It is a sign to check, not a proof of abuse:** in a classroom everybody shares one address and its limit | GPW-91 |
+
 The account owner runs it once per environment, in CloudShell:
 
 ```bash
@@ -390,6 +440,47 @@ bash enable-alerts.sh qa --test                 # when everybody has confirmed t
 - **The logs in CloudWatch have the IP of the visitors**, because the access log of Nginx goes to the same
   place as the log of the API. AWS deletes them after 14 days.
 - **Run it again** after the move to the environment with two instances (GPW-200): it follows the one in use.
+  Run it again also to add the alarms of GPW-91 where the one of GPW-127 is already on: that one stays the same.
+- **An alarm sends one e-mail when it fires**, not one for each line. Two charges that fail in the same minutes
+  give one e-mail, so read all the lines. In CloudShell, `<log>` is the group that ends in `stdouterr.log`:
+
+  ```bash
+  aws logs filter-log-events --log-group-name <log> --filter-pattern '"event CHARGE_FAILED"' \
+    --start-time "$(date -d '1 hour ago' +%s)000" --query 'events[].message'
+  ```
+
+### Testing the alarms of GPW-91 in QA
+
+`--test` covers only the failed sign-ins. Each of these alarms goes back to OK by itself in some minutes.
+
+- **Failed charge:** register the Stripe test card `4000 0000 0000 0341`, which is accepted and later declined.
+  Win an auction with it and wait for the close.
+- **Error rate:** agree on the time first, because QA stops working for some minutes. On the server, stop the
+  database, ask for the auctions 30 times and start the database again. Each request may wait 30 seconds. With
+  a managed database there is no `db` container, so test it before the move:
+
+  ```bash
+  db=$(sudo docker ps -q --filter label=com.docker.compose.service=db)
+  sudo docker stop "$db"
+  for i in $(seq 30); do curl -s -o /dev/null -w '%{http_code}\n' http://localhost/api/auctions & done; wait
+  sudo docker start "$db"
+  ```
+
+  The answers must be `500`. The API writes the line in the next minute, and the e-mail comes some minutes later.
+
+- **Repeated bid limit:** with the token of a buyer, send 11 bids in one minute, and do it again in 2 more minutes.
+  From the 11th the answer is `429`, and the third minute writes the line. That user gives no other in 10 minutes.
+
+### Cost of the alarms
+
+CloudWatch gives 10 alarms and 10 metrics of our own for free in the whole account.
+
+| | Alarms | Metrics |
+|---|---|---|
+| QA and PROD, 4 each | 8 | 8 |
+| With a load balancer in both (GPW-200): Beanstalk normally adds 2 alarms to each | 12 | 8 |
+
+Only the last case passes the limit: 2 alarms, about US$0.20 a month. Each extra metric would cost US$0.30.
 
 ## Team access
 
@@ -417,7 +508,8 @@ created before this rule gets it when the account owner runs `bash team-access.s
 ## API Gateway of the environment with two instances (GPW-200)
 
 [`create-gateway.sh`](create-gateway.sh) puts an API Gateway in front of `/api`, with at most 50 requests a
-second. The account owner runs it in CloudShell when the load balancer already has HTTPS:
+second. The account owner runs it in CloudShell when the load balancer already has HTTPS. It also gives the
+API the secret of the gateway, which restarts its servers:
 
 ```bash
 curl -fsSLO https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/infra/beanstalk/create-gateway.sh

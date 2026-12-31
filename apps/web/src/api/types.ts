@@ -22,8 +22,21 @@ export type ErrorCode =
   | 'INVALID_CREDENTIALS'
   | 'TOO_MANY_ATTEMPTS'
   | 'PAYMENTS_UNAVAILABLE'
+  | 'ASSISTANT_UNAVAILABLE'
+  | 'PAYMENT_PENDING'
   | 'TOO_MANY_REQUESTS'
   | 'IDEMPOTENCY_KEY_REUSED';
+
+/** A purchase whose charge was declined, until it is paid or its time ends (GPW-85, GPW-206). */
+export interface PendingPayment {
+  auctionId: string;
+  title: string;
+  amount: number;
+  /** End of the 24 hours to pay. Only the API decides it. */
+  deadline: string;
+  /** `FAILED`: a new card pays it. `PENDING`: its new charge is in progress. */
+  paymentStatus: 'FAILED' | 'PENDING';
+}
 
 export interface User {
   id: string;
@@ -32,6 +45,8 @@ export interface User {
   city: string;
   roles: Role[];
   cardVerified: boolean;
+  /** The nearest deadline first. While it has one, the user cannot bid. Absent until the API has GPW-85. */
+  pendingPayments?: PendingPayment[];
 }
 
 /** Public data of the winning bidder. Never carries the e-mail. */

@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Joel Paredes |
 | Reviewer | Steven Morales and Jhon Avila |
-| Approved by (Product Owner) and date | Pending: Julián Guevara |
+| Approved by (Product Owner) and date | Julián Guevara, 2026-12-31 ([#328](https://github.com/jeyby99/subastas-en-vivo/pull/328)) |
 | Jira | GPW-151 (US-42), epic GPW-144. Tasks: GPW-222 (Site24x7), GPW-127 (failed sign-ins), GPW-91 (errors and charges) |
 | Requirements | Requirement 16 of the course (monitoring and alerting); NFR-033 |
 
@@ -70,14 +70,15 @@ Not applicable: it watches the environments from outside and changes no domain r
 |---|---|
 | The pages of Site24x7 do not agree: one says 50 monitors every 5 minutes and another 5 monitors | We use four, five during the test, so both are enough. The real interval is written in the guide |
 | A deployment leaves `/api` without an answer for about a minute and sends an alert | The guide says so: look first at the last deployment. With two instances (GPW-200) it should not happen |
-| The checks come from one city outside Ecuador | The response time is good to compare one day with another, not to say what a user in Quito waits |
+| The checks come from one city, Quito, because Cloudflare blocks the other locations we tried | A failure that only affects other countries is not seen. Our users are in Ecuador |
 | The checks use the request limits | They are 24 requests an hour for each environment, far from the 100 reads a minute of GPW-226 |
 
 ## Tasks
 
 - [x] Log of failed sign-ins and the script of its alarm (#197, #275)
-- [ ] Group, account, four monitors and the test of the e-mail (GPW-222, 1 h)
-- [ ] Guide in `docs/devops/` (GPW-222, 1 h)
+- [x] Account, four monitors and the test of the e-mail, on 2026-12-30 (GPW-222)
+- [x] Guide in `docs/devops/` (GPW-222, #358)
+- [ ] Group with the four members, and the screenshot of the "down" e-mail (GPW-222)
 - [ ] `enable-alerts.sh` in QA with its test, then in PROD (GPW-127, with Jhon)
 - [ ] API monitors on `/health/api` after the release of GPW-200 (15 min)
 
@@ -97,11 +98,11 @@ Not applicable: it watches the environments from outside and changes no domain r
 - The alarms of GPW-91 and the errors in Sentry: they have their own specs.
 - A dashboard for the administrator (GPW-161).
 
-## Open questions for the Product Owner
+## Questions, answered by the Product Owner (2026-12-31)
 
-1. Two monitors for each environment and not only `/health`. **Proposal:** yes, because of criterion 2.
-2. If the free plan checks every 10 minutes and not every 5, is it enough? **Proposal:** yes. We do not pay for it, and the guide says the real interval.
-3. When is the story done? **Proposal:** when the four monitors work, the test e-mail of Site24x7 and the one of the failed sign-ins in QA have arrived, and the alarm is also on in PROD, without testing it there.
+1. Two monitors for each environment and not only `/health`. **Answer:** yes, because `/health` says `UP` with the API down.
+2. If the free plan checks every 10 minutes and not every 5, is it enough? **Answer:** yes. The guide says the real interval.
+3. When is the story done? **Answer:** when the four monitors work, the test e-mail of Site24x7 and the one of the failed sign-ins in QA have arrived, and the alarm is also on in PROD, without testing it there. The PROD part waits for the release 1.2.0.
 
 ## Sources
 

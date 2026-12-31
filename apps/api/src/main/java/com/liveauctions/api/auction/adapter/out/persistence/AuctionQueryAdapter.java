@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.context.annotation.Fallback;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
  * ReplicaFirstAuctionQueries decides.
  */
 @Component
+@Fallback
 @Transactional(readOnly = true)
 class AuctionQueryAdapter implements AuctionQueries {
 

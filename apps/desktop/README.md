@@ -25,6 +25,18 @@ Download the file of your system from the [GitHub release](https://github.com/je
 
 QA is called "Subastas en vivo QA" and has a red QA mark on its icon. It can be installed next to PROD; each one keeps its own session.
 
+## Look of the installers
+
+The Windows wizard and the macOS window show the logo, the group and the team with its roles. Everything is in [`installer/`](installer):
+
+| File | What it is |
+|---|---|
+| `installer.nsh` | Welcome and finish texts of the wizard, in Spanish and English, with the team |
+| `sidebar.svg`, `header.svg` | Images of the wizard |
+| `dmg.svg` | Background of the macOS window, with the team |
+
+The roles change each sprint. Update `installer.nsh`, `dmg.svg` and [the landing page](../landing/src/content/team) together. After changing an `.svg`, run `node apps/desktop/installer/render-images.cjs` and commit the new images.
+
 ## Build the installers
 
 | Command (from the root) | Output in `apps/desktop/release` |
