@@ -116,6 +116,7 @@ in CI, and both deployments wait for it.
 | `APP_DOCS_ENABLED` | `false`: `/api/docs` answers `404` | No | `true` (already set by `create-environment.sh qa`) |
 | `APP_DOCS_USER` | empty | No | A user name chosen by the account owner |
 | `APP_DOCS_PASSWORD` | empty | Yes | `openssl rand -base64 24`, run in CloudShell, so it never leaves the account |
+| `APP_SOAP_ADDRESS` | empty: the WSDL has the address of the request, which behind CloudFront is the server | No | Public address of the SOAP service (GPW-158): `https://grupo2qa.programacionwebuce.net/api/soap` |
 | `APP_MONITORING_STARTUP_CHECK` | `false` | No | `true` for one restart during the Sentry check, then `false` |
 
 One more property is only for an environment with an API Gateway (GPW-200): **`APP_GATEWAY_SECRET`**, the
@@ -179,7 +180,7 @@ Four optional properties change it; without them the bundle uses these defaults:
 | `APP_RATE_LIMIT_ENABLED` | `true` | `false` turns every limit off |
 | `APP_RATE_LIMIT_WRITES_PER_HOST` | `10` | Register, sign in, publish and bid together |
 | `APP_RATE_LIMIT_BIDS_PER_USER` | `10` | Bids of one signed-in user, from any host |
-| `APP_RATE_LIMIT_READS_PER_HOST` | `100` | Every `GET /api/**` |
+| `APP_RATE_LIMIT_READS_PER_HOST` | `100` | Every `GET /api/**`, and SOAP (GPW-158) |
 
 **Classroom demo in QA.** The whole lab goes out through one public address, so it shares one host
 limit. For the session, set `APP_RATE_LIMIT_WRITES_PER_HOST=300` and `APP_RATE_LIMIT_READS_PER_HOST=3000`
