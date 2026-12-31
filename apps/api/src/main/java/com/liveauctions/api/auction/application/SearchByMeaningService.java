@@ -45,7 +45,7 @@ public class SearchByMeaningService implements SearchByMeaningUseCase, IndexAuct
     @Override
     public List<Auction> search(UUID userId, String text) {
         String wanted = InvalidTextException.require("text", text, MAXIMUM_LENGTH);
-        limit.use();
+        limit.use(userId);
         float[] meaning = embeddings.ofSearch(wanted);
         Map<String, Auction> open = open();
         return index.closest(open.keySet(), meaning, RESULTS).stream().map(match -> open.get(match.id())).toList();

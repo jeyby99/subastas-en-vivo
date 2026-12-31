@@ -51,7 +51,7 @@ public class AnswerQuestionService implements AskAssistantUseCase, PrepareRulesU
     @Override
     public Answer ask(UUID userId, String question) {
         String text = InvalidTextException.require("question", question, MAXIMUM_LENGTH);
-        limit.use();
+        limit.use(userId);
         List<Match> closest = index.closest(rules.keySet(), embeddings.ofQuestion(text), PASSAGES);
         if (closest.isEmpty()) {
             throw new AssistantUnavailableException("the rules are not ready yet");

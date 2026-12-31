@@ -52,7 +52,8 @@ import tools.jackson.databind.json.JsonMapper;
  * docs/quality/assistant-evaluation.md, also when the result is not good enough.
  */
 @EnabledIfEnvironmentVariable(named = "ASSISTANT_EVALUATION", matches = "true")
-@SpringBootTest(properties = {"app.closing.enabled=false", "app.ai.daily-limit=1000"})
+@SpringBootTest(properties = {"app.closing.enabled=false", "app.ai.daily-limit=1000",
+        "app.ai.daily-limit-per-user=1000"})
 @Import(TestcontainersConfiguration.class)
 @Testcontainers
 @DirtiesContext

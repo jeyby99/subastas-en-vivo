@@ -147,7 +147,7 @@ class ApiExceptionHandler {
         return ApiError.invalidField(e.field(), e.getMessage());
     }
 
-    /** The team used up the AI provider for today (GPW-153). Same answer as the limits of RequestLimitFilter. */
+    /** One person, or everybody, used up the AI for today (GPW-153). Same answer as RequestLimitFilter. */
     @ExceptionHandler(DailyLimitReachedException.class)
     ResponseEntity<ApiError> dailyLimitReached(DailyLimitReachedException e) {
         long seconds = e.retryAfter().toSeconds() + 1;

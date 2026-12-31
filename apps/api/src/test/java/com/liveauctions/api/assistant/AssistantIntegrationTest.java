@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -74,7 +75,6 @@ class AssistantIntegrationTest {
             DockerImageName.parse("pgvector/pgvector:pg17").asCompatibleSubstituteFor("postgres"));
 
     private static final FakeGemini gemini = new FakeGemini();
-    private static final UUID BUYER = UUID.randomUUID();
 
     @DynamicPropertySource
     static void useTheAssistant(DynamicPropertyRegistry registry) {
@@ -109,6 +109,9 @@ class AssistantIntegrationTest {
     private JsonMapper json;
 
     private JdbcTemplate vectors;
+
+    /** Another person in each test, because each one has a limit for the day. */
+    private UUID buyer = UUID.randomUUID();
 
     @BeforeEach
     void waitForTheRules() {
@@ -260,7 +263,7 @@ class AssistantIntegrationTest {
         waitUntilTheWorkerIsQuiet();
         try {
             while (true) {
-                limit.use();
+                limit.use(UUID.randomUUID());
             }
         } catch (DailyLimitReachedException expected) {
             // Nothing is left for today.
@@ -272,6 +275,43 @@ class AssistantIntegrationTest {
                 .andExpect(jsonPath("$.params.retryAfterSeconds").isNumber());
         ask("¿Quién gana?").andExpect(status().isTooManyRequests());
         assertThat(gemini.requests()).isEmpty();
+    }
+
+    /** Criterion 9, with the limit of 20 that the API has without settings. */
+    @Test
+    void onePersonOverTheirLimitDoesNotLeaveTheOthersWithoutTheAssistant() throws Exception {
+        waitUntilTheWorkerIsQuiet();
+        use(18);
+        search("algo para pedalear").andExpect(status().isOk());
+        ask("¿Cuánto tengo que subir una puja?").andExpect(status().isOk());
+        gemini.reset();
+
+        for (ResultActions refused : List.of(search("algo para pedalear"), ask("¿Quién gana?"))) {
+            refused.andExpect(status().isTooManyRequests())
+                    .andExpect(header().exists("Retry-After"))
+                    .andExpect(jsonPath("$.code").value("TOO_MANY_REQUESTS"))
+                    .andExpect(jsonPath("$.message").value(startsWith("You used all your searches and questions")))
+                    .andExpect(jsonPath("$.params.retryAfterSeconds").isNumber());
+        }
+        assertThat(gemini.requests()).isEmpty();
+
+        buyer = UUID.randomUUID();
+        ask("¿Cuánto tengo que subir una puja?").andExpect(status().isOk());
+    }
+
+    /** Decision 9: a call that fails can count in the quota of the key, and a rejected text never got there. */
+    @Test
+    void aFailureOfTheProviderCountsAndARejectedTextDoesNot() throws Exception {
+        use(18);
+        for (int i = 0; i < 5; i++) {
+            ask("  ").andExpect(status().isBadRequest());
+        }
+        gemini.failWith(500);
+        ask("¿Quién gana?").andExpect(status().isServiceUnavailable());
+        gemini.failWith(200);
+
+        ask("¿Cuánto tengo que subir una puja?").andExpect(status().isOk());
+        ask("¿Cuánto tengo que subir una puja?").andExpect(status().isTooManyRequests());
     }
 
     @ParameterizedTest
@@ -351,7 +391,7 @@ class AssistantIntegrationTest {
 
         assertThat(gemini.requests("batchEmbedContents")).isNotEmpty();
         assertThat(String.join("\n", gemini.requests()))
-                .doesNotContain("Ana Vendedora", seller.toString(), "@test.local", "Quito", BUYER.toString());
+                .doesNotContain("Ana Vendedora", seller.toString(), "@test.local", "Quito", buyer.toString());
     }
 
     private void assertOnlyTheAssistantFails() throws Exception {
@@ -370,6 +410,12 @@ class AssistantIntegrationTest {
         http.perform(get("/actuator/health")).andExpect(status().isOk());
     }
 
+    private void use(int times) {
+        for (int i = 0; i < times; i++) {
+            limit.use(buyer);
+        }
+    }
+
     private ResultActions search(String text) throws Exception {
         return send(SEARCH, json.writeValueAsString(Map.of("text", text)));
     }
@@ -379,7 +425,7 @@ class AssistantIntegrationTest {
     }
 
     private ResultActions send(String path, String body) throws Exception {
-        return http.perform(post(path).with(jwt().jwt(token -> token.subject(BUYER.toString())))
+        return http.perform(post(path).with(jwt().jwt(token -> token.subject(buyer.toString())))
                 .contentType(MediaType.APPLICATION_JSON).content(body));
     }
 

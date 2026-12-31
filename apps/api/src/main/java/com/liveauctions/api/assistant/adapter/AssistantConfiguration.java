@@ -19,8 +19,9 @@ import org.springframework.context.annotation.Configuration;
 class AssistantConfiguration {
 
     @Bean
-    DailyLimit dailyLimit(@Value("${app.ai.daily-limit:100}") int perDay, Clock clock) {
-        return new DailyLimit(perDay, clock);
+    DailyLimit dailyLimit(@Value("${app.ai.daily-limit:100}") int perDay,
+                          @Value("${app.ai.daily-limit-per-user:20}") int perUser, Clock clock) {
+        return new DailyLimit(perDay, perUser, clock);
     }
 
     @Bean
