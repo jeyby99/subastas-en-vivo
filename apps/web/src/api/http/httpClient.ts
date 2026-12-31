@@ -95,7 +95,12 @@ export function createHttpClient({ baseUrl, fetch: fetchImpl, onUnauthorized }: 
     }
     if (response.status === 429) {
       // The stage limit of API Gateway answers 429 without a contract body.
-      const error: ApiError = { code: 'TOO_MANY_REQUESTS', message: waitMessage(response.headers.get('Retry-After')) };
+      const seconds = response.headers.get('Retry-After');
+      const error: ApiError = {
+        code: 'TOO_MANY_REQUESTS',
+        message: waitMessage(seconds),
+        params: { retryAfterSeconds: Number(seconds) },
+      };
       throw error;
     }
     throw new Error(`${method} ${path} failed with HTTP ${response.status}`);
