@@ -28,7 +28,7 @@
     },
     {
       "id": "only-new",
-      "name": "Only the first call of each auction",
+      "name": "Only the first time of each call",
       "type": "n8n-nodes-base.removeDuplicates",
       "typeVersion": 2,
       "position": [
@@ -38,13 +38,13 @@
       "parameters": {
         "operation": "removeItemsSeenInPreviousExecutions",
         "logic": "removeItemsWithAlreadySeenKeyValues",
-        "dedupeValue": "={{ $json.body.event }}:{{ $json.body.auctionId }}",
+        "dedupeValue": "={{ $json.body.event }}:{{ $json.body.attemptId ?? $json.body.auctionId }}",
         "options": {}
       }
     },
     {
       "id": "outcome",
-      "name": "Were there bids?",
+      "name": "Which messages?",
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3.5,
       "position": [
@@ -54,6 +54,30 @@
       "parameters": {
         "rules": {
           "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "is-declined",
+                    "leftValue": "={{ $json.body.event }}",
+                    "rightValue": "CHARGE_DECLINED",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "CHARGE_DECLINED"
+            },
             {
               "conditions": {
                 "options": {
@@ -108,6 +132,41 @@
           "fallbackOutput": "extra",
           "renameFallbackOutput": "Unknown"
         }
+      }
+    },
+    {
+      "id": "winner-declined",
+      "name": "Winner: charge declined",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        660,
+        -320
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "winner-declined-to",
+              "name": "to",
+              "value": "={{ $json.body.winner.email }}",
+              "type": "string"
+            },
+            {
+              "id": "winner-declined-subject",
+              "name": "subject",
+              "value": "No pudimos cobrar tu compra",
+              "type": "string"
+            },
+            {
+              "id": "winner-declined-text",
+              "name": "text",
+              "value": "=Hola, {{ $json.body.winner.name }}:\n\nNo pudimos cobrar ${{ Number($json.body.amount).toLocaleString('es-EC', { minimumFractionDigits: 2 }) }} por «{{ $json.body.title }}».\n\nPuedes pagar con otra tarjeta hasta el {{ $json.body.deadline.toDateTime().setZone('America/Guayaquil').setLocale('es').toFormat(\"d 'de' LLLL 'de' yyyy 'a las' HH:mm\") }}. Entra en la aplicación, abre «Mi cuenta» y cambia tu tarjeta.\n\nMientras tanto no puedes pujar. Si no pagas a tiempo, la subasta se cierra sin venta. No hay penalización.\n\nSubastas en Vivo",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
       }
     },
     {
@@ -225,7 +284,7 @@
         0
       ],
       "parameters": {
-        "numberInputs": 3
+        "numberInputs": 4
       }
     },
     {
@@ -257,7 +316,7 @@
     },
     {
       "id": "unknown",
-      "name": "Unknown outcome",
+      "name": "Unknown call",
       "type": "n8n-nodes-base.stopAndError",
       "typeVersion": 1,
       "position": [
@@ -265,7 +324,7 @@
         320
       ],
       "parameters": {
-        "errorMessage": "The outcome of the auction is not WITH_WINNER or WITHOUT_BIDS"
+        "errorMessage": "The call is not a declined charge, and its outcome is not WITH_WINNER or WITHOUT_BIDS"
       }
     },
     {
@@ -287,26 +346,33 @@
       "main": [
         [
           {
-            "node": "Only the first call of each auction",
+            "node": "Only the first time of each call",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Only the first call of each auction": {
+    "Only the first time of each call": {
       "main": [
         [
           {
-            "node": "Were there bids?",
+            "node": "Which messages?",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Were there bids?": {
+    "Which messages?": {
       "main": [
+        [
+          {
+            "node": "Winner: charge declined",
+            "type": "main",
+            "index": 0
+          }
+        ],
         [
           {
             "node": "Seller: final price",
@@ -328,7 +394,7 @@
         ],
         [
           {
-            "node": "Unknown outcome",
+            "node": "Unknown call",
             "type": "main",
             "index": 0
           }
@@ -364,6 +430,17 @@
             "node": "All the messages",
             "type": "main",
             "index": 2
+          }
+        ]
+      ]
+    },
+    "Winner: charge declined": {
+      "main": [
+        [
+          {
+            "node": "All the messages",
+            "type": "main",
+            "index": 3
           }
         ]
       ]

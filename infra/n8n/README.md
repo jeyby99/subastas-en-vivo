@@ -1,6 +1,6 @@
 # n8n: the e-mails of a closed auction
 
-When an auction closes, the API calls a workflow of [n8n](https://n8n.io). The workflow writes one e-mail to the seller and, if there were bids, one to the provisional winner. Spec: [GPW-154](../../docs/specs/GPW-154-n8n-emails.md).
+When an auction closes, the API calls a workflow of [n8n](https://n8n.io). The workflow writes one e-mail to the seller and, if there were bids, one to the provisional winner. If the charge of the winner is declined, it writes to them again, with the time they have to pay with another card (GPW-85). Spec: [GPW-154](../../docs/specs/GPW-154-n8n-emails.md).
 
 **Only for your computer, and no e-mail leaves it.** The platform does not verify the addresses of its users, so the messages go to [Mailpit](https://mailpit.axllent.org), a mailbox for tests. QA and PROD do not have n8n.
 
@@ -40,9 +40,9 @@ The first time, n8n asks for a name, an e-mail and a password. That account is o
 
 | Step | Why |
 |---|---|
-| **Auction closed** | The webhook. It answers `403` without the token in the header `X-Webhook-Token`. The body is as in [`example-call.json`](example-call.json) |
-| **Only the first call of each auction** | The API tries up to three times, so the same call can arrive twice |
-| **Were there bids?** | Chooses the messages |
+| **Auction closed** | The webhook. It answers `403` without the token in the header `X-Webhook-Token`. The body is as in [`example-call.json`](example-call.json), or [`example-decline.json`](example-decline.json) for a declined charge |
+| **Only the first time of each call** | The API tries up to three times, so the same call can arrive twice |
+| **Which messages?** | Chooses the messages |
 | **All the messages**, **Send the messages** | One step sends them all. If one fails, the other one goes out, and the run ends with an error |
 
 - **An e-mail that fails is not sent again.** The call is already marked as seen, so repeating it does nothing. The run shows the error.
@@ -71,7 +71,7 @@ It starts another n8n and another Mailpit with a random token, calls the workflo
 |---|---|
 | `APP_N8N_WEBHOOK_TOKEN is missing` in the log of `n8n` | Write the two lines in the `.env` file and start it again |
 | The auction closes and there are no messages | The API needs `APP_N8N_WEBHOOK_URL` when it starts. After changing `.env`, run the command of step 2 again |
-| `No e-mails for the close of auction ...` in the log of the API | n8n did not take the call after three attempts. `HTTP 403`: the two services have different tokens, so start both again. `HTTP 404`: the address is not the one above. `ConnectException` or `HttpTimeoutException`: n8n is stopped, still starting or busy |
+| `No e-mails for the close of auction ...` or `No e-mail for the declined charge ...` in the log of the API | n8n did not take the call after three attempts. `HTTP 403`: the two services have different tokens, so start both again. `HTTP 404`: the address is not the one above. `ConnectException` or `HttpTimeoutException`: n8n is stopped, still starting or busy |
 | The API runs outside Docker | Use `http://localhost:5678/webhook/auction-closed` as the address |
 | `address already in use` for 5678 or 8025 | Set `N8N_PORT` or `MAILPIT_PORT` to another port |
 | n8n stops without an error | It has a limit of 1 GB of memory. Give more memory to Docker Desktop |

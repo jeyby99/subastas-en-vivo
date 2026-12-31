@@ -1,8 +1,8 @@
 package com.liveauctions.api.auction.adapter.out.n8n;
 
 import com.liveauctions.api.auction.application.port.out.ClosingNotices;
+import com.liveauctions.api.shared.n8n.N8nWebhook;
 import com.liveauctions.api.user.application.port.in.CurrentUserUseCase;
-import java.net.URI;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -22,19 +22,8 @@ class N8nConfiguration {
     }
 
     static ClosingNotices noticesFor(String webhookUrl, String token, CurrentUserUseCase accounts) {
-        if (webhookUrl.isBlank()) {
-            return ClosingNotices.NONE;
-        }
-        if (token.isBlank()) {
-            throw new IllegalStateException("APP_N8N_WEBHOOK_URL needs APP_N8N_WEBHOOK_TOKEN: see infra/n8n/README.md");
-        }
-        return new N8nClosingNotices(httpAddress(webhookUrl), token, accounts, N8nClosingNotices.WAITS);
-    }
-
-    private static URI httpAddress(String webhookUrl) {
-        if (!webhookUrl.matches("https?://\\S+")) {
-            throw new IllegalStateException("APP_N8N_WEBHOOK_URL must be an http or https address");
-        }
-        return URI.create(webhookUrl);
+        return N8nWebhook.addressOf(webhookUrl, token)
+                .<ClosingNotices>map(webhook -> new N8nClosingNotices(webhook, token, accounts, N8nWebhook.WAITS))
+                .orElse(ClosingNotices.NONE);
     }
 }

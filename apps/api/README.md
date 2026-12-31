@@ -143,7 +143,7 @@ QA Beanstalk environment (GPW-170, GPW-237, see `infra/beanstalk/README.md`). Th
 
 ## E-mails of a closed auction with n8n (GPW-154)
 
-After each close the API calls a workflow of n8n, which writes the e-mails. It is only for local use: see
+After each close, and after a declined charge (GPW-85), the API calls a workflow of n8n, which writes the e-mails. It is only for local use: see
 [`infra/n8n/README.md`](../../infra/n8n/README.md).
 
 | Variable | Value | Without it |

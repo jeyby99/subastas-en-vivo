@@ -12,6 +12,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -29,8 +30,10 @@ class ConfirmPaymentServiceTest {
             new InMemoryPayments.RecordingNotifications(store);
     private final InMemoryCards cards = new InMemoryCards(store.transactions);
     private final InMemoryPayments.RecordingAlerts alerts = new InMemoryPayments.RecordingAlerts(store);
+    private final List<Map.Entry<UUID, Instant>> declines = new ArrayList<>();
     private final ConfirmPaymentService service = new ConfirmPaymentService(store, store, store,
-            new PaymentRecovery(store, cards), WinnerPayments.NONE, notifications, alerts, store.transactions, CLOCK);
+            new PaymentRecovery(store, cards), WinnerPayments.NONE, notifications, alerts,
+            (declined, deadline) -> declines.add(Map.entry(declined.id(), deadline)), store.transactions, CLOCK);
 
     private UUID auctionId;
     private PaymentAttempt attempt;
@@ -101,11 +104,22 @@ class ConfirmPaymentServiceTest {
     }
 
     @Test
-    void aPaymentThatDidNotFailTellsTheTeamNothing() {
+    void aFailedPaymentTellsTheWinnerOnceUntilWhenTheyCanPay() {
+        ProviderEvent failed = event("evt_1", ProviderEvent.PAYMENT_FAILED);
+
+        service.confirm(failed);
+        service.confirm(failed);
+
+        assertThat(declines).containsExactly(Map.entry(attempt.id(), CLOCK.instant().plusSeconds(86_400)));
+    }
+
+    @Test
+    void aPaymentThatDidNotFailTellsNobodyThatItDid() {
         service.confirm(event("evt_1", ProviderEvent.PAYMENT_SUCCEEDED));
         service.confirm(event("evt_2", ProviderEvent.PAYMENT_FAILED)); // late: the payment is already final
 
         assertThat(alerts.reasons).isEmpty();
+        assertThat(declines).isEmpty();
     }
 
     @Test
