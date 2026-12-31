@@ -52,7 +52,10 @@ export function AuctionList() {
         <p className="muted">
           {stored
             ? `Esta es la última lista que viste.${outdated ? '' : ' La estamos actualizando.'}`
-            : `${live.length} ${live.length === 1 ? 'subasta recibe' : 'subastas reciben'} pujas en este momento.`}
+            : auctions
+              ? `${live.length} ${live.length === 1 ? 'subasta recibe' : 'subastas reciben'} pujas en este momento.`
+              : // Without an answer there is no number: 0 would say that nobody is selling.
+                'Aquí verás las subastas que reciben pujas.'}
         </p>
       </div>
 
