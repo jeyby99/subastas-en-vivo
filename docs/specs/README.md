@@ -144,7 +144,7 @@ Changes to an auction and its bids go through the aggregate, inside one transact
 | GPW-157 | [The API tells a notification service about each closed auction, over gRPC](GPW-157-grpc-notifications.md) | Steven Morales | Approved |
 | GPW-162 | [Notify the instructor on WhatsApp when a pull request to main is opened](GPW-162-whatsapp-main-pr.md) | Jhon Avila | Approved |
 | GPW-154 | [Send the result of an auction by e-mail with n8n](GPW-154-n8n-emails.md) | Julián Guevara | Approved |
-| GPW-158 | [Give the result of an auction to partner systems over SOAP](GPW-158-soap-auction-result.md) | Julián Guevara | Draft |
+| GPW-158 | [Give the result of an auction to partner systems over SOAP](GPW-158-soap-auction-result.md) | Julián Guevara | Approved |
 | GPW-170 | [Turn on Stripe charging, Sentry, Swagger UI and the real API for the Android and Windows apps in QA](GPW-170-qa-integrations.md) | Julián Guevara | Approved |
 | GPW-167 | [Turn on Swagger UI in PROD behind its own login](GPW-167-swagger-prod-login.md) | Joel Paredes | Approved |
 | GPW-196 | [Run QA and PROD in the team AWS account with a fixed IP each](GPW-196-qa-prod-fixed-ip.md) | Jhon Avila | Approved |

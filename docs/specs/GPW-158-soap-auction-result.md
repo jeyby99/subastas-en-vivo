@@ -2,10 +2,11 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Julián Guevara |
 | Reviewer | Steven Morales |
-| Approved by (Product Owner) and date | Waiting. The owner is also the Product Owner, so the reviewer approves it |
+| Approved by and date | Steven Morales, 2026-12-31 ([#371](https://github.com/jeyby99/subastas-en-vivo/pull/371)). The owner is the Product Owner of Sprint 5, so the reviewer approves this spec |
+| Changed after the approval | 2026-12-31, from the review of #371: the path of SOAP written in another way does not exist (criterion 11) |
 | Jira | GPW-158 (US-49) |
 | Requirements | Research Task, unit 3; Implementation Task (SOAP module); the study of GPW-137 |
 
@@ -38,6 +39,7 @@ A partner with an older system, such as an accounting program, needs one answer:
 8. **Given** a message that cannot be read, such as one with a document type (`DOCTYPE`), one for SOAP 1.2 or one over 64 KB, **then** the answer is HTTP `400`, no external file or address is read, and the log has no error.
 9. **Given** more than 100 reads in a minute from one host, REST and SOAP together, **then** the next one gets `429`, where the request limits are on (GPW-226).
 10. **Given** the Postman collection, **then** it reads the WSDL, asks for a result and checks the two `Client` faults, also in CI.
+11. **Given** the path of SOAP written in another way, such as `/api/%73oap` or `/api//soap`, **then** the answer is HTTP `404`, the alarm counts no failure and the log has no error.
 
 ## Contract
 
@@ -74,6 +76,8 @@ A partner with an older system, such as an accounting program, needs one answer:
 
 **A fault is HTTP `500`, also when the client is wrong.** SOAP 1.1 says so, and older clients expect it. But the alarm of GPW-91 counts every `500` as a failure of the API, so anyone could start it with wrong requests. The meter of that alarm leaves the SOAP route out. A real failure is still an error in the log, which goes to Sentry.
 
+**The path of SOAP has only one form.** The server decodes `/api/%73oap` and takes it to SOAP, but Spring Security compares the path as it arrived and fails with an HTTP `500` of the API. Anyone could start the alarm with it, and the request limits run later. So a filter answers `404` before Spring Security. The rest of the API does not have this problem: only SOAP has its own servlet.
+
 **The contract is the XSD, and the code is generated.** It is what the project does with gRPC (GPW-157): the contract and the code cannot say different things.
 
 **A message that is not SOAP gets HTTP `400`.** Spring Web Services answers `500` and writes an error in the log. Anyone could fill the log and the alerts of Sentry that way.
@@ -98,6 +102,7 @@ A partner with an older system, such as an accounting program, needs one answer:
 - [x] Contract and generated classes
 - [x] Endpoint, faults, limits and alarm, with their tests
 - [x] Postman and the comparison with REST
+- [x] `404` for the path written in another way
 
 ## Test plan
 
@@ -109,6 +114,7 @@ A partner with an older system, such as an accounting program, needs one answer:
 | 9 | `RequestLimitFilterTest` | Unit |
 | Invariant 3 | A fault does not change the server errors that the alarm counts | Integration |
 | 10 | Newman against the local stack, and in CI | API test |
+| 11 | Eight forms of the path, with `GET` and `POST`, on the real port | Integration |
 
 ## Out of scope
 
