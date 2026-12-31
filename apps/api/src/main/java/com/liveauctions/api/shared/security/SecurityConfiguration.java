@@ -56,6 +56,9 @@ class SecurityConfiguration {
                         .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login").permitAll()
                         // Stripe's webhook has no JWT: its Stripe-Signature is checked by the controller (GPW-133).
                         .requestMatchers(HttpMethod.POST, "/api/webhooks/stripe").permitAll()
+                        // SOAP for partner systems: only what GET /api/auctions/{id} already makes public (GPW-158).
+                        .requestMatchers(HttpMethod.POST, "/api/soap").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/soap/auctions.wsdl").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/lb", "/error").permitAll()
                         .requestMatchers("/ws/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auctions").hasRole("SELLER")
