@@ -2370,7 +2370,7 @@
       ]
     },
     {
-      "name": "8. Staff sign-in (local only)",
+      "name": "9. Staff sign-in (local only)",
       "description": "Signs in with Keycloak and calls the staff route with the role ADMIN, without a token and without the role (GPW-146). Without the two passwords, or against QA, it sends nothing. How to run it: infra/keycloak/README.md.",
       "event": [
         {
