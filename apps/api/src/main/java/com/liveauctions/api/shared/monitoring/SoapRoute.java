@@ -15,9 +15,9 @@ import org.springframework.web.filter.ServerHttpObservationFilter;
  * Gives the SOAP requests a route in the request meter (GPW-158). Only the controllers of Spring MVC name
  * theirs, so without it HttpRequestMeter could not tell these requests from the others.
  *
- * <p>It also answers 404 when the path is not written as it is: {@code /api/%73oap} reaches the SOAP servlet too,
- * but Spring Security fails with it, and that 500 would count as a failure of the API. So it runs after the filter
- * that measures the requests and before Spring Security.
+ * <p>It also answers 404 when the path is not written as it is: {@code /api/%73oap} and {@code /api/soap;a=b} reach
+ * the SOAP servlet too, but Spring Security fails with them: a 500 with an error in the log, that can count as a
+ * failure of the API. So it runs after the filter that measures the requests and before Spring Security.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 10)
@@ -33,7 +33,8 @@ class SoapRoute extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        if (!request.getRequestURI().startsWith(PATH)) {
+        String asItArrived = request.getRequestURI();
+        if (!asItArrived.equals(PATH) && !asItArrived.startsWith(PATH + "/")) {
             response.setStatus(HttpServletResponse.SC_NOT_FOUND);
             return;
         }

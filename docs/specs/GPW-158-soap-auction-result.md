@@ -39,7 +39,7 @@ A partner with an older system, such as an accounting program, needs one answer:
 8. **Given** a message that cannot be read, such as one with a document type (`DOCTYPE`), one for SOAP 1.2 or one over 64 KB, **then** the answer is HTTP `400`, no external file or address is read, and the log has no error.
 9. **Given** more than 100 reads in a minute from one host, REST and SOAP together, **then** the next one gets `429`, where the request limits are on (GPW-226).
 10. **Given** the Postman collection, **then** it reads the WSDL, asks for a result and checks the two `Client` faults, also in CI.
-11. **Given** the path of SOAP written in another way, such as `/api/%73oap` or `/api//soap`, **then** the answer is HTTP `404`, the alarm counts no failure and the log has no error.
+11. **Given** the path of SOAP written in another way, such as `/api/%73oap`, `/api//soap` or `/api/soap;a=b`, **then** the answer is HTTP `404`, the alarm counts no failure and the log has no error.
 
 ## Contract
 
@@ -114,7 +114,7 @@ A partner with an older system, such as an accounting program, needs one answer:
 | 9 | `RequestLimitFilterTest` | Unit |
 | Invariant 3 | A fault does not change the server errors that the alarm counts | Integration |
 | 10 | Newman against the local stack, and in CI | API test |
-| 11 | Eight forms of the path, with `GET` and `POST`, on the real port | Integration |
+| 11 | Ten forms of the path, with `GET` and `POST`, on the real port | Integration |
 
 ## Out of scope
 

@@ -261,7 +261,7 @@ class AuctionResultSoapTest {
      */
     @ParameterizedTest
     @ValueSource(strings = {"/api/%73oap", "/%61pi/soap", "/api/soa%70", "/api/%73oap/auctions.wsdl", "//api/soap",
-            "/api//soap", "/api/x/../soap", "/api;a=b/soap"})
+            "/api//soap", "/api/x/../soap", "/api;a=b/soap", "/api/soap;a=b", "/api/soap;/auctions.wsdl"})
     void thePathOfSoapWrittenInAnotherWayDoesNotExist(String path, CapturedOutput output) throws Exception {
         long others = serverErrorsOutOfSoap();
         long notFound = requests("404");
