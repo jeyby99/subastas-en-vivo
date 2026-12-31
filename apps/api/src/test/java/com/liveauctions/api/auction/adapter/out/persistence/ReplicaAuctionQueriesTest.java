@@ -4,11 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.liveauctions.api.TestcontainersConfiguration;
 import com.liveauctions.api.auction.application.port.in.AuctionFilter;
+import com.liveauctions.api.auction.application.port.in.BidFilter;
 import com.liveauctions.api.auction.application.port.in.CloseAuctionUseCase;
 import com.liveauctions.api.auction.application.port.in.PlaceBidUseCase;
 import com.liveauctions.api.auction.application.port.out.AuctionRepository;
 import com.liveauctions.api.auction.domain.Auction;
 import com.liveauctions.api.auction.domain.AuctionStatus;
+import com.liveauctions.api.auction.domain.Bid;
 import com.liveauctions.api.auction.domain.Category;
 import com.liveauctions.api.auction.domain.NewAuction;
 import com.liveauctions.api.auction.domain.NewBid;
@@ -17,7 +19,9 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -67,6 +71,41 @@ class ReplicaAuctionQueriesTest {
 
         assertThat(sql.findById(auction.id())).isPresent().isEqualTo(jpa.findById(auction.id()));
         assertThat(sql.history(auction.id())).hasSize(2).isEqualTo(jpa.history(auction.id()));
+    }
+
+    /** GPW-156, criterion 4: the limit is for each auction, not for all of them together. */
+    @Test
+    void theNewestBidsOfEachAuction() {
+        UUID camera = publish("Vintage camera", Category.CAMERAS, 2).id();
+        UUID guitar = publish("Acoustic guitar", Category.MUSIC, 2).id();
+        UUID bike = publish("Road bike", Category.BIKES, 2).id();
+        UUID luis = createUser("Luis Buyer");
+        UUID sara = createUser("Sara Buyer");
+        for (UUID auction : List.of(camera, guitar)) {
+            bid(auction, luis, "120");
+            bid(auction, sara, "130");
+            bid(auction, luis, "140");
+            bid(auction, sara, "150");
+        }
+
+        assertThat(amounts(Set.of(camera, guitar, bike), new BidFilter(null, 3), camera)).isEqualTo("150, 140, 130");
+        assertThat(amounts(Set.of(camera, guitar, bike), new BidFilter(null, 3), guitar)).isEqualTo("150, 140, 130");
+        assertThat(amounts(Set.of(camera, guitar, bike), new BidFilter(luis, 1), guitar)).isEqualTo("140");
+        assertThat(amounts(Set.of(camera, guitar, bike), new BidFilter(null, 3), bike)).isEmpty();
+        assertThat(amounts(Set.of(camera), new BidFilter(null, 100), guitar)).as("not asked for").isEmpty();
+        assertThat(jpa.latestBids(Set.of(camera), new BidFilter(null, 100))).isEqualTo(jpa.history(camera));
+        assertThat(jpa.latestBids(Set.of(camera), new BidFilter(createUser("Eva Buyer"), 1))).isEmpty();
+    }
+
+    private void bid(UUID auction, UUID bidder, String amount) {
+        bidding.place(auction, bidder, new NewBid(new BigDecimal(amount), "key-" + amount));
+    }
+
+    private String amounts(Set<UUID> auctions, BidFilter filter, UUID auction) {
+        List<Bid> bids = sql.latestBids(auctions, filter);
+        assertThat(bids).isEqualTo(jpa.latestBids(auctions, filter));
+        return bids.stream().filter(bid -> bid.auctionId().equals(auction))
+                .map(bid -> bid.amount().toBigInteger().toString()).collect(Collectors.joining(", "));
     }
 
     @Test

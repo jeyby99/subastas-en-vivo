@@ -1,12 +1,12 @@
 package com.liveauctions.api.auction.adapter.out.persistence;
 
 import com.liveauctions.api.auction.application.port.in.AuctionFilter;
+import com.liveauctions.api.auction.application.port.in.BidFilter;
 import com.liveauctions.api.auction.application.port.out.AuctionQueries;
 import com.liveauctions.api.auction.domain.Auction;
 import com.liveauctions.api.auction.domain.AuctionOutcome;
 import com.liveauctions.api.auction.domain.AuctionStatus;
 import com.liveauctions.api.auction.domain.Bid;
-import com.liveauctions.api.auction.domain.BidStatus;
 import com.liveauctions.api.auction.domain.Category;
 import com.liveauctions.api.auction.domain.Seller;
 import com.liveauctions.api.auction.domain.Winner;
@@ -16,11 +16,12 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * The three queries of the auctions on the read replica (ADR-0007). Plain SQL, because JPA belongs to
+ * The queries of the auctions on the read replica (ADR-0007). Plain SQL, because JPA belongs to
  * the primary database. It must answer the same as AuctionQueryAdapter; ReplicaAuctionQueriesTest compares them.
  */
 class ReplicaAuctionQueries implements AuctionQueries {
@@ -85,11 +86,12 @@ class ReplicaAuctionQueries implements AuctionQueries {
                         where b.auction_id = ?
                         order by b.created_at desc
                         """,
-                (rs, row) -> new Bid(id(rs, "id"), id(rs, "auction_id"), id(rs, "user_id"),
-                        rs.getString("display_name"), rs.getBigDecimal("amount"),
-                        BidStatus.valueOf(rs.getString("status")), rs.getString("idempotency_key"),
-                        rs.getTimestamp("created_at").toInstant()),
-                auctionId);
+                LatestBidsSql::bid, auctionId);
+    }
+
+    @Override
+    public List<Bid> latestBids(Set<UUID> auctionIds, BidFilter filter) {
+        return LatestBidsSql.read(replica, auctionIds, filter);
     }
 
     private static Auction auction(ResultSet rs, int row) throws SQLException {
