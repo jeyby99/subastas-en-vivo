@@ -47,6 +47,11 @@
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-websocket</artifactId>
 		</dependency>
+		<!-- POST /api/graphql: the catalog, only to read (GPW-156). -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-graphql</artifactId>
+		</dependency>
 		<!-- Client of Valkey (GPW-150). Not the Spring Boot starter: it would connect to localhost and add
 		     Valkey to the health check in every environment, also where there is only one instance. -->
 		<dependency>
