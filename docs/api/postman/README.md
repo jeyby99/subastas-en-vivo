@@ -4,7 +4,7 @@ Integration tests of the contract in [`docs/api/openapi.yaml`](../openapi.yaml),
 
 | File | Content |
 |---|---|
-| `live-auctions.postman_collection.json` | The collection: seven folders, 35 requests, each with tests |
+| `live-auctions.postman_collection.json` | The collection: seven folders, 38 requests, each with tests |
 | `stripe-test-api.postman_collection.json` | The five calls to Stripe itself, in test mode: see [Stripe in test mode](#stripe-in-test-mode) |
 | `local.postman_environment.json` | `baseUrl` of the local stack (`http://localhost:8081`) |
 | `qa.postman_environment.json` | `baseUrl` of QA (`https://grupo2qa.programacionwebuce.net`, GPW-202) |
@@ -70,7 +70,7 @@ Each member keeps the collection in a Postman workspace with the same name, **Li
    - `https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/docs/api/postman/full-flow.postman_collection.json`
    - `https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/docs/api/postman/local.postman_environment.json`
    - `https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/docs/api/postman/qa.postman_environment.json`
-3. Check that the workspace shows the collections **Live Auctions API** (seven folders, 35 requests) and **Live Auctions - Full flow** (four folders), and the environments **Live Auctions local** and **Live Auctions QA**.
+3. Check that the workspace shows the collections **Live Auctions API** (seven folders, 38 requests) and **Live Auctions - Full flow** (four folders), and the environments **Live Auctions local** and **Live Auctions QA**.
 4. Leave the **Initial value** of `testPassword` empty. If you want a fixed password, write it only in **Current value**, which stays on your computer.
 5. Run it as in the previous section. **Live Auctions QA** uses the course domain and does not depend on the AWS lab. Every run creates test users and auctions in QA; never point it at PROD.
 
