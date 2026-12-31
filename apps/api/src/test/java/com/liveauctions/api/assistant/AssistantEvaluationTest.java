@@ -62,6 +62,7 @@ class AssistantEvaluationTest {
     /** The free tier accepts a few calls each minute. */
     private static final Duration BETWEEN_QUESTIONS = Duration.ofSeconds(5);
     private static final Duration AFTER_A_REFUSAL = Duration.ofSeconds(30);
+    private static final UUID PERSON = UUID.randomUUID();
 
     @Container
     private static final PostgreSQLContainer VECTORS = new PostgreSQLContainer(
@@ -129,7 +130,7 @@ class AssistantEvaluationTest {
             Thread.sleep(BETWEEN_QUESTIONS.toMillis());
             List<Match> closest = patiently(() -> vectors.closest("rules", vectors.fingerprints("rules").keySet(),
                     embeddings.ofQuestion(question.text()), 4));
-            Answer answer = patiently(() -> assistant.ask(question.text()));
+            Answer answer = patiently(() -> assistant.ask(PERSON, question.text()));
             List<String> sources = answer.sources().stream().map(Passage::id).toList();
             boolean good;
             if (question.rules().isEmpty()) {
@@ -154,7 +155,7 @@ class AssistantEvaluationTest {
         int first = 0;
         List<String> searches = new ArrayList<>();
         for (Search search : evaluation.searches()) {
-            List<String> titles = patiently(() -> searching.search(search.text())).stream().map(Auction::title).toList();
+            List<String> titles = patiently(() -> searching.search(PERSON, search.text())).stream().map(Auction::title).toList();
             int place = titles.indexOf(search.auction()) + 1;
             first += place == 1 ? 1 : 0;
             searches.add("| %s | %s | %s | %s |".formatted(search.text(), search.auction(),

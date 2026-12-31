@@ -6,6 +6,9 @@ import com.liveauctions.api.assistant.domain.AssistantUnavailableException;
 import com.liveauctions.api.assistant.domain.Passage;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -40,9 +43,9 @@ class AssistantController {
     }
 
     @PostMapping("/api/assistant/questions")
-    AnswerResponse ask(@RequestBody QuestionRequest request) {
+    AnswerResponse ask(@AuthenticationPrincipal Jwt jwt, @RequestBody QuestionRequest request) {
         return AnswerResponse.from(assistant
                 .orElseThrow(() -> new AssistantUnavailableException("it is not configured"))
-                .ask(request.question()));
+                .ask(UUID.fromString(jwt.getSubject()), request.question()));
     }
 }

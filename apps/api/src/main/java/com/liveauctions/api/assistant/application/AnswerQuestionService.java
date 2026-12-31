@@ -14,6 +14,7 @@ import com.liveauctions.api.assistant.domain.Passage;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * Retrieval-augmented generation over the rules (GPW-153): it finds the closest rules, the language model writes
@@ -48,7 +49,7 @@ public class AnswerQuestionService implements AskAssistantUseCase, PrepareRulesU
     }
 
     @Override
-    public Answer ask(String question) {
+    public Answer ask(UUID userId, String question) {
         String text = InvalidTextException.require("question", question, MAXIMUM_LENGTH);
         limit.use();
         List<Match> closest = index.closest(rules.keySet(), embeddings.ofQuestion(text), PASSAGES);

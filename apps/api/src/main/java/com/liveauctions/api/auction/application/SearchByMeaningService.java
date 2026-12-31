@@ -43,7 +43,7 @@ public class SearchByMeaningService implements SearchByMeaningUseCase, IndexAuct
     }
 
     @Override
-    public List<Auction> search(String text) {
+    public List<Auction> search(UUID userId, String text) {
         String wanted = InvalidTextException.require("text", text, MAXIMUM_LENGTH);
         limit.use();
         float[] meaning = embeddings.ofSearch(wanted);

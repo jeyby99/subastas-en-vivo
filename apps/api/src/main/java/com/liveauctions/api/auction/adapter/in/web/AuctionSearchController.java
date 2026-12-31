@@ -4,6 +4,9 @@ import com.liveauctions.api.assistant.domain.AssistantUnavailableException;
 import com.liveauctions.api.auction.application.port.in.SearchByMeaningUseCase;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -23,8 +26,8 @@ class AuctionSearchController {
     }
 
     @PostMapping("/api/assistant/auction-search")
-    List<AuctionResponse> search(@RequestBody AuctionSearchRequest request) {
+    List<AuctionResponse> search(@AuthenticationPrincipal Jwt jwt, @RequestBody AuctionSearchRequest request) {
         return search.orElseThrow(() -> new AssistantUnavailableException("it is not configured"))
-                .search(request.text()).stream().map(AuctionResponse::from).toList();
+                .search(UUID.fromString(jwt.getSubject()), request.text()).stream().map(AuctionResponse::from).toList();
     }
 }
