@@ -99,6 +99,10 @@
     {
       "key": "staffToken",
       "value": ""
+    },
+    {
+      "key": "soapOutcome",
+      "value": ""
     }
   ],
   "item": [
@@ -2144,6 +2148,186 @@
               ],
               "cookie": [],
               "body": "{\n  \"groups\": [\n    \"liveness\",\n    \"readiness\"\n  ],\n  \"status\": \"UP\"\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "9fbfb83a-2bdc-5eda-a68c-5c66c690357b",
+      "name": "7. Auction result over SOAP",
+      "description": "The SOAP endpoint for partner systems (GPW-158). Run it after folder 4, which leaves a closed auction.",
+      "item": [
+        {
+          "id": "4abe0a24-35b7-5416-852c-8d93883fab6d",
+          "name": "Read the WSDL",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/soap/auctions.wsdl",
+            "description": "The contract. Postman can also import this address and create the request by itself."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Has the operation GetAuctionResult', () => pm.expect(pm.response.text()).to.include('<wsdl:operation name=\"GetAuctionResult\">'));",
+                  "pm.test('Has the address of the service', () => pm.expect(pm.response.text()).to.match(/<soap:address location=\"https?:\\/\\/[^\"]+\\/api\\/soap\"/));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "7058b0a3-d632-51f5-9461-e9762b89ada5",
+          "name": "SOAP: result of the closed auction",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "text/xml; charset=utf-8"
+              }
+            ],
+            "url": "{{baseUrl}}/api/soap",
+            "description": "The auction of folder 4. Nobody bid, so it has no price and no winner. The server closes it by itself a moment after its closing time.",
+            "body": {
+              "mode": "raw",
+              "raw": "<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\">\n  <soap:Body>\n    <GetAuctionResultRequest xmlns=\"urn:live-auctions:auctions:v1\">\n      <auctionId>{{closingAuctionId}}</auctionId>\n    </GetAuctionResultRequest>\n  </soap:Body>\n</soap:Envelope>",
+              "options": {
+                "raw": {
+                  "language": "xml"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const wait = new Date(pm.collectionVariables.get('closesSoon')).getTime() - Date.now() + 6000;",
+                  "setTimeout(() => {}, Math.max(wait, 0));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const value = (name) => (pm.response.text().match(new RegExp(`<(?:[\\\\w-]+:)?${name}>([^<]*)<`)) || [])[1];",
+                  "pm.test('Closed without a sale', () => {",
+                  "    pm.expect(value('status')).to.eql('CLOSED');",
+                  "    pm.expect(value('outcome')).to.eql('CLOSED_WITHOUT_SALE');",
+                  "    pm.expect(pm.response.text()).to.not.include('finalPrice');",
+                  "});",
+                  "pm.collectionVariables.set('soapOutcome', value('outcome'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "1b1c04fc-b707-5521-bbe2-9361a2186198",
+          "name": "The same result in REST",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/auctions/{{closingAuctionId}}",
+            "description": "To compare the two styles: a URL for each auction, `GET`, JSON."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('REST and SOAP give the same outcome', () => pm.expect(pm.response.json().outcome).to.eql(pm.collectionVariables.get('soapOutcome')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "42048680-2887-557a-b4d0-6a196172747c",
+          "name": "SOAP: auction that does not exist",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "text/xml; charset=utf-8"
+              }
+            ],
+            "url": "{{baseUrl}}/api/soap",
+            "description": "In REST this is a `404`.",
+            "body": {
+              "mode": "raw",
+              "raw": "<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\">\n  <soap:Body>\n    <GetAuctionResultRequest xmlns=\"urn:live-auctions:auctions:v1\">\n      <auctionId>{{$guid}}</auctionId>\n    </GetAuctionResultRequest>\n  </soap:Body>\n</soap:Envelope>",
+              "options": {
+                "raw": {
+                  "language": "xml"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 500, as SOAP 1.1 asks for every fault', () => pm.response.to.have.status(500));",
+                  "const value = (name) => (pm.response.text().match(new RegExp(`<(?:[\\\\w-]+:)?${name}>([^<]*)<`)) || [])[1];",
+                  "pm.test('The client is wrong, not the server', () => pm.expect(value('faultcode')).to.match(/:Client$/));",
+                  "pm.test('Error code is NOT_FOUND', () => pm.expect(value('code')).to.eql('NOT_FOUND'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "bd31819a-2a96-596a-b137-581ea0c8eb45",
+          "name": "SOAP: identifier that is not a UUID",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "text/xml; charset=utf-8"
+              }
+            ],
+            "url": "{{baseUrl}}/api/soap",
+            "description": "The XSD of the contract rejects it before the application reads it.",
+            "body": {
+              "mode": "raw",
+              "raw": "<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\">\n  <soap:Body>\n    <GetAuctionResultRequest xmlns=\"urn:live-auctions:auctions:v1\">\n      <auctionId>camera-1</auctionId>\n    </GetAuctionResultRequest>\n  </soap:Body>\n</soap:Envelope>",
+              "options": {
+                "raw": {
+                  "language": "xml"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 500, as SOAP 1.1 asks for every fault', () => pm.response.to.have.status(500));",
+                  "const value = (name) => (pm.response.text().match(new RegExp(`<(?:[\\\\w-]+:)?${name}>([^<]*)<`)) || [])[1];",
+                  "pm.test('The client is wrong, not the server', () => pm.expect(value('faultcode')).to.match(/:Client$/));",
+                  "pm.test('Error code is VALIDATION_ERROR', () => pm.expect(value('code')).to.eql('VALIDATION_ERROR'));"
+                ]
+              }
             }
           ]
         }

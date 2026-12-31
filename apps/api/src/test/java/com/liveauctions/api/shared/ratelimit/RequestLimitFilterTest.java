@@ -132,6 +132,19 @@ class RequestLimitFilterTest {
         }
     }
 
+    /** GPW-158: a SOAP request is always a POST, but it only reads. */
+    @Test
+    void soapAndRestShareTheLimitOfReads() throws Exception {
+        for (int i = 0; i < 50; i++) {
+            assertThat(send("GET", "/api/auctions", "203.0.113.7").getStatus()).isEqualTo(200);
+            assertThat(send("POST", "/api/soap", "203.0.113.7").getStatus()).isEqualTo(200);
+        }
+
+        assertThat(send("POST", "/api/soap", "203.0.113.7").getStatus()).isEqualTo(429);
+        assertThat(lastRequest.getAttribute(RequestLimitFilter.GROUP_ATTRIBUTE)).isEqualTo("reads");
+        assertThat(send("GET", "/api/auctions", "203.0.113.7").getStatus()).isEqualTo(429);
+    }
+
     /** Spring decodes the path before it chooses the controller, so every spelling is the same request. */
     @Test
     void aPathWrittenInAnotherWayIsCountedToo() throws Exception {
