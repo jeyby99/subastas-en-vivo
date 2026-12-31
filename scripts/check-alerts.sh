@@ -15,7 +15,14 @@ cat > "$work/bin/curl" <<'STUB'
 #!/usr/bin/env bash
 cd "$PRETEND_AWS"
 echo "$*" >> sign-ins
-if [ -e blocked ] && [ "$(wc -l < sign-ins)" -gt 5 ]; then printf 429; else printf 401; fi
+echo "$(($(cat clock) / 60))" >> minutes
+# The API accepts 10 writes a minute from one address (GPW-226).
+if [ -e blocked ] || [ "$(grep -cx "$(tail -1 minutes)" minutes)" -gt 10 ]; then printf 429; else printf 401; fi
+STUB
+cat > "$work/bin/sleep" <<'STUB'
+#!/usr/bin/env bash
+cd "$PRETEND_AWS"
+echo "$(($(cat clock) + $1))" > clock
 STUB
 cat > "$work/bin/aws" <<'STUB'
 #!/usr/bin/env bash
@@ -56,6 +63,7 @@ new_case() { # new_case [name of the environment]
   rm -rf "$PRETEND_AWS"
   mkdir "$PRETEND_AWS"
   touch "$calls" "$PRETEND_AWS/sign-ins"
+  echo 0 > "$PRETEND_AWS/clock"
   echo "${1:-live-auctions-api-qa}" > "$PRETEND_AWS/environment"
   cp "$work/lines" "$PRETEND_AWS/lines"
 }
@@ -88,7 +96,7 @@ grep -vE '^(ssm|logs describe)' "$calls" > "$work/steps"
 diff "$work/steps" - <<'STEPS' || fail "The steps are not the expected ones"
 elasticbeanstalk update-environment --environment-name live-auctions-api-qa --option-settings Namespace=aws:elasticbeanstalk:cloudwatch:logs,OptionName=StreamLogs,Value=true Namespace=aws:elasticbeanstalk:cloudwatch:logs,OptionName=RetentionInDays,Value=14 Namespace=aws:elasticbeanstalk:cloudwatch:logs,OptionName=DeleteOnTerminate,Value=false
 elasticbeanstalk wait environment-updated --environment-names live-auctions-api-qa
-logs put-metric-filter --log-group-name /aws/elasticbeanstalk/live-auctions-api-qa/var/log/eb-docker/containers/eb-current-app/stdouterr.log --filter-name sign-in-failed --filter-pattern "SIGN_IN_FAILED" --metric-transformations metricName=SignInFailed-qa,metricNamespace=LiveAuctions,metricValue=1,defaultValue=0
+logs put-metric-filter --log-group-name /aws/elasticbeanstalk/live-auctions-api-qa/var/log/eb-docker/containers/eb-current-app/stdouterr.log --filter-name sign-in-failed --filter-pattern "event SIGN_IN_FAILED" --metric-transformations metricName=SignInFailed-qa,metricNamespace=LiveAuctions,metricValue=1,defaultValue=0
 logs put-metric-filter --log-group-name /aws/elasticbeanstalk/live-auctions-api-qa/var/log/eb-docker/containers/eb-current-app/stdouterr.log --filter-name charge-failed --filter-pattern "event CHARGE_FAILED" --metric-transformations metricName=ChargeFailed-qa,metricNamespace=LiveAuctions,metricValue=1,defaultValue=0
 logs put-metric-filter --log-group-name /aws/elasticbeanstalk/live-auctions-api-qa/var/log/eb-docker/containers/eb-current-app/stdouterr.log --filter-name error-rate-high --filter-pattern "event ERROR_RATE_HIGH" --metric-transformations metricName=ErrorRateHigh-qa,metricNamespace=LiveAuctions,metricValue=1,defaultValue=0
 logs put-metric-filter --log-group-name /aws/elasticbeanstalk/live-auctions-api-qa/var/log/eb-docker/containers/eb-current-app/stdouterr.log --filter-name bid-limit-repeated --filter-pattern "event BID_LIMIT_REPEATED" --metric-transformations metricName=BidLimitRepeated-qa,metricNamespace=LiveAuctions,metricValue=1,defaultValue=0
@@ -146,6 +154,8 @@ alerts qa --test || fail "The test failed"
 [ "$(wc -l < "$PRETEND_AWS/sign-ins")" = 20 ] || fail "It must fail to sign in 20 times"
 [ "$(grep -oE 'alarm-test-[0-9a-z-]+@example\.com' "$PRETEND_AWS/sign-ins" | sort -u | wc -l)" = 20 ] \
   || fail "Each address is blocked after 5 failures, so each try needs its own"
+[ "$(cat "$PRETEND_AWS/clock")" -lt 300 ] || fail "The 20 tries must fit in the 5 minutes of the alarm"
+grep -q 'filter-log-events .*"event SIGN_IN_FAILED"' "$calls" || fail "The test must look for the text that the alarm counts"
 if grep -E '^[a-z0-9]+ (create|put|update|subscribe)' "$calls"; then fail "The test must change nothing"; fi
 for problem in blocked no-lines unconfirmed silent; do
   new_case
