@@ -144,6 +144,18 @@ describe('AuctionRoom back online (GPW-78)', () => {
     expect(canBid()).toBe(true);
   });
 
+  it.each([
+    ['the auction', api.getAuction],
+    ['only the bids', api.bidHistory],
+  ])('waits to retry when the reload of %s goes over the request limit (GPW-226)', async (_what, request) => {
+    await drop();
+    request.mockRejectedValue({ code: 'TOO_MANY_REQUESTS', message: 'Wait', params: { retryAfterSeconds: 42 } });
+    await comeBack();
+
+    expect(text()).toContain('No pudimos actualizar la subasta');
+    expect(container.querySelector<HTMLButtonElement>('.toast button')!.disabled).toBe(true);
+  });
+
   it('ignores the answer of a reload when the connection dropped again', async () => {
     const first = pendingAnswer<Auction>();
     await drop();

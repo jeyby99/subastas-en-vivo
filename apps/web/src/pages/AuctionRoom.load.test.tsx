@@ -39,6 +39,11 @@ const firstBid: Bid = {
   idempotencyKey: 'key-1', createdAt: '2026-01-01T00:00:00.000Z',
 };
 const badGateway = new Error('GET /api/auctions/auc-1 failed with HTTP 502');
+const overTheLimit = {
+  code: 'TOO_MANY_REQUESTS',
+  message: 'Demasiadas solicitudes. Espera 20 segundos e intenta de nuevo.',
+  params: { retryAfterSeconds: 20 },
+};
 const notFound = { code: 'NOT_FOUND', message: 'La subasta no existe o ya no está disponible.' };
 
 describe('AuctionRoom loading its data', () => {
@@ -130,11 +135,35 @@ describe('AuctionRoom loading its data', () => {
   });
 
   it('says how long to wait when the first load is over the request limit', async () => {
-    const message = 'Demasiadas solicitudes. Espera 20 segundos e intenta de nuevo.';
-    getAuction.mockRejectedValueOnce({ code: 'TOO_MANY_REQUESTS', message });
+    getAuction.mockRejectedValueOnce(overTheLimit);
     await openRoom();
-    expect(container.querySelector('[role="alert"]')!.textContent).toBe(message);
+    expect(container.querySelector('[role="alert"]')!.textContent).toBe(overTheLimit.message);
     expect(container.querySelector('.empty button')!.textContent).toContain('Reintentar');
+  });
+
+  it('keeps "Reintentar" disabled while the wait of the request limit lasts', async () => {
+    getAuction.mockRejectedValueOnce(overTheLimit);
+    await openRoom();
+    const button = container.querySelector<HTMLButtonElement>('.empty button')!;
+    expect(button.disabled).toBe(true);
+    await settle(18_000);
+    expect(button.disabled).toBe(true);
+
+    await settle(3000);
+    expect(button.disabled).toBe(false);
+    await act(async () => button.click());
+    await settle();
+
+    expect(container.querySelector('h1')?.textContent).toBe('Test bike');
+  });
+
+  it('announces that the bid history is over the request limit, and waits to ask again', async () => {
+    client.setDefaultOptions({ queries: { retry: false } });
+    bidHistory.mockRejectedValue(overTheLimit);
+    await openRoom();
+
+    expect(history().querySelector('[role="alert"]')!.textContent).toBe(overTheLimit.message);
+    expect(history().querySelector('button')!.disabled).toBe(true);
   });
 
   it('offers to try again when the first load fails', async () => {

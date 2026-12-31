@@ -11,6 +11,7 @@ import com.liveauctions.api.payment.application.VerifyCardService;
 import com.liveauctions.api.payment.application.port.out.AuctionSettlement;
 import com.liveauctions.api.payment.application.port.out.CardProvider;
 import com.liveauctions.api.payment.application.port.out.CardVerifications;
+import com.liveauctions.api.payment.application.port.out.DeclineNotices;
 import com.liveauctions.api.payment.application.port.out.PaymentAlerts;
 import com.liveauctions.api.payment.application.port.out.PaymentAttempts;
 import com.liveauctions.api.payment.application.port.out.PaymentCards;
@@ -54,9 +55,10 @@ class PaymentConfiguration {
     ConfirmPaymentService confirmPaymentService(ProviderEvents events, PaymentAttempts attempts,
                                                 AuctionSettlement settlement, PaymentRecovery recovery,
                                                 WinnerPayments charges, PaymentNotifications notifications,
-                                                PaymentAlerts alerts, Transactions transactions, Clock clock) {
+                                                PaymentAlerts alerts, DeclineNotices declines,
+                                                Transactions transactions, Clock clock) {
         return new ConfirmPaymentService(events, attempts, settlement, recovery, charges, notifications, alerts,
-                transactions, clock);
+                declines, transactions, clock);
     }
 
     @Bean

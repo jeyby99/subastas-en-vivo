@@ -36,7 +36,7 @@ class AuctionEventsInOrderTest {
     @Test
     void theCacheIsClearBeforeTheScreensAreTold() {
         AuctionEvents events = new AuctionConfiguration().auctionEvents(Optional.of(new Listener("cache")),
-                new Listener("screens"), Optional.of(new Listener("audit")));
+                new Listener("screens"), Optional.of(new Listener("audit")), Optional.of(new Listener("search")));
 
         events.auctionPublished(AUCTION);
         events.bidAccepted(AUCTION, BID);
@@ -44,13 +44,15 @@ class AuctionEventsInOrderTest {
         events.auctionClosed(AUCTION);
 
         assertThat(told).containsExactly("cache published", "screens published", "audit published",
-                "cache bid", "screens bid", "audit bid", "cache rejected", "screens rejected", "audit rejected",
-                "cache closed", "screens closed", "audit closed");
+                "search published", "cache bid", "screens bid", "audit bid", "search bid", "cache rejected",
+                "screens rejected", "audit rejected", "search rejected",
+                "cache closed", "screens closed", "audit closed", "search closed");
     }
 
     @Test
-    void withoutValkeyAndMongoDbOnlyTheScreensAreTold() {
-        new AuctionConfiguration().auctionEvents(Optional.empty(), new Listener("screens"), Optional.empty())
+    void withoutTheOptionalServicesOnlyTheScreensAreTold() {
+        new AuctionConfiguration().auctionEvents(Optional.empty(), new Listener("screens"), Optional.empty(),
+                        Optional.empty())
                 .auctionClosed(AUCTION);
 
         assertThat(told).containsExactly("screens closed");
@@ -65,7 +67,8 @@ class AuctionEventsInOrderTest {
             }
         };
 
-        new AuctionConfiguration().auctionEvents(Optional.of(broken), new Listener("screens"), Optional.empty())
+        new AuctionConfiguration().auctionEvents(Optional.of(broken), new Listener("screens"), Optional.empty(),
+                        Optional.empty())
                 .bidAccepted(AUCTION, BID);
 
         assertThat(told).containsExactly("screens bid");

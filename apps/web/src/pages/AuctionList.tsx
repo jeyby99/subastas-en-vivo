@@ -2,6 +2,7 @@ import { Link, useSearchParams } from 'react-router';
 import type { Category } from '../api';
 import { AuctionCard } from '../components/AuctionCard';
 import { Icon } from '../components/Icon';
+import { RetryButton } from '../components/RetryButton';
 import { useOnline } from '../lib/connection';
 import { acceptsBids, categories, displayStatus } from '../lib/format';
 import { loadErrorText } from '../lib/loadError';
@@ -9,7 +10,7 @@ import { isStoredCopy, keys, useAuctions, useClosingFallback, useNow } from '../
 
 export function AuctionList() {
   const list = useAuctions();
-  const { data: auctions, isPending, isError, error, refetch } = list;
+  const { data: auctions, isPending, isError, error, errorUpdatedAt, refetch } = list;
   const online = useOnline();
   // `online` alone is not enough: outside a room nothing tells that the API does not answer (GPW-231).
   const outdated = !!auctions && (!online || isError || list.isPaused || list.failureCount > 0);
@@ -52,7 +53,10 @@ export function AuctionList() {
         <p className="muted">
           {stored
             ? `Esta es la última lista que viste.${outdated ? '' : ' La estamos actualizando.'}`
-            : `${live.length} ${live.length === 1 ? 'subasta recibe' : 'subastas reciben'} pujas en este momento.`}
+            : auctions
+              ? `${live.length} ${live.length === 1 ? 'subasta recibe' : 'subastas reciben'} pujas en este momento.`
+              : // Without an answer there is no number: 0 would say that nobody is selling.
+                'Aquí verás las subastas que reciben pujas.'}
         </p>
       </div>
 
@@ -64,9 +68,7 @@ export function AuctionList() {
             puedes pujar hasta que se actualicen.
           </span>
           {online && !list.isFetching && (
-            <button className="btn btn-secondary btn-sm" type="button" onClick={() => void refetch()}>
-              Reintentar
-            </button>
+            <RetryButton small error={error} failedAt={errorUpdatedAt} onRetry={() => void refetch()} />
           )}
         </div>
       )}
@@ -92,9 +94,7 @@ export function AuctionList() {
       {isError && !auctions && (
         <div className="empty">
           <p role="alert">{loadErrorText(error, 'No pudimos cargar las subastas.')}</p>
-          <button className="btn btn-secondary" type="button" onClick={() => void refetch()}>
-            Reintentar
-          </button>
+          <RetryButton error={error} failedAt={errorUpdatedAt} onRetry={() => void refetch()} />
         </div>
       )}
       {auctions && visible.length === 0 && (

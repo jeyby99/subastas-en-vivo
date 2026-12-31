@@ -1,5 +1,6 @@
 package com.liveauctions.api.auction.adapter.out.n8n;
 
+import com.liveauctions.api.shared.n8n.N8nWebhook;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetAddress;
@@ -32,7 +33,7 @@ final class FakeN8n implements AutoCloseable {
         server.setExecutor(threads);
         server.createContext("/webhook/auction-closed", exchange -> {
             calls.add(new Call(exchange.getRequestMethod(),
-                    exchange.getRequestHeaders().getFirst(N8nClosingNotices.TOKEN_HEADER),
+                    exchange.getRequestHeaders().getFirst(N8nWebhook.TOKEN_HEADER),
                     exchange.getRequestHeaders().getFirst("Content-Type"),
                     exchange.getRequestHeaders().getFirst("Upgrade"),
                     new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8), System.nanoTime()));

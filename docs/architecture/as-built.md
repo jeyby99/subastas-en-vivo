@@ -5,8 +5,8 @@ to the code and the database. The diagrams in [`docs/diagrams/`](../diagrams/) (
 are the target agreed in Sprint 1; this page is what was built. The next step, two instances behind a
 load balancer, is the plan of [ADR-0006](adr/0006-high-availability.md) (GPW-199), not yet built.
 
-Sections 5.1, 6 and 7 describe the code of `dev` on 2026-12-30. The tables of `V4` to `V7` reach QA and
-PROD with the next promotion.
+Sections 5.1, 6 and 7 describe the code of `dev` on 2026-12-30. QA has every
+table since that day (#274 and #330); PROD gets `V4` to `V7` with its next release.
 
 The page goes from the widest view to the most detailed one:
 
@@ -294,9 +294,10 @@ flowchart LR
     subgraph Out["adapter/out (driven)"]
         JPA["Persistence<br/>AuctionPersistenceAdapter, BidPersistenceAdapter,<br/>ReplicaFirstAuctionQueries, JdbcStaffAuctions,<br/>JdbcRejectedBids, SpringTransactions,<br/>UserAccountsAdapter, CardVerificationsAdapter,<br/>JdbcPaymentStore, JdbcPaymentCards,<br/>JdbcPendingPayments"]
         RT["Realtime<br/>StompAuctionEvents, AuctionStatusNotifier"]
-        SEC["Security<br/>BCryptPasswordHasher, JwtTokenIssuer,<br/>InMemoryLoginAttempts"]
+        SEC["Security<br/>BCryptPasswordHasher, JwtTokenIssuer,<br/>SharedLoginAttempts"]
         STR["Stripe<br/>StripePaymentProvider, StripeCardProvider<br/>(DisabledPaymentProvider and<br/>DisabledCardProvider without keys)"]
         LOGS["Monitoring<br/>ChargeFailedLog"]
+        OPT["Optional, each with its variable<br/>cache, audit trail, notices of a closed auction"]
     end
 
     PG[("PostgreSQL")]
@@ -317,6 +318,16 @@ The ports of each module and the calls between modules are drawn in
 `/topic`), `CorsConfiguration`, `ApiExceptionHandler`, `OpenApiConfiguration`, `StaffSecurityConfiguration` (the staff
 routes, with Keycloak), `SharedLiveMessages` (the live events between instances, with Valkey),
 `RequestLimitFilter` (GPW-226) and `monitoring/` (the lines that the alarms read, GPW-91).
+
+Four pieces work only when their variable has a value. The local stack can use all of them; QA and PROD use
+none yet, and the API does not need any of them to sell an auction:
+
+| Piece | Variable | What it does |
+|---|---|---|
+| Valkey | `APP_VALKEY_URL` | Cache of the auction queries (GPW-148); live events and limits shared by the instances (GPW-150) |
+| MongoDB | `APP_MONGODB_URI` | Audit trail of each auction, for the staff (GPW-149) |
+| Notification service, gRPC | `APP_NOTIFICATIONS_ADDRESS` | A notice of each closed auction (GPW-157) |
+| n8n | `APP_N8N_WEBHOOK_URL` | The e-mails of a closed auction (GPW-154) and of a declined charge (GPW-85) |
 
 ### 5.2 Web app layers
 

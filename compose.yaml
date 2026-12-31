@@ -73,6 +73,25 @@ services:
       timeout: 5s
       retries: 10
 
+  # Vectors of the search by meaning and of the assistant (GPW-153): a copy that the API can build again. It starts
+  # only when asked for, because it needs a key of Google Gemini:  docker compose --profile assistant up
+  # Guide: infra/README.md
+  vectors:
+    image: pgvector/pgvector:pg17
+    profiles: [assistant]
+    environment:
+      POSTGRES_DB: assistant
+      POSTGRES_USER: assistant
+      POSTGRES_PASSWORD: assistant
+    volumes:
+      - vectors-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U assistant -d assistant"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    mem_limit: 256m
+
   api:
     build: apps/api
     environment:
@@ -84,6 +103,14 @@ services:
       APP_VALKEY_URL: ${APP_VALKEY_URL-redis://cache:6379}
       # APP_MONGODB_URI= docker compose up  starts the API without the audit trail.
       APP_MONGODB_URI: ${APP_MONGODB_URI-mongodb://mongo:27017/live_auctions}
+      # Search by meaning and assistant (GPW-153). The key comes from your .env file, never written here. Empty:
+      # both operations answer 503 and nothing else changes.
+      APP_VECTOR_DATASOURCE_URL: jdbc:postgresql://vectors:5432/assistant?user=assistant&password=assistant
+      APP_AI_API_KEY: ${APP_AI_API_KEY:-}
+      APP_AI_MODEL: ${APP_AI_MODEL:-gemini-3.5-flash-lite}
+      APP_AI_EMBEDDING_MODEL: ${APP_AI_EMBEDDING_MODEL:-gemini-embedding-2}
+      APP_AI_DAILY_LIMIT: ${APP_AI_DAILY_LIMIT:-100}
+      APP_AI_DAILY_LIMIT_PER_USER: ${APP_AI_DAILY_LIMIT_PER_USER:-20}
       APP_CORS_ALLOWED_ORIGINS: http://localhost:${WEB_PORT:-8080},http://localhost:5173,https://localhost,app://web
             # Local-only signing key (Base64 of "local-only-jwt-secret-for-live-auctions"); QA and PROD set their own secret.
       APP_JWT_SECRET: bG9jYWwtb25seS1qd3Qtc2VjcmV0LWZvci1saXZlLWF1Y3Rpb25z
@@ -249,3 +276,4 @@ volumes:
   db-data:
   db-replica-data:
   mongo-data:
+  vectors-data:
