@@ -117,7 +117,7 @@ Steps 1 and 2 are the first pull request, 3 the second, and 4 the third.
 
 ## Out of scope
 
-- **The e-mail of a declined charge** (GPW-85, criterion 2). It goes in the n8n workflow of GPW-154, and GPW-85 stays open until then.
+- **The e-mail of a declined charge** (GPW-85, criterion 2). It is in the n8n workflow of [GPW-154](GPW-154-n8n-emails.md#contract), only in the local stack.
 - **Withdrawal and next bidder** (GPW-87 and GPW-88), which left the sprint on 2026-12-27. The block of a declined penalty goes with GPW-87.
 - **The seller's notice** (GPW-89, criterion 3): the seller sees the result in the room and in their account, as with any other close. There is no list of notifications.
 - **The record of payment operations** (GPW-90). This task keeps every attempt as its own row, which is what GPW-90 reads.

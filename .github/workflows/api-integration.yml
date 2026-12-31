@@ -16,6 +16,7 @@ on:
       - 'infra/postgres/**'
       - 'apps/web/load/k6-api-reads.js'
       - 'docs/api/openapi.yaml'
+      - 'infra/n8n/**'
       - 'infra/mock/**'
       - 'infra/keycloak/**'
       - 'apps/notifications/**'
@@ -116,7 +117,7 @@ jobs:
           npx --yes newman@6 run docs/api/postman/live-auctions.postman_collection.json \
             --environment docs/api/postman/local.postman_environment.json \
             --env-var baseUrl=http://localhost:8081 \
-            --folder "1. Accounts" --folder "2. Catalog" --folder "3. Bidding" --folder "4. Closed auction" --folder "6. Payments webhook and health" \
+            --folder "1. Accounts" --folder "2. Catalog" --folder "3. Bidding" --folder "4. Closed auction" --folder "6. Payments webhook and health" --folder "7. Auction result over SOAP" \
             --reporters cli,junit --reporter-junit-export newman/results.xml
 
       # GPW-220: the business flow from sign-in to payment. It waits for an auction to close (90 seconds).
@@ -144,10 +145,13 @@ jobs:
       - name: Bid and read at the same time with k6
         run: k6 run --summary-export newman/k6-auctions.json apps/web/load/k6-auctions.js
 
-      # GPW-227: the same reads with the replica and without it. The second run also proves that the API
-      # keeps answering from the primary. The first ten seconds only warm up the API.
-      - name: Compare the reads with and without the replica (k6)
+      # GPW-227 and GPW-148: the same reads from the cache, the replica and the primary. The last run also
+      # proves that the API keeps answering without the replica. Ten seconds warm up each new API.
+      - name: Compare the reads from the cache, the replica and the primary (k6)
         run: |
+          k6 run --quiet --duration 10s apps/web/load/k6-api-reads.js > /dev/null
+          k6 run --quiet -e EXPECT=cache apps/web/load/k6-api-reads.js
+          APP_VALKEY_URL= docker compose -f infra/compose.local.yml up --no-build --detach --wait --wait-timeout 120 api
           k6 run --quiet --duration 10s apps/web/load/k6-api-reads.js > /dev/null
           k6 run --quiet -e EXPECT=replica apps/web/load/k6-api-reads.js
           docker compose -f infra/compose.local.yml stop db-replica
@@ -230,3 +234,14 @@ jobs:
       - name: Stop the stack
         if: always()
         run: docker compose -f infra/compose.local.yml down --volumes
+
+  # GPW-154: n8n starts with its workflow, and each call sends the right e-mails, once.
+  n8n:
+    name: n8n - e-mails of a closed auction
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Start n8n, call the workflow and read the e-mails
+        run: bash infra/n8n/check.sh

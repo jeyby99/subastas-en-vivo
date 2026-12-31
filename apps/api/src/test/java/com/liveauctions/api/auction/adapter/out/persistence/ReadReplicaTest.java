@@ -1,6 +1,7 @@
 package com.liveauctions.api.auction.adapter.out.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import com.liveauctions.api.TestcontainersConfiguration;
 import com.liveauctions.api.auction.application.port.in.PlaceBidUseCase;
@@ -9,11 +10,13 @@ import com.liveauctions.api.auction.domain.Auction;
 import com.liveauctions.api.auction.domain.Category;
 import com.liveauctions.api.auction.domain.NewAuction;
 import com.liveauctions.api.auction.domain.NewBid;
+import com.liveauctions.api.shared.web.ReadSources;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -32,6 +35,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.DockerClientFactory;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -67,6 +71,12 @@ class ReadReplicaTest {
     @Autowired
     private JdbcTemplate primary;
 
+    @Autowired
+    private AuctionQueryAdapter primaryQueries;
+
+    @Autowired
+    private ReadSources sources;
+
     @Value("${local.server.port}")
     private int port;
 
@@ -100,9 +110,38 @@ class ReadReplicaTest {
         assertThat(get("/api/auctions/" + UUID.randomUUID()).statusCode()).isEqualTo(404);
     }
 
-    /** Last, because it stops the replica. */
+    /**
+     * A paused container keeps its connections open and never answers; a stopped one closes them. The test has
+     * its own connections, because after a failure the ones of the API do not try the replica for 30 seconds.
+     */
     @Test
     @Order(3)
+    void aFrozenReplicaDoesNotBlockTheQueries() {
+        Auction auction = publish();
+        copyToTheReplica(auction);
+        bidding.place(auction.id(), createUser(primary, "Luis Buyer"), new NewBid(new BigDecimal("120"), "key-1"));
+        var docker = DockerClientFactory.instance().client();
+        var queries = new ReplicaFirstAuctionQueries(primaryQueries, sources, Clock.systemUTC(),
+                REPLICA.getJdbcUrl(), REPLICA.getUsername(), REPLICA.getPassword());
+        try {
+            // The replica of this test never gets the bid, so the count tells which database answered.
+            assertThat(bidCount(queries, auction)).isZero();
+            // At once: HikariCP checks a connection again only 500 ms after its last use, and that check has a limit.
+            docker.pauseContainerCmd(REPLICA.getContainerId()).exec();
+            try {
+                int bids = assertTimeoutPreemptively(Duration.ofSeconds(5), () -> bidCount(queries, auction));
+                assertThat(bids).isEqualTo(1);
+            } finally {
+                docker.unpauseContainerCmd(REPLICA.getContainerId()).exec();
+            }
+        } finally {
+            queries.close();
+        }
+    }
+
+    /** Last, because it stops the replica. */
+    @Test
+    @Order(4)
     void withTheReplicaStoppedEverythingWorksOnThePrimary() throws Exception {
         REPLICA.stop();
         Auction auction = publish();
@@ -121,6 +160,10 @@ class ReadReplicaTest {
         assertThat(Duration.between(before, Instant.now())).as("it does not wait for the replica each time")
                 .isLessThan(Duration.ofSeconds(2));
         assertThat(get("/actuator/health").statusCode()).isEqualTo(200);
+    }
+
+    private static int bidCount(ReplicaFirstAuctionQueries queries, Auction auction) {
+        return queries.findById(auction.id()).orElseThrow().bidCount();
     }
 
     private Auction publish() {

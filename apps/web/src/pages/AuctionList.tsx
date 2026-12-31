@@ -2,13 +2,15 @@ import { Link, useSearchParams } from 'react-router';
 import type { Category } from '../api';
 import { AuctionCard } from '../components/AuctionCard';
 import { Icon } from '../components/Icon';
+import { RetryButton } from '../components/RetryButton';
 import { useOnline } from '../lib/connection';
 import { acceptsBids, categories, displayStatus } from '../lib/format';
+import { loadErrorText } from '../lib/loadError';
 import { isStoredCopy, keys, useAuctions, useClosingFallback, useNow } from '../lib/queries';
 
 export function AuctionList() {
   const list = useAuctions();
-  const { data: auctions, isPending, isError, refetch } = list;
+  const { data: auctions, isPending, isError, error, errorUpdatedAt, refetch } = list;
   const online = useOnline();
   // `online` alone is not enough: outside a room nothing tells that the API does not answer (GPW-231).
   const outdated = !!auctions && (!online || isError || list.isPaused || list.failureCount > 0);
@@ -33,6 +35,7 @@ export function AuctionList() {
     .sort((a, b) => Date.parse(a.closesAt) - Date.parse(b.closesAt));
   // Closing auctions join the closed ones: they no longer take bids and wait for the server's result.
   const closed = (auctions ?? []).filter((auction) => !acceptsBids(displayStatus(auction, now)));
+  const searching = !!category || !!query;
 
   return (
     <>
@@ -51,7 +54,10 @@ export function AuctionList() {
         <p className="muted">
           {stored
             ? `Esta es la última lista que viste.${outdated ? '' : ' La estamos actualizando.'}`
-            : `${live.length} ${live.length === 1 ? 'subasta recibe' : 'subastas reciben'} pujas en este momento.`}
+            : auctions
+              ? `${live.length} ${live.length === 1 ? 'subasta recibe' : 'subastas reciben'} pujas en este momento.`
+              : // Without an answer there is no number: 0 would say that nobody is selling.
+                'Aquí verás las subastas que reciben pujas.'}
         </p>
       </div>
 
@@ -63,9 +69,7 @@ export function AuctionList() {
             puedes pujar hasta que se actualicen.
           </span>
           {online && !list.isFetching && (
-            <button className="btn btn-secondary btn-sm" type="button" onClick={() => void refetch()}>
-              Reintentar
-            </button>
+            <RetryButton small error={error} failedAt={errorUpdatedAt} onRetry={() => void refetch()} />
           )}
         </div>
       )}
@@ -90,10 +94,8 @@ export function AuctionList() {
       {isPending && <p className="muted page-loading">Cargando subastas…</p>}
       {isError && !auctions && (
         <div className="empty">
-          <p>No pudimos cargar las subastas.</p>
-          <button className="btn btn-secondary" type="button" onClick={() => void refetch()}>
-            Reintentar
-          </button>
+          <p role="alert">{loadErrorText(error, 'No pudimos cargar las subastas.')}</p>
+          <RetryButton error={error} failedAt={errorUpdatedAt} onRetry={() => void refetch()} />
         </div>
       )}
       {auctions && visible.length === 0 && (
@@ -101,11 +103,11 @@ export function AuctionList() {
           <div className="phone-only">
             <Icon name="search" size={32} />
           </div>
-          <p>No hay subastas que coincidan con tu búsqueda.</p>
+          <p>{searching ? 'No hay subastas que coincidan con tu búsqueda.' : 'Ahora no hay subastas abiertas.'}</p>
           <div className="phone-only">
-            <p>Prueba con otra palabra o mira todas las subastas.</p>
-            <Link className="btn btn-secondary btn-block" to="/subastas">
-              Ver todas las subastas
+            <p>{searching ? 'Prueba con otra palabra o mira todas las subastas.' : 'Las nuevas aparecen aquí. También puedes publicar la tuya.'}</p>
+            <Link className="btn btn-secondary btn-block" to={searching ? '/subastas' : '/vender'}>
+              {searching ? 'Ver todas las subastas' : 'Vender un artículo'}
             </Link>
           </div>
         </div>

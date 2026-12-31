@@ -28,6 +28,16 @@ The generated document must match `docs/api/openapi.yaml`: `OpenApiContractTest`
 | `APP_DOCS_USER` | empty | Docs login user. Required when the docs are on |
 | `APP_DOCS_PASSWORD` | empty | Docs login password. Required when the docs are on; never in Git |
 
+## SOAP for partner systems (GPW-158)
+
+`POST /api/soap` has one operation, `GetAuctionResult`: how an auction ended and for how much. It is public and gives only a part of what `GET /api/auctions/{id}` gives. The contract is [`auctions.xsd`](src/main/resources/soap/auctions.xsd); the WSDL (`/api/soap/auctions.wsdl`) and the Java classes are generated from it, so change the XSD and never the classes.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `APP_SOAP_ADDRESS` | empty | Public address of the service, written in the WSDL. Empty: the address of the request |
+
+Postman has the requests in the folder *7. Auction result over SOAP*. The comparison with REST is in the [SOAP vs REST study](../../docs/training/soap-vs-rest/README.md#our-own-endpoint-the-same-answer-in-soap-and-in-rest).
+
 ## Staff routes (GPW-146)
 
 `/api/admin/**` is only for the people of the team, who sign in with Keycloak. It has its own security chain (`StaffSecurityConfiguration`): a token of Keycloak opens nothing else, and the JWT of a buyer or a seller does not open it, even with `ADMIN` in our database.
@@ -140,6 +150,40 @@ sent again after that.
 `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` and `STRIPE_PUBLISHABLE_KEY` are environment properties of the
 QA Beanstalk environment (GPW-170, GPW-237, see `infra/beanstalk/README.md`). The Stripe webhook endpoint is
 `https://d3c4b42o70et93.cloudfront.net/api/webhooks/stripe` with the events `payment_intent.succeeded`, `payment_intent.payment_failed` and `setup_intent.succeeded`. PROD keeps payments off.
+
+## E-mails of a closed auction with n8n (GPW-154)
+
+After each close, and after a declined charge (GPW-85), the API calls a workflow of n8n, which writes the e-mails. It is only for local use: see
+[`infra/n8n/README.md`](../../infra/n8n/README.md).
+
+| Variable | Value | Without it |
+|---|---|---|
+| `APP_N8N_WEBHOOK_URL` | Address of the webhook, `http://n8n:5678/webhook/auction-closed` in Docker | The API calls nobody |
+| `APP_N8N_WEBHOOK_TOKEN` | The token that n8n expects in the header `X-Webhook-Token` | With the address set, the API does not start |
+
+## Search by meaning and assistant of the rules (GPW-153)
+
+`POST /api/assistant/auction-search` and `POST /api/assistant/questions`. Both need the four first values; without one of them they answer `503 ASSISTANT_UNAVAILABLE` and the rest of the API does not change. QA and PROD do not have them.
+
+| Variable | Value |
+|---|---|
+| `APP_VECTOR_DATASOURCE_URL` | JDBC address of a PostgreSQL with pgvector, with its user and password. Never the database of the auctions |
+| `APP_AI_API_KEY` | Key of Google Gemini. It is a secret: keep it in the `.env` file next to `compose.yaml` |
+| `APP_AI_MODEL` | Language model, `gemini-3.5-flash-lite` in the local stack |
+| `APP_AI_EMBEDDING_MODEL` | Model of the embeddings, `gemini-embedding-2` in the local stack. A change prepares all the vectors again |
+| `APP_AI_DAILY_LIMIT` | Searches and questions of everybody in one day (UTC). 100 by default. `0` stops them |
+| `APP_AI_DAILY_LIMIT_PER_USER` | The most of them that one user can make. 20 by default. The counts are in memory: they start again with the API |
+| `APP_ASSISTANT_MAXIMUM_DISTANCE` | A rule farther than this from the question is not used. The evaluation below decides it |
+
+How to start it: [`infra/README.md`](../../infra/README.md). Its architecture: [`embeddings.md`](../../docs/architecture/embeddings.md). The rules that it knows are in [`rules.md`](src/main/resources/assistant/rules.md), in Spanish: when a rule changes in the code, change it there too.
+
+### Evaluation with the real provider
+
+The normal tests use a fake Gemini, so they prove our code and not the quality of the answers. This one asks 20 questions and makes 5 searches with your key, in about three minutes, and writes [`docs/quality/assistant-evaluation.md`](../../docs/quality/assistant-evaluation.md). Run it again after a change in the rules, the models or the maximum distance. In PowerShell, from `apps/api`, with the key in your shell:
+
+```powershell
+$env:ASSISTANT_EVALUATION = "true"; $env:APP_AI_MODEL = "gemini-3.5-flash-lite"; $env:APP_AI_EMBEDDING_MODEL = "gemini-embedding-2"; ./mvnw test "-Dtest=AssistantEvaluationTest"
+```
 
 ## Tests
 

@@ -102,6 +102,16 @@ class StaffAuctionsIntegrationTest {
                 .andExpect(status().isUnauthorized());
     }
 
+    /** GPW-149, criteria 6 and 7: there is no MongoDB here, and only the staff learns that. */
+    @Test
+    void withoutMongoDbTheAuditTrailAnswers404() throws Exception {
+        String route = STAFF_ROUTE + "/" + UUID.randomUUID() + "/audit";
+        mvc.perform(get(route).header("Authorization", "Bearer " + keycloak.adminToken()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("The resource does not exist."));
+        mvc.perform(get(route).header("Authorization", "Bearer " + ourToken)).andExpect(status().isUnauthorized());
+    }
+
     @Test
     void theStaffCannotPublishBidOrPay() throws Exception {
         for (String path : new String[] {"/api/auctions", "/api/auctions/" + UUID.randomUUID() + "/bids",

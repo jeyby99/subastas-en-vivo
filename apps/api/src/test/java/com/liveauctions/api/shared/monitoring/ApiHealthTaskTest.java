@@ -128,6 +128,18 @@ class ApiHealthTaskTest {
                 .containsEntry("serverErrors", 2);
     }
 
+    /** GPW-158: SOAP answers 500 also when the request of the client is wrong. */
+    @Test
+    void theFaultsOfSoapDoNotCount() throws Exception {
+        call("/api/answers/200", 200);
+        registry.timer("http.server.requests", "uri", SoapRoute.PATH, "status", "500").record(Duration.ofMillis(5));
+
+        assertThat(onlyLineAfter(Duration.ofMinutes(5)))
+                .containsEntry("event", "API_STATS")
+                .containsEntry("requests", 1)
+                .containsEntry("serverErrors", 0);
+    }
+
     /** Security rejects before the route is known: it counts. The check of the load balancer does not. */
     @Test
     void writesTheStatisticsWithTheOpenLiveConnections() throws Exception {

@@ -10,6 +10,7 @@ COPY .mvn .mvn
 COPY mvnw pom.xml ./
 COPY scripts/download-dependencies.sh scripts/
 COPY src/main/proto src/main/proto
+COPY src/main/resources/soap src/main/resources/soap
 # A Windows checkout may turn the scripts into CRLF, which /bin/sh cannot run.
 RUN sed -i 's/\r$//' mvnw scripts/download-dependencies.sh && chmod +x mvnw \
   && sh scripts/download-dependencies.sh

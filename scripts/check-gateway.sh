@@ -43,6 +43,11 @@ value() { # value <option> <arguments>
 has() { if [ -e "$state/$1" ]; then echo "$2"; else echo None; fi; }
 case "$1 $2" in
   "elasticbeanstalk describe-environment-resources") has balancer balancer-arn ;;
+  "elasticbeanstalk describe-configuration-settings") cat "$state/known-secret" 2> /dev/null || echo None ;;
+  "elasticbeanstalk update-environment")
+    file=$(value --option-settings "$@"); cp "${file#file://}" "$state/property"
+    [ -e "$state/rolled-back" ] || sed -nE 's/.*"Value": "([^"]+)".*/\1/p' "$state/property" > "$state/known-secret" ;;
+  "elasticbeanstalk wait") ;;
   "elbv2 describe-listeners") case "$*" in *'`443`'*) has https listener-443 ;; *) echo listener-80 ;; esac ;;
   "elbv2 describe-load-balancers")
     case "$*" in *DNSName*) echo balancer.example.test ;; *) printf 'vpc-1\tsubnet-a subnet-b\n' ;; esac ;;
@@ -116,6 +121,13 @@ touch "$state/secret-denied"
 if gateway qa --apply; then fail "Without the secret it must stop"; fi
 [ ! -e "$state/integration" ] || fail "It must not send an empty secret"
 rm "$state/secret-denied"
+touch "$state/gateway-down"
+if gateway qa --apply; then fail "If the gateway does not answer it must fail"; fi
+[ ! -e "$state/property" ] || fail "It must not touch the servers while the gateway does not answer"
+rm "$state/gateway-down"
+touch "$state/rolled-back"
+if gateway qa --apply; then fail "If the API does not get the secret it must fail"; fi
+rm "$state/rolled-back"
 gateway qa --apply || fail "The creation failed"
 [ -z "$(rules)" ] || fail "--apply must not touch the rules of the load balancer"
 grep "create-integration" "$calls" | grep -e "--integration-uri listener-443" \
@@ -131,15 +143,26 @@ assert headers == {
     "overwrite:header.X-Origin-Verify": secret["Value"],
 }
 PY
+python3 - "$state/property" "$state/secret" <<'PY' || fail "The API must get the secret of the gateway, and nothing else"
+import json, sys
+
+options, secret = (json.load(open(path)) for path in sys.argv[1:])
+assert options == [{"Namespace": "aws:elasticbeanstalk:application:environment",
+                    "OptionName": "APP_GATEWAY_SECRET", "Value": secret["Value"]}]
+PY
+if grep "update-environment" "$calls" | grep -qv -e '--environment-name live-auctions-qa-ha '; then
+  fail "Only the new environment may change"
+fi
 grep "create-stage" "$calls" | grep -q "ThrottlingRateLimit=50,ThrottlingBurstLimit=100" || fail "The gateway needs its limits"
-created() { grep -cE '^[a-z0-9]+ (create|put)-' "$calls"; }
+created() { grep -cE '^([a-z0-9]+ (create|put)-|elasticbeanstalk update-)' "$calls"; }
 before=$(created)
 gateway qa --apply || fail "The second run failed"
 [ "$(created)" = "$before" ] || fail "A second run must create nothing"
 rm "$state/secret"
 gateway qa --apply || fail "The run with a new secret failed"
 grep -q "$(sed -E 's/.*"Value": "([^"]+)".*/\1/' "$state/secret")" "$state/integration" || fail "The gateway must get the new secret"
-echo "Creates the gateway once, with HTTPS and its own headers: ok"
+grep -q "$(cat "$state/known-secret")" "$state/integration" || fail "The API must get the new secret"
+echo "Creates the gateway once, with HTTPS and its own headers, and gives its secret to the API: ok"
 
 echo '<meta content="connect-src self">' > "$state/page"
 if gateway qa --close; then fail "While the web does not call the gateway --close must stop"; fi

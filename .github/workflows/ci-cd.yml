@@ -228,6 +228,10 @@ jobs:
       - name: Check the copy of the data between two databases
         run: bash scripts/check-database-copy.sh
 
+      # GPW-227: with a pretend AWS, so it needs no account and creates nothing.
+      - name: Check the script that creates the read replica
+        run: bash scripts/check-read-replica.sh
+
       # GPW-200: what it deletes and when it refuses, without AWS.
       - name: Check the script that goes back to one server
         run: bash scripts/check-scale-down.sh

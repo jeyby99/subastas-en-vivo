@@ -6,11 +6,17 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.liveauctions.api.assistant.domain.DailyLimitReachedException;
+import java.time.Duration;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -67,5 +73,17 @@ class ApiExceptionHandlerTest {
                 .andExpect(jsonPath("$.code").value("INTERNAL_ERROR"));
 
         assertThat(output).contains("ERROR").contains("Unexpected error");
+    }
+
+    /** The contract allows from 1 to 86,400 seconds: never 0, which would say "try again now" (GPW-153). */
+    @ParameterizedTest
+    @CsvSource({"PT24H, 86400", "PT1M, 60", "PT89.5S, 90", "PT0.000000001S, 1"})
+    void theLimitOfTheDaySaysHowManySecondsToWait(Duration untilTomorrow, long seconds) {
+        ResponseEntity<ApiError> answer = new ApiExceptionHandler()
+                .dailyLimitReached(DailyLimitReachedException.ofOneUser(untilTomorrow));
+
+        assertThat(answer.getStatusCode().value()).isEqualTo(429);
+        assertThat(answer.getHeaders().getFirst("Retry-After")).isEqualTo(String.valueOf(seconds));
+        assertThat(answer.getBody().params()).isEqualTo(Map.of("retryAfterSeconds", seconds));
     }
 }
