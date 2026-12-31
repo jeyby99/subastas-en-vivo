@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Jhon Avila (UX/UI + Frontend) |
 | Reviewer | Steven Morales |
-| Approved by (Product Owner) and date | Pending |
+| Approved by (Product Owner) and date | Julián Guevara, 2026-12-30 |
 | Jira | GPW-160 (US-51) |
 | Requirements | Implementation Task (Tailwind, Formik, Chakra UI, MUI), Research Task Unit 1 |
 
@@ -27,7 +27,7 @@ To allow Chakra UI and MUI in the web app we would have to accept inline styles,
 
 ## Acceptance criteria
 
-1. **Given** the web app, **when** a class such as `bg-surface`, `text-primary` or `p-4` is used, **then** it takes the value of our design token, in light and dark mode.
+1. **Given** the web app, **when** a class such as `bg-surface`, `text-ink` or `p-4` is used, **then** it takes the value of our design token, in light and dark mode.
 2. **Given** the screens that exist, **when** Tailwind is added, **then** they look the same as before.
 3. **Given** the comparison app, **when** someone opens it, **then** it shows the same sign-up form built three times: Formik + Yup with Tailwind, Chakra UI, and MUI.
 4. **Given** each form with wrong data, **then** it shows the messages of the rules of the web app and does not send anything.
@@ -39,6 +39,7 @@ To allow Chakra UI and MUI in the web app we would have to accept inline styles,
 **Tailwind in `apps/web`**
 
 - Add `tailwindcss` and `@tailwindcss/vite`. A new `tailwind.css` maps the semantic tokens with `@theme inline`, so each class reads the CSS variable and follows the theme.
+- **Two names and no `primary`.** Tailwind reads one color for `text-primary` and `bg-primary`, but we have two tokens: `ink` is `--color-text-primary` (the dark text) and `action` is `--color-action-primary` (the blue of the buttons). So the classes are `text-ink` and `bg-action`.
 - Import only the theme and the utilities. The reset of Tailwind (*preflight*) stays out, because it would change the screens that exist.
 - The rules of `app.css` are not in a layer, so they win over a Tailwind class on the same element. Use the classes in new elements only, and say it in a comment.
 - Use it in one real element, to show it: the empty message of the auction list.
@@ -79,7 +80,9 @@ To allow Chakra UI and MUI in the web app we would have to accept inline styles,
 - Moving the screens that exist to Tailwind, or their forms from React Hook Form to Formik.
 - Deploying the comparison app.
 
-## Open questions for the Product Owner
+## Decisions of the Product Owner
 
-1. Is it enough to show Chakra UI, MUI and Formik in the comparison app, outside the product? The reason is the security policy. **Proposal:** yes.
-2. Estimate: 8 h. Does it stay in Sprint 5, or does it go after the beta?
+Julián Guevara, 2026-12-30, in the review of [#345](https://github.com/jeyby99/subastas-en-vivo/pull/345):
+
+1. **The comparison app is enough** for Chakra UI, MUI and Formik. The security policy of the product does not change.
+2. **It is built after the beta** that closes on 2027-01-04. If the course asks for it before, we decide again.

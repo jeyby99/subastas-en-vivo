@@ -1,5 +1,8 @@
 package com.liveauctions.api.shared.web;
 
+import com.liveauctions.api.assistant.domain.AssistantUnavailableException;
+import com.liveauctions.api.assistant.domain.DailyLimitReachedException;
+import com.liveauctions.api.assistant.domain.InvalidTextException;
 import com.liveauctions.api.auction.domain.AuctionNotFoundException;
 import com.liveauctions.api.auction.domain.IdempotencyKeyReusedException;
 import com.liveauctions.api.auction.domain.InvalidAuctionException;
@@ -135,6 +138,30 @@ class ApiExceptionHandler {
     @ResponseStatus(HttpStatus.SERVICE_UNAVAILABLE)
     ApiError paymentsUnavailable(PaymentsUnavailableException e) {
         return ApiError.of("PAYMENTS_UNAVAILABLE", e.getMessage());
+    }
+
+    /** The text of a search or a question is empty or too long (GPW-153). */
+    @ExceptionHandler(InvalidTextException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    ApiError invalidText(InvalidTextException e) {
+        return ApiError.invalidField(e.field(), e.getMessage());
+    }
+
+    /** One person, or everybody, used up the AI for today (GPW-153). Same answer as RequestLimitFilter. */
+    @ExceptionHandler(DailyLimitReachedException.class)
+    ResponseEntity<ApiError> dailyLimitReached(DailyLimitReachedException e) {
+        long seconds = e.retryAfter().plusNanos(999_999_999).toSeconds(); // rounded up: one day is 86,400 at most
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header("Retry-After", String.valueOf(seconds))
+                .body(new ApiError("TOO_MANY_REQUESTS", e.getMessage(), Map.of("retryAfterSeconds", seconds)));
+    }
+
+    /** The AI provider or the vector database is off or did not answer (GPW-153). The log has the reason. */
+    @ExceptionHandler(AssistantUnavailableException.class)
+    @ResponseStatus(HttpStatus.SERVICE_UNAVAILABLE)
+    ApiError assistantUnavailable(AssistantUnavailableException e) {
+        log.warn("The assistant did not answer: {}", e.getMessage());
+        return ApiError.of("ASSISTANT_UNAVAILABLE", "The assistant is not available now. Try again later.");
     }
 
     /**

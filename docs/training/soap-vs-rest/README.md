@@ -68,9 +68,44 @@ A failed call answers with a `soap:Fault` element inside the body, with a code (
 - **We still meet SOAP-like guarantees by hand.** The `Idempotency-Key` header on bids gives safe retries (ADR-0002), the way WS-ReliableMessaging would, and the error codes give typed errors, the way faults do.
 - **When SOAP would fit here:** if Live Auctions had to integrate with a provider that only offers a WSDL, such as a government tax service or an older bank. The API would call it from an outbound adapter (hexagonal architecture, ADR-0003), so the SOAP details would not leak into the domain.
 
+## Our own endpoint: the same answer in SOAP and in REST
+
+Since GPW-158 the API also answers in SOAP, for a partner that has an older system and needs one thing: how did this auction end, and for how much? Both styles use the same use case (`GetAuctionUseCase`), so only the adapter changes. The numbers are from the local stack on 30/12/2026, for one closed auction with a winner.
+
+| | SOAP | REST |
+|---|---|---|
+| Call | `POST /api/soap`, with the identifier inside the XML | `GET /api/auctions/{id}` |
+| Contract | [`auctions.xsd`](../../../apps/api/src/main/resources/soap/auctions.xsd). The WSDL and our Java classes are generated from it | [`openapi.yaml`](../../api/openapi.yaml), written by hand. A test compares it with the controllers |
+| Body of the request | 257 bytes | None |
+| Body of the answer | 643 bytes, 8 values | 716 bytes, all the public data of the auction. The same 8 values would be about 263 bytes of JSON |
+| Unknown auction | HTTP `500`, `Client` fault, code `NOT_FOUND` | HTTP `404`, code `NOT_FOUND` |
+| Wrong identifier | HTTP `500`, `Client` fault, code `VALIDATION_ERROR`. The XSD rejects it before our code runs | HTTP `404`, code `NOT_FOUND` |
+| Cache | The one of the server (Valkey) | The same one. The API does not let the browser keep the answer |
+| A client in another language | Windows generated one from the WSDL, with types, in one line | Written by hand, or generated from `openapi.yaml` with a separate tool |
+
+What building it taught us:
+
+- **The error status has a cost.** Every fault is HTTP `500`, also when the client is wrong. Our alarm counts the `500` answers, so we had to leave the SOAP route out of it. In REST the status already says who failed.
+- **Everything is `POST`.** Our limit of reads looked only at `GET`, so SOAP needed its own rule.
+- **XML brings its own attacks.** External entities and entity expansion do not exist in JSON. The endpoint rejects every document type and has a test for each attack.
+- **The contract is worth it for the partner.** The generated client knew the operation, the types and the error detail, and nobody had to read any documentation.
+
+**Conclusion:** REST stays as the API of our apps. SOAP is worth its cost only at the border, for a partner that asks for a WSDL, and as an adapter it does not touch the rest of the code.
+
 ## Try it
 
-The Postman collection of GPW-136 (`docs/api/postman/live-auctions.postman_collection.json`) has a folder *SOAP example* with one request to the public `NumberConversion` service of DataFlex (operation `NumberToWords`). Run it next to `GET /api/auctions` to compare the two styles: one URL and an XML envelope in the body, against a resource URL and JSON.
+**Our endpoint.** The Postman collection has the folder *7. Auction result over SOAP*, with the same auction in both styles. In Windows PowerShell 5.1, with the local stack running, these lines generate a client from the WSDL and call it. Write the identifier of a closed auction:
+
+```powershell
+$partner = New-WebServiceProxy -Uri http://localhost:8081/api/soap/auctions.wsdl -Namespace Partner
+$request = New-Object Partner.GetAuctionResultRequest
+$request.auctionId = "<auction id>"
+$partner.GetAuctionResult($request)
+```
+
+An optional value that did not come shows its default in this client, for example `paymentStatus : PENDING`. Read `paymentStatusSpecified` and `finalPriceSpecified` first.
+
+**A public service.** The Postman collection of GPW-136 (`docs/api/postman/live-auctions.postman_collection.json`) has a folder *SOAP example* with one request to the public `NumberConversion` service of DataFlex (operation `NumberToWords`). Run it next to `GET /api/auctions` to compare the two styles: one URL and an XML envelope in the body, against a resource URL and JSON.
 
 ## References
 

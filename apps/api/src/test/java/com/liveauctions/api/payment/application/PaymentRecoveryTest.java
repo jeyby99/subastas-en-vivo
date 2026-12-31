@@ -17,6 +17,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,8 +39,10 @@ class PaymentRecoveryTest {
     private final PaymentRecovery recovery = new PaymentRecovery(store, cards);
     private final ChargeWinnerService charges =
             new ChargeWinnerService(store, cards, provider, alerts, store.transactions, clock);
+    private final List<Instant> toldUntil = new ArrayList<>();
     private final ConfirmPaymentService payments = new ConfirmPaymentService(store, store, store, recovery,
-            charges::chargeWinner, screens, alerts, store.transactions, clock);
+            charges::chargeWinner, screens, alerts, (declined, deadline) -> toldUntil.add(deadline),
+            store.transactions, clock);
     private final VerifyCardService newCards = new VerifyCardService(cards, cards, cards, store, store, recovery,
             charges::chargeWinner, screens, store.transactions, clock);
     private final EndRecoveryService end =
@@ -119,6 +122,7 @@ class PaymentRecoveryTest {
         decline(auction);
 
         assertThat(last(auction).recoveryDeadline()).isEqualTo(START.plus(DAY));
+        assertThat(toldUntil).containsExactly(START.plus(DAY), START.plus(DAY));
 
         register("pm_3");
 
@@ -136,6 +140,7 @@ class PaymentRecoveryTest {
 
         assertThat(provider.requests).extracting(PaymentRequest::card).containsExactly(card("pm_1"), card("pm_2"));
         assertThat(last(auction).status()).isEqualTo(PaymentStatus.PENDING);
+        assertThat(toldUntil).isEmpty(); // the winner has nothing to do yet
     }
 
     @Test

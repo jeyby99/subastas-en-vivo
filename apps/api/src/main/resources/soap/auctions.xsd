@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SOAP contract of the auctions (GPW-158). The WSDL at /api/soap/auctions.wsdl and the Java classes come from here. -->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns:tns="urn:live-auctions:auctions:v1"
+           targetNamespace="urn:live-auctions:auctions:v1"
+           elementFormDefault="qualified">
+
+    <xs:element name="GetAuctionResultRequest">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="auctionId" type="tns:Uuid"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <xs:element name="GetAuctionResultResponse">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="auctionId" type="tns:Uuid"/>
+                <xs:element name="title" type="xs:string"/>
+                <xs:element name="status" type="tns:Status"/>
+                <!-- PENDING: the auction is open, or its winner has not paid yet. -->
+                <xs:element name="outcome" type="tns:Outcome"/>
+                <xs:element name="closesAt" type="xs:dateTime"/>
+                <!-- US dollars. Only when the auction closed with a winner, as the next two. -->
+                <xs:element name="finalPrice" type="xs:decimal" minOccurs="0"/>
+                <xs:element name="winner" type="tns:Winner" minOccurs="0"/>
+                <xs:element name="paymentStatus" type="tns:PaymentStatus" minOccurs="0"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <!-- Detail of every fault. The codes are the ones of the REST API. -->
+    <xs:element name="GetAuctionResultFault">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="code" type="tns:FaultCode"/>
+                <xs:element name="message" type="xs:string"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <xs:complexType name="Winner">
+        <xs:sequence>
+            <xs:element name="id" type="tns:Uuid"/>
+            <xs:element name="displayName" type="xs:string"/>
+        </xs:sequence>
+    </xs:complexType>
+
+    <xs:simpleType name="Uuid">
+        <xs:restriction base="xs:string">
+            <xs:pattern value="[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:simpleType name="Status">
+        <xs:restriction base="xs:string">
+            <xs:enumeration value="SCHEDULED"/>
+            <xs:enumeration value="OPEN"/>
+            <xs:enumeration value="CLOSED"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:simpleType name="Outcome">
+        <xs:restriction base="xs:string">
+            <xs:enumeration value="PENDING"/>
+            <xs:enumeration value="SOLD"/>
+            <xs:enumeration value="CLOSED_WITHOUT_SALE"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:simpleType name="PaymentStatus">
+        <xs:restriction base="xs:string">
+            <xs:enumeration value="PENDING"/>
+            <xs:enumeration value="SUCCEEDED"/>
+            <xs:enumeration value="FAILED"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:simpleType name="FaultCode">
+        <xs:restriction base="xs:string">
+            <xs:enumeration value="NOT_FOUND"/>
+            <xs:enumeration value="VALIDATION_ERROR"/>
+            <xs:enumeration value="INTERNAL_ERROR"/>
+        </xs:restriction>
+    </xs:simpleType>
+</xs:schema>

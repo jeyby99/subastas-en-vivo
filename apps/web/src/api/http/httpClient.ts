@@ -38,6 +38,7 @@ const MESSAGES: Record<ErrorCode, string> = {
   INVALID_CREDENTIALS: 'El correo o la contraseña no son correctos.',
   TOO_MANY_ATTEMPTS: 'Demasiados intentos fallidos. Intenta de nuevo en 15 minutos.',
   PAYMENTS_UNAVAILABLE: 'El registro de tarjetas no está disponible en este momento.',
+  ASSISTANT_UNAVAILABLE: 'El asistente no está disponible en este momento.',
   PAYMENT_PENDING: 'Tienes un pago pendiente. Podrás pujar cuando se resuelva.',
   TOO_MANY_REQUESTS: 'Demasiadas solicitudes. Espera unos segundos e intenta de nuevo.',
   IDEMPOTENCY_KEY_REUSED: 'Esta solicitud ya se envió con otros datos. Revisa el formulario e intenta de nuevo.',
@@ -95,7 +96,12 @@ export function createHttpClient({ baseUrl, fetch: fetchImpl, onUnauthorized }: 
     }
     if (response.status === 429) {
       // The stage limit of API Gateway answers 429 without a contract body.
-      const error: ApiError = { code: 'TOO_MANY_REQUESTS', message: waitMessage(response.headers.get('Retry-After')) };
+      const seconds = response.headers.get('Retry-After');
+      const error: ApiError = {
+        code: 'TOO_MANY_REQUESTS',
+        message: waitMessage(seconds),
+        params: { retryAfterSeconds: Number(seconds) },
+      };
       throw error;
     }
     throw new Error(`${method} ${path} failed with HTTP ${response.status}`);
