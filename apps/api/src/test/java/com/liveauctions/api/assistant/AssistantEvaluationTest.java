@@ -156,7 +156,8 @@ class AssistantEvaluationTest {
         int first = 0;
         List<String> searches = new ArrayList<>();
         for (Search search : evaluation.searches()) {
-            List<String> titles = patiently(() -> searching.search(PERSON, search.text())).stream().map(Auction::title).toList();
+            List<String> titles = patiently(() -> searching.search(PERSON, search.text())).stream()
+                    .map(Auction::title).toList();
             int place = titles.indexOf(search.auction()) + 1;
             first += place == 1 ? 1 : 0;
             searches.add("| %s | %s | %s | %s |".formatted(search.text(), search.auction(),
