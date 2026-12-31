@@ -60,9 +60,9 @@ class GraphQlFailuresAndLimitsTest {
     private static final String AUCTION = "id title description category imageUrl startingPrice currentPrice"
             + " minimumRaise bidCount status outcome closesAt createdAt version leaderId winnerBidId finalPrice"
             + " paymentStatus seller { id name city } winner { id displayName }";
+    private static final String BID = "{ id bidderId bidderName amount status createdAt }";
     private static final String EVERYTHING = "auctions(status: OPEN, category: HOME, q: \"a\") { " + AUCTION
-            + " bids(bidderId: \"" + UUID.randomUUID() + "\", first: 100)"
-            + " { id bidderId bidderName amount status createdAt } }";
+            + " bids(bidderId: \"" + UUID.randomUUID() + "\", first: 20) " + BID + " }";
 
     @LocalServerPort
     private int port;
@@ -162,6 +162,8 @@ class GraphQlFailuresAndLimitsTest {
     static Stream<String> usefulQueriesFitInTheLimits() {
         return Stream.of("{ " + EVERYTHING + " }", "query($me: ID! = \"" + UUID.randomUUID()
                 + "\") { auctions { id bids(bidderId: $me, first: 1) { id } } }",
+                "{ auction(id: \"" + UUID.randomUUID() + "\") { " + AUCTION + " bids(first: 100) " + BID + " } }",
+                "{ auctions { bids(first: 54) " + BID + " } }",
                 "{ auctions { a: title b: description } }", IntrospectionQuery.INTROSPECTION_QUERY);
     }
 
@@ -182,7 +184,10 @@ class GraphQlFailuresAndLimitsTest {
                 "{ auctions { " + repeated("description", 60) + " } }",
                 "{ auctions { ...A ...B } } fragment A on Auction { a: description b: description }"
                         + " fragment B on Auction { c: description }",
-                "{ auctions { " + repeated("bids(first: 100) { id }", 3) + " } }",
+                "{ auctions { " + repeated("bids(first: 10) { id }", 3) + " } }",
+                "{ auctions { bids(first: 55) " + BID + " } }",
+                "query($first: Int! = 100) { auctions { ...A } } fragment A on Auction { bids(first: $first) { id } }",
+                "{ auctions { bids(first: " + Integer.MAX_VALUE + ") { id } " + repeated("description", 60) + " } }",
                 "{ auctions { " + repeated("__typename", 1_000) + " } }",
                 "{ auctions { id } } #" + "x".repeat(10_000));
     }

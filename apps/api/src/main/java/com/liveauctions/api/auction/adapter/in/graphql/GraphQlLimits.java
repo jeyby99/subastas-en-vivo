@@ -1,5 +1,6 @@
 package com.liveauctions.api.auction.adapter.in.graphql;
 
+import com.liveauctions.api.auction.application.port.in.BidFilter;
 import graphql.analysis.FieldComplexityEnvironment;
 import graphql.analysis.MaxQueryComplexityInstrumentation;
 import graphql.execution.instrumentation.Instrumentation;
@@ -14,7 +15,7 @@ import org.springframework.context.annotation.Configuration;
 @Configuration(proxyBeanMethods = false)
 class GraphQlLimits {
 
-    /** All the fields of the list with its bids fit. Two lists do not. */
+    /** All the fields of the list with its 20 newest bids fit. Two lists do not. */
     private static final int MAXIMUM_COST = 100;
     private static final int COST_OF_AN_ALIAS = 20;
 
@@ -31,9 +32,16 @@ class GraphQlLimits {
     private static int cost(FieldComplexityEnvironment field, int costOfItsFields) {
         int cost = switch (field.getField().getName()) {
             case "auctions", "auction" -> 40;
-            case "bids" -> 10;
+            case "bids" -> costOfTheBids(field);
             default -> 1;
         };
         return cost + costOfItsFields + (field.getField().getAlias() == null ? 0 : COST_OF_AN_ALIAS);
+    }
+
+    /** The list reads them for every auction, so there each bid costs 1. A number that is not valid reads nothing. */
+    private static int costOfTheBids(FieldComplexityEnvironment bids) {
+        boolean ofEveryAuction = bids.getParentEnvironment().getField().getName().equals("auctions");
+        int first = (int) bids.getArguments().get("first");
+        return ofEveryAuction && first <= BidFilter.MAXIMUM ? Math.max(10, first) : 10;
     }
 }
