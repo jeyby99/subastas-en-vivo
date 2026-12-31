@@ -68,7 +68,7 @@ function ConnectionNotice({ online, failed, retry }: { online: boolean; failed: 
 
 function Room({ id }: { id: string }) {
   const { data: auction, isPending, error, errorUpdatedAt, refetch } = useAuction(id);
-  const { data: history } = useBidHistory(id);
+  const { data: history, error: historyError, errorUpdatedAt: historyFailedAt } = useBidHistory(id);
   useWatchAuction(id);
   const { user } = useSession();
   const now = useNow();
@@ -142,7 +142,15 @@ function Room({ id }: { id: string }) {
     <ConnectionNotice
       online={online}
       failed={data === 'failed'}
-      retry={<RetryButton small error={error} failedAt={errorUpdatedAt} onRetry={() => setData('stale')} />}
+      // The reload also asks for the bids, and they can be the only part that failed.
+      retry={
+        <RetryButton
+          small
+          error={error ?? historyError}
+          failedAt={error ? errorUpdatedAt : historyFailedAt}
+          onRetry={() => setData('stale')}
+        />
+      }
     />
   );
 
