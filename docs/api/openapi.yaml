@@ -420,7 +420,8 @@ paths:
         **The text goes to Google, which can use it to improve its products.** A screen that calls this
         operation must say so before the person writes. Never send personal data.
 
-        Each search counts in the limit of the day of the platform, shared with the questions.
+        Each search counts in the two limits of the day (UTC), shared with the questions: 20 for each user and 100
+        for everybody together.
       requestBody:
         required: true
         content:
@@ -460,7 +461,8 @@ paths:
         **The question goes to Google, which can use it to improve its products.** A screen that calls this
         operation must say so before the person writes. Never send personal data.
 
-        Each question counts in the limit of the day of the platform, shared with the searches.
+        Each question counts in the two limits of the day (UTC), shared with the searches: 20 for each user and 100
+        for everybody together.
       requestBody:
         required: true
         content:
@@ -858,8 +860,8 @@ components:
     TooManyRequests:
       description: >-
         `TOO_MANY_REQUESTS`: this host sent too many requests this minute (10 writes or 100 reads), or this
-        user placed 10 bids. In the operations of the assistant, also: the platform used up its limit of the
-        day. Nothing was changed; try again after the seconds of `Retry-After`.
+        user placed 10 bids. In the operations of the assistant, also: this user, or everybody together, used up
+        the limit of the day. Nothing was changed; try again after the seconds of `Retry-After`.
       headers:
         Retry-After:
           $ref: '#/components/headers/RetryAfter'
@@ -875,11 +877,13 @@ components:
 
   headers:
     RetryAfter:
-      description: Seconds until the current minute of the limit ends.
+      description: >-
+        Seconds until the count of the limit starts again: 60 at most, or until the next day (UTC) for the limits of
+        the day of the assistant.
       schema:
         type: integer
         minimum: 1
-        maximum: 60
+        maximum: 86400
     ReadSource:
       description: >-
         Who answered the query (GPW-227, GPW-148): the cache, which keeps an answer for 30 seconds at most, is

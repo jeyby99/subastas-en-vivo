@@ -150,7 +150,7 @@ class ApiExceptionHandler {
     /** One person, or everybody, used up the AI for today (GPW-153). Same answer as RequestLimitFilter. */
     @ExceptionHandler(DailyLimitReachedException.class)
     ResponseEntity<ApiError> dailyLimitReached(DailyLimitReachedException e) {
-        long seconds = e.retryAfter().toSeconds() + 1;
+        long seconds = e.retryAfter().plusNanos(999_999_999).toSeconds(); // rounded up: one day is 86,400 at most
         return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
                 .header("Retry-After", String.valueOf(seconds))
                 .body(new ApiError("TOO_MANY_REQUESTS", e.getMessage(), Map.of("retryAfterSeconds", seconds)));
