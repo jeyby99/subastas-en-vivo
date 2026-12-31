@@ -91,7 +91,7 @@ type Bid { id: ID! bidderId: ID! bidderName: String! amount: Float! status: BidS
 The query of "Mi cuenta":
 
 ```graphql
-query MyBids($me: ID!) { auctions { id bids(bidderId: $me, first: 1) { id } } }
+query AuctionsWithABidOf($userId: ID!) { auctions { id bids(bidderId: $userId, first: 1) { id } } }
 ```
 
 ## Decisions
@@ -104,7 +104,9 @@ I checked the behaviour of the library in a small project outside the repository
 
 **Two fields of REST stay out.** `watchers` is always 0. `idempotencyKey` is a detail of the person who placed the bid, and no screen uses it.
 
-**The cost of a query has a limit.** The request limit counts requests, but one GraphQL request can ask for the same thing many times, each time with another name (an alias). Each `auctions` or `auction` costs 40, each `bids` 10 and any other field 1. An alias costs 20 more. All the fields of the list with its bids fit in 100, and two lists do not. Without the price of the alias, a query with 60 names for `description` got 12 MB for 100 auctions.
+**The cost of a query has a limit.** The request limit counts requests, but one GraphQL request can ask for the same thing many times, each time with another name (an alias). Each `auctions` or `auction` costs 40, each `bids` 10 and any other field 1. An alias costs 20 more. All the fields of the list with its 20 newest bids fit in 100, and two lists do not. Without the price of the alias, a query with 60 names for `description` got 12 MB for 100 auctions.
+
+**In the list, each bid also has a price.** The API reads them for every auction, so `bids(first: 30)` in the list costs 30, not 10. For one auction it is always 10, and the 100 bids fit. I added this after a test with 100 auctions and the memory that the API has in QA (512 MB). Without this price, one query got 4 MB, and with 20 of them at the same time the other reads waited up to 25 seconds. Now the largest one gets about 1 MB, and they wait less than 1 second.
 
 **The length of the text also has a limit.** The library does not count `__typename` in the cost. With its default limits, a query could repeat it thousands of times for each auction. With 1,000 tokens, the most that this trick got for 100 auctions was 550 KB. The standard introspection query fits.
 
@@ -127,18 +129,18 @@ I checked the behaviour of the library in a small project outside the repository
 **Risks**
 
 - **Two `bids` in one query.** The library groups by key. If the key is only the auction, two `bids` with other arguments get the same answer. The key needs the auction, `bidderId` and `first`. It has its own test.
-- **The primary and the replica must answer the same.** `ReplicaAuctionQueriesTest` already compares them, and the new query joins it.
+- **The primary and the replica must answer the same.** Both run the same SQL (`LatestBidsSql`), and `ReplicaAuctionQueriesTest` compares their answers.
 - **The mock server (GPW-234) follows `openapi.yaml`, so it has no GraphQL.** With it, "Mis pujas" shows its error. The demo mode and the local stack work.
 - **The web and the API are deployed one after the other.** For those minutes, a new page with an older API shows the error of "Mis pujas" and its retry button.
 - **Conflicts with #371.** Both add a public route, a read limit, a rule of the alarm and a Postman folder. This branch takes `dev` again after that merge.
 
 ## Tasks
 
-- [ ] The bids of several auctions, with the comparison between the two databases
-- [ ] Schema, queries and errors
-- [ ] Limits, public route and alarm
-- [ ] "Mi cuenta" with one request
-- [ ] Postman, study and architecture document
+- [x] The bids of several auctions, with the comparison between the two databases
+- [x] Schema, queries and errors
+- [x] Limits, public route and alarm
+- [x] "Mi cuenta" with one request
+- [x] Postman, study and architecture document
 
 ## Test plan
 
@@ -147,7 +149,7 @@ I checked the behaviour of the library in a small project outside the repository
 | 1, 2, 4 to 7 | HTTP calls to the real port, with PostgreSQL in Docker. Criterion 2 reads the same auctions by REST | Integration |
 | 3 | Counts the SQL statements with 2 and with 20 auctions | Integration |
 | 8 | A use case that fails: the answer, the log and the number that the alarm reads | Integration |
-| 9 | The largest useful query passes. Two lists, a repeated `description`, 1,000 repeated names and a long text do not | Integration |
+| 9 | The largest useful query passes. Two lists, too many bids in the list, a repeated `description`, 1,000 repeated names and a long text do not | Integration |
 | 10 | `RequestLimitFilterTest` | Unit |
 | 11, 12 | Vitest: one request with 2 and with 20 auctions, the same texts, and the failure. Then the real page in the local stack, on phone and desktop sizes | Unit and manual |
 | 13 | Newman against the local stack, and in CI | API test |
