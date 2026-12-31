@@ -1,5 +1,6 @@
 import type { AuctionApi } from '../client';
 import type { Auction, Bid, CardRegistration, NewAuction, Session, User } from '../types';
+import { graphql } from './graphql';
 import type { HttpClient } from './httpClient';
 import type { Realtime } from './realtime';
 
@@ -10,7 +11,15 @@ export type CatalogApi = Pick<AuctionApi, 'listAuctions' | 'getAuction' | 'creat
 export type AccountsApi = Pick<AuctionApi, 'register' | 'login' | 'me' | 'startCardRegistration'>;
 
 /** The Bidding part of AuctionApi: REST for bids, STOMP for what other people do (GPW-101). */
-export type BiddingApi = Pick<AuctionApi, 'bidHistory' | 'placeBid' | 'subscribe' | 'watchAuction' | 'watchConnection'>;
+export type BiddingApi = Pick<
+  AuctionApi,
+  'bidHistory' | 'auctionsBidOn' | 'placeBid' | 'subscribe' | 'watchAuction' | 'watchConnection'
+>;
+
+/** One bid is enough to know that the person was there. With REST it was one request for each auction (GPW-156). */
+const AUCTIONS_WITH_A_BID_OF = `query AuctionsWithABidOf($userId: ID!) {
+  auctions { id bids(bidderId: $userId, first: 1) { id } }
+}`;
 
 /** Photo upload comes in a later sprint, so only an image that is already a web address is sent. */
 function publicImageUrl(imageUrl: string | null | undefined): string | null {
@@ -71,6 +80,15 @@ export function createHttpAccountsApi(http: HttpClient): AccountsApi {
 export function createHttpBiddingApi(http: HttpClient, realtime: Realtime): BiddingApi {
   return {
     bidHistory: (id) => http.get<Bid[]>(`${auctionPath(id)}/bids`),
+
+    auctionsBidOn: async (userId) => {
+      const { auctions } = await graphql<{ auctions: { id: string; bids: { id: string }[] }[] }>(
+        http,
+        AUCTIONS_WITH_A_BID_OF,
+        { userId },
+      );
+      return auctions.filter((auction) => auction.bids.length > 0).map((auction) => auction.id);
+    },
 
     // The same key on a retry lets the server answer 200 with the first bid instead of a second one.
     placeBid: (token, auctionId, amount, idempotencyKey) =>
