@@ -140,7 +140,7 @@ Changes to an auction and its bids go through the aggregate, inside one transact
 | GPW-160 | [Tailwind with the design tokens, and the Formik, Chakra UI and MUI modules](GPW-160-ui-libraries.md) | Jhon Avila | Approved |
 | GPW-161 | [Dashboard for the administrator](GPW-161-admin-dashboard.md) | Jhon Avila | Approved |
 | GPW-168 | [Stop the PROD deployment when the SonarCloud quality gate fails](GPW-168-security-gate.md) | Joel Paredes | Draft |
-| GPW-153 | [Search auctions by meaning, and an assistant for the bidding rules](GPW-153-search-assistant.md) | Julián Guevara | Draft |
+| GPW-153 | [Search auctions by meaning, and an assistant for the bidding rules](GPW-153-search-assistant.md) | Julián Guevara | Approved |
 | GPW-157 | [The API tells a notification service about each closed auction, over gRPC](GPW-157-grpc-notifications.md) | Steven Morales | Approved |
 | GPW-162 | [Notify the instructor on WhatsApp when a pull request to main is opened](GPW-162-whatsapp-main-pr.md) | Jhon Avila | Approved |
 | GPW-154 | [Send the result of an auction by e-mail with n8n](GPW-154-n8n-emails.md) | Julián Guevara | Approved |

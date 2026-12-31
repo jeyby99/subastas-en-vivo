@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Julián Guevara |
 | Reviewer | Jhon Avila |
-| Approved by and date | Pending. The owner is the Product Owner of Sprint 5, so the reviewer approves this spec |
+| Approved by and date | Jhon Avila, 2026-12-30 ([#312](https://github.com/jeyby99/subastas-en-vivo/pull/312)). The owner is the Product Owner of Sprint 5, so the reviewer approves this spec |
 | Jira | GPW-153 (US-44) |
 | Requirements | Instructor's requirements 11 (vector database), 19 (language model), 21 (RAG) and 25 (architecture of the embeddings) |
 
@@ -132,11 +132,13 @@ Two parts, each one useful alone:
 
 ## Out of scope
 
-- The screen. See the first question.
+- The screen. See the first answer of the reviewer.
 - A conversation with memory, and questions about one auction or about the account of a person.
 - QA and PROD in this version.
 
-## Open questions for the reviewer
+## Answers of the reviewer
 
-1. Is there time for a screen in this sprint? If not, the demo uses Swagger. The proposal is to deliver only the API, because the form of the card (GPW-66) is more important.
-2. Is it right that a person must sign in to use them? The proposal is yes: it protects the free limit.
+Jhon Avila, 2026-12-30, in the review of [#312](https://github.com/jeyby99/subastas-en-vivo/pull/312):
+
+1. **Only the API in this version**, shown with Swagger.
+2. **The assistant asks for a signed-in user.**
