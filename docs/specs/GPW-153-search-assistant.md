@@ -109,7 +109,7 @@ Two parts, each one useful alone:
 - [x] The two operations in `RequestLimitFilter`
 - [x] Rules file, and the assistant
 - [x] Adapter of Gemini, and the evaluation with 20 questions and 5 searches (`AssistantEvaluationTest`)
-- [ ] Run the evaluation with a real key, choose the maximum distance and save the results
+- [x] Run the evaluation with a real key, choose the maximum distance and save the results
 - [x] The diagram in `docs/architecture` ([embeddings.md](../architecture/embeddings.md))
 
 ## Notes of the implementation
