@@ -48,6 +48,8 @@ import javax.xml.transform.dom.DOMSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -108,7 +110,11 @@ class AuctionResultSoapTest {
     }
 
     private HttpResponse<String> post(String contentType, String xml) throws Exception {
-        return http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/soap"))
+        return postTo("/api/soap", contentType, xml);
+    }
+
+    private HttpResponse<String> postTo(String path, String contentType, String xml) throws Exception {
+        return http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
                 .timeout(Duration.ofSeconds(10))
                 .header("Content-Type", contentType)
                 .POST(HttpRequest.BodyPublishers.ofString(xml)).build(), HttpResponse.BodyHandlers.ofString());
@@ -247,6 +253,31 @@ class AuctionResultSoapTest {
                 .tag("uri", "/api/soap").timers().stream().mapToLong(timer -> timer.count()).sum())
                 .isGreaterThanOrEqualTo(3));
         assertThat(serverErrorsOutOfSoap()).isEqualTo(others);
+    }
+
+    /**
+     * Invariant 3. Tomcat decodes these paths and takes them to the SOAP servlet, but Spring Security fails with them:
+     * without SoapRoute the answer is a 500 of the API, with an error in the log, that no request limit stops.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/%73oap", "/%61pi/soap", "/api/soa%70", "/api/%73oap/auctions.wsdl", "//api/soap",
+            "/api//soap", "/api/x/../soap", "/api;a=b/soap"})
+    void thePathOfSoapWrittenInAnotherWayDoesNotExist(String path, CapturedOutput output) throws Exception {
+        long others = serverErrorsOutOfSoap();
+        long notFound = requests("404");
+        String xml = ENVELOPE.formatted(REQUEST.formatted(auction.id()));
+
+        assertThat(postTo(path, "text/xml", xml).statusCode()).isEqualTo(404);
+        assertThat(get(path).statusCode()).isEqualTo(404);
+
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(requests("404")).isEqualTo(notFound + 2));
+        assertThat(serverErrorsOutOfSoap()).isEqualTo(others);
+        assertThat(output).doesNotContain(" ERROR ");
+    }
+
+    private long requests(String status) {
+        return registry.find("http.server.requests").tag("status", status).timers().stream()
+                .mapToLong(timer -> timer.count()).sum();
     }
 
     private long serverErrorsOutOfSoap() {
