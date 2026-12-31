@@ -10,6 +10,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
 import tools.jackson.databind.JsonNode;
@@ -35,6 +38,7 @@ public class FakeGemini implements AutoCloseable {
     /** Gets the codes of the rules that arrived and gives the text that the model writes. */
     private volatile Function<List<String>, String> writer;
     private volatile int status = 200;
+    private final Map<String, Queue<Integer>> nextStatuses = new ConcurrentHashMap<>();
 
     public FakeGemini() {
         try {
@@ -54,11 +58,17 @@ public class FakeGemini implements AutoCloseable {
     public void reset() {
         requests.clear();
         status = 200;
+        nextStatuses.clear();
         writer = codes -> draft(true, "Respuesta de prueba.", codes);
     }
 
     public void failWith(int status) {
         this.status = status;
+    }
+
+    /** Only the next calls to one operation fail, one for each status, and the ones after them work. */
+    public void failNext(String operation, Integer... statuses) {
+        nextStatuses.put(operation, new ConcurrentLinkedQueue<>(List.of(statuses)));
     }
 
     public void write(Function<List<String>, String> writer) {
@@ -83,7 +93,7 @@ public class FakeGemini implements AutoCloseable {
         String operation = path.substring(path.lastIndexOf(':') + 1);
         String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
         requests.add(operation + " " + body);
-        int code = KEY.equals(exchange.getRequestHeaders().getFirst("x-goog-api-key")) ? status : 403;
+        int code = KEY.equals(exchange.getRequestHeaders().getFirst("x-goog-api-key")) ? statusOf(operation) : 403;
         Object answer = code != 200 ? Map.of("error", Map.of("message", "echo: " + body))
                 : operation.equals("batchEmbedContents") ? embeddings(json.readTree(body)) : content(json.readTree(body));
         byte[] bytes = json.writeValueAsBytes(answer);
@@ -92,6 +102,12 @@ public class FakeGemini implements AutoCloseable {
         try (exchange) {
             exchange.getResponseBody().write(bytes);
         }
+    }
+
+    private int statusOf(String operation) {
+        Queue<Integer> next = nextStatuses.get(operation);
+        Integer failure = next == null ? null : next.poll();
+        return failure == null ? status : failure;
     }
 
     private Object embeddings(JsonNode body) {

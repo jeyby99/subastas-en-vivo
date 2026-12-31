@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
@@ -19,6 +20,7 @@ import tools.jackson.databind.JsonNode;
 class GeminiApi {
 
     private static final Duration TO_CONNECT = Duration.ofSeconds(2);
+    private static final Duration BEFORE_THE_SECOND_CALL = Duration.ofSeconds(1);
 
     private final RestClient http;
 
@@ -34,8 +36,7 @@ class GeminiApi {
     /** @param operation for example {@code generateContent} */
     JsonNode call(String model, String operation, Object body) {
         try {
-            JsonNode answer = http.post().uri("/models/{model}:" + operation, model)
-                    .contentType(MediaType.APPLICATION_JSON).body(body).retrieve().body(JsonNode.class);
+            JsonNode answer = send(model, operation, body);
             if (answer == null) {
                 throw new AssistantUnavailableException("Gemini answered nothing to " + operation);
             }
@@ -46,5 +47,28 @@ class GeminiApi {
         } catch (RestClientException e) {
             throw new AssistantUnavailableException("Gemini did not answer to " + operation, e);
         }
+    }
+
+    /**
+     * Google answers 503 when a model is full, often only for a moment, so that one is sent again, once. The other
+     * failures are not: a second call would use more of the limit of the key, or make the person wait twice.
+     */
+    private JsonNode send(String model, String operation, Object body) {
+        try {
+            return sendOnce(model, operation, body);
+        } catch (HttpServerErrorException.ServiceUnavailable full) {
+            try {
+                Thread.sleep(BEFORE_THE_SECOND_CALL.toMillis());
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw full;
+            }
+            return sendOnce(model, operation, body);
+        }
+    }
+
+    private JsonNode sendOnce(String model, String operation, Object body) {
+        return http.post().uri("/models/{model}:" + operation, model)
+                .contentType(MediaType.APPLICATION_JSON).body(body).retrieve().body(JsonNode.class);
     }
 }

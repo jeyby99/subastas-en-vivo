@@ -81,6 +81,7 @@ The API checks the sources, not the model. An invented rule is removed, and with
 | What fails | What the person sees | The rest of the API |
 |---|---|---|
 | No settings, as in QA and PROD today | `503 ASSISTANT_UNAVAILABLE` | Nothing of the assistant is created |
+| Gemini is full: it answers `503` | The answer, if a second call one second later works. If not, `503` | The same as in the next row |
 | Gemini refuses or does not answer in 15 seconds | `503` | Publishing, bidding and closing do not wait for it |
 | The vector database is stopped or frozen | `503` after about 4 seconds | The same |
 | The limit of the day is used up | `429` with `Retry-After` | The same |

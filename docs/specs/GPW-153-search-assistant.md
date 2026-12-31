@@ -118,6 +118,7 @@ Two parts, each one useful alone:
 - The vectors of the auctions and of the rules are in one table, with a column for the collection.
 - The background work has its own thread. The scheduler of Spring has one thread and closes the auctions every second, so a slow provider there would break invariant 1.
 - The search always answers the closest auctions, also when none is really similar, so "it is in the results" proves little with few auctions. The evaluation asks for the right one in the first place, among twelve.
+- With the real provider, one question got a `503` because the model was full, and the next ones worked. So the API sends that call once more, after one second. It does not repeat any other failure.
 - Both parts go in one pull request, when the whole story works in the local stack.
 
 ## Test plan

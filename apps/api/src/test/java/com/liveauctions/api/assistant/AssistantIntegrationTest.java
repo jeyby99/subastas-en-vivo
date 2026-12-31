@@ -296,6 +296,29 @@ class AssistantIntegrationTest {
     }
 
     @Test
+    void whenGeminiIsFullForAMomentThePersonGetsTheAnswer() throws Exception {
+        gemini.failNext("generateContent", 503);
+
+        ask("¿Cuánto tengo que subir una puja?").andExpect(status().isOk())
+                .andExpect(jsonPath("$.answered").value(true));
+
+        assertThat(gemini.requests("generateContent")).hasSize(2);
+    }
+
+    /** One more call and not many: the person is waiting, and each call uses the limit of the key. */
+    @Test
+    void theApiAsksOnlyOnceMoreAndOnlyWhenGeminiIsFull() throws Exception {
+        gemini.failNext("generateContent", 503, 503);
+        ask("¿Cuánto tengo que subir una puja?").andExpect(status().isServiceUnavailable());
+        assertThat(gemini.requests("generateContent")).hasSize(2);
+
+        gemini.reset();
+        gemini.failNext("generateContent", 429);
+        ask("¿Cuánto tengo que subir una puja?").andExpect(status().isServiceUnavailable());
+        assertThat(gemini.requests("generateContent")).hasSize(1);
+    }
+
+    @Test
     void anAnswerOfGeminiThatIsNotJsonIsAFailure() throws Exception {
         gemini.write(codes -> "{\"answered\": tr");
 
