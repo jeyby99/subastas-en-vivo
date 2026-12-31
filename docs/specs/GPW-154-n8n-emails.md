@@ -54,7 +54,23 @@ The API sends `POST` to the address in `APP_N8N_WEBHOOK_URL`, with the token in 
 }
 ```
 
-`event` leaves room for the e-mail of a declined charge (GPW-85, criterion 2), which can use the same workflow when that task has code. `outcome` is `WITH_WINNER` or `WITHOUT_BIDS`, the same words as in GPW-157. Without bids, `finalPrice` and `winner` are `null`.
+`outcome` is `WITH_WINNER` or `WITHOUT_BIDS`, the same words as in GPW-157. Without bids, `finalPrice` and `winner` are `null`.
+
+For a declined charge (GPW-85, criterion 2 of its story) the API sends another `event` to the same address, only when no other card of the winner is being charged:
+
+```json
+{
+  "event": "CHARGE_DECLINED",
+  "auctionId": "5c5bed78-9778-4738-ab6b-f8cc72ee5c26",
+  "attemptId": "0b7c1f7e-3f0a-4d55-9a53-1c9a1c1b8e85",
+  "title": "Vintage camera",
+  "amount": "125.00",
+  "deadline": "2026-12-29T15:04:05Z",
+  "winner": { "name": "Carlos R.", "email": "carlos@example.com" }
+}
+```
+
+The workflow removes the repeated calls of a declined charge by `attemptId`, because the winner can try more than one card.
 
 | Interface | Change |
 |---|---|
@@ -103,7 +119,6 @@ The API sends `POST` to the address in `APP_N8N_WEBHOOK_URL`, with the token in 
 
 - Real e-mails, and the verification of addresses.
 - n8n in QA and PROD. The instances have little memory, and it would need its own access control.
-- The e-mail of a declined charge. It is a criterion of GPW-85 (#301), and it is added to this workflow after that code.
 - E-mails for a payment that worked or for a lost bid.
 
 ## Answers of the reviewer

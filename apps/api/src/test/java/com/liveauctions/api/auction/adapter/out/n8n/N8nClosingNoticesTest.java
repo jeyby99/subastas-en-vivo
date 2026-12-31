@@ -12,6 +12,7 @@ import com.liveauctions.api.auction.domain.AuctionStatus;
 import com.liveauctions.api.auction.domain.Category;
 import com.liveauctions.api.auction.domain.Seller;
 import com.liveauctions.api.auction.domain.Winner;
+import com.liveauctions.api.shared.n8n.N8nWebhook;
 import com.liveauctions.api.user.domain.Role;
 import com.liveauctions.api.user.domain.UserAccount;
 import java.math.BigDecimal;
@@ -196,7 +197,7 @@ class N8nClosingNoticesTest {
 
     @Test
     void theAttemptsAreAtOnceAndAfterTenAndSixtySeconds() {
-        assertThat(N8nClosingNotices.WAITS).containsExactly(ofSeconds(10), ofSeconds(50));
+        assertThat(N8nWebhook.WAITS).containsExactly(ofSeconds(10), ofSeconds(50));
     }
 
     private FakeN8n.Call onlyCall() {

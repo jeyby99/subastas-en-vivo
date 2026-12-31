@@ -101,6 +101,7 @@ flowchart LR
         WP([WinnerPayments, auction module])
         PN([PaymentNotifications]) -->|first| ASN[AuctionStatusNotifier]
         PN -->|second| PAU[PaymentAudit]
+        DN([DeclineNotices]) --> NDN[N8nDeclineNotices]
         PAU --> PH([PaymentHistory, auction module]) --> JPH[JdbcPaymentHistory]
         TX([Transactions, auction module]) --> ST[SpringTransactions]
     end
@@ -112,7 +113,7 @@ flowchart LR
     VC -.-> VCS
     ER -.-> ERS
     CWS --> PP & PAT & TX
-    CPS --> PE & PAT & ASE & PN & TX & REC & WP
+    CPS --> PE & PAT & ASE & PN & TX & REC & WP & DN
     VCS --> PE & PC & PAT & ASE & PN & TX & REC & WP
     REC --> PAT & PC
     ERS --> PAT & ASE & PN & TX
@@ -121,6 +122,7 @@ flowchart LR
     JPS & JPC & JPH --> DB[(PostgreSQL)]
     ASN --> AUC[auction CurrentAuctionUseCase and AuctionEvents]
     PAU --> AUT[auction CurrentAuctionUseCase and AuditTrail]
+    NDN --> WF[/n8n workflow, only local/]
 ```
 
 ## User
@@ -160,6 +162,7 @@ flowchart LR
 | User (`UserService`) | Payment | User's output port `PendingPayments`, implemented by the same class | `GET /api/auth/me` tells what the user must pay |
 | Payment (`ConfirmPaymentService`, `VerifyCardService`) | Auction | Auction's output port `WinnerPayments`, implemented by payment itself | The next charge of a declined purchase (GPW-85) goes out on the same threads as the first one |
 | Payment (`PaymentAudit`) | Auction | Auction's input port `CurrentAuctionUseCase` and output port `AuditTrail` | The payment is part of the story of the auction |
+| Payment (`N8nDeclineNotices`) | Auction, user | Input ports `CurrentAuctionUseCase` and `CurrentUserUseCase` | The e-mail of a declined charge has the title and the address of the winner (GPW-85) |
 | Payment (`ChargeWinnerService`, `ConfirmPaymentService`) | Auction | Auction's output port `Transactions` | One transaction helper for both modules, behind a port |
 | Auction domain, user domain | Payment domain | `PaymentStatus` and `PaymentStep` | The auction and the account show the status of the payment, and the audit trail has each step |
 

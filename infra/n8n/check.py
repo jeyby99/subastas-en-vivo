@@ -17,6 +17,7 @@ N8N = f"http://127.0.0.1:{os.environ.get('N8N_PORT')}"
 MAILPIT = f"http://127.0.0.1:{os.environ.get('MAILPIT_PORT')}/api/v1"
 TOKEN = os.environ.get("APP_N8N_WEBHOOK_TOKEN", "")
 EXAMPLE = json.loads((HERE / "example-call.json").read_text(encoding="utf-8"))
+DECLINE = json.loads((HERE / "example-decline.json").read_text(encoding="utf-8"))
 LOST = {**EXAMPLE, "auctionId": "00000000-0000-4000-8000-000000000154"}
 OWNER = {"email": "owner@example.com", "password": f"Aa1-{TOKEN}"}
 for stream in (sys.stdout, sys.stderr):
@@ -115,6 +116,19 @@ def check_emails():
         (["ana@example.com"], "Tu subasta cerró sin pujas",
          "Hola, Ana P.:\n\nTu subasta «Vintage camera» cerró el 28 de diciembre de 2026 a las 10:04 sin pujas, así "
          "que no hubo venta.\n\nSubastas en Vivo")])
+
+    close(DECLINE)
+    expect("With a declined charge it writes only to the winner", emails(1), [
+        (["carlos@example.com"], "No pudimos cobrar tu compra",
+         "Hola, Carlos R.:\n\nNo pudimos cobrar $125,00 por «Vintage camera».\n\n"
+         "Puedes pagar con otra tarjeta hasta el 29 de diciembre de 2026 a las 10:04. Entra en la aplicación, abre "
+         "«Mi cuenta» y cambia tu tarjeta.\n\n"
+         "Mientras tanto no puedes pujar. Si no pagas a tiempo, la subasta se cierra sin venta. No hay "
+         "penalización.\n\nSubastas en Vivo")])
+    close(DECLINE)
+    expect("The same declined charge again sends nothing", emails(0), [])
+    close({**DECLINE, "attemptId": str(uuid.uuid4())})
+    expect("Another card declined for the same auction sends its e-mail", len(emails(1)), 1)
 
     equal = auction()
     with concurrent.futures.ThreadPoolExecutor(20) as together:
