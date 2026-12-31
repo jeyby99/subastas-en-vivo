@@ -49,8 +49,9 @@ address=$(find_one aws elasticbeanstalk describe-environments --environment-name
 # running APIs close and charge the same auctions.
 running() { curl -fsS -m 15 "http://$address/health/api" 2> /dev/null | grep -q '"status":"UP"'; }
 use() { # use <address of the replica, or nothing>
-  local namespace=aws:elasticbeanstalk:application:environment change
-  if [ "$(property)" != "$1" ]; then
+  local namespace=aws:elasticbeanstalk:application:environment change current
+  current=$(property) # on its own line, so a question that AWS refuses stops the script
+  if [ "$current" != "$1" ]; then
     echo "Changing where $NAME reads: its servers restart"
     change=(--options-to-remove "Namespace=$namespace,OptionName=APP_READ_DATASOURCE_URL")
     if [ -n "$1" ]; then
@@ -64,7 +65,8 @@ use() { # use <address of the replica, or nothing>
     if aws elasticbeanstalk wait environment-updated --environment-names "$NAME"; then break; fi
     [ "$try" -lt 3 ] || stop "$NAME is still updating after 20 minutes. Look at its events, and run this again"
   done
-  [ "$(property)" = "$1" ] || stop "$NAME did not take the change. Look at its events, and run this again"
+  current=$(property)
+  [ "$current" = "$1" ] || stop "$NAME did not take the change. Look at its events, and run this again"
 }
 
 if [ "$MODE" = --off ]; then
@@ -78,14 +80,16 @@ fi
 [ "$(database "$DATA" DBInstanceStatus)" = available ] \
   || stop "The database $DATA is not available. Run create-data-services.sh $TARGET --apply first"
 echo "Read replica: db.t4g.micro, a copy of $DATA that only reads"
-if [ -n "$(database "$REPLICA" DBInstanceIdentifier)" ]; then
+existing=$(database "$REPLICA" DBInstanceIdentifier)
+if [ -n "$existing" ]; then
   echo "  exists:  $REPLICA"
 elif [ "$MODE" = --apply ]; then
   echo "  create:  $REPLICA"
+  group=$(database "$DATA" 'VpcSecurityGroups[0].VpcSecurityGroupId')
   # It takes the encryption, the disk and the subnets of the primary.
   aws rds create-db-instance-read-replica --db-instance-identifier "$REPLICA" --source-db-instance-identifier "$DATA" \
     --db-instance-class db.t4g.micro --no-publicly-accessible --no-multi-az \
-    --vpc-security-group-ids "$(database "$DATA" 'VpcSecurityGroups[0].VpcSecurityGroupId')" \
+    --vpc-security-group-ids "$group" \
     --tags Key=project,Value=live-auctions "Key=env,Value=$TARGET" > /dev/null
 else
   echo "  missing: $REPLICA"

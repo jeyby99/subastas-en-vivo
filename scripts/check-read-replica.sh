@@ -34,7 +34,9 @@ case "$1 $2" in
   "rds create-db-instance-read-replica") touch "$state/replica" ;;
   "rds wait" | "elasticbeanstalk wait") ;;
   "elasticbeanstalk describe-environments") if [ -e "$state/environment" ]; then echo ha.example.test; else echo None; fi ;;
-  "elasticbeanstalk describe-configuration-settings") if [ -s "$state/url" ]; then cat "$state/url"; else echo None; fi ;;
+  "elasticbeanstalk describe-configuration-settings")
+    [ ! -e "$state/throttled" ] || { echo "An error occurred (Throttling)" >&2; exit 254; }
+    if [ -s "$state/url" ]; then cat "$state/url"; else echo None; fi ;;
   "elasticbeanstalk update-environment")
     [ ! -e "$state/rolled-back" ] || exit 0
     case "$*" in
@@ -101,6 +103,9 @@ echo "Creates it once and sends the queries to it: ok"
 touch "$PRETEND_AWS/unreachable"
 if replica qa --apply; then fail "If the API still reads the primary it must say so"; fi
 rm "$PRETEND_AWS/unreachable"
+touch "$PRETEND_AWS/throttled"
+if replica qa --off; then fail "--off must stop when AWS does not say where the API reads"; fi
+rm "$PRETEND_AWS/throttled"
 replica qa --off || fail "--off failed"
 [ ! -e "$PRETEND_AWS/url" ] || fail "--off must send the queries to the primary"
 touch "$PRETEND_AWS/rolled-back"
