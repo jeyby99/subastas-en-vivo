@@ -429,8 +429,61 @@ collection:
         scripts:
           afterResponse: |-
             insomnia.test('Status is 401, or 404 without Keycloak', () => insomnia.expect(insomnia.response.code).to.be.oneOf([401, 404]));
+      - name: The audit trail is closed for buyers
+        meta: { id: req_696d813ad60482394ade21f99123a645, sortKey: 25, description: "The story of the auction of the flow (GPW-149), for the staff only. The JWT of Ana gets `401`, or `404` without Keycloak or MongoDB, as in QA and PROD." }
+        method: GET
+        url: "{{ _.baseUrl }}/api/admin/auctions/{{ _.auctionId }}/audit"
+        headers:
+          - { name: Accept, value: application/json }
+          - { name: Authorization, value: "Bearer {{ _.anaToken }}" }
+        scripts:
+          afterResponse: |-
+            insomnia.test('Status is 401, or 404 without Keycloak', () => insomnia.expect(insomnia.response.code).to.be.oneOf([401, 404]));
+      - name: Search the auctions by meaning
+        meta: { id: req_fd01cd6c36c72e14fee66131a1437feb, sortKey: 26, description: "Finds open auctions close to the text (GPW-153). Without a key of Google Gemini the right answer is `503`. With it, each run uses one of the calls of the day, and the text goes to Google." }
+        method: POST
+        url: "{{ _.baseUrl }}/api/assistant/auction-search"
+        headers:
+          - { name: Accept, value: application/json }
+          - { name: Content-Type, value: application/json }
+          - { name: Authorization, value: "Bearer {{ _.anaToken }}" }
+        body:
+          mimeType: application/json
+          text: '{ "text": "algo para tomar fotos" }'
+        scripts:
+          afterResponse: |-
+            insomnia.test('Status is 200, or 503 without the assistant', () => insomnia.expect(insomnia.response.code).to.be.oneOf([200, 503]));
+            const body = insomnia.response.json();
+            if (insomnia.response.code === 200) {
+                insomnia.test('At most 10 auctions, all of them open', () => {
+                    insomnia.expect(body.length).to.be.at.most(10);
+                    body.forEach((auction) => insomnia.expect(auction.status).to.eql('OPEN'));
+                });
+            } else {
+                insomnia.test('The code is ASSISTANT_UNAVAILABLE', () => insomnia.expect(body.code).to.eql('ASSISTANT_UNAVAILABLE'));
+            }
+      - name: Ask about the rules
+        meta: { id: req_c85290e364c00b3ab69768b3a37b0f10, sortKey: 27, description: "Answers with the rules of the platform and says which ones it used (GPW-153). Without a key of Google Gemini the right answer is `503`, as in the search." }
+        method: POST
+        url: "{{ _.baseUrl }}/api/assistant/questions"
+        headers:
+          - { name: Accept, value: application/json }
+          - { name: Content-Type, value: application/json }
+          - { name: Authorization, value: "Bearer {{ _.anaToken }}" }
+        body:
+          mimeType: application/json
+          text: '{ "question": "¿Cuánto tengo que subir una puja?" }'
+        scripts:
+          afterResponse: |-
+            insomnia.test('Status is 200, or 503 without the assistant', () => insomnia.expect(insomnia.response.code).to.be.oneOf([200, 503]));
+            const body = insomnia.response.json();
+            if (insomnia.response.code === 200) {
+                insomnia.test('An answer has a source, and no answer has none', () => insomnia.expect(body.sources.length > 0).to.eql(body.answered));
+            } else {
+                insomnia.test('The code is ASSISTANT_UNAVAILABLE', () => insomnia.expect(body.code).to.eql('ASSISTANT_UNAVAILABLE'));
+            }
       - name: Health check
-        meta: { id: req_94ee6bfe6394f82d0f23152f4456f850, sortKey: 25, description: "Public. The API answers at `/actuator/health`; in QA, Nginx answers at `/health`. The path is in the environment." }
+        meta: { id: req_94ee6bfe6394f82d0f23152f4456f850, sortKey: 28, description: "Public. The API answers at `/actuator/health`; in QA, Nginx answers at `/health`. The path is in the environment." }
         method: GET
         url: "{{ _.baseUrl }}{{ _.healthPath }}"
         headers:
