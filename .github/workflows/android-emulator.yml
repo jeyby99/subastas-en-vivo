@@ -40,15 +40,20 @@ jobs:
 
       - run: npm ci
 
-      # A debug build: only that one lets the test read its page. No data of QA: it uses the sample data.
-      - name: Build the app with the sample data
+      # Debug builds: only those let the test read their page. Neither calls QA: one has the sample data, and the
+      # address of the other does not exist, because the test gives the answers.
+      - name: Build the app with the sample data, and with an API
         env:
-          VITE_API_MODE: mock
           VITE_APP_VERSION: ${{ env.APP_VERSION }}
         run: |
-          npm run sync:qa -w live-auctions-mobile
-          cd apps/mobile/android
-          ./gradlew assembleDebug -PliveAuctionsEnv=qa -PliveAuctionsVersionName="$APP_VERSION" --no-daemon
+          set -euo pipefail
+          build() {
+            npm run sync:qa -w live-auctions-mobile
+            (cd apps/mobile/android && ./gradlew assembleDebug -PliveAuctionsEnv=qa -PliveAuctionsVersionName="$APP_VERSION" --no-daemon)
+            cp apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/$1.apk"
+          }
+          VITE_API_MODE=mock build sample
+          VITE_API_MODE=http VITE_API_BASE_URL=https://api.invalid build api
 
       - name: Let the emulator use the hardware of the runner
         run: |
@@ -59,7 +64,8 @@ jobs:
       - name: Open the app on the emulator
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         env:
-          APK: apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          APK: ${{ runner.temp }}/sample.apk
+          API_APK: ${{ runner.temp }}/api.apk
         with:
           api-level: 35
           target: google_apis

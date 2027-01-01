@@ -47,10 +47,10 @@ To run the tests on your own phone, turn on USB debugging, connect it and, after
 ```powershell
 $env:APK = 'apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk'
 $env:APP_VERSION = '1.2.0-qa.0'   # the VITE_APP_VERSION of that build
-npx.cmd playwright test -c apps/mobile/playwright.config.ts
+npx.cmd playwright test -c apps/mobile/playwright.config.ts -g "bars|button|connection, and"
 ```
 
-`adb` must be in the `PATH`. The tests uninstall the QA app first, so its data on that phone is lost, and they need the sample data (`VITE_API_MODE=mock`, the default).
+`adb` must be in the `PATH`. The tests uninstall the QA app first, so its data on that phone is lost, and they need the sample data (`VITE_API_MODE=mock`, the default). The test of the last list is left out here: it needs a second APK, `API_APK`, built as the workflow does.
 
 ## Release signing
 
