@@ -125,7 +125,7 @@ curl.exe -s -o NUL -D - "http://localhost:8081/api/auctions?q=demo" | Select-Str
 
 The header `X-Read-Source` says who answered: `replica`. The command searches a text because those answers are never in the cache; without `?q=demo` the second time says `cache`. In the 5 seconds after a bid it says `primary`, because the copy may not have it yet.
 
-Now stop the copy with `docker compose stop db-replica` and repeat the second command. It says `primary`, and bidding still works. The first request after the stop takes about 3 seconds: the API is looking for the copy, the demo has not failed. Start it with `docker compose start db-replica`: the API uses the copy again in about 30 seconds.
+Now stop the copy with `docker compose stop db-replica` and repeat the second command. It says `primary`, and bidding still works. The first request after the stop takes from one to three seconds: the API is looking for the copy, the demo has not failed. Start it with `docker compose start db-replica`: the API uses the copy again in about 30 seconds.
 
 ## 5. The cache
 
@@ -169,7 +169,7 @@ One line for the seller and another for the winner, or only the one of the selle
 
 ### The result for a partner system: SOAP
 
-Open <http://localhost:8081/api/soap/auctions.wsdl> to show the contract. The requests are in the folder **7. Auction result over SOAP** of the collection `live-auctions.postman_collection.json`.
+Open <http://localhost:8081/api/soap/auctions.wsdl> to show the contract. To show an answer, run these folders of the collection `live-auctions.postman_collection.json` in order: **1. Accounts**, **4. Closed auction** and **7. Auction result over SOAP**. It takes about a minute, because the second one waits for its auction to close. Alone, the last folder fails: it has no auction to ask for.
 
 ### What needs something more
 
