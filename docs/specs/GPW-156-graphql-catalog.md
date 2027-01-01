@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Julián Guevara |
 | Reviewer | Steven Morales. Jhon Avila for the change in "Mi cuenta" |
-| Approved by and date | Pending. The owner is the Product Owner of Sprint 5, so the reviewer approves this spec |
+| Approved by and date | Steven Morales, 2027-01-01 ([#377](https://github.com/jeyby99/subastas-en-vivo/pull/377)). The owner is the Product Owner of Sprint 5, so the reviewer approves this spec |
 | Jira | GPW-156 (US-47) |
 | Requirements | Research Task, unit 3; Implementation Task (GraphQL module); the study of GPW-15 |
 
