@@ -5,15 +5,12 @@ import { api, isDemo, type CardRegistration, type NewCardAnswer, type PendingPay
 import { Icon } from '../components/Icon';
 import { PaymentNotice, PurchasesToPay } from '../components/PaymentNotice';
 import { formatPrice } from '../lib/format';
-import { chargeState, formatDeadline, toPay, totalOf, usePendingPayments, type ChargeState } from '../lib/pendingPayments';
+import { CHECK_EVERY_MS, CHECKS, chargeState, formatDeadline, toPay, totalOf, usePendingPayments, type ChargeState } from '../lib/pendingPayments';
 import { keys } from '../lib/queries';
 import { useSession } from '../lib/session';
 import { openCardFields, type CardFields } from '../lib/stripe';
 import { useSubmitOnce } from '../lib/submitOnce';
 import { useTheme } from '../lib/theme';
-
-const CHECK_EVERY_MS = 2_000;
-const CHECKS = 10;
 
 /**
  * `replaced`: there was a verified card before, so the API cannot say when the new one takes its place.
