@@ -91,7 +91,18 @@ Each change of the table was made alone in a copy of `apps/api`, and the whole s
 
 The first run proves the rules under load, but not the speed: the client, the API and the database were on the same computer. The run on QA went from one computer to the CloudFront address. There, 95% of the bids took less than the second of NFR-005, and there was no `429`.
 
-**Not measured yet (GPW-93):** 50 users in 5 auctions for 10 minutes, the time that a price takes to reach the other screens, and 1,000 bids at once.
+**The targets of the SRS (GPW-93).** `k6-live-room.js` has 50 people in 5 auctions. `volume.sql` adds 1,000 open auctions with 10 bids in each one, and `apps/web/e2e/volume.spec.ts` opens the list with the mobile network of Lighthouse (1.6 Mbps, 150 ms). CI repeats the second row in the pull requests that change the API or the web.
+
+| Run | p95 of a bid (1 s) | p95 of a price on the screens (1 s) | List, first visit (3 s) | List, second visit (3 s) |
+|---|---|---|---|---|
+| Own computer, 10 minutes ([#343](https://github.com/jeyby99/subastas-en-vivo/pull/343)) | 13 ms | 13 ms | | |
+| CI, 30 seconds with the 1,000 items and 10,000 bids, two runs on 2026-12-31 | 23 and 27 ms | 23 and 27 ms | 2.4 to 2.6 s | 1.4 to 1.6 s |
+
+- **The list has little room left.** It sends and draws every auction at once, without pages. With more than about 1,000 auctions it needs them.
+- **The list depends on the compression** of Cloudflare and CloudFront, because our Nginx does not compress. Without it, the first visit takes 5.7 s.
+- **These times are not of QA:** in both rows everything runs on one computer.
+
+**Not measured yet:** the 10 minutes with 50 people on QA, and 1,000 bids at once.
 
 **To run it on QA** (only on a date agreed with the team, because it writes real rows):
 
