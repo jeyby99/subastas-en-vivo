@@ -38,6 +38,20 @@ For development on the Android emulator, `npm.cmd run sync:local -w live-auction
 
 The QA APK is a debug build, for QA and the demo. The PROD APK of a `vX.Y.Z` release is a release build signed with the project's release key, so a newer PROD APK installs over an older one. If you installed a PROD APK signed with another key (an older debug build, or one from a pull request), uninstall it first.
 
+## Check the app on an emulator or a phone
+
+Pull requests that change `apps/mobile` open the app on an Android emulator ([`android-emulator.yml`](../../.github/workflows/android-emulator.yml)). The tests in `e2e/` check what a browser does not have: the bars of the phone in light and dark mode, the keyboard, the back button and a lost connection. The screenshots are the artifact `android-emulator-screens` of the run. To run it for another branch, use **Run workflow** in the Actions tab.
+
+To run the tests on your own phone, turn on USB debugging, connect it and, after building the QA APK:
+
+```powershell
+$env:APK = 'apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk'
+$env:APP_VERSION = '1.2.0-qa.0'   # the VITE_APP_VERSION of that build
+npx.cmd playwright test -c apps/mobile/playwright.config.ts -g "bars|button|connection, and"
+```
+
+`adb` must be in the `PATH`. The tests uninstall the QA app first, so its data on that phone is lost, and they need the sample data (`VITE_API_MODE=mock`, the default). The test of the last list is left out here: it needs a second APK, `API_APK`, built as the workflow does.
+
 ## Release signing
 
 GPW-125, OWASP A08 ([`docs/security/owasp.md`](../../docs/security/owasp.md#a08-software-or-data-integrity-failures)). The release keystore exists only on the machine of the person who created it, in their password manager, and in four GitHub secrets. It is never committed: `.gitignore` blocks `*.jks`, `*.keystore` and `*.p12`.

@@ -67,6 +67,9 @@ jobs:
           fetch-depth: 0 # every merge commit and tag since the last release
           fetch-tags: true
 
+      - name: Check the script that works out the version
+        run: bash scripts/check-release-version.sh
+
       - name: Compute the version from the pull request titles
         id: version
         run: |

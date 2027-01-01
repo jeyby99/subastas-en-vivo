@@ -1,5 +1,6 @@
 package com.liveauctions.api.shared.monitoring;
 
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import java.time.Duration;
@@ -33,6 +34,9 @@ class HttpRequestMeter {
                 serverErrors += count;
             }
             time = time.plusNanos((long) timer.totalTime(TimeUnit.NANOSECONDS));
+        }
+        for (Counter hidden : registry.find(HiddenFailures.METER).counters()) {
+            serverErrors += (long) hidden.count();
         }
         return new RequestTotals(requests, serverErrors, time);
     }

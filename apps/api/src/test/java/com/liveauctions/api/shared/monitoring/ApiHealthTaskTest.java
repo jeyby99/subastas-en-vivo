@@ -140,6 +140,21 @@ class ApiHealthTaskTest {
                 .containsEntry("serverErrors", 0);
     }
 
+    /** GPW-156: GraphQL answers 200 also when a query fails inside. */
+    @Test
+    void aFailureWithStatus200IsAlsoAServerError() throws Exception {
+        for (int i = 0; i < 20; i++) {
+            call("/api/answers/200", 200);
+        }
+        new HiddenFailures(registry).count();
+        new HiddenFailures(registry).count();
+
+        assertThat(onlyLineAfter(Duration.ofMinutes(1)))
+                .containsEntry("event", "ERROR_RATE_HIGH")
+                .containsEntry("requests", 20)
+                .containsEntry("serverErrors", 2);
+    }
+
     /** Security rejects before the route is known: it counts. The check of the load balancer does not. */
     @Test
     void writesTheStatisticsWithTheOpenLiveConnections() throws Exception {

@@ -17,6 +17,7 @@ const { api, stripe } = vi.hoisted(() => ({
     listAuctions: vi.fn(),
     getAuction: vi.fn(),
     bidHistory: vi.fn(),
+    auctionsBidOn: vi.fn(() => Promise.resolve(['cam', 'cof'])),
     placeBid: vi.fn(),
     startCardRegistration: vi.fn(),
     watchAuction: vi.fn(),

@@ -220,6 +220,8 @@ Pull requests that change the API or the web app also run [`api-integration.yml`
 
 If a new version does not start, Beanstalk goes back to the previous one by itself. The job then sees that the running version is not the new one and fails, so the run shows red and no GitHub release is created. If the version runs but `/health` or `/api/auctions` does not answer, the job also fails, but the new version stays: roll it back by hand.
 
+If the app answers but the health of the environment is not green after two minutes, the job passes with a warning, and its summary has the causes that AWS gives. Read them before the next deployment.
+
 By hand, to any earlier version: see **Roll back** in [infra/beanstalk](../../infra/beanstalk/README.md#deploy).
 
 ## Next steps

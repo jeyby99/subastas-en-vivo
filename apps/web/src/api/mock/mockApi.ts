@@ -173,6 +173,11 @@ export function createMockApi(options: MockOptions = {}): AuctionApi {
       );
     },
 
+    async auctionsBidOn(userId) {
+      const { bids } = await load();
+      return [...new Set(bids.filter((bid) => bid.bidderId === userId).map((bid) => bid.auctionId))];
+    },
+
     async createAuction(token, input: NewAuction, idempotencyKey): Promise<Auction> {
       await delay(latency);
       const seller = await userFor(token);

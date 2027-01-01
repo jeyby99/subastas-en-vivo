@@ -2,6 +2,7 @@ package com.liveauctions.api.auction.adapter.out.cache;
 
 import com.liveauctions.api.auction.adapter.out.cache.AuctionCache.Found;
 import com.liveauctions.api.auction.application.port.in.AuctionFilter;
+import com.liveauctions.api.auction.application.port.in.BidFilter;
 import com.liveauctions.api.auction.application.port.out.AuctionQueries;
 import com.liveauctions.api.auction.domain.Auction;
 import com.liveauctions.api.auction.domain.Bid;
@@ -9,6 +10,7 @@ import com.liveauctions.api.shared.web.ReadSources;
 import com.liveauctions.api.shared.web.ReadSources.Source;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import tools.jackson.core.type.TypeReference;
@@ -57,6 +59,12 @@ class CachedAuctionQueries implements AuctionQueries {
     @Override
     public List<Bid> history(UUID auctionId) {
         return read(AuctionCache.auction(auctionId), "bids", BIDS, queries -> queries.history(auctionId));
+    }
+
+    /** Not saved, as a search with text: each person and each number of bids is another answer (GPW-156). */
+    @Override
+    public List<Bid> latestBids(Set<UUID> auctionIds, BidFilter filter) {
+        return ask(cache.readPrimary(AuctionCache.LISTS), queries -> queries.latestBids(auctionIds, filter));
     }
 
     private <T> T read(String key, String answer, TypeReference<T> type, Function<AuctionQueries, T> query) {

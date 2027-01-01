@@ -1,4 +1,4 @@
-import { useQueries, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router';
 import { api, isDemo, type Auction } from '../api';
@@ -7,7 +7,7 @@ import { Icon } from '../components/Icon';
 import { OwedNotice } from '../components/PaymentNotice';
 import { formatPrice, initials } from '../lib/format';
 import { auctionResult } from '../lib/result';
-import { isStoredCopy, keys, useAuctions, useClosingFallback, useNow } from '../lib/queries';
+import { isStoredCopy, keys, useAuctions, useAuctionsBidOn, useClosingFallback, useNow } from '../lib/queries';
 import { usePendingPayments } from '../lib/pendingPayments';
 import { useSession } from '../lib/session';
 
@@ -62,19 +62,17 @@ export function Account() {
   const now = useNow();
   // This page watches no auction over STOMP, so it asks the server again for those stuck in "closing".
   useClosingFallback(auctions, now, keys.auctions);
-  const histories = useQueries({
-    queries: auctions.map((auction) => ({ queryKey: keys.bids(auction.id), queryFn: () => api.bidHistory(auction.id) })),
-  });
+  const bidOn = useAuctionsBidOn(user?.id);
 
   if (ready && !user) return <Navigate to="/ingresar" state={{ from: '/cuenta' }} replace />;
   if (!user) return null;
 
   // A failed reload keeps the last data, so an error is shown only for what never loaded.
-  const failedHistories = histories.filter((history) => history.isError && !history.data);
-  const loadingHistories = isPending || histories.some((history) => history.isPending);
+  const bidsFailed = bidOn.isError && !bidOn.data;
+  const loadingBids = isPending || bidOn.isPending;
 
   const mine = auctions.filter((auction) => auction.sellerId === user.id);
-  const biddedOn = auctions.filter((_, index) => histories[index]?.data?.some((bid) => bid.bidderId === user.id));
+  const biddedOn = auctions.filter((auction) => bidOn.data?.includes(auction.id));
 
   // Once closing, the status comes from the server result (GPW-134), not from the leader and the clock.
   const statusText = (auction: (typeof auctions)[number]) =>
@@ -113,14 +111,14 @@ export function Account() {
         <>
           <div>
             <h2>Mis pujas</h2>
-            {failedHistories.length > 0 && (
-              <LoadError text="No pudimos cargar todas tus pujas." onRetry={() => failedHistories.forEach((history) => void history.refetch())} />
+            {bidsFailed && (
+              <LoadError text="No pudimos cargar todas tus pujas." onRetry={() => void bidOn.refetch()} />
             )}
             {biddedOn.length === 0 ? (
-              failedHistories.length === 0 && (
+              !bidsFailed && (
                 <>
-                  <p className="muted">{loadingHistories ? 'Cargando tus pujas…' : 'Todavía no has pujado.'}</p>
-                  {!loadingHistories && (
+                  <p className="muted">{loadingBids ? 'Cargando tus pujas…' : 'Todavía no has pujado.'}</p>
+                  {!loadingBids && (
                     <Link className="btn btn-primary btn-block phone-only" to="/subastas">
                       Ver subastas
                     </Link>
