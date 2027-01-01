@@ -145,6 +145,10 @@ jobs:
       - name: Bid and read at the same time with k6
         run: k6 run --summary-export newman/k6-auctions.json apps/web/load/k6-auctions.js
 
+      # GPW-93, NFR-020: the row lock must hold with many more bids than the integration tests send.
+      - name: Send 1,000 bids to one auction at once with k6
+        run: k6 run --quiet apps/web/load/k6-bids-at-once.js
+
       # GPW-227 and GPW-148: the same reads from the cache, the replica and the primary. The last run also
       # proves that the API keeps answering without the replica. Ten seconds warm up each new API.
       - name: Compare the reads from the cache, the replica and the primary (k6)
