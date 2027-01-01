@@ -3,7 +3,7 @@ import { Sent } from './Sent';
 import { labels, textFields, useSignUp } from './useSignUp';
 
 // Tailwind with our tokens. Without preflight, each control asks for its own border and box.
-const control = 'box-border w-full rounded-md border border-solid border-(--color-border-strong) bg-surface p-3 text-ink';
+const control = 'box-border w-full rounded-md border border-solid border-(--color-border-strong) bg-surface p-3 text-ink aria-invalid:border-danger';
 
 export function FormikTailwind() {
   const { formik, sent, error, submit } = useSignUp();
