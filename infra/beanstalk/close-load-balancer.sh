@@ -44,15 +44,21 @@ group_named() {
     --query 'SecurityGroups[0].GroupId'
 }
 status_of() { curl -s -o /dev/null -m 10 -w '%{http_code}' "$@" || true; }
-update() { # update <options>: a change of the load balancer, not of the servers
-  aws elasticbeanstalk update-environment --environment-name "$NAME" "$@" > /dev/null
+ready() {
   local try
   for try in 1 2 3; do # each wait gives up after about 7 minutes
     if aws elasticbeanstalk wait environment-updated --environment-names "$NAME"; then return 0; fi
   done
   return 1
 }
+update() { # update <options>: a change of the load balancer, not of the servers
+  # "|| return 1" is needed: Bash ignores "set -e" in a function called with ||.
+  aws elasticbeanstalk update-environment --environment-name "$NAME" "$@" > /dev/null || return 1
+  ready
+}
 open_again() {
+  echo "Opening the load balancer (some minutes). Do not close this window"
+  ready || return 1 # AWS rejects a change while another one is running
   update --options-to-remove "Namespace=$OPTIONS,OptionName=SecurityGroups" \
     "Namespace=$OPTIONS,OptionName=ManagedSecurityGroup"
 }
@@ -61,7 +67,7 @@ balancer=$(find_one aws elasticbeanstalk describe-environment-resources --enviro
   --query 'EnvironmentResources.LoadBalancers[0].Name')
 [ -n "$balancer" ] || stop "The environment $NAME has no load balancer. Run create-ha-environment.sh $TARGET first"
 if [ "$MODE" = --open ]; then
-  open_again || stop "$NAME is still updating. Look at its events in the console, and run it again"
+  open_again || stop "It was not opened. Look at the events of $NAME in the console, and run it again"
   echo "Done: anybody can enter the load balancer of $NAME again"
   exit 0
 fi

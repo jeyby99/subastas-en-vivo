@@ -34,8 +34,12 @@ case "$1 $2" in
   "elasticbeanstalk describe-environment-resources") echo arn:balancer ;;
   "elasticbeanstalk describe-configuration-settings") if [ -e "$state/closed" ]; then echo sg-cloudflare; else echo None; fi ;;
   "elasticbeanstalk update-environment")
+    # Like AWS: no change is accepted while another one is running.
+    if [ -e "$state/updating" ] || [ -e "$state/rejects" ]; then echo "Must be Ready" >&2; exit 254; fi
+    touch "$state/updating"
     case "$*" in *--options-to-remove*) rm -f "$state/closed" ;; *Value=sg-cloudflare*) touch "$state/closed" ;; esac ;;
-  "elasticbeanstalk wait") ;;
+  "elasticbeanstalk wait")
+    if [ -e "$state/interrupt" ]; then rm "$state/interrupt"; kill -TERM "$PPID"; else rm -f "$state/updating"; fi ;;
   "elbv2 describe-load-balancers") case "$*" in *VpcId*) echo vpc-1 ;; *) echo balancer.example.test ;; esac ;;
   "apigatewayv2 get-apis") echo api1 ;;
   "ssm get-parameter") cat "$state/marker" ;;
@@ -101,6 +105,18 @@ printf 'HTTP/2 522\r\nServer: cloudflare\r\n\r\n' > "$state/domain-closed"
 stops_with "open again"
 [ ! -e "$state/closed" ] || fail "If the domain stops answering, it must open the load balancer again"
 echo "Opens it again when the domain or the gateway fail: ok"
+
+echo "$up" > "$state/domain-closed"
+touch "$state/interrupt"
+if bash "$script" qa --apply > "$work/out" 2>&1; then fail "Interrupted, it must not say that it worked"; fi
+[ ! -e "$state/closed" ] || fail "Interrupted while it closes, it must wait for AWS and open the load balancer again"
+touch "$state/closed" "$state/updating"
+bash "$script" qa --open > /dev/null
+[ ! -e "$state/closed" ] || fail "--open must wait for the update that is running, and then open"
+touch "$state/closed" "$state/rejects"
+if bash "$script" qa --open > "$work/out" 2>&1; then fail "--open must fail when AWS rejects the change"; fi
+rm "$state/closed" "$state/rejects"
+echo "Opens it also during another update, and says so when it cannot: ok"
 
 echo "$up" > "$state/domain-closed"
 bash "$script" qa --apply > "$work/out" 2>&1 || { cat "$work/out"; fail "It failed"; }
