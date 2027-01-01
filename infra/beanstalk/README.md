@@ -314,8 +314,35 @@ here has run in AWS yet, so there are no real times: write down the ones you see
 - **To give up before step 9:** the domain has not moved, so QA does not notice. If the API of the new
   environment runs, terminate `live-auctions-qa-ha` in the console. Then `scale-down.sh qa --apply` deletes
   the rest.
-- **The read replica (GPW-227) has no script yet.** Without it, the queries read the primary.
+- **The read replica (GPW-227) goes after step 9:** `create-read-replica.sh qa --apply`. Without it, the queries read
+  the primary.
 - **Terminate `live-auctions-api-qa` only after the checklist passes.** It is the way back, and it has the old data.
+
+### PROD: what changes (GPW-201)
+
+PROD follows the same order, with `prod` in each command, and **only after QA passes the release checklist with
+two instances, also with one stopped**. If QA does not pass it, PROD stays as it is. These are the differences:
+
+| Step of QA | In PROD |
+|---|---|
+| 1, backup | 1.1.0 has no backup files, so PROD needs the beta first. Then `enable-backups.sh prod`, and the next day `restore-backup.sh prod` |
+| 2, credit | Look at it again. Both environments together use about USD 6 a day, and USD 20 of margin is still the limit |
+| 3 and 4, profile of the database | `create-environment.sh prod` **before** the merge into `main` that brings [#235](https://github.com/jeyby99/subastas-en-vivo/pull/235), or the deployment stops. The instructor approves that merge, and Joel approves the `production` environment |
+| 6, certificate | Another record for the instructor: the one of `grupo2prod.programacionwebuce.net` |
+| 8, trial | PROD stops for some minutes: tell the team and the instructor before |
+| 9, the real move | `BEANSTALK_ENVIRONMENT_PROD`, and no merge into `main` until it ends. The domain goes to `live-auctions-prod-ha.us-east-1.elasticbeanstalk.com`, also in *Full (strict)*. There is no CloudFront to change. Tell the instructor that the fixed IP `32.198.246.37` is no longer PROD |
+| 10, gateway | `APP_DOMAIN_PROD`, `API_GATEWAY_URL_PROD` and the addresses of the web and the apps. They enter **with the next merge into `main`**, because only that push builds the web of PROD with the real API. So PROD needs one more pull request approved by the instructor |
+| 11, close `/api` | The same, without CloudFront and without a test charge: PROD has no Stripe keys |
+| 12, checks | The read-only ones of [Check them](#check-them). **Never Postman.** The sign-in, the bid and the closing that GPW-201 asks for stay in the PROD database: do them once by hand, if the Product Owner agrees |
+
+- **Prepare the merge of step 10 before step 9.** PROD already works with two instances after step 9, and `/api`
+  answers on the domain until step 11. But until the web calls the gateway, visitors share their limits: 10 writes
+  a minute, and 20 failed sign-ins block everybody for 15 minutes.
+- **Two zones for the database** and the read replica are optional, about USD 0.46 a day each. They are the first
+  to go if the credit is short (GPW-199, point 10).
+- **Swagger UI, at the end:** set `APP_DOCS_USER` and `APP_DOCS_PASSWORD` in `live-auctions-prod-ha`, and
+  `APP_DOCS_ENABLED=true` in the same change. Without the login, the API does not start.
+- **To go back:** the same commands as in QA, with `prod`, and the domain to the fixed IP in *Flexible* mode.
 
 ## Database backups (GPW-92)
 
