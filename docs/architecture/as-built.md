@@ -1,12 +1,12 @@
 # As-built architecture (Sprint 5, beta)
 
-Jira GPW-169, updated by GPW-204. The architecture that runs on 2026-12-22, from the infrastructure down
+Jira GPW-169, updated by GPW-204. The architecture that runs on 2027-01-01, from the infrastructure down
 to the code and the database. The diagrams in [`docs/diagrams/`](../diagrams/) (GPW-31, GPW-32, GPW-33)
 are the target agreed in Sprint 1; this page is what was built. The next step, two instances behind a
 load balancer, is the plan of [ADR-0006](adr/0006-high-availability.md) (GPW-199), not yet built.
 
-Sections 5.1, 6 and 7 describe the code of `dev` on 2026-12-30. QA has every
-table since that day (#274 and #330); PROD gets `V4` to `V7` with its next release.
+Sections 3 to 7 describe the code of `dev` at `b4129ed`, which QA runs since 2027-01-01 (#383). PROD still
+runs 1.1.0, with the tables of `V1` to `V3`, and gets the rest with its next release.
 
 The page goes from the widest view to the most detailed one:
 
@@ -51,6 +51,7 @@ flowchart LR
 
     Stripe["Stripe<br/>test mode (QA)"]
     Sentry["Sentry<br/>errors of web and API"]
+    S247["Site24x7<br/>uptime checks"]
 
     Internet -->|"HTTPS"| DNS
     Internet -->|"HTTPS (QA web app)"| CF
@@ -67,6 +68,7 @@ flowchart LR
     Pages -.->|"reads the auctions at build time"| EB
     EB <-->|"charge, signed webhook"| Stripe
     EB -.-> Sentry
+    S247 -.->|"every 5 minutes"| DNS
 ```
 
 | Element | Role | Environment |
@@ -80,6 +82,7 @@ flowchart LR
 | Cloudflare Pages | The landing page, rebuilt from `dev` on each commit | public |
 | Stripe | Charges the winner in test mode; confirms with a signed webhook | QA (PROD has no keys) |
 | Sentry | Error alerts of the web app and the API (GPW-142), on where a DSN is set | QA |
+| Site24x7 | Asks the web and the API from outside every 5 minutes ([GPW-222](../devops/uptime-alerts.md)) | QA and PROD |
 
 ## 2. Infrastructure, low level
 
@@ -92,7 +95,7 @@ are global or regional services outside any VPC; the only servers are the two Be
 
 ```mermaid
 flowchart LR
-    U(("Browser,<br/>Android and<br/>Windows apps"))
+    U(("Browser,<br/>Android, Windows<br/>and macOS apps"))
 
     subgraph CFlare["Cloudflare (instructor's zone)"]
         D["grupo2qa / grupo2prod<br/>.programacionwebuce.net"]
@@ -160,7 +163,7 @@ of the running system.
 | AWS WAF | About USD 5 a month plus rules; QA has the API checks, the bucket is private and the sign-in is rate limited | PROD with real traffic |
 | A load balancer on Beanstalk | One instance per environment; about USD 24 a month each | Two instances in two Availability Zones: ADR-0006 (GPW-199) |
 | Amazon RDS | Cost; each environment keeps PostgreSQL in a Docker volume | Shared database of two instances, backups: ADR-0006 |
-| Valkey (Redis) | One instance needs no shared broker or counters | Two instances: STOMP fan-out and shared counters (ADR-0006, GPW-226) |
+| Valkey, MongoDB, n8n, the notification service and the vector database | The code can use them ([5.1](#51-api-features-and-hexagonal-layers)), and one instance works without them | Valkey with two instances: live events and counters in common (ADR-0006, GPW-150). The others when the team pays for a server for them |
 
 Single points of failure in QA and PROD: the one Beanstalk instance and its database. ADR-0006 removes
 them with a load balancer, two instances in two Availability Zones and RDS.
@@ -183,21 +186,24 @@ flowchart LR
     E2E["E2E tests<br/>(Playwright)"]
     K6["Load test (k6)"]
     APK["Android APK"]
-    EXE["Windows app"]
+    EXE["Windows and<br/>macOS apps"]
+    BB["Beanstalk bundle:<br/>checks of the scripts"]
+    RB["API: go back to the<br/>previous version"]
     PUB["Docker Hub:<br/>push the tested images"]
     DS3["Deploy QA web to S3<br/>(OIDC)"]
     DEB["Deploy QA to Beanstalk<br/>(OIDC)"]
     DP["Deploy PROD to Beanstalk<br/>(OIDC, main only, approved)"]
-    REL["GitHub release<br/>APK and Windows app"]
+    REL["GitHub release<br/>APK, Windows and macOS apps"]
 
-    Push --> V & WT & AT
+    Push --> V & WT & AT & BB
     WT --> SQ
     WT & AT --> DI
     AT --> AI
+    AI -->|"only in pull requests"| RB
     WT & V --> APK & EXE
     DI --> E2E & K6
-    E2E & K6 & AI & V --> PUB
-    PUB --> DEB & DP
+    E2E & K6 & AI & V & SQ --> PUB
+    PUB & BB --> DEB & DP
     E2E & K6 --> DS3
     DEB & DP & APK & EXE --> REL
 ```
@@ -205,8 +211,10 @@ flowchart LR
 Other workflows: `pr-checks.yml` (title and branch name of each pull request), `api-integration.yml`
 (the Postman collection with Newman), `notify-main-pr.yml` (a WhatsApp notice for pull requests to
 `main`), and the reusable `deploy-web-s3.yml` and `deploy-api-beanstalk.yml`. `aws-environment.yml` and
-`deploy-web.yml` belong to the retired lab and are no longer called. `landing.yml` checks the landing page
-in the pull requests that change it; Cloudflare Pages publishes it on each commit to `dev`.
+`deploy-web.yml` belong to the retired lab and are no longer called. `landing.yml`, `cms.yml` and
+`notifications.yml` check the landing page, the CMS and the notification service in the pull requests that change
+them. Cloudflare Pages publishes the landing page on each commit to `dev`; the other two have no server.
+`real-ip-ranges.yml` looks for changes in the addresses of Cloudflare and CloudFront.
 
 ## 4. Software, high level
 
@@ -218,7 +226,7 @@ flowchart LR
     subgraph Clients["Clients"]
         Web["Web app<br/>React + Vite<br/>(browser)"]
         Android["Android app<br/>Capacitor (apps/mobile)"]
-        Desktop["Windows desktop app<br/>Electron (apps/desktop)"]
+        Desktop["Windows and macOS app<br/>Electron (apps/desktop)"]
     end
 
     Net(("Internet<br/>HTTPS"))
@@ -253,13 +261,14 @@ Partner systems can read the result of an auction over SOAP (GPW-158): `POST /ap
 `/api/soap/auctions.wsdl`. Its contract is [`auctions.xsd`](../../apps/api/src/main/resources/soap/auctions.xsd).
 
 The landing page (`apps/landing`, Astro) is a separate static site: it reads `GET /api/auctions` of QA
-when Cloudflare Pages builds it, and runs no server.
+when Cloudflare Pages builds it, and runs no server. Its CMS (`apps/cms`, Strapi) runs only on the computer of a
+developer (GPW-69).
 
 ## 5. Software, low level
 
 ### 5.1 API: features and hexagonal layers
 
-The API is organized by feature (`auction`, `user`, `payment`) and, inside each one, by hexagonal
+The API is organized by feature (`auction`, `user`, `payment`, `assistant`) and, inside each one, by hexagonal
 layer ([ADR-0003](adr/0003-hexagonal-api.md)). `domain` and `application` import no framework; the
 adapters connect them to HTTP, the scheduler, the database, STOMP and Stripe through ports.
 
@@ -276,6 +285,8 @@ flowchart LR
         CS["ClosingScheduler"]
         PRS["PaymentRetryScheduler"]
         CWO["ChargeWinnerOnClose"]
+        ATC["AuditTrailController"]
+        ASI["AuctionSearchController<br/>AssistantController"]
     end
 
     subgraph App["application"]
@@ -297,7 +308,7 @@ flowchart LR
         SEC["Security<br/>BCryptPasswordHasher, JwtTokenIssuer,<br/>SharedLoginAttempts"]
         STR["Stripe<br/>StripePaymentProvider, StripeCardProvider<br/>(DisabledPaymentProvider and<br/>DisabledCardProvider without keys)"]
         LOGS["Monitoring<br/>ChargeFailedLog"]
-        OPT["Optional, each with its variable<br/>cache, audit trail, notices of a closed auction"]
+        OPT["Optional, each with its variable<br/>cache, audit trail, notices and e-mails,<br/>vectors and language model"]
     end
 
     PG[("PostgreSQL")]
@@ -312,22 +323,26 @@ flowchart LR
     STR --> StripeAPI
 ```
 
-The ports of each module and the calls between modules are drawn in
-[`hexagonal-ports.md`](hexagonal-ports.md). Cross-cutting pieces in `shared/`: `SecurityConfiguration` (which routes need a JWT),
+The diagram has the ports of the main flow. The ports of each module, with the optional pieces and the
+assistant, and the calls between modules are drawn in [`hexagonal-ports.md`](hexagonal-ports.md). Cross-cutting pieces in `shared/`: `SecurityConfiguration` (which routes need a JWT),
 `DocsSecurityConfiguration` (Swagger behind its own sign-in), `WebSocketConfiguration` (`/ws`, broker
 `/topic`), `CorsConfiguration`, `ApiExceptionHandler`, `OpenApiConfiguration`, `StaffSecurityConfiguration` (the staff
 routes, with Keycloak), `SharedLiveMessages` (the live events between instances, with Valkey),
 `RequestLimitFilter` (GPW-226) and `monitoring/` (the lines that the alarms read, GPW-91).
 
-Four pieces work only when their variable has a value. The local stack can use all of them; QA and PROD use
-none yet, and the API does not need any of them to sell an auction:
+Some pieces work only when their variable has a value. The local stack can use all of them; QA and PROD use
+none yet, and the API does not need any of them to sell an auction. The Compose file of Beanstalk passes only the
+first two, so the others also need a change there:
 
 | Piece | Variable | What it does |
 |---|---|---|
 | Valkey | `APP_VALKEY_URL` | Cache of the auction queries (GPW-148); live events and limits shared by the instances (GPW-150) |
+| Read replica | `APP_READ_DATASOURCE_URL` | The queries of the auctions read a copy of the database (GPW-227) |
 | MongoDB | `APP_MONGODB_URI` | Audit trail of each auction, for the staff (GPW-149) |
 | Notification service, gRPC | `APP_NOTIFICATIONS_ADDRESS` | A notice of each closed auction (GPW-157) |
 | n8n | `APP_N8N_WEBHOOK_URL` | The e-mails of a closed auction (GPW-154) and of a declined charge (GPW-85) |
+| Keycloak | `APP_STAFF_ISSUER` | Sign-in of the staff, for their list of auctions and the audit trail (GPW-146). Without it those routes answer `404` |
+| pgvector and Google Gemini | `APP_AI_API_KEY`, `APP_AI_MODEL`, `APP_AI_EMBEDDING_MODEL` and `APP_VECTOR_DATASOURCE_URL` | Search by meaning and questions about the rules (GPW-153, [embeddings.md](embeddings.md)). Without them, `503` |
 
 ### 5.2 Web app layers
 
