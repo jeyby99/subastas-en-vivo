@@ -257,6 +257,10 @@ flowchart LR
 The contract between F and B is [`docs/api/openapi.yaml`](../api/openapi.yaml). `OpenApiContractTest`
 fails if the controllers and the contract stop matching.
 
+The catalog can also be read with GraphQL (GPW-156): `POST /api/graphql`, where each screen asks only for its fields.
+It uses the same use cases, cache and replica as REST, and it cannot write. Its contract is
+[`catalog.graphqls`](../../apps/api/src/main/resources/graphql/catalog.graphqls). "Mi cuenta" uses it.
+
 Partner systems can read the result of an auction over SOAP (GPW-158): `POST /api/soap`, with its WSDL at
 `/api/soap/auctions.wsdl`. Its contract is [`auctions.xsd`](../../apps/api/src/main/resources/soap/auctions.xsd).
 
@@ -278,6 +282,7 @@ flowchart LR
         AC["AuctionController"]
         BC["BidController"]
         SAC["StaffAuctionController"]
+        GQL["CatalogGraphQlController<br/>(GraphQL)"]
         ARE["AuctionResultEndpoint<br/>(SOAP)"]
         CRC["CardRegistrationController"]
         AuC["AuthController<br/>SignInLimitPerClient"]
@@ -290,7 +295,7 @@ flowchart LR
     end
 
     subgraph App["application"]
-        PIn["port/in<br/>PlaceBidUseCase, PublishAuctionUseCase,<br/>ListAuctionsUseCase, GetAuctionUseCase,<br/>BidHistoryUseCase, CloseAuctionUseCase,<br/>CurrentAuctionUseCase, ListAuctionsForStaffUseCase,<br/>LoginUseCase, RegisterUseCase, CurrentUserUseCase,<br/>ChargeWinnerUseCase, ConfirmPaymentUseCase,<br/>RegisterCardUseCase, VerifyCardUseCase,<br/>EndRecoveryUseCase"]
+        PIn["port/in<br/>PlaceBidUseCase, PublishAuctionUseCase,<br/>ListAuctionsUseCase, GetAuctionUseCase,<br/>BidHistoryUseCase, LatestBidsUseCase,<br/>CloseAuctionUseCase, CurrentAuctionUseCase,<br/>ListAuctionsForStaffUseCase, LoginUseCase, RegisterUseCase,<br/>CurrentUserUseCase, ChargeWinnerUseCase, ConfirmPaymentUseCase,<br/>RegisterCardUseCase, VerifyCardUseCase,<br/>EndRecoveryUseCase"]
         Svc["Services<br/>AuctionCommandService, AuctionQueryService,<br/>StaffAuctionService, BiddingService, ClosingService,<br/>UserService, ChargeWinnerService, ConfirmPaymentService,<br/>RegisterCardService, VerifyCardService, EndRecoveryService"]
         POut["port/out<br/>AuctionRepository, AuctionQueries, StaffAuctions,<br/>BidRepository, RejectedBids, UnpaidPurchases,<br/>Transactions, AuctionEvents, WinnerPayments,<br/>UserAccounts, PendingPayments, PasswordHasher,<br/>TokenIssuer, LoginAttempts, PaymentProvider,<br/>PaymentAttempts, PaymentCards, CardProvider,<br/>CardVerifications, AuctionSettlement, ProviderEvents,<br/>PaymentNotifications, PaymentAlerts"]
         PIn --> Svc --> POut

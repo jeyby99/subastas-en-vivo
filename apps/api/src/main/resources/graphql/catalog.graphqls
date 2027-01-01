@@ -1,0 +1,78 @@
+"""
+The public catalog, only to read (GPW-156): the same data as GET /api/auctions and its bids. Amounts are in USD.
+Dates are text in ISO-8601, in UTC.
+"""
+type Query {
+    "The auctions that match the filters, the soonest closing first."
+    auctions(
+        status: AuctionStatus
+        category: Category
+        "Text in the title or in the description, 100 characters at most."
+        q: String
+    ): [Auction!]!
+
+    "One auction. If it does not exist, null and an error with the code NOT_FOUND."
+    auction(id: ID!): Auction
+}
+
+type Auction {
+    id: ID!
+    title: String!
+    description: String!
+    category: Category!
+    imageUrl: String
+    startingPrice: Float!
+    currentPrice: Float!
+    minimumRaise: Float!
+    bidCount: Int!
+    status: AuctionStatus!
+    outcome: AuctionOutcome!
+    closesAt: String!
+    createdAt: String!
+    "Grows with each change of the auction."
+    version: Int!
+    leaderId: ID
+    winnerBidId: ID
+    "Only when the auction is closed with a winner."
+    finalPrice: Float
+    "The last attempt to charge the winner."
+    paymentStatus: PaymentStatus
+    seller: Seller!
+    winner: Winner
+    bids(
+        "Only the bids of this person."
+        bidderId: ID
+        "The newest ones, from 1 to 100."
+        first: Int! = 20
+    ): [Bid!]!
+}
+
+type Bid {
+    id: ID!
+    bidderId: ID!
+    bidderName: String!
+    amount: Float!
+    status: BidStatus!
+    createdAt: String!
+}
+
+type Seller {
+    id: ID!
+    name: String!
+    city: String!
+}
+
+type Winner {
+    id: ID!
+    displayName: String!
+}
+
+enum AuctionStatus { SCHEDULED OPEN CLOSED }
+
+enum AuctionOutcome { PENDING SOLD CLOSED_WITHOUT_SALE }
+
+enum BidStatus { ACCEPTED OUTBID WON LOST }
+
+enum Category { CAMERAS MUSIC BIKES HOME }
+
+enum PaymentStatus { PENDING SUCCEEDED FAILED }

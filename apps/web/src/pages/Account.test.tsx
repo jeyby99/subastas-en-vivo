@@ -20,8 +20,9 @@ const { auctions, useClosingFallback } = vi.hoisted(() => ({
 
 vi.mock('../lib/queries', () => ({
   isStoredCopy: () => false,
-  keys: { auctions: ['auctions'], bids: (id: string) => ['auctions', id, 'bids'] },
+  keys: { auctions: ['auctions'] },
   useAuctions: () => ({ data: auctions }),
+  useAuctionsBidOn: () => ({ data: [] }),
   useNow: () => Date.now(),
   useClosingFallback,
 }));
@@ -32,7 +33,7 @@ vi.mock('../lib/session', () => ({
     logout: vi.fn(),
   }),
 }));
-vi.mock('../api', () => ({ api: { bidHistory: () => Promise.resolve([]) }, isDemo: false }));
+vi.mock('../api', () => ({ api: {}, isDemo: false }));
 
 describe('Account', () => {
   it('asks the server again for auctions stuck in Closing, since this page receives no realtime events', async () => {

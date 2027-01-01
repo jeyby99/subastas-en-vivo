@@ -4,7 +4,7 @@ Integration tests of the contract in [`docs/api/openapi.yaml`](../openapi.yaml),
 
 | File | Content |
 |---|---|
-| `live-auctions.postman_collection.json` | The collection: eight folders, 47 requests, each with tests |
+| `live-auctions.postman_collection.json` | The collection: nine folders, 54 requests, each with tests |
 | `stripe-test-api.postman_collection.json` | The five calls to Stripe itself, in test mode: see [Stripe in test mode](#stripe-in-test-mode) |
 | `local.postman_environment.json` | `baseUrl` of the local stack (`http://localhost:8081`), and the address and the passwords of Keycloak for folder 9 |
 | `qa.postman_environment.json` | `baseUrl` of QA (`https://grupo2qa.programacionwebuce.net`, GPW-202) |
@@ -21,6 +21,7 @@ Integration tests of the contract in [`docs/api/openapi.yaml`](../openapi.yaml),
 | 5. SOAP example | `NumberToWords` of a public SOAP service | XML envelope answer. Not run in CI; see the [SOAP vs REST study](../../training/soap-vs-rest/README.md) |
 | 6. Payments webhook and health | Start a card registration, Stripe webhook with a false signature, auctions of the staff, audit trail of an auction, search by meaning, question about the rules, health check | `201`, or `503` `PAYMENTS_UNAVAILABLE` without Stripe keys; `INVALID_SIGNATURE`; `404` without Keycloak; `200`, or `503` `ASSISTANT_UNAVAILABLE` without the assistant; `200` with `status` `UP`. Every endpoint of the contract has at least one request |
 | 7. Auction result over SOAP | Read the WSDL, result of the auction of folder 4 over SOAP and over REST, unknown auction, wrong identifier (GPW-158) | The operation and the address; `CLOSED_WITHOUT_SALE` in both; `Client` faults with `NOT_FOUND` and `VALIDATION_ERROR` |
+| 8. Catalog over GraphQL | Open auctions with four fields, one auction with its bids, auctions where the buyer bid, unknown auction, wrong number of bids, a query that is too expensive, a mutation (GPW-156) | Only the fields of the query, the price and the bid of folder 3; `NOT_FOUND`, `VALIDATION_ERROR`; the last two are rejected |
 | 9. Staff sign-in (local only) | Sign in with Keycloak, then the staff route with the role `ADMIN`, without a token and without the role | `200`, `401` and `403`. Not run in CI, and it sends nothing without the two passwords of Keycloak or against QA. How to run it: [`infra/keycloak`](../../../infra/keycloak/README.md#run-the-folder-of-postman) |
 
 How the variables work:
@@ -71,7 +72,7 @@ Each member keeps the collection in a Postman workspace with the same name, **Li
    - `https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/docs/api/postman/full-flow.postman_collection.json`
    - `https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/docs/api/postman/local.postman_environment.json`
    - `https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/docs/api/postman/qa.postman_environment.json`
-3. Check that the workspace shows the collections **Live Auctions API** (eight folders, 47 requests) and **Live Auctions - Full flow** (four folders), and the environments **Live Auctions local** and **Live Auctions QA**.
+3. Check that the workspace shows the collections **Live Auctions API** (nine folders, 54 requests) and **Live Auctions - Full flow** (four folders), and the environments **Live Auctions local** and **Live Auctions QA**.
 4. Leave the **Initial value** of `testPassword` empty. If you want a fixed password, write it only in **Current value**, which stays on your computer.
 5. Run it as in the previous section. **Live Auctions QA** uses the course domain and does not depend on the AWS lab. Every run creates test users and auctions in QA; never point it at PROD.
 
@@ -84,7 +85,7 @@ From the repository root, with the API running:
 ```bash
 npx newman run docs/api/postman/live-auctions.postman_collection.json \
   --environment docs/api/postman/local.postman_environment.json \
-  --folder "1. Accounts" --folder "2. Catalog" --folder "3. Bidding" --folder "4. Closed auction" --folder "6. Payments webhook and health" --folder "7. Auction result over SOAP"
+  --folder "1. Accounts" --folder "2. Catalog" --folder "3. Bidding" --folder "4. Closed auction" --folder "6. Payments webhook and health" --folder "7. Auction result over SOAP" --folder "8. Catalog over GraphQL"
 ```
 
 Against QA, use `--environment docs/api/postman/qa.postman_environment.json`.
@@ -93,7 +94,7 @@ Against QA, use `--environment docs/api/postman/qa.postman_environment.json`.
 
 ## In CI
 
-The workflow [`.github/workflows/api-integration.yml`](../../../.github/workflows/api-integration.yml) runs on every pull request that changes `apps/api`, this folder or the Compose files: it starts PostgreSQL and the API with Docker Compose, runs folders 1 to 4 and 6 with Newman and keeps the JUnit report as the artifact `newman-report`. A failing test fails the pull request.
+The workflow [`.github/workflows/api-integration.yml`](../../../.github/workflows/api-integration.yml) runs on every pull request that changes `apps/api`, this folder or the Compose files: it starts PostgreSQL and the API with Docker Compose, runs folders 1 to 4 and 6 to 8 with Newman and keeps the JUnit report as the artifact `newman-report`. A failing test fails the pull request.
 
 ## Keep it up to date
 

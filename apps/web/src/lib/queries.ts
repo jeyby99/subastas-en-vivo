@@ -9,6 +9,7 @@ export const keys = {
   auctions: ['auctions'] as const,
   auction: (id: string) => ['auctions', id] as const,
   bids: (id: string) => ['auctions', id, 'bids'] as const,
+  bidOn: (userId: string) => ['auctions-bid-on', userId] as const,
   /** The signed-in user of a token (GET /api/auth/me), GPW-135. */
   me: (token: string) => ['me', token] as const,
 };
@@ -57,6 +58,15 @@ export const useAuction = (id: string) =>
 
 export const useBidHistory = (id: string) =>
   useQuery({ queryKey: keys.bids(id), queryFn: () => api.bidHistory(id) });
+
+/** The ids of the auctions where this person placed a bid, for "Mi cuenta" (GPW-156). */
+export const useAuctionsBidOn = (userId: string | undefined) =>
+  useQuery({
+    queryKey: keys.bidOn(userId ?? ''),
+    queryFn: () => api.auctionsBidOn(userId!),
+    enabled: userId !== undefined,
+    staleTime: 0, // always asked again: the person may come from placing a bid
+  });
 
 /** Applies an event only if it is newer than what the cache shows (the auction version). */
 function patchAuction(auction: Auction | undefined, event: AuctionEvent): Auction | undefined {

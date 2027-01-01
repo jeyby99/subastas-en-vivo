@@ -185,6 +185,21 @@ The normal tests use a fake Gemini, so they prove our code and not the quality o
 $env:ASSISTANT_EVALUATION = "true"; $env:APP_AI_MODEL = "gemini-3.5-flash-lite"; $env:APP_AI_EMBEDDING_MODEL = "gemini-embedding-2"; ./mvnw test "-Dtest=AssistantEvaluationTest"
 ```
 
+## The catalog with GraphQL (GPW-156)
+
+`POST /api/graphql` reads the auctions and their bids. It is public, as `GET /api/auctions`, and it cannot write. The schema is [`catalog.graphqls`](src/main/resources/graphql/catalog.graphqls):
+
+```bash
+curl http://localhost:8081/api/graphql -H "Content-Type: application/json" \
+  -d '{"query": "{ auctions(status: OPEN) { title currentPrice bids(first: 3) { bidderName amount } } }"}'
+```
+
+- **Errors** come with HTTP `200`, in `errors[].extensions.code`, with the codes of REST.
+- **Limits:** a query can cost 100 at most, with 1,000 tokens and 10,000 characters. The list or one auction costs 40, the bids 10, any other field 1, and an alias 20 more. In the list, `bids(first: 30)` costs 30, because it is read for every auction. The request limits count it as a read.
+- **Failures:** the alarm of GPW-91 counts them, although their status is `200`.
+
+The Postman folder *8. Catalog over GraphQL* has examples. How it compares with REST: [the study](../../docs/training/graphql-vs-rest/README.md). Spec: [`GPW-156`](../../docs/specs/GPW-156-graphql-catalog.md).
+
 ## Tests
 
 `./mvnw verify` runs the unit tests and the integration tests against PostgreSQL 17 in Docker (Testcontainers), so Docker must be running.
