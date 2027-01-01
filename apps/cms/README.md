@@ -1,6 +1,6 @@
 # Jamstack CMS demo
 
-GPW-8 uses a local Strapi 5 instance with SQLite to serve editorial content for the Astro landing page.
+GPW-8 uses a local Strapi 5 instance to serve editorial content for the Astro landing page. It keeps the content in SQLite or, on a server, in PostgreSQL (GPW-69).
 
 ## Run locally
 
@@ -14,6 +14,24 @@ npm.cmd run develop
 ```
 
 Open http://127.0.0.1:1337/admin to create a local administrator and edit content. The first startup populates the sample content in SQLite.
+
+## Use PostgreSQL
+
+Strapi uses PostgreSQL when `DATABASE_HOST` is set, and SQLite without it. If one of the required settings is missing, it stops and says which one.
+
+| Variable | Required | Default |
+| --- | --- | --- |
+| `DATABASE_HOST` | Yes | Empty: SQLite |
+| `DATABASE_NAME`, `DATABASE_USERNAME`, `DATABASE_PASSWORD` | Yes | |
+| `DATABASE_PORT` | No | `5432` |
+| `DATABASE_SSL` | No | `false`. With `true`, the certificate of the server must be valid |
+
+- **The password never goes in the repository.** On your computer, write these lines in `apps/cms/.env`, which Git ignores. On a server, its owner sets them.
+- **Use a database only for the CMS**, not the one of the auctions: Strapi creates and changes its own tables.
+- **The content of SQLite does not move.** The first start on an empty PostgreSQL writes the sample content again. There is no production content to move yet.
+- The workflow `cms.yml` starts Strapi twice with a temporary PostgreSQL, and checks that the sample pages are in its tables only once.
+
+There is no server for the CMS yet: the Product Owner left it for the next sprint ([spec](../../docs/specs/GPW-69-info-pages.md), decision 2).
 
 ## Content model
 
@@ -58,6 +76,6 @@ const [sections, auctions] = await Promise.all([
 </section>
 ```
 
-Strapi stores the published content in SQLite and exposes it as JSON. Astro reads the JSON during development or the static build and renders it into HTML. Publish an edit in Strapi, then rebuild the static Astro site to see it in the generated output.
+Strapi stores the published content in its database and exposes it as JSON. Astro reads the JSON during development or the static build and renders it into HTML. Publish an edit in Strapi, then rebuild the static Astro site to see it in the generated output.
 
 Reference: [Strapi 5 REST API](https://docs.strapi.io/cms/api/rest).
