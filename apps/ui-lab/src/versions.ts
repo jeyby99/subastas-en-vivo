@@ -1,4 +1,4 @@
 import type { ComponentType } from 'react';
+import { FormikTailwind } from './FormikTailwind';
 
-/** One entry for each version of the form: the page and the tests go through this list. */
-export const versions: [string, ComponentType][] = [];
+export const versions: [string, ComponentType][] = [['Formik + Yup with Tailwind', FormikTailwind]];
