@@ -12,7 +12,7 @@ Rules, the same as in Sprint 4:
 
 | Environment | Version | What it has |
 |---|---|---|
-| QA | `1.1.1-qa.1060`, since 2027-01-01 (#383) | Everything that was in `dev`, also the first versions, which are turned off. **The number is wrong:** it must be 1.2.0, and #401 corrects it. #400 and #401 are approved and need one more promotion |
+| QA | `1.1.1-qa.1060`, since 2027-01-01 (#383) | Everything that was in `dev`, also the first versions, which are turned off. **The number is wrong:** it must be 1.2.0. #401 corrects it, and #400 corrects two faults of the Android app. Both are in `dev` and need one more promotion |
 | PROD | `1.1.0`, since 2026-12-17 | Nothing of Sprint 5. The pull request to `main` is not open yet |
 
 **The sprint in numbers:** 102 issues. 53 are *Listo*, and 49 are open: Jhon 22, Joel 16, Julián 7 and Steven 4.
@@ -97,7 +97,7 @@ Proposed result: **accepted if the check is done before the review.** If not, th
 | GPW-237 The buyer's card, API part | Julián | #264, #266, in QA | A card registered in QA, and a real charge on it in test mode |
 | GPW-206 Screens of a declined payment | Jhon | #333 and #384, in QA | A declined card in QA |
 | GPW-218 QA banner, GPW-231 live state, GPW-197 version on screen | Jhon | #268, #262, #374, #169, in QA. Checked in the Windows app, and in an emulator with #400 | The same check on a real Android phone |
-| GPW-232 Mobile version | Jhon | #255, #263, #267, in QA | The check on a real phone. #400, approved, corrects two faults that an emulator found: the back button closed the app, and the notice of a lost connection did not appear |
+| GPW-232 Mobile version | Jhon | #255, #263, #267, in QA | The check on a real phone. #400, in `dev`, corrects two faults that an emulator found: the back button closed the app, and the notice of a lost connection did not appear |
 | GPW-155 Photo with WebAssembly | Jhon | #265, in QA | The measure on an Android phone |
 | GPW-244 New logo | Jhon | #334, #335, #373, in QA | The icon on a real phone, and the installers |
 | GPW-158 Result of an auction over SOAP | Julián | #371, in QA. On 2027-01-01, SOAP and REST gave the same result in the 24 auctions of QA | `APP_SOAP_ADDRESS` in QA. Without it, the WSDL has an address with `http`, and a client that uses it gets `401` |
@@ -144,7 +144,7 @@ The Product Owner approved these specs with the code after 2027-01-04. They are 
 |---|---|---|---|
 | GPW-145 Microfrontend of the seller | Jhon | #346 | Not started |
 | GPW-152 Text of an item from its photo | Steven | #305 | Five drafts of Joel, #390 to #394 |
-| GPW-159 Catalogue with Next.js | Julián | #388, approved, not merged. Steven reviews the task. One question for the instructor is open | Not started |
+| GPW-159 Catalogue with Next.js | Julián | #388. Steven reviews the task. One question for the instructor is open | Not started |
 | GPW-160 React libraries | Jhon | #345, #356 | Five drafts of Joel, #389 and #395 to #398 |
 | GPW-161 Dashboard of the administrator | Jhon | #354 | Not started |
 
@@ -153,10 +153,10 @@ The Product Owner approved these specs with the code after 2027-01-04. They are 
 | Item | Owner | State |
 |---|---|---|
 | GPW-203 Events and records of the sprint | Joel | Open until the review |
-| GPW-204 Tech Lead reviews and as-built documents | Steven | Up to date with `dev` (#348, #367). Open until the review |
+| GPW-204 Tech Lead reviews and as-built documents | Steven | Up to date with what QA runs on 2027-01-01 (#348, #367, #402). Open until the review |
 | GPW-207 Release checklist and pull request to `main` | Jhon | The record of QA has rows pending (#359, #375, #387). The pull request to `main` is not open |
 | GPW-208 Backlog, specs and this review | Julián | Open until the review |
-| GPW-209 Final presentation and demo | Julián | The presentation has a first version. The demo is rehearsed in the local stack, and the team decides where it runs |
+| GPW-209 Final presentation and demo | Julián | The presentation has the data of 2027-01-01 and waits for the approval of Jhon. The demo is rehearsed in the local stack, and the team decides where it runs |
 | GPW-245 Workbook of the accounts of the project | Joel | *Por hacer*, for 2027-01-02 |
 
 ## Left over from Sprint 4
@@ -203,7 +203,7 @@ In this order. Step 3 does not need the first two, so it can start before:
 
 | # | Step | Who |
 |---|---|---|
-| 1 | Merge #400 (Android) and #401 (the number of the version), and promote `dev` to QA again. Without #401, PROD gets `1.1.1` | Joel |
+| 1 | Promote `dev` to QA again. It takes #400 (Android) and #401 (the number of the version), which are in `dev` since 2027-01-01. Without #401, PROD gets `1.1.1` | Joel |
 | 2 | Set `APP_SOAP_ADDRESS` in QA, and repeat the full flow there | Joel |
 | 3 | Set `STRIPE_PUBLISHABLE_KEY` in QA, and confirm that the webhook has the event `setup_intent.succeeded`. Register a test card, win an auction, and repeat with a card that is declined. It closes GPW-237 and GPW-206, and gives the evidence of GPW-85, GPW-86 and GPW-89 | Jhon. Julián sent him the key on 2027-01-01 |
 | 4 | Install the APK of step 1 on an Android phone. The one of `1.1.1-qa.1060` does not install over `1.2.0-qa.891`. One session gives the evidence of GPW-78, GPW-155, GPW-197, GPW-218, GPW-231, GPW-232 and GPW-244 | Jhon, or a member with an Android phone |
