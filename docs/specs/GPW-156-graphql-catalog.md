@@ -132,6 +132,7 @@ I checked the behaviour of the library in a small project outside the repository
 - **The primary and the replica must answer the same.** Both run the same SQL (`LatestBidsSql`), and `ReplicaAuctionQueriesTest` compares their answers.
 - **The mock server (GPW-234) follows `openapi.yaml`, so it has no GraphQL.** With it, "Mis pujas" shows its error. The demo mode and the local stack work.
 - **The web and the API are deployed one after the other.** For those minutes, a new page with an older API shows the error of "Mis pujas" and its retry button.
+- **`bidderId` is public, and GraphQL makes it easier to use.** The bid history of REST already shows it, and [`owasp.md`](../security/owasp.md) has it as an open risk (A01). In REST, finding the auctions where one person placed a bid takes the list and the history of each auction. With `bids(bidderId: ...)`, anyone who knows that identifier gets them with one request. When that risk is closed, this argument has to change too: for example, "Mi cuenta" can use the person of the token, without sending an identifier.
 - **Conflicts with #371.** Both add a public route, a read limit, a rule of the alarm and a Postman folder. This branch takes `dev` again after that merge.
 
 ## Tasks
