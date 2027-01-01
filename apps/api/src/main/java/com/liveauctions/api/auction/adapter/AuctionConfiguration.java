@@ -24,6 +24,8 @@ import com.liveauctions.api.auction.application.BiddingService;
 import com.liveauctions.api.auction.application.ClosingService;
 import com.liveauctions.api.auction.application.SearchByMeaningService;
 import com.liveauctions.api.auction.application.StaffAuctionService;
+import com.liveauctions.api.auction.application.SuggestItemTextService;
+import com.liveauctions.api.auction.application.port.out.PhotoDescriber;
 import com.liveauctions.api.auction.application.port.out.BidRepository;
 import com.liveauctions.api.auction.application.port.out.ClosingNotices;
 import com.liveauctions.api.auction.application.port.out.RejectedBids;
@@ -81,6 +83,12 @@ class AuctionConfiguration {
                                                   VectorStore vectors, DailyLimit limit, Clock clock) {
         return new SearchByMeaningService(auctions, new PassageIndex("auctions", embeddings, vectors), embeddings,
                 limit, clock);
+    }
+
+    /** Without a provider it answers that it is not available (GPW-152). */
+    @Bean
+    SuggestItemTextService suggestItemTextService(Optional<PhotoDescriber> describer, DailyLimit limit) {
+        return new SuggestItemTextService(describer, limit);
     }
 
     @Bean

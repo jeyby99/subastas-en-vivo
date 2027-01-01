@@ -182,6 +182,16 @@ class RequestLimitFilterTest {
         assertThat(send("POST", "/api/payments/card-registrations", "203.0.113.7").getStatus()).isEqualTo(429);
     }
 
+    /** It uses the limit of the day of everybody, like the assistant (GPW-152). */
+    @Test
+    void theSuggestionOfATextCountsAsAWrite() throws Exception {
+        for (int i = 0; i < 10; i++) {
+            assertThat(send("POST", "/api/auctions/suggestion", "203.0.113.7").getStatus()).isEqualTo(200);
+        }
+
+        assertThat(send("POST", "/api/auctions/suggestion", "203.0.113.7").getStatus()).isEqualTo(429);
+    }
+
     @Test
     void theCountersOfAPastMinuteAreDropped() {
         InMemoryRequestCounter counter = new InMemoryRequestCounter();

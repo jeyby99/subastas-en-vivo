@@ -61,7 +61,7 @@ class SecurityConfiguration {
                         .requestMatchers(HttpMethod.GET, "/api/soap/auctions.wsdl").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/lb", "/error").permitAll()
                         .requestMatchers("/ws/**").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/auctions").hasRole("SELLER")
+                        .requestMatchers(HttpMethod.POST, "/api/auctions", "/api/auctions/suggestion").hasRole("SELLER")
                         .requestMatchers(HttpMethod.POST, "/api/auctions/*/bids").hasRole("BUYER")
                         .anyRequest().authenticated())
                 .exceptionHandling(errors -> errors
