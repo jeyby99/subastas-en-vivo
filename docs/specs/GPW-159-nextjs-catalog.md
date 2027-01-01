@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Approved |
 | Owner | Julián Guevara |
 | Reviewer | To be named by the Product Owner |
-| Approved by (Product Owner) and date | |
+| Approved by (Product Owner) and date | Julián Guevara, 2027-01-01. Before the code, the instructor confirms answer 5 |
 | Jira | GPW-159 (US-50), epic GPW-144 |
 | Requirements | Optional course requirement (SSR, SSG, ISR and CSR with Next.js), Research Task Unit 2 |
 
@@ -131,10 +131,12 @@ The price was updated with a request every 2 seconds. Not tried: STOMP in these 
 - Moving `apps/web` or the landing to Next.js.
 - The App Router and Server Components.
 
-## Questions for the Product Owner
+## Answers of the Product Owner (2027-01-01)
 
-1. **When?** We propose after the beta that closes on 2027-01-04, as GPW-145, GPW-160 and GPW-161. If the course asks for it before, parts 2 and 3 only, on our computers.
-2. **Do you accept `/catalogo` beside `/subastas`?** We propose that `/` still opens the web app, so nobody who installed it sees a change.
-3. **Is only PROD indexed?** We propose yes, because QA has test auctions. A closed auction keeps its page, leaves the sitemap and says `noindex`.
-4. **Can these pages show only the city of the seller, and not the name?** We propose yes, because a search engine keeps what it reads.
-5. **Is a version without Server Components enough for the course?** The story asks for SSR, SSG/ISR and CSR, and they are all here.
+| Question | Answer |
+|---|---|
+| 1. When? | After the beta that closes on 2027-01-04. If the course asks for it before, parts 2 and 3 only, on our computers |
+| 2. `/catalogo` beside `/subastas`? | Yes, and `/` still opens the web app |
+| 3. Is only PROD indexed? | Yes. A closed auction keeps its page, leaves the sitemap and says `noindex` |
+| 4. Only the city of the seller, and not the name? | Yes |
+| 5. Is a version without Server Components enough? | Yes for the Product Owner, because SSR, SSG/ISR and CSR are all here. It is a requirement of the course, so **the instructor must confirm it before the code starts** |
