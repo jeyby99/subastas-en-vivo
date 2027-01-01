@@ -99,6 +99,7 @@ The first run proves the rules under load, but not the speed: the client, the AP
 | CI, 30 seconds with the 1,000 items and 10,000 bids, two runs on 2026-12-31 | 23 and 27 ms | 23 and 27 ms | 2.4 to 2.6 s | 1.4 to 1.6 s |
 
 - **The list has little room left.** It sends and draws every auction at once, without pages. With more than about 1,000 auctions it needs them.
+- **A slow first visit is repeated once**, in a new browser, because the computer of CI is shared. The test fails if both are over 3 seconds, and its text shows the two times.
 - **The list depends on the compression** of Cloudflare and CloudFront, because our Nginx does not compress. Without it, the first visit takes 5.7 s.
 - **These times are not of QA:** in both rows everything runs on one computer.
 
