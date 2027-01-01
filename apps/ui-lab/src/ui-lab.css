@@ -1,0 +1,36 @@
+/* The Tailwind of the web app, so the names and the tokens are the same, plus the classes of this app. */
+@import '../../web/src/styles/tailwind.css';
+@source './';
+
+body {
+  margin: 0;
+  padding: var(--space-4);
+  font-family: var(--font);
+  color: var(--color-text-primary);
+  background: var(--color-bg-page);
+}
+
+input,
+button {
+  font: inherit;
+}
+
+.versions {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+  align-items: start;
+}
+
+.version {
+  padding: var(--space-6);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-surface);
+}
+
+.sent {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
