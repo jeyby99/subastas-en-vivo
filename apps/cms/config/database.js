@@ -14,6 +14,10 @@ const postgres = (env) => {
     if (!value) throw new Error(`DATABASE_HOST is set, but ${name} is missing (apps/cms/README.md)`);
     return value;
   };
+  // Strapi reads any other value, such as "1" or "True", as false: the connection would not be encrypted.
+  if (!['', 'true', 'false'].includes(env('DATABASE_SSL', ''))) {
+    throw new Error('DATABASE_SSL must be true or false (apps/cms/README.md)');
+  }
   return {
     client: 'postgres',
     connection: {
