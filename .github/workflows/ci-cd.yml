@@ -240,6 +240,10 @@ jobs:
       - name: Check the script that creates the environment with two instances
         run: bash scripts/check-ha-environment.sh
 
+      # GPW-147: who can enter the load balancer, and the way back. With a pretend AWS, so it changes nothing.
+      - name: Check the script that closes the load balancer
+        run: bash scripts/check-close-load-balancer.sh
+
   sonarcloud:
     name: SonarCloud analysis
     needs: web-unit-tests
