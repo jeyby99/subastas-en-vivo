@@ -104,7 +104,8 @@ services:
       # APP_MONGODB_URI= docker compose up  starts the API without the audit trail.
       APP_MONGODB_URI: ${APP_MONGODB_URI-mongodb://mongo:27017/live_auctions}
       # Search by meaning and assistant (GPW-153). The key comes from your .env file, never written here. Empty:
-      # both operations answer 503 and nothing else changes.
+      # both operations answer 503 and nothing else changes. The key alone turns on the suggestion of the title and
+      # the description from a photo (GPW-152), without the profile "assistant".
       APP_VECTOR_DATASOURCE_URL: jdbc:postgresql://vectors:5432/assistant?user=assistant&password=assistant
       APP_AI_API_KEY: ${APP_AI_API_KEY:-}
       APP_AI_MODEL: ${APP_AI_MODEL:-gemini-3.5-flash-lite}

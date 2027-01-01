@@ -95,6 +95,8 @@ docker compose stop vectors                          # both operations answer 50
 
 Call the two operations of the tag *Assistant* in Swagger with the token of a user. Without the key they answer `503 ASSISTANT_UNAVAILABLE`. The texts go to Google, and in the free tier it can use them to improve its products: never write personal data. How it works: [embeddings.md](../docs/architecture/embeddings.md).
 
+**Suggestion of the title and the description (GPW-152).** It uses the same key, and not the vector database: with the key in `.env`, a normal `docker compose up --build` has it. The photo goes to Google, with the same rule: never a photo of people. Without the key, `POST /api/auctions/suggestion` answers `503 SUGGESTION_UNAVAILABLE` and publishing works the same.
+
 The database password in `compose.yaml` is for local use only. The web app of this stack uses the API, so the catalog starts empty: register a seller and publish an auction. After an update of the code, run `docker compose up --build` again, because the data source is chosen when the image is built.
 
 If an image pull fails with `401 Unauthorized`, Docker has an old Docker Hub login stored. Run `docker logout` (public images do not need a login) or `docker login` again, then retry.
