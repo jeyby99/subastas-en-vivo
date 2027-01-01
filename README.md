@@ -1,22 +1,38 @@
 # Live Auctions (Subastas en vivo)
 
-University Web Programming project: a real-time auction platform accessible from mobile, tablet and desktop browsers.
+University Web Programming project, Group 2: a real-time auction platform for the browser, Android, Windows and macOS. Sellers publish an item, buyers bid live, and the winner is charged when the auction closes.
 
-> Status: **end of Sprint 1.** The auction app runs as a functional prototype with a simulated backend. Architecture decisions are proposed in [`docs/architecture`](docs/architecture/README.md) and await team approval.
+> Status: **Sprint 5, beta.** The web app, the API and the database run in QA and PROD on AWS. QA has the newest version; PROD runs the last stable [release](https://github.com/jeyby99/subastas-en-vivo/releases). Payments run in QA with Stripe in test mode: no real money moves.
+
+| Environment | Address | Branch |
+|---|---|---|
+| QA | https://grupo2qa.programacionwebuce.net | `test` |
+| PROD | https://grupo2prod.programacionwebuce.net | `main` |
+| Landing page | https://live-auctions.pages.dev | `dev` |
+
+The Android and Windows apps are files of each [release](https://github.com/jeyby99/subastas-en-vivo/releases); macOS is in the ones from 1.2.0. PROD 1.1.0 shows the auctions but does not accept sign-ins from its domain: try the full flow in QA.
+
+| To see | Go to |
+|---|---|
+| What runs today, from the servers to the tables | [As-built architecture](docs/architecture/as-built.md) |
+| The whole project working on one computer | [Demo guide](docs/devops/demo-guide.md) |
+| The endpoints | [OpenAPI](docs/api/openapi.yaml), [Postman](docs/api/postman/README.md) |
+| How a change reaches QA and PROD | [CI/CD](docs/ci-cd/README.md) |
+| Security | [OWASP Top 10](docs/security/owasp.md), [Cloudflare](docs/security/cloudflare.md) |
 
 ## Repository layout (monorepo)
 
 | Path | Purpose | Status |
 |---|---|---|
 | `apps/landing` | Informational [landing page](https://live-auctions.pages.dev) (Astro, Jamstack) | Static site that reads the auctions API at build time (GPW-212, GPW-224) |
-| `apps/cms` | Headless CMS (Strapi 5) | Local demo (GPW-8); the landing page no longer uses it |
+| `apps/cms` | Headless CMS (Strapi 5) | Local only. The landing page can read its informational pages from it (GPW-69) |
 | `apps/notifications` | Notification service (Node.js, gRPC) | Local demo (GPW-157); it writes the notices of each closed auction in its log |
-| `apps/web` | Auction web app (React + Vite, [ADR-0001](docs/architecture/adr/0001-web-app-react-vite.md)) | Mock or HTTP + STOMP adapter to the API (GPW-34, GPW-99 to GPW-101) |
+| `apps/web` | Auction web app (React + Vite, [ADR-0001](docs/architecture/adr/0001-web-app-react-vite.md)) | QA uses the real API. On your computer it starts with sample data |
 | `apps/mobile` | Android app (Capacitor) that packages the `apps/web` build | QA and signed PROD APKs built in CI (GPW-116) |
 | `apps/desktop` | Windows and macOS app (Electron) that packages the `apps/web` build | Installers for QA and PROD built in CI (GPW-117, GPW-221) |
-| `apps/api` | Backend API (Java 17, Spring Boot, hexagonal, [ADR-0003](docs/architecture/adr/0003-hexagonal-api.md)) | Accounts, auctions, bids and STOMP events (GPW-95 to GPW-98) |
-| `docs` | Requirements, architecture, diagrams, reports (English) | In progress |
-| `infra` | Containers and deployment (the CD pipeline deploys `beanstalk/`) | In progress |
+| `apps/api` | Backend API (Java 17, Spring Boot, hexagonal, [ADR-0003](docs/architecture/adr/0003-hexagonal-api.md)) | Accounts, auctions, live bids with STOMP, and payments with Stripe. Optional pieces: [as-built, 5.1](docs/architecture/as-built.md#51-api-features-and-hexagonal-layers) |
+| `docs` | Requirements, architecture, diagrams, specs, reports (English) | Updated with each task |
+| `infra` | Containers and deployment (the CD pipeline deploys `beanstalk/`) | In use by QA and PROD |
 | `.github` | PR template and workflows: PR checks and CI/CD ([docs/ci-cd](docs/ci-cd/README.md)) | Ready |
 
 ## Working in the monorepo
@@ -95,18 +111,20 @@ After `npm run dev`, open http://127.0.0.1:5173 and follow the demo script in [`
 
 ## Architecture
 
+- [As-built architecture](docs/architecture/as-built.md): what runs today.
 - [Architecture overview](docs/architecture/README.md): containers, contracts and decision records (ADRs).
 - [Design principles and architectures](docs/architecture/design-principles.md): SOLID, DRY, KISS, YAGNI and the architectures in use, each with an example from the code.
 
 ## Planning
 
-- [Sprint 1 review](docs/sprints/sprint-1-review.md): delivered, open PRs and pending items.
-- [Sprint 2 plan](docs/sprints/sprint-2-plan.md): goal, tasks by epic and acceptance criteria.
+- Sprint reviews: [1](docs/sprints/sprint-1-review.md), [2](docs/sprints/sprint-2-review.md), [3](docs/sprints/sprint-3-review.md) and [4](docs/sprints/sprint-4-review.md). Sprint 5 runs from 2026-12-21 to 2027-01-04.
+- [Specs](docs/specs/README.md): each task is written and approved before its code.
+- [Release records](docs/release/): what was checked in each version of QA and PROD.
 
 ## Team and workflow
 
 - Planning and tracking: Jira project **GPW** (every task has a key like `GPW-12`).
-- Roles rotate every sprint (weekly, Friday to Thursday).
+- Roles rotate every sprint.
 - Branches: `dev` (integration) -> `test` (QA) -> `main` (production).
 - Every change goes through a Pull Request reviewed by someone other than the author.
 - Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening your first branch.
