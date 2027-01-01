@@ -1,0 +1,81 @@
+# Opens the Android app on an emulator (GPW-232): the bars of the phone, the keyboard, the back button and a
+# lost connection. No other test sees them, because the browser has none of them. The screenshots are an artifact.
+name: Android app on an emulator
+
+on:
+  pull_request:
+    paths:
+      - apps/mobile/**
+      - .github/workflows/android-emulator.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-emulator-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  emulator:
+    name: Android - open the app on an emulator
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      APP_VERSION: 1.2.0-qa.0 # only for this test: it never goes to a release
+    steps:
+      - uses: actions/checkout@v7
+
+      # Capacitor CLI 9 needs Node.js 24.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - run: npm ci
+
+      - name: Build the app with the sample data, and with the API of QA
+        env:
+          VITE_APP_VERSION: ${{ env.APP_VERSION }}
+        run: |
+          set -euo pipefail
+          build() {
+            npm run sync:qa -w live-auctions-mobile
+            (cd apps/mobile/android && ./gradlew assembleDebug -PliveAuctionsEnv=qa -PliveAuctionsVersionName="$APP_VERSION" --no-daemon)
+            cp apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/$1.apk"
+          }
+          VITE_API_MODE=mock build sample
+          VITE_API_MODE=http VITE_API_BASE_URL=https://grupo2qa.programacionwebuce.net build qa-api
+
+      - name: Let the emulator use the hardware of the runner
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Open the app on the emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        env:
+          SAMPLE_APK: ${{ runner.temp }}/sample.apk
+          QA_API_APK: ${{ runner.temp }}/qa-api.apk
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          script: npx playwright test -c apps/mobile/playwright.config.ts
+
+      - name: Keep the screenshots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-emulator-screens
+          path: apps/mobile/test-results/
+          if-no-files-found: ignore
+          retention-days: 30
