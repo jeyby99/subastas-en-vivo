@@ -290,7 +290,7 @@ class AssistantIntegrationTest {
             refused.andExpect(status().isTooManyRequests())
                     .andExpect(header().exists("Retry-After"))
                     .andExpect(jsonPath("$.code").value("TOO_MANY_REQUESTS"))
-                    .andExpect(jsonPath("$.message").value(startsWith("You used all your searches and questions")))
+                    .andExpect(jsonPath("$.message").value(startsWith("You used all your searches, questions and suggestions")))
                     .andExpect(jsonPath("$.params.retryAfterSeconds").isNumber());
         }
         assertThat(gemini.requests()).isEmpty();
