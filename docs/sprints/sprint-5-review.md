@@ -2,7 +2,7 @@
 
 Sprint *Sprint 5 - Beta release*, 2026-12-21 to 2027-01-04. Prepared by the Product Owner for GPW-208.
 
-**Status of this document: draft, 2026-12-30 at midday.** It shows what Jira and GitHub said at that moment, with the corrections of Joel and Jhon. Nothing is accepted yet. The final results go in [Result of the review](#result-of-the-review), on 2027-01-04.
+**Status of this document: draft, 2027-01-01.** It shows what Jira and GitHub say on this day. Each table has the result that the Product Owner **proposes**. Nothing is accepted yet: the final results go in [Result of the review](#result-of-the-review), on 2027-01-04.
 
 Rules, the same as in Sprint 4:
 
@@ -10,147 +10,215 @@ Rules, the same as in Sprint 4:
 - *Merged into `dev`* is not *checked in QA*. The tables say which one it is.
 - The Product Owner owns some of these items. Another member accepts them.
 
-On 2026-12-30, QA runs `1.2.0-qa.750` (#274, merged on 2026-12-28 at night) and PROD runs `1.1.0`. What entered `dev` later waits for the next promotion to QA (#330).
+| Environment | Version | What it has |
+|---|---|---|
+| QA | `1.2.0-qa.891`, since 2026-12-30 (#330) | The declined charge, the card form and the request limits. The next promotion is #383, approved and not merged |
+| PROD | `1.1.0`, since 2026-12-17 | Nothing of Sprint 5. The pull request to `main` is not open yet |
+
+**The sprint in numbers:** 102 issues. 53 are *Listo*, and 49 are open: Jhon 22, Joel 16, Julián 7 and Steven 4.
 
 ## Sprint goal
 
 > Live Auctions reaches its beta: QA and PROD run highly available behind an API Gateway and a load balancer on the instructor's domains, a declined charge follows its process, the remaining course requirements work in a first version, and the Astro landing page is delivered on 23/12.
 
-| Part of the goal | State on 2026-12-30 |
+| Part of the goal | State on 2027-01-01 |
 |---|---|
-| High availability, API Gateway and load balancer | **Not met yet.** The design is approved (#183) and the scripts are in `dev` (#246, #249 to #254, #256, #270, #291). #235 is approved and waits for its script to run in AWS. GPW-200 (QA) and GPW-201 (PROD) are *Por hacer* |
-| A declined charge follows its process | **In code, not in QA.** The API part is in `dev` since 2026-12-30 (#321 to #324). Its screens are in review (#333). Both go to QA together with #330 |
-| The remaining course requirements | **In part.** See the next table |
+| High availability, API Gateway and load balancer | **Not met yet.** The code and the scripts are in `dev`. Nothing has been created in AWS: GPW-200 (QA) and GPW-201 (PROD) are *Por hacer* |
+| A declined charge follows its process | **In QA, not checked there with a declined card.** On 2026-12-31, QA did not have the publishable key of Stripe, so nobody could register a card |
+| The remaining course requirements | **In part.** On 2026-12-24, seven had not started. Five of them have a first version now: language model, n8n, RAG, WebAssembly and embeddings. High availability and microfrontends do not. See the next table |
 | The landing page on 23/12 | **Delivered.** GPW-210 to GPW-213, GPW-224 and GPW-243 are *Listo* |
 
 ## Course requirements that were not complete
 
 The numbers are the ones of the instructor's workbook. The others were complete on 2026-12-24.
 
-| Requirement | State on 2026-12-30 | Where |
+| Requirement | State on 2027-01-01 | Where |
 |---|---|---|
-| 3 Roles | Buyer and seller work. The administrator has a first version in `dev`: one read-only route, which runs only in the local stack | GPW-146: #284, #289, #290 |
-| 4 Microfrontends | No code. The spec is in review | GPW-145: #346 |
-| 5 Keycloak | In `dev`, only in the local stack. The check with a real sign-in is approved | GPW-146: #272, #276, #294 |
-| 7 Payments | Charges work in QA in test mode. The API of the buyer's card is in QA, and its form is in `dev` | GPW-237: #264, #266. GPW-66: #277 |
-| 11 Four databases, with a cache and a document one | The read replica is in `dev`. The cache and MongoDB have their code approved, not merged. The vector database has its spec approved | GPW-227: #299, #300, #326. GPW-148: #307, #308. GPW-149: #314, #315, #344. GPW-153: #312 |
+| 3 Roles | Buyer and seller work in QA. The administrator has two routes, only to read, in the local stack | GPW-146 |
+| 4 Microfrontends | Spec approved, no code. Built after the beta | GPW-145: #346 |
+| 5 Cloudflare, Keycloak and CORS | Cloudflare and CORS work in QA. Keycloak works in the local stack | GPW-146, GPW-147 |
+| 7 Payments | Charges work in QA in test mode. The buyer's own card waits for its check | GPW-237, GPW-66 |
+| 11 Four databases, with a cache and a document one | PostgreSQL with its read replica, Valkey, MongoDB and the vector database work in the local stack. QA has only PostgreSQL | GPW-227, GPW-148, GPW-149, GPW-153 |
 | 12 API Gateway, 13 load balancer, 17 high availability | Scripts in `dev`. Nothing runs in QA or PROD | GPW-200, GPW-201 |
-| 16 Monitoring and alerts | Sentry works. The alarms are in `dev`, and nobody has turned them on in AWS yet. The spec of the uptime checks is approved. Site24x7 has not started | GPW-127: #275. GPW-91: #281, #286, #287, #292, #320. GPW-151: #328. GPW-222 |
-| 19 Language model, 21 RAG, 25 embeddings | Spec approved, no code | GPW-153: #312 |
-| 20 n8n | Spec in `dev`. The code is complete in five pull requests: three approved and two in review | GPW-154: #311, #338 to #342 |
-| 24 WebAssembly | In QA. The check is missing | GPW-155: #265 |
-| 26 OWASP | In part. The record is `docs/security/owasp.md` | GPW-121, GPW-127, GPW-168 |
+| 16 Monitoring and alerts | Sentry works in QA. Site24x7 watches QA and PROD with four monitors. The e-mail alarms are not on in AWS | GPW-222, GPW-91, GPW-127 |
+| 19 Language model, 21 RAG, 25 embeddings | Work in the local stack, with the real provider | GPW-153: #370 |
+| 20 n8n | Works in the local stack, with a mailbox for tests | GPW-154, GPW-85 |
+| 24 WebAssembly | In QA. The measure on a phone is missing | GPW-155: #265 |
+| 26 OWASP | In part. The record is [owasp.md](../security/owasp.md) | GPW-121, GPW-127, GPW-168 |
+| Optional: Next.js | Spec in review, no code. Built after the beta | GPW-159: #388 |
 
-## In QA
+## *Listo*: proposed as accepted
+
+### In QA
+
+| Item | Owner | Evidence | To say in the review |
+|---|---|---|---|
+| GPW-84 Automatic charge | Julián | #330. On 2026-12-30 the winner was charged the final price in QA | The buyer of that check had no card of their own. See [the check of the card](#what-has-to-happen-before-the-review) |
+| GPW-85, GPW-86, GPW-89 Declined charge | Steven | #321, #322, #323, #333, #368 | Nobody has seen a declined card in QA. **Without that check, the proposal is not to accept them yet.** The e-mail works only in the local stack |
+| GPW-80, GPW-90 Record of bids and payments | Steven | #324 | There are no penalties to record, because GPW-87 left the sprint |
+| GPW-79, GPW-226 Request limits | Steven | #257. In QA, the 11th write in a minute answers `429` | The clearer messages (#355, #365, #372) wait for #383 |
+| GPW-229 Idempotent publish | Steven | #258 | The repeated publish has not been tried in QA. The tests of CI cover it |
+
+### First versions, only in the local stack
+
+The Product Owner accepted this scope: they work with Docker Compose, and QA and PROD do not have them. Their code goes to QA with #383, turned off.
+
+| Item | Owner | Evidence |
+|---|---|---|
+| GPW-146 Keycloak for the staff | Joel | #276, #284, #289, #290, #294, #350, #361, #362 |
+| GPW-148 Cache of the auctions | Julián | #307, #308 |
+| GPW-149 Audit trail in MongoDB | Julián | #314, #315, #344, #349 |
+| GPW-153 Search by meaning and assistant | Julián | #370 |
+| GPW-154 E-mails with n8n | Julián | #338 to #342 |
+| GPW-157 Notices over gRPC | Steven | #325, #331 |
+
+### Documents, tests and delivery
+
+| Item | Owner | Evidence |
+|---|---|---|
+| GPW-199 High availability design, GPW-225 Swagger, GPW-228 architecture tests | Steven | #183, #213, #207 |
+| GPW-219 Endpoint workbook, GPW-220 full flow in Postman and Insomnia | Joel | The workbook in Jira. #185, #190, #208, #259, #360 |
+| GPW-234 Mock server, GPW-235 process diagram | Julián | #242, #243, #227, #241 |
+| GPW-236 Business rules with tests | Julián | #245, #309, #337, #366 |
+| GPW-238, GPW-239, GPW-241 The project on the computer of each member | Joel, Julián, Steven | Screenshots in Jira |
+| GPW-210 to GPW-213, GPW-224, GPW-243 Landing page with Astro | Everybody | Delivered on 2026-12-23 |
+
+### From earlier sprints, and outside the product
+
+- **Closed in this sprint or before:** GPW-60, GPW-62, GPW-72, GPW-81, GPW-82, GPW-95, GPW-97, GPW-130, GPW-131, GPW-133, GPW-170, GPW-171, GPW-176 and GPW-196.
+- **Activities of the course:** GPW-188, GPW-194 and GPW-195 (cloud platforms), and GPW-214 to GPW-217 (React exercises).
+
+## Open: one check is missing
+
+Proposed result: **accepted if the check is done before the review.** If not, the item goes to the next sprint with only that check.
 
 | Item | Owner | Evidence | What is missing |
 |---|---|---|---|
-| GPW-237 The buyer's card, API part | Julián | #264, #266 | A real registration and a real charge with the test keys of Stripe in QA. They need the form of GPW-66 there |
-| GPW-218 QA banner | Jhon | #268, checked in the Windows app, with screenshots in Jira | The check on an Android phone |
-| GPW-231 Live state | Jhon | #262, checked in the Windows app, with screenshots in Jira | The check on an Android phone |
-| GPW-232 Mobile version | Jhon | #255, #263, #267 | The check on a phone |
-| GPW-155 Photo with WebAssembly | Jhon | #265 | The check in QA |
-| GPW-233 PageSpeed | Jhon | #236. Measured again in QA: 98 on mobile and 100 on desktop | The merge of the results (#336), and the measure of PROD after the release |
+| GPW-237 The buyer's card, API part | Julián | #264, #266, in QA | A card registered in QA, and a real charge on it in test mode |
+| GPW-206 Screens of a declined payment | Jhon | #333, in QA. #384 corrects one case, approved | A declined card in QA |
+| GPW-218 QA banner, GPW-231 live state, GPW-197 version on screen | Jhon | #268, #262, #374, #169. Checked in the Windows app | The same check on an Android phone |
+| GPW-232 Mobile version | Jhon | #255, #263, #267, in QA | The check on a real phone. #400 opens the app in an emulator, draft |
+| GPW-155 Photo with WebAssembly | Jhon | #265, in QA | The measure on an Android phone |
+| GPW-244 New logo | Jhon | #334, #335, #373, in `dev` | The icon on a phone and the installers, after #383 |
+| GPW-158 Result of an auction over SOAP | Julián | #371, in `dev` | The address of the WSDL in QA, after #383 |
+| GPW-78 Lost connection | Jhon | #161, #209, #215, #279. The room came back in less than 4 seconds, six times out of six | The acceptance of the Product Owner |
+| GPW-240 The project on the computer of Jhon | Jhon | Screenshots in Jira since 2026-12-24 | To move it to *Listo* |
+| GPW-222 Site24x7 | Joel | #358. Four monitors since 2026-12-30 | The group with the four members, and the screenshot of the alert. Jira still says *Por hacer* |
 
-## In `dev`, not in QA yet
+## Open: not complete
 
-| Item | Owner | Evidence | What is missing |
+Proposed result: **to the next sprint,** with the part that is missing.
+
+| Item | Owner | What is ready | What is missing |
 |---|---|---|---|
-| GPW-66 Card form | Jhon | #277 | The check in QA, with the test keys of Stripe |
-| GPW-85, GPW-86 and GPW-89 Declined charge | Steven | #321, #322, #323 | The screens (#333) and the check in QA |
-| GPW-80 and GPW-90 Record of bids and payments | Steven | #324 | They are *Listo* in Jira. The check in QA and the acceptance of the Product Owner |
-| GPW-79 and GPW-226 Request limits | Steven | #257 | The same |
-| GPW-229 Idempotent publish | Steven | #258 | The same |
-| GPW-227 CQRS with a read database | Steven | #199, #260, #299, #300, #303, #306, #326 | The replica in QA depends on GPW-200 |
-| GPW-150 Live events with two instances | Steven | #297, #298, #318, written by Joel | The limits shared by the instances (#347), and two instances in QA (GPW-200) |
-| GPW-157 Notification service over gRPC | Steven | #304, #325 | The call from the API (#331) |
-| GPW-146 Keycloak | Joel | #272, #276, #284, #289, #290 | The merge of #294 |
-| GPW-91 and GPW-127 Alerts | Joel | #275, #281, #286, #287, #292, #320 | To turn on the alarms in AWS |
-| GPW-69 Information pages | Joel | #282, #285 | The merge of #288 |
+| GPW-66 Card form | Jhon | The form, #277, in QA | The second part: **the API accepts a bid from a user without a card** (BR-001) |
+| GPW-156 Catalogue with GraphQL | Julián | #377, complete and with CI in green | The approval of Steven, and the answer of Jhon about "Mi cuenta" |
+| GPW-93 Load and end-to-end tests | Julián | #343, and #399 with 1,000 items and 10,000 bids, approved. The targets pass in CI | 50 people for 10 minutes in QA |
+| GPW-69 Information pages | Joel | #282, #285, #288, #352. The pages are in the landing page | The content in PostgreSQL (#385, approved) and its server, planned for the next sprint |
+| GPW-233 PageSpeed | Jhon | #236, #336. QA has 98 on mobile and 100 on desktop | The measure of PROD, after the release |
+| GPW-221 Desktop installers | Joel | #188, #329 | To install and uninstall it on Windows, and write it down |
+| GPW-223 Demo guide | Joel | #191, #269, #351 | The merge of #379, approved |
+| GPW-168 Security gate | Joel | #195. It passed in #330 | Its first run in `main` |
 
-## Other merged items
+### They wait for AWS, or for a person outside the team
 
-Their code is in QA, or they are not part of the application.
-
-| Item | Owner | Evidence | What is missing |
+| Item | Owner | What is ready | What is missing |
 |---|---|---|---|
-| GPW-234 Mock server, GPW-235 process diagram | Julián | #242, #243, #227, #241 | Nothing. They are *Listo* |
-| GPW-199 High availability design, GPW-225 Swagger, GPW-228 architecture tests | Steven | #183, #213, #207 | Nothing. They are *Listo* |
-| GPW-236 Business rules with tests | Julián | #245, #309. The load test ran on QA on 2026-12-29 | The merge of its result (#337) |
-| GPW-78 Lost connection | Jhon | #161, #209, #215. The time to recover the room in QA is in #279 | The acceptance of the Product Owner |
-| GPW-92 Backups | Joel | #211, #283 | The merge of #293 |
-| GPW-230 Addresses | Jhon | #228 | The sign-in from the PROD domain still answers `403`. The script of PROD has to run at an hour agreed with the team |
-| GPW-121 HTTPS, GPW-168 security gate, GPW-202 domains | Joel | #232, #195, #202 | The definition of done of each one. #162 (HTTPS in PROD) has conflicts with `dev` |
-| GPW-221 Desktop installers | Joel | #188 | The merge of #329 |
-| GPW-220 Full flow in Postman and Insomnia, GPW-223 demo guide | Joel | #190, #208, #259, #191, #269 | The definition of done of each one |
-| GPW-147 Cloudflare | Joel | #248, #273 | The merge of its spec (#327), and Cloudflare in front of the domains |
+| GPW-200 QA highly available | Joel | The scripts, in `dev`. #235 and #378, approved | The credit and the plan of the account (Jhon), the backups, and then the steps in order |
+| GPW-201 PROD highly available | Joel | #381, the steps of PROD, approved | See [decision 4](#decisions-of-the-product-owner): it leaves the sprint |
+| GPW-150 Two instances | Steven | All the code: #297, #298, #318, #347 | To stop one instance in QA (GPW-200) |
+| GPW-205 Apps behind the API Gateway | Jhon | #332 | The API Gateway of QA (GPW-200) |
+| GPW-227 CQRS with a read database | Steven | All the code and its script: #260, #299, #300, #303, #306, #326, #353, #369 | The replica in QA (GPW-200) |
+| GPW-91, GPW-127 Alarms by e-mail | Joel | #275, #281, #286, #287, #292, #320, #364 | To run the script in QA |
+| GPW-151 Uptime checks and alerts | Joel | #328. Site24x7 works | The alarm of GPW-127 in QA, and then in PROD |
+| GPW-92 Backups | Joel | #211, #283, #293 | To turn them on in QA and to restore one. **Today QA has no automatic backups** |
+| GPW-202, GPW-230 Addresses | Joel, Jhon | #202, #228. QA is complete | The sign-in from the PROD domain still answers `403`. The script of PROD has to run at an agreed hour |
+| GPW-121 HTTPS | Joel | #232, #357, in QA | The same in PROD, and HTTPS between Cloudflare and our server (GPW-200) |
+| GPW-147 Cloudflare | Joel | #248, #273, #327 | The load balancer (GPW-200), and the answers of the instructor to four questions |
 
-## In review
+### Built after the beta
 
-| Item | Owner | Pull requests | State |
+The Product Owner approved these specs with the code after 2027-01-04. They are in the sprint in Jira, so they go to the next one.
+
+| Item | Owner | Spec | Code |
 |---|---|---|---|
-| GPW-206 Screens of a declined payment | Jhon | #333 | Approved by Steven. It waits for the Product Owner |
-| GPW-205 Apps behind the API Gateway | Jhon | #332 | Approved |
-| GPW-244 New logo | Jhon | #334, #335 | In review |
-| GPW-148 Cache of the auctions | Julián | #307, #308 | Approved |
-| GPW-149 MongoDB | Julián | #314, #315, #344 | Approved. The rejected bids go in one more pull request |
-| GPW-154 n8n | Julián | #338 to #342 | #338, #341 and #342 approved. #339 and #340 in review |
-| GPW-93 Load test | Julián | #343 | Approved. The run on QA needs a date agreed with the team |
-| GPW-204 As-built documents | Steven | #348 | In review |
+| GPW-145 Microfrontend of the seller | Jhon | #346 | Not started |
+| GPW-152 Text of an item from its photo | Steven | #305 | Five drafts of Joel, #390 to #394 |
+| GPW-159 Catalogue with Next.js | Julián | #388, in review. One question for the instructor is open | Not started |
+| GPW-160 React libraries | Jhon | #345, #356 | Five drafts of Joel, #389 and #395 to #398 |
+| GPW-161 Dashboard of the administrator | Jhon | #354 | Not started |
 
-Only a spec: GPW-153 (#312), GPW-145 (#346), GPW-160 (#345) and GPW-151 (#328). GPW-152 has its spec in `dev` (#305) and is built after the beta.
+## Work of the sprint itself
 
-**Some of these depend on each other:**
-
-- #333 goes into `dev` before the promotion to QA (#330).
-- #307 goes before #308, #314, #315 and #344, and also before #347.
-- #338 goes before #341, #342 and #331. #339 goes before #340.
-
-## Without a pull request on 2026-12-30
-
-GPW-156 (GraphQL), GPW-158 (SOAP), GPW-159 (Next.js), GPW-161 (dashboard), GPW-201 (PROD highly available), GPW-207 (release checklist of the beta), GPW-209 (final presentation) and GPW-222 (Site24x7).
-
-GPW-219 (endpoint workbook) delivers an Excel file, so its evidence is in Jira.
-
-The Product Owner decides before the review which of them leave the sprint, with the team.
+| Item | Owner | State |
+|---|---|---|
+| GPW-203 Events and records of the sprint | Joel | Open until the review |
+| GPW-204 Tech Lead reviews and as-built documents | Steven | Up to date with `dev` (#348, #367). Open until the review |
+| GPW-207 Release checklist and pull request to `main` | Jhon | The record of QA has rows pending (#359, #375, #387). The pull request to `main` is not open |
+| GPW-208 Backlog, specs and this review | Julián | Open until the review |
+| GPW-209 Final presentation and demo | Julián | The presentation has a first version. The demo is rehearsed in the local stack, and the team decides where it runs |
+| GPW-245 Workbook of the accounts of the project | Joel | *Por hacer*, for 2027-01-02 |
 
 ## Left over from Sprint 4
 
-| Item | State on 2026-12-30 |
-|---|---|
-| GPW-60, GPW-62, GPW-72, GPW-81, GPW-82 | *Listo* in Jira |
-| GPW-84 Automatic charge | Not accepted yet: AC4, the process of a declined charge, is GPW-85, GPW-86 and GPW-89. Its code is in `dev`, and the check in QA is missing |
-| GPW-140 GitHub releases | Waits for the release of the beta |
-| GPW-197 Version on screen | The check on Android is missing |
+- **GPW-140 GitHub releases:** `v1.0.0` and `v1.1.0` are published. The link to the review in their notes is missing.
+- **GPW-190 to GPW-193, cloud platforms practice:** the report was delivered on 2026-12-16. The record of the clean-up of each platform is missing. Heroku (GPW-190) never had a public QA or PROD, because it asks for a card, so its criteria are not met.
 
 ## Decisions of the Product Owner
 
 1. **2026-12-24, GPW-231.** The last catalogue stays on screen without a connection, only to read. Nobody can bid without a connection, no personal data is stored, and the screen says that the data can be old.
-2. **2026-12-27, GPW-146.** Keycloak comes back into the sprint as a first version: it runs in Docker Compose, with one read-only route for the administrator (GPW-203).
-3. **2026-12-27, GPW-149, GPW-153 and GPW-154.** MongoDB, the assistant and n8n stay in the sprint as first versions. The order is: cache, MongoDB, n8n and assistant.
-4. **2026-12-28, GPW-85, GPW-86 and GPW-89.** Spec approved with one change: the account shows every pending payment, not only one (#301). Steven builds them.
-5. **2026-12-28, GPW-80 and GPW-90.** Spec approved (#302). PostgreSQL has the record that counts, and MongoDB has a copy to read.
-6. **2026-12-28, GPW-157.** Spec approved (#304). A notice in the log is enough for this sprint. The e-mails are only in GPW-154.
-7. **2026-12-28, GPW-152.** Spec approved, to be built after the beta (#305).
-8. **2026-12-28, GPW-206.** Spec of the declined payment screens approved (#278).
+2. **2026-12-27, scope.** GPW-67, GPW-68, GPW-87 and GPW-88 leave the sprint. MongoDB, n8n, the assistant, Keycloak and the microfrontend stay, as first versions (GPW-203).
+3. **2026-12-27, order.** The declined charge goes first. Then MongoDB, n8n, the assistant, Keycloak and the microfrontend. What is not started on 2027-01-04 is shown as pending.
+4. **2026-12-27, one instance in PROD.** If GPW-150 and GPW-205 are not in `dev` at the end of 2026-12-29, the beta goes to PROD with one instance, and GPW-201 leaves the sprint. **The condition was met:** #332 (GPW-205) and #347 (the last part of GPW-150) entered on 2026-12-30. The work for two instances in QA continues.
+5. **2026-12-28, GPW-85, GPW-86 and GPW-89.** Spec approved with one change: the account shows every pending payment, not only one (#301).
+6. **2026-12-28, GPW-80 and GPW-90.** Spec approved (#302). PostgreSQL has the record that counts, and MongoDB has a copy to read.
+7. **2026-12-28, GPW-157.** Spec approved (#304). A notice in the log is enough for this sprint. The e-mails are only in GPW-154.
+8. **2026-12-28, GPW-152.** Spec approved, to be built after the beta (#305).
+9. **2026-12-28, GPW-206.** Spec of the declined payment screens approved (#278).
+10. **2026-12-30, GPW-145, GPW-160 and GPW-161.** Specs approved, to be built after the beta (#346, #345, #354). If the course asks for one before, we decide again.
+11. **2026-12-31, GPW-147 and GPW-151.** Specs approved (#327, #328). GPW-147 can close with the two criteria that depend on the instructor written as open.
+12. **2027-01-01, GPW-159.** The public catalogue is built after the beta, beside the web app (#388).
 
 ### Still open
 
-| Question | Where |
-|---|---|
-| Is the microfrontend built in this sprint, and with which criteria? | GPW-145, #346 |
-| Is the comparison of React libraries built in this sprint? | GPW-160, #345 |
-| On which day and at which hour do 50 people bid for ten minutes in QA? | GPW-93, #343 |
+| Question | Who answers | Where |
+|---|---|---|
+| Is a version of Next.js without Server Components enough for the course? | The instructor | GPW-159, #388 |
+| Where does the demo run: in PROD, as the task asks, in QA or in the local stack? | The team | GPW-209 |
+| On which day and at which hour do 50 people bid for ten minutes in QA? | The team | GPW-93, #343 |
+| Does GPW-201 leave the sprint in Jira, as decision 4 says? | The Product Owner, with Joel | GPW-201 |
+
+## Gaps that we have to say in the review
+
+1. **A user without a card can bid.** BR-001 asks for a verified card. The API does not check it, and a winner without a card is charged on a test card of Stripe. It is the second part of GPW-66.
+2. **PROD does not accept sign-ins from its own domain.** It answers `403` until its script runs.
+3. **QA has no automatic backups.** If the server is lost, its data is lost.
+4. **The photo of an item is not saved.** The form prepares it with WebAssembly and says that it is only a preview.
+5. **The first versions are not in QA or PROD.** Keycloak, the cache, MongoDB, n8n, gRPC and the assistant are shown on a computer.
+
+## What has to happen before the review
+
+In this order, because each step needs the one before:
+
+| # | Step | Who |
+|---|---|---|
+| 1 | Merge the corrections that are approved: #384 (declined payment) and #386 (security headers). #383 takes `dev` as it is, so they go in the same promotion | Joel |
+| 2 | Merge #383 and repeat the full flow in QA | Joel |
+| 3 | Set `STRIPE_PUBLISHABLE_KEY` in QA, and confirm that the webhook has the event `setup_intent.succeeded`. Register a test card, win an auction, and repeat with a card that is declined. It closes GPW-237 and GPW-206, and gives the evidence of GPW-85, GPW-86 and GPW-89 | Jhon. Julián sent him the key on 2027-01-01 |
+| 4 | Install the APK on an Android phone. One session gives the evidence of GPW-155, GPW-197, GPW-218, GPW-231, GPW-232 and GPW-244 | Jhon, or a member with an Android phone |
+| 5 | Turn on the backups of QA | Jhon |
+| 6 | Complete the record of QA and open the pull request to `main`. The instructor approves it | Jhon |
+| 7 | Rehearse the demo on Sunday 2027-01-03 | Everybody |
 
 ## Risks until 2027-01-04
 
 | Risk | Effect | What reduces it |
 |---|---|---|
-| High availability is not created in AWS yet | The first part of the goal is not met | Start with QA. The review shows PROD as pending if QA is not stable |
-| Many approved pull requests are not merged | They have conflicts with each other, and a late change delays all the others | Merge them in the order of [In review](#in-review) |
-| The declined charge reaches QA in the last days | There is little time to correct what the check finds | Merge #333, then #330, and check the complete flow in QA the same day |
-| The first versions of Keycloak, MongoDB, n8n and the notification service run only on a computer | The instructor may ask for them in QA and PROD | Say it in the review, and show them in the local stack |
-| Four stories have no code or spec yet: GPW-156, GPW-158, GPW-159 and GPW-161 | Their course requirements are not shown | The Product Owner decides with the team which ones leave the sprint |
+| The instructor does not approve the pull request to `main` in time | The beta stays in QA, and PROD stays in `1.1.0` | Tell the instructor before, and open it as soon as QA passes. The review can show QA |
+| High availability is not created before the review | Requirements 12, 13 and 17 are not met | Show the scripts and the plan as pending. Do not start the move of QA in the last day before the demo |
+| The check of the card finds a mistake in the last days | The declined charge is not accepted | Do step 3 first, on the day of the promotion |
+| QA gets many new libraries two days before the review | A failure in the demo | Watch the memory of QA after #383. The way back is written in that pull request |
+| The instructor asks for the first versions in QA or PROD | They are shown only on a computer | Say it before the demo, and have the local stack ready |
 
 ## Result of the review
 
