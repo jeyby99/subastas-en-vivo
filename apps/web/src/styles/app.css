@@ -1153,6 +1153,20 @@ main {
   margin-top: 2px;
 }
 
+.suggestion {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+}
+
+.suggestion p {
+  margin: 0;
+}
+
+.suggestion svg {
+  flex: none;
+}
+
 .preview {
   display: grid;
   gap: var(--space-3);
@@ -1969,6 +1983,11 @@ main {
     opacity: 1;
     background: var(--color-bg-subtle);
     color: var(--color-text-secondary);
+  }
+
+  /* What the bar and the navigation cover. Without it, a field behind them counts as visible and does not scroll. */
+  html:has(.form-actions) {
+    scroll-padding-bottom: 140px;
   }
 
   .form input,

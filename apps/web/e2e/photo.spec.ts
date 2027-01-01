@@ -36,6 +36,20 @@ for (const [file, size] of [
   });
 }
 
+test('a suggestion fills the texts that the seller did not write (GPW-152)', { tag: '@mock-data' }, async ({ page }) => {
+  await openPublish(page);
+  const suggest = page.getByRole('button', { name: 'Sugerir con IA' });
+  await expect(suggest).toBeDisabled();
+  await page.locator('input[type=file]').setInputFiles(photo('transparent.png'));
+  await expect(chosen(page)).toBeVisible();
+  await page.getByLabel('Título').fill('Mi guitarra');
+  await suggest.click();
+
+  await expect(page.getByText('Revísalo antes de publicar.')).toBeVisible();
+  await expect(page.getByLabel('Descripción')).toHaveValue(/^Texto de ejemplo/);
+  await expect(page.getByLabel('Título')).toHaveValue('Mi guitarra');
+});
+
 test('the codecs are downloaded only when a photo is chosen (criterion 6)', { tag: '@mock-data' }, async ({ page, context }) => {
   const codecs: string[] = [];
   context.on('request', (request) => {

@@ -2,9 +2,10 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState, type ChangeEvent } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, Navigate, useNavigate, useParams } from 'react-router';
-import { api, isApiError, isDemo, type Auction, type Category, type NewAuction } from '../api';
+import { api, isApiError, isDemo, type Auction, type Category, type ItemSuggestion, type NewAuction } from '../api';
 import { AuctionCard } from '../components/AuctionCard';
 import { Icon } from '../components/Icon';
+import { SuggestText } from '../components/SuggestText';
 import { categories, formatPrice } from '../lib/format';
 import { shrinkPhoto, type ShrunkPhoto } from '../lib/image';
 import { publishKey } from '../lib/publishKey';
@@ -37,7 +38,7 @@ export function Sell() {
   const lastChoice = useRef(0);
   // GPW-229: a retry with the same data sends the same key, so an auction saved by an earlier try comes back.
   const [key] = useState(publishKey);
-  const { register, handleSubmit, watch, formState } = useForm<SellForm>({
+  const { register, handleSubmit, watch, getValues, setValue, formState } = useForm<SellForm>({
     defaultValues: {
       title: '',
       category: 'MUSIC',
@@ -47,6 +48,15 @@ export function Sell() {
     },
   });
   const errors = formState.errors;
+  // GPW-152: what the AI wrote. A field with any other text belongs to the seller, so a suggestion never replaces it.
+  const [suggested, setSuggested] = useState<ItemSuggestion>({ title: '', description: '' });
+  const canFill = (field: keyof ItemSuggestion, text: string) => !text.trim() || text === suggested[field];
+  const fillWith = (suggestion: ItemSuggestion) => {
+    const free = (['title', 'description'] as const).filter((field) => canFill(field, getValues(field)));
+    for (const field of free) setValue(field, suggestion[field], { shouldDirty: true, shouldValidate: true });
+    setSuggested((before) => ({ ...before, ...Object.fromEntries(free.map((field) => [field, suggestion[field]])) }));
+    return free.length > 0;
+  };
   const publish = useSubmitOnce({
     mutationFn: (input: NewAuction) => api.createAuction(token!, input, key.keyFor(input)),
     onMutate: () => setError(null),
@@ -176,6 +186,12 @@ export function Sell() {
                 Es solo una vista previa: los compradores todavía no verán esta foto.
               </p>
             )}
+            <SuggestText
+              token={token}
+              photo={preparing ? null : (photo?.url ?? null)}
+              canFill={canFill('title', values.title) || canFill('description', values.description)}
+              fill={fillWith}
+            />
             <label className="field">
               Título
               <input
