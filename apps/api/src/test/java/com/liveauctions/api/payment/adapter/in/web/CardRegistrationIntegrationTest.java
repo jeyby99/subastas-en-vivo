@@ -235,21 +235,26 @@ class CardRegistrationIntegrationTest {
         assertThat(count("card_registrations", user)).isZero();
     }
 
+    /** Twenty tries with a new buyer: the two inserts do not meet in all of them. */
     @Test
     void twoFirstRegistrationsAtTheSameTimeKeepOneCustomer() throws Exception {
-        stripe.together = new CyclicBarrier(2);
         ExecutorService threads = Executors.newFixedThreadPool(2);
         try {
-            Callable<String> registration = () -> start(user);
-            List<Future<String>> started = threads.invokeAll(List.of(registration, registration));
-            assertThat(started.get(0).get()).isNotEqualTo(started.get(1).get());
+            for (int attempt = 0; attempt < 20; attempt++) {
+                UUID buyer = createUser();
+                stripe.customerCalls.clear();
+                stripe.together = new CyclicBarrier(2);
+                Callable<String> registration = () -> start(buyer);
+                List<Future<String>> started = threads.invokeAll(List.of(registration, registration));
+                assertThat(started.get(0).get()).isNotEqualTo(started.get(1).get());
+
+                assertThat(stripe.customerCalls).hasSize(2);
+                assertThat(count("payment_customers", buyer)).isEqualTo(1);
+                assertThat(count("card_registrations", buyer)).isEqualTo(2);
+            }
         } finally {
             threads.shutdownNow();
         }
-
-        assertThat(stripe.customerCalls).hasSize(2);
-        assertThat(count("payment_customers", user)).isEqualTo(1);
-        assertThat(count("card_registrations", user)).isEqualTo(2);
     }
 
     @Test
