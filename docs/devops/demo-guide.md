@@ -1,6 +1,6 @@
 # Technical demo guide
 
-How to show, in under 10 minutes, the containers, the full flow and the rows that each step writes in the database. Jira: GPW-223. Use it only with the local stack: never open the QA or PROD database for a demo.
+How to show, in under 10 minutes, the containers, the full flow and the rows that each step writes in the database. Sections 1 to 5 are the demo; sections 6 and 7 are extra, for when there is time or a question. Jira: GPW-223. Use it only with the local stack: never open the QA or PROD database for a demo.
 
 ## Before the demo
 
@@ -29,9 +29,12 @@ curl.exe http://localhost:8080/api/auctions
 | `web` | Nginx. Serves the web app on port 8080 and sends `/api` and `/ws` to the API, so the browser talks to one address |
 | `db` | PostgreSQL 17. Keeps the data in the volume `db-data`, so it survives a restart |
 | `db-replica` | A copy of `db` that PostgreSQL keeps up to date. The API reads the catalogue, an auction and its bids here (CQRS, GPW-227) |
+| `cache` | Valkey. Keeps the answers of those queries for 30 seconds at most, and the counters of the request limits (GPW-148, GPW-150) |
+| `mongo` | MongoDB. The audit trail: a copy of the story of each auction, to read it in order (GPW-149). Only in the local stack |
+| `notifications` | A Node server. The API calls it with gRPC when an auction closes, and it writes the notices in its log (GPW-157) |
 | `api` | Spring Boot. REST under `/api`, live prices under `/ws`, and the scheduler that closes auctions. Flyway creates the tables when it starts |
 
-The four must say `healthy`. The first address answers `"status":"UP"`, and the second returns the auctions through Nginx: the same path as the web app. On a new database it returns `[]`, which is correct: there are no auctions yet.
+All of them must be `Up`, and `healthy` except `notifications`, which has no health check. The first address answers `"status":"UP"`, and the second returns the auctions through Nginx: the same path as the web app. On a new database it returns `[]`, which is correct: there are no auctions yet.
 
 ## 2. A read-only window on the database
 
@@ -117,12 +120,68 @@ The same bids are in the copy, and the copy accepts no changes: `is_a_copy` says
 
 ```powershell
 docker compose exec db-replica psql -U live_auctions -c "SELECT pg_is_in_recovery() AS is_a_copy, count(*) AS bids FROM bids"
-curl.exe -s -o NUL -D - http://localhost:8081/api/auctions | Select-String x-read-source
+curl.exe -s -o NUL -D - "http://localhost:8081/api/auctions?q=demo" | Select-String x-read-source
 ```
 
-The header `X-Read-Source` says which database answered: `replica`. Now stop the copy with `docker compose stop db-replica` and repeat the second command. It says `primary`, and bidding still works. The first request after the stop takes about 3 seconds: the API is looking for the copy, the demo has not failed. Start it with `docker compose start db-replica`: the API uses the copy again in about 30 seconds.
+The header `X-Read-Source` says who answered: `replica`. The command searches a text because those answers are never in the cache; without `?q=demo` the second time says `cache`. In the 5 seconds after a bid it says `primary`, because the copy may not have it yet.
 
-## 5. The logs
+Now stop the copy with `docker compose stop db-replica` and repeat the second command. It says `primary`, and bidding still works. The first request after the stop takes about 3 seconds: the API is looking for the copy, the demo has not failed. Start it with `docker compose start db-replica`: the API uses the copy again in about 30 seconds.
+
+## 5. The cache
+
+Run the first command twice: it says `replica` and then `cache`. The second command shows the keys.
+
+```powershell
+curl.exe -s -o NUL -D - http://localhost:8081/api/auctions | Select-String x-read-source
+docker compose exec cache valkey-cli --scan --pattern "live-auctions:*"
+docker compose exec cache valkey-cli ttl live-auctions:lists
+```
+
+| Key | What it has |
+|---|---|
+| `live-auctions:lists` | The lists of the catalogue, one field for each filter |
+| `live-auctions:auction:<id>` | One auction and its bids. It appears when somebody opens the auction |
+| `live-auctions:count:...` | The counters of the request limits. Some have an address: do not project them in a real environment |
+
+The last command says how many seconds the lists have left. Place a bid and read the list again: it says `primary`, because the bid deleted the old answer. Nobody sees an old price.
+
+To show that nothing depends on the cache, use `docker compose stop cache`: bidding still works and the header says `primary`. Start it with `docker compose start cache`; the API uses it again in about 30 seconds.
+
+## 6. Extra: the story of an auction, outside PostgreSQL
+
+### The audit trail: MongoDB
+
+The last auction from start to end, also with the rejected bids. It has ids, never names or e-mails.
+
+```powershell
+docker compose exec mongo mongosh --quiet live_auctions --eval "const last = db.audit_events.find({type: 'AUCTION_PUBLISHED'}).sort({at: -1}).next(); db.audit_events.find({auctionId: last.auctionId}).sort({at: 1, version: 1, _id: 1}).forEach(e => print(e.at.toISOString(), e.type, JSON.stringify(e.detail)))"
+```
+
+It is a copy for reading: PostgreSQL has the record that counts. With `docker compose stop mongo`, bids and closes still work, but the events of that time do not come back.
+
+### The notices of a close: gRPC
+
+```powershell
+docker compose logs --tail 5 notifications
+```
+
+One line for the seller and another for the winner, or only the one of the seller if nobody bid. Nothing is sent to anybody.
+
+### The result for a partner system: SOAP
+
+Open <http://localhost:8081/api/soap/auctions.wsdl> to show the contract. The requests are in the folder **7. Auction result over SOAP** of the collection `live-auctions.postman_collection.json`.
+
+### What needs something more
+
+These parts are off by default. Prepare them before the demo and follow their guide:
+
+| Part | How to start it | Guide |
+|---|---|---|
+| E-mails of a closed auction, with n8n | Two lines in `.env` and the profile `automation` | [`infra/n8n/README.md`](../../infra/n8n/README.md) |
+| Sign-in of the staff, with Keycloak | Two passwords and the issuer in `.env`, and the profile `staff` | [`infra/keycloak/README.md`](../../infra/keycloak/README.md) |
+| Search by meaning and assistant | A free Google Gemini key in `.env` and the profile `assistant` | [`infra/README.md`](../../infra/README.md#on-your-machine) |
+
+## 7. Extra: the logs
 
 ### The API: a failed sign-in
 
@@ -145,8 +204,6 @@ docker compose logs -f --tail 0 db
 
 Publish and bid again: each bid appears as `insert into bids ...` followed by `update auctions ...`. To turn it off, use `ALTER SYSTEM RESET log_statement` in the first command.
 
-## 6. Finish
+## 8. Finish
 
 `docker compose down` stops the containers and keeps the data; add `-v` to delete the data too. Do not add it before the demo ends: the rows are the evidence.
-
-The cache is not part of this guide yet: its keys are added when GPW-148 is ready.
