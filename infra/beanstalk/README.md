@@ -304,6 +304,7 @@ here has run in AWS yet, so there are no real times: write down the ones you see
 | 10 | Joel: `APP_DOMAIN_QA`, `API_GATEWAY_URL_QA` and the [addresses of the web and the apps](../../docs/ci-cd/README.md#api-of-each-environment). Then a promotion to `test` | The deployment is green, and the browser calls `execute-api` | Put the variables back as they were and deploy again |
 | 11 | Jhon: `create-gateway.sh qa --close` | `Done`. Then a bid in the web, the apps and CloudFront, and a test charge | `create-gateway.sh qa --open` |
 | 12 | Jhon: `enable-alerts.sh qa` again. Everybody: the release checklist, also with one instance stopped | The checklist passes | - |
+| 13 | Jhon: [`close-load-balancer.sh`](#close-the-load-balancer-gpw-147) `qa --apply` | `Done`. Then the web, the apps, CloudFront and a test charge again | `close-load-balancer.sh qa --open` |
 
 - **Do steps 6 and 7 before 8.** The trial leaves the new API stopped, so both scripts would fail after it. Do
   not start it to fix that: with both running, each one closes the same auctions and charges them.
@@ -527,6 +528,28 @@ bash create-gateway.sh qa --close    # later: /api answers only through the gate
 - **To check in QA first:** AWS documents this private connection without saying if it works with a public
   load balancer like ours. If it does not, `--apply` fails and the old way keeps working; the alternative is
   in [GPW-199](https://github.com/jeyby99/subastas-en-vivo/pull/183), point 1.
+
+### Close the load balancer (GPW-147)
+
+Until this step, who knows the address of the load balancer skips the filters of Cloudflare.
+[`close-load-balancer.sh`](close-load-balancer.sh) lets in only Cloudflare, with the list of addresses of this
+repository, and the API Gateway. CloudFront enters by the gateway and by the domain, so it needs no rule.
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/jeyby99/subastas-en-vivo/dev/infra/beanstalk/close-load-balancer.sh
+bash close-load-balancer.sh qa            # who can enter now; changes nothing
+bash close-load-balancer.sh qa --apply    # closes it, and opens it again if the domain or the gateway fail
+bash close-load-balancer.sh qa --open     # undoes it
+```
+
+- **Open it before any other script of this page** that works with the environment of two instances, and close it
+  again after: `move-data.sh`, `create-gateway.sh`, `create-read-replica.sh`, `restore-server.sh`, `scale-down.sh`
+  and the test of `enable-alerts.sh` call the load balancer directly.
+- **When Cloudflare changes its addresses,** the monthly workflow opens a pull request with the new list. After
+  merging it, run `--apply` again in both environments: it adds the new ones before removing the old ones.
+- **Port 80 stays open for Cloudflare.** It uses it for visitors that write `http://`, and Nginx sends them to HTTPS.
+- **It has not run in AWS yet.** CI checks it against a pretend AWS, which does not prove that Beanstalk accepts
+  the change of security group.
 
 ## Check them
 
