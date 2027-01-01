@@ -35,6 +35,7 @@ export function AuctionList() {
     .sort((a, b) => Date.parse(a.closesAt) - Date.parse(b.closesAt));
   // Closing auctions join the closed ones: they no longer take bids and wait for the server's result.
   const closed = (auctions ?? []).filter((auction) => !acceptsBids(displayStatus(auction, now)));
+  const searching = !!category || !!query;
 
   return (
     <>
@@ -102,11 +103,11 @@ export function AuctionList() {
           <div className="phone-only">
             <Icon name="search" size={32} />
           </div>
-          <p>No hay subastas que coincidan con tu búsqueda.</p>
+          <p>{searching ? 'No hay subastas que coincidan con tu búsqueda.' : 'Ahora no hay subastas abiertas.'}</p>
           <div className="phone-only">
-            <p>Prueba con otra palabra o mira todas las subastas.</p>
-            <Link className="btn btn-secondary btn-block" to="/subastas">
-              Ver todas las subastas
+            <p>{searching ? 'Prueba con otra palabra o mira todas las subastas.' : 'Las nuevas aparecen aquí. También puedes publicar la tuya.'}</p>
+            <Link className="btn btn-secondary btn-block" to={searching ? '/subastas' : '/vender'}>
+              {searching ? 'Ver todas las subastas' : 'Vender un artículo'}
             </Link>
           </div>
         </div>

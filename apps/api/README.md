@@ -28,6 +28,16 @@ The generated document must match `docs/api/openapi.yaml`: `OpenApiContractTest`
 | `APP_DOCS_USER` | empty | Docs login user. Required when the docs are on |
 | `APP_DOCS_PASSWORD` | empty | Docs login password. Required when the docs are on; never in Git |
 
+## SOAP for partner systems (GPW-158)
+
+`POST /api/soap` has one operation, `GetAuctionResult`: how an auction ended and for how much. It is public and gives only a part of what `GET /api/auctions/{id}` gives. The contract is [`auctions.xsd`](src/main/resources/soap/auctions.xsd); the WSDL (`/api/soap/auctions.wsdl`) and the Java classes are generated from it, so change the XSD and never the classes.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `APP_SOAP_ADDRESS` | empty | Public address of the service, written in the WSDL. Empty: the address of the request |
+
+Postman has the requests in the folder *7. Auction result over SOAP*. The comparison with REST is in the [SOAP vs REST study](../../docs/training/soap-vs-rest/README.md#our-own-endpoint-the-same-answer-in-soap-and-in-rest).
+
 ## Staff routes (GPW-146)
 
 `/api/admin/**` is only for the people of the team, who sign in with Keycloak. It has its own security chain (`StaffSecurityConfiguration`): a token of Keycloak opens nothing else, and the JWT of a buyer or a seller does not open it, even with `ADMIN` in our database.

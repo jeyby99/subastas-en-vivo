@@ -253,6 +253,9 @@ The catalog can also be read with GraphQL (GPW-156): `POST /api/graphql`, where 
 It uses the same use cases, cache and replica as REST, and it cannot write. Its contract is
 [`catalog.graphqls`](../../apps/api/src/main/resources/graphql/catalog.graphqls). "Mi cuenta" uses it.
 
+Partner systems can read the result of an auction over SOAP (GPW-158): `POST /api/soap`, with its WSDL at
+`/api/soap/auctions.wsdl`. Its contract is [`auctions.xsd`](../../apps/api/src/main/resources/soap/auctions.xsd).
+
 The landing page (`apps/landing`, Astro) is a separate static site: it reads `GET /api/auctions` of QA
 when Cloudflare Pages builds it, and runs no server.
 
@@ -271,6 +274,7 @@ flowchart LR
         BC["BidController"]
         SAC["StaffAuctionController"]
         GQL["CatalogGraphQlController<br/>(GraphQL)"]
+        ARE["AuctionResultEndpoint<br/>(SOAP)"]
         CRC["CardRegistrationController"]
         AuC["AuthController<br/>SignInLimitPerClient"]
         SW["StripeWebhookController<br/>StripeSignatureVerifier"]

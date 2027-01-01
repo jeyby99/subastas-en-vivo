@@ -29,11 +29,11 @@ describe('AuctionList header (GPW-226)', () => {
     client.clear();
   });
 
-  const open = () =>
+  const open = (address = '/subastas') =>
     act(async () =>
       root.render(
         <QueryClientProvider client={client}>
-          <MemoryRouter>
+          <MemoryRouter initialEntries={[address]}>
             <AuctionList />
           </MemoryRouter>
         </QueryClientProvider>,
@@ -62,5 +62,24 @@ describe('AuctionList header (GPW-226)', () => {
     await open();
 
     await vi.waitFor(() => expect(text()).toContain('0 subastas reciben pujas en este momento.'));
+  });
+
+  it('only speaks of a search when the person searched or chose a category', async () => {
+    listAuctions.mockResolvedValue([]);
+    await open();
+    await vi.waitFor(() => expect(text()).toContain('Ahora no hay subastas abiertas.'));
+    expect(text()).not.toContain('tu búsqueda');
+    expect(container.querySelector('.no-results a')?.getAttribute('href')).toBe('/vender');
+
+    await act(async () => container.querySelectorAll<HTMLButtonElement>('.chip')[1]!.click());
+    expect(text()).toContain('No hay subastas que coincidan con tu búsqueda.');
+    expect(container.querySelector('.no-results a')?.getAttribute('href')).toBe('/subastas');
+  });
+
+  it('speaks of the search that comes in the address', async () => {
+    listAuctions.mockResolvedValue([]);
+    await open('/subastas?q=bici');
+
+    await vi.waitFor(() => expect(text()).toContain('No hay subastas que coincidan con tu búsqueda.'));
   });
 });

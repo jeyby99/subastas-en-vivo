@@ -143,6 +143,23 @@ describe('screens with the stored catalogue (GPW-231)', () => {
     expect(text()).toContain('1 subasta recibe pujas');
   });
 
+  it('stays on screen when the reload fails, instead of a blank page', async () => {
+    listAuctions.mockRejectedValue(new Error('500'));
+    // As in the app: the screen loads apart, so the copy is already in memory when the list appears.
+    await persistQueryClientRestore({ queryClient: client, ...catalogPersistence('1.0.0', 0) });
+    await open(<AuctionList />);
+    await vi.waitFor(() => expect(text()).toContain('No pudimos actualizar las subastas.'));
+
+    // A counter that is not a number is never equal to itself: the list would be painted without end.
+    expect(client.getQueryState(keys.auctions)?.errorUpdateCount).toBe(1);
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 1200)));
+    expect(text()).toContain('Test bike');
+
+    listAuctions.mockResolvedValue([auction]);
+    await act(async () => container.querySelector<HTMLButtonElement>('.toast button')!.click());
+    await vi.waitFor(() => expect(client.getQueryState(keys.auctions)?.dataUpdateCount).toBe(1));
+  });
+
   it('asks the API again even when the copy was stored a moment ago', async () => {
     await previousVisit(1000);
     client.setDefaultOptions({ queries: { staleTime: 5_000, retry: false } });

@@ -132,6 +132,19 @@ class RequestLimitFilterTest {
         }
     }
 
+    /** GPW-158: a SOAP request is always a POST, but it only reads. */
+    @Test
+    void soapAndRestShareTheLimitOfReads() throws Exception {
+        for (int i = 0; i < 50; i++) {
+            assertThat(send("GET", "/api/auctions", "203.0.113.7").getStatus()).isEqualTo(200);
+            assertThat(send("POST", "/api/soap", "203.0.113.7").getStatus()).isEqualTo(200);
+        }
+
+        assertThat(send("POST", "/api/soap", "203.0.113.7").getStatus()).isEqualTo(429);
+        assertThat(lastRequest.getAttribute(RequestLimitFilter.GROUP_ATTRIBUTE)).isEqualTo("reads");
+        assertThat(send("GET", "/api/auctions", "203.0.113.7").getStatus()).isEqualTo(429);
+    }
+
     /** GPW-156, criterion 10: GraphQL is always a POST, but it is a read, also with another way to write its path. */
     @Test
     void graphQlSharesTheReadsOfRestAndNotTheWrites() throws Exception {
