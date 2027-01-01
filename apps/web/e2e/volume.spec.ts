@@ -29,7 +29,7 @@ test.beforeAll(async ({}, { project }) => {
 });
 test.afterAll(() => edge.close());
 
-test('the list of 1,000 auctions can be used in 3 seconds on 4G', async ({ page, request }, testInfo) => {
+test('the list of 1,000 auctions can be used in 3 seconds on 4G', async ({ page, request, baseURL }, testInfo) => {
   // The cache can still have the list of before the load, for a few seconds.
   await expect
     .poll(async () => (await (await request.get('/api/auctions')).json()).length, { timeout: 60_000 })
@@ -39,15 +39,17 @@ test('the list of 1,000 auctions can be used in 3 seconds on 4G', async ({ page,
   await network.send('Network.enable');
   await network.send('Network.emulateNetworkConditions', NETWORK);
 
-  const open = async () => {
+  const open = async (origin: string) => {
     const start = Date.now();
-    await page.goto(`${address}/subastas`, { waitUntil: 'commit' });
+    await page.goto(`${origin}/subastas`, { waitUntil: 'commit' });
     await page.getByRole('link', { name: /Volume item/ }).first().click({ trial: true }); // visible, still and not covered
     return Date.now() - start;
   };
-  const first = await open();
-  const again = await open();
-  const text = `${testInfo.project.name}: first visit ${first} ms, second visit ${again} ms`;
+  const first = await open(address);
+  const again = await open(address);
+  // Only to compare: it says how much the limit depends on the compression, and that the network is slow.
+  const plain = await open(baseURL!);
+  const text = `${testInfo.project.name}: first visit ${first} ms, second visit ${again} ms, first visit without compression ${plain} ms`;
   testInfo.annotations.push({ type: 'volume', description: text });
   console.log(text);
   expect(first).toBeLessThanOrEqual(LIMIT);
