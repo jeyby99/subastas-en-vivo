@@ -27,6 +27,9 @@ case "$1 $2" in
     esac ;;
   "elasticbeanstalk describe-instances-health") # AWS leaves out an empty value, unless the query replaces it
     case "$*" in *"|| 'unknown'"*) cat instances ;; *) sed 's/unknown//g' instances ;; esac ;;
+  "elasticbeanstalk describe-environment-health") # the first line that is left, and the last one stays
+    [ -s colors ] || exit 254
+    case "$*" in *Causes*) cat causes ;; *) head -n 1 colors; [ "$(wc -l < colors)" = 1 ] || sed -i 1d colors ;; esac ;;
   "elasticbeanstalk describe-application"*) echo exists ;;
   "sts get-caller-identity") echo 123 ;;
   "iam put-role-policy") while [ "$1" != --policy-document ]; do shift; done; echo "$2" > policy ;;
@@ -46,6 +49,7 @@ new_case() {
   rm -f "$PRETEND_AWS"/*
   printf 'v2\tv2\n' > "$PRETEND_AWS/instances"
   echo '{"status":"UP"}' > "$PRETEND_AWS/health"
+  echo Green > "$PRETEND_AWS/colors"
   touch "$PRETEND_AWS/visited"
 }
 deploy() { # deploy [VARIABLE=value...]
@@ -98,6 +102,29 @@ new_case
 echo https://gateway.example/api/auctions > "$PRETEND_AWS/down"
 if deploy APP_DOMAIN=qa.example API_GATEWAY_URL=https://gateway.example; then fail "A gateway that does not answer must fail"; fi
 echo "Detects a deployment that did not work: ok"
+
+# Only the console of AWS says why the health is not green, and not everybody can open it.
+new_case
+printf 'Yellow\nYellow\nGreen\n' > "$PRETEND_AWS/colors"
+deploy || fail "A health that becomes green must pass"
+if grep -q "::warning::" "$work/output"; then fail "It must not warn when the health becomes green"; fi
+new_case
+echo Yellow > "$PRETEND_AWS/colors"
+printf 'The memory is almost full.\tOne server is slow.\n' > "$PRETEND_AWS/causes"
+deploy || fail "A yellow health must only warn: the checks of the app passed"
+for cause in "The memory is almost full." "One server is slow."; do
+  grep -q "^::warning::.*Yellow.*$cause" "$work/output" || fail "It must say the cause: $cause"
+  grep -q "Yellow.*$cause" "$work/summary" || fail "The summary must have the cause: $cause"
+done
+new_case
+echo Yellow > "$PRETEND_AWS/colors"
+echo None > "$PRETEND_AWS/causes"
+deploy || fail "A yellow health without a cause must only warn"
+grep -q "^::warning::.*Yellow.*gives no cause" "$work/output" || fail "It must say that AWS gives no cause"
+new_case
+rm "$PRETEND_AWS/colors"
+deploy || fail "The deployment must not fail when AWS does not give the health"
+echo "Says why the health is not green: ok"
 
 # GitHub deploys with a role that may touch only the environments of its own stage.
 for target in qa prod; do
