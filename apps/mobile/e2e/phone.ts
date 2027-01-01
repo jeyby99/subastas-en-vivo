@@ -22,6 +22,18 @@ export async function photo(name: string): Promise<void> {
   writeFileSync(`${SHOTS}/${name}.png`, adb('exec-out', 'screencap', '-p'));
 }
 
+/**
+ * On a slow computer, the home screen of the emulator can stop answering. Android then shows "Pixel Launcher isn't
+ * responding" over our app, and the touches of the test go to that message. This closes it and asks Android to show no
+ * more: it ends the program that does not answer. If that program is our app, the test still fails, without its page.
+ */
+function closeSystemMessages(): void {
+  shell('settings put global hide_error_dialogs 1');
+  for (const [, name] of shell('dumpsys window windows').matchAll(/Application Not Responding: ([\w.]+)/g)) {
+    shell(`am force-stop ${name}`);
+  }
+}
+
 /** Installs the app without any data of a previous test. */
 export function install(apk: string): void {
   try {
@@ -31,6 +43,7 @@ export function install(apk: string): void {
   }
   adb('install', apk);
   shell('settings put secure show_ime_with_hard_keyboard 1');
+  closeSystemMessages();
 }
 
 let connected: AndroidDevice | undefined;
