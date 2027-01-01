@@ -71,6 +71,9 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_7
+          # With the 2 cores of the default, the home screen stopped answering and the connection was lost.
+          cores: 4
+          ram-size: 4096M
           script: npx playwright test -c apps/mobile/playwright.config.ts
 
       - name: Keep the screenshots

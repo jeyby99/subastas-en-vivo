@@ -36,6 +36,7 @@ function closeSystemMessages(): void {
 
 /** Installs the app without any data of a previous test. */
 export function install(apk: string): void {
+  adb('wait-for-device');
   try {
     adb('uninstall', APP);
   } catch {
