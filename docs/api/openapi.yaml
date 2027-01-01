@@ -33,10 +33,12 @@ info:
     | 429 | `TOO_MANY_REQUESTS` | A request limit was reached; `Retry-After` and `params.retryAfterSeconds` say how many seconds to wait |
     | 500 | `INTERNAL_ERROR` | An unexpected error on the server; the message never carries details. Any operation |
     | 503 | `PAYMENTS_UNAVAILABLE` | Card registration only: payments are off in this environment, or Stripe did not answer |
+    | 503 | `STAFF_SIGN_IN_UNAVAILABLE` | Staff routes only: Keycloak did not give the keys to check the token |
+    | 503 | `ASSISTANT_UNAVAILABLE` | The two operations of the assistant only: it is off in this environment, or Google or the vector database did not answer |
 
     **Request limits (GPW-226).** Per host (client IP), in fixed minutes: 10 writes shared by
-    `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auctions` and `POST /api/auctions/{id}/bids`,
-    and 100 reads (`GET /api/**`). A signed-in user also places at most 10 bids a minute. Over a limit the API
+    `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auctions`, `POST /api/auctions/{id}/bids`,
+    `POST /api/payments/card-registrations` and the two operations of `/api/assistant`, and 100 reads (`GET /api/**`). A signed-in user also places at most 10 bids a minute. Over a limit the API
     answers `429 TOO_MANY_REQUESTS` with `Retry-After`; nothing is changed. The Stripe webhook, the health
     checks, `/ws` and `OPTIONS` are not limited. Each environment can change the limits.
 
@@ -85,8 +87,9 @@ info:
     with Stripe's shared test card.
 
     **Commands and queries (GPW-227, ADR-0007).** The three auction queries (`GET /api/auctions`,
-    `GET /api/auctions/{id}` and its bids) can read a replica of the database; `X-Read-Source` says which one
-    answered. Every other operation uses the primary, so a command always answers with the state it wrote.
+    `GET /api/auctions/{id}` and its bids) can come from a cache or from a replica of the database;
+    `X-Read-Source` says which one answered. Every other operation uses the primary, so a command always
+    answers with the state it wrote.
 
     **Declined payments (GPW-85, GPW-86, GPW-89).** After a decline the winner has 24 hours to register another
     card, and the API charges it by itself. Meanwhile the purchase is in `pendingPayments` of the user, and
@@ -107,6 +110,8 @@ tags:
     description: Bid history and bid placement
   - name: Payments
     description: Card registration, and the callbacks of the payment provider (not called by the apps)
+  - name: Assistant
+    description: Search by meaning, and questions about the rules (GPW-153)
   - name: Staff
     description: Only for the people of the team, who sign in with Keycloak (GPW-146)
 
@@ -401,6 +406,100 @@ paths:
                 code: PAYMENTS_UNAVAILABLE
                 message: Card registration is not available now. Try again later.
 
+  /api/assistant/auction-search:
+    post:
+      tags: [Assistant]
+      operationId: searchAuctionsByMeaning
+      summary: Search open auctions by their meaning
+      description: |
+        Finds open auctions that mean something close to the text, although no word is the same: "algo para
+        pedalear" finds a bicycle. It answers 10 at most, the closest first, and always the closest ones, even
+        when none has much to do with the text. An auction published a moment ago can take a few seconds to
+        appear here; `GET /api/auctions` shows it at once.
+
+        **The text goes to Google, which can use it to improve its products.** A screen that calls this
+        operation must say so before the person writes. Never send personal data.
+
+        Each search counts in the two limits of the day (UTC), shared with the questions: 20 for each user and 100
+        for everybody together.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuctionSearch'
+            example:
+              text: algo para pedalear
+      responses:
+        '200':
+          description: The closest open auctions; an empty list when there are none.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Auction'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/AssistantUnavailable'
+
+  /api/assistant/questions:
+    post:
+      tags: [Assistant]
+      operationId: askAboutTheRules
+      summary: Ask how the auctions work
+      description: |
+        Answers in Spanish, only with the rules of the platform, and says which ones it used. When the rules do
+        not have the answer, `answered` is `false` and `sources` is empty. It knows nothing about one auction or
+        one account, and it does not remember the question before.
+
+        **The question goes to Google, which can use it to improve its products.** A screen that calls this
+        operation must say so before the person writes. Never send personal data.
+
+        Each question counts in the two limits of the day (UTC), shared with the searches: 20 for each user and 100
+        for everybody together.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Question'
+            example:
+              question: ¿Cuánto tengo que subir una puja?
+      responses:
+        '200':
+          description: The answer, or `answered` with `false`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Answer'
+              examples:
+                answered:
+                  value:
+                    answered: true
+                    answer: Cada puja tiene que superar el precio actual en 5 dólares como mínimo.
+                    sources:
+                      - rule: BR-003
+                        title: Cuánto hay que pujar
+                notAnswered:
+                  value:
+                    answered: false
+                    answer: No encuentro la respuesta en las reglas de las subastas.
+                    sources: []
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/AssistantUnavailable'
+
   /api/webhooks/stripe:
     post:
       tags: [Payments]
@@ -616,6 +715,75 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '503':
+          description: |
+            `STAFF_SIGN_IN_UNAVAILABLE`: Keycloak did not give its public keys, so the API cannot check the
+            token. The rest of the API works.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: STAFF_SIGN_IN_UNAVAILABLE
+                message: The staff sign-in is not available now. Try again later.
+
+  /api/admin/auctions/{id}/audit:
+    get:
+      tags: [Staff]
+      operationId: getAuditTrail
+      summary: Read the story of one auction
+      description: |
+        Only for the staff, as in `listAuctionsForStaff`. It answers the audit trail of the auction (GPW-149):
+        its publication, bids, close, payments and end of the sale, in order. The trail is a copy in MongoDB,
+        and PostgreSQL has the record that counts. Without MongoDB, as in QA and PROD, it answers `404`.
+      security:
+        - staffAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AuctionId'
+      responses:
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '200':
+          description: The audit trail.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditTrail'
+              example:
+                auctionId: b0000000-0000-4000-8000-000000000001
+                complete: true
+                events:
+                  - type: AUCTION_PUBLISHED
+                    at: '2026-12-27T14:00:00Z'
+                    version: 1
+                    detail:
+                      sellerId: a0000000-0000-4000-8000-000000000001
+                      startingPrice: '120.00'
+                      closesAt: '2026-12-27T15:00:00Z'
+                  - type: BID_ACCEPTED
+                    at: '2026-12-27T14:30:00.123Z'
+                    version: 2
+                    detail:
+                      bidId: 51ffc060-0000-4000-8000-000000000001
+                      userId: a0000000-0000-4000-8000-000000000002
+                      amount: '125.00'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          description: |
+            `STAFF_SIGN_IN_UNAVAILABLE`: Keycloak did not give its public keys, so the API cannot check the
+            token. The rest of the API works.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: STAFF_SIGN_IN_UNAVAILABLE
+                message: The staff sign-in is not available now. Try again later.
 
 components:
   securitySchemes:
@@ -678,10 +846,22 @@ components:
           example:
             code: NOT_FOUND
             message: The auction does not exist.
+    AssistantUnavailable:
+      description: >-
+        `ASSISTANT_UNAVAILABLE`: the assistant is off here, or Google or the vector database did not answer.
+        The rest of the API works.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+          example:
+            code: ASSISTANT_UNAVAILABLE
+            message: The assistant is not available now. Try again later.
     TooManyRequests:
       description: >-
         `TOO_MANY_REQUESTS`: this host sent too many requests this minute (10 writes or 100 reads), or this
-        user placed 10 bids. Nothing was changed; try again after the seconds of `Retry-After`.
+        user placed 10 bids. In the operations of the assistant, also: this user, or everybody together, used up
+        the limit of the day. Nothing was changed; try again after the seconds of `Retry-After`.
       headers:
         Retry-After:
           $ref: '#/components/headers/RetryAfter'
@@ -697,18 +877,22 @@ components:
 
   headers:
     RetryAfter:
-      description: Seconds until the current minute of the limit ends.
+      description: >-
+        Seconds until the count of the limit starts again: 60 at most, or until the next day (UTC) for the limits of
+        the day of the assistant.
       schema:
         type: integer
         minimum: 1
-        maximum: 60
+        maximum: 86400
     ReadSource:
       description: >-
-        Which database answered the query (GPW-227): the read replica, or the primary when there is no replica,
-        it does not answer, or it does not have the auction yet. An answer of the replica can be a moment old.
+        Who answered the query (GPW-227, GPW-148): the cache, which keeps an answer for 30 seconds at most, is
+        cleared by each new auction, bid, close and payment, and never has a search with text; the read replica;
+        or the primary, when there is no replica, it does not answer or does not have the auction yet, just after
+        a change, and when the cache does not answer. An answer of the replica can be a moment old.
       schema:
         type: string
-        enum: [replica, primary]
+        enum: [cache, replica, primary]
 
   schemas:
     Role:
@@ -788,6 +972,8 @@ components:
         - PAYMENT_PENDING
         - INVALID_SIGNATURE
         - PAYMENTS_UNAVAILABLE
+        - STAFF_SIGN_IN_UNAVAILABLE
+        - ASSISTANT_UNAVAILABLE
         - INTERNAL_ERROR
     ApiError:
       type: object
@@ -1050,6 +1236,88 @@ components:
           allOf:
             - $ref: '#/components/schemas/PaymentStatus'
           nullable: true
+
+    AuditTrail:
+      type: object
+      description: The story of an auction, for the staff.
+      required: [auctionId, complete, events]
+      properties:
+        auctionId:
+          type: string
+        complete:
+          type: boolean
+          description: >-
+            `false` when MongoDB did not get an event that PostgreSQL knows, for example because it was stopped.
+            It says nothing about the rejected bids.
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditEvent'
+
+    AuditEvent:
+      type: object
+      required: [type, at, version, detail]
+      properties:
+        type:
+          type: string
+          enum: [AUCTION_PUBLISHED, BID_ACCEPTED, BID_REJECTED, AUCTION_CLOSED, PAYMENT_CHANGED, SALE_DECIDED]
+        at:
+          type: string
+          format: date-time
+        version:
+          type: integer
+          format: int64
+          nullable: true
+          description: The version of the auction at that moment. `null` in `BID_REJECTED`, which does not change the auction.
+        detail:
+          type: object
+          description: Depends on the type. It has the ids of the people, never their names or e-mails.
+          additionalProperties:
+            type: string
+
+    AuctionSearch:
+      type: object
+      required: [text]
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 200
+
+    Question:
+      type: object
+      required: [question]
+      properties:
+        question:
+          type: string
+          minLength: 1
+          maxLength: 300
+
+    Answer:
+      type: object
+      required: [answered, answer, sources]
+      properties:
+        answered:
+          type: boolean
+        answer:
+          type: string
+          description: In Spanish, as plain text.
+        sources:
+          type: array
+          description: The rules that the answer comes from. Empty when `answered` is `false`.
+          items:
+            $ref: '#/components/schemas/AnswerSource'
+
+    AnswerSource:
+      type: object
+      required: [rule, title]
+      properties:
+        rule:
+          type: string
+          description: Code of the rule in the requirements document.
+          example: BR-003
+        title:
+          type: string
 
     NewBid:
       type: object

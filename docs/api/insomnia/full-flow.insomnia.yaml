@@ -367,6 +367,131 @@ collection:
                     insomnia.expect(body.paymentStatus).to.be.oneOf([null, 'PENDING', 'SUCCEEDED', 'FAILED']);
                     insomnia.expect(body.outcome).to.eql(outcome);
                 });
+  - name: Other endpoints
+    meta: { id: fld_9ada49d3507c64d1df33e101e420d36e, sortKey: 2, description: "The operations of the contract that the full flow does not call. Run it after the folder Full flow, which signs in Ana." }
+    scripts:
+      preRequest: |-
+        // With Stripe keys, one step creates a Customer in the Stripe test account, so PROD is not allowed.
+        if (insomnia.environment.get('allowTestData') !== true) {
+          throw new Error('Choose the environment Local or QA: these requests create test data.');
+        }
+    children:
+      - name: Get the signed-in user
+        meta: { id: req_b30581e6ca12f73e7e18f7f300a33e1a, sortKey: 21, description: "Ana reads her account. After a declined payment, `pendingPayments` has the purchase and its deadline, and her bids answer `409 PAYMENT_PENDING` (GPW-86)." }
+        method: GET
+        url: "{{ _.baseUrl }}/api/auth/me"
+        headers:
+          - { name: Accept, value: application/json }
+          - { name: Authorization, value: "Bearer {{ _.anaToken }}" }
+        scripts:
+          afterResponse: |-
+            insomnia.test('Status is 200', () => insomnia.response.to.have.status(200));
+            const body = insomnia.response.json();
+            insomnia.test('Is Ana', () => insomnia.expect(body.id).to.eql(insomnia.collectionVariables.get('anaId')));
+            insomnia.test('Owes nothing, because she did not win', () => insomnia.expect(body.pendingPayments).to.eql([]));
+      - name: Start a card registration
+        meta: { id: req_9b304393ddcb8f5495a77abbbb3f6064, sortKey: 22, description: "Takes no body: the card is typed in the fields of Stripe and never comes to this API (GPW-237). Without Stripe test keys the right answer is `503`." }
+        method: POST
+        url: "{{ _.baseUrl }}/api/payments/card-registrations"
+        headers:
+          - { name: Accept, value: application/json }
+          - { name: Authorization, value: "Bearer {{ _.anaToken }}" }
+        scripts:
+          afterResponse: |-
+            insomnia.test('Status is 201, or 503 without Stripe keys', () => insomnia.expect(insomnia.response.code).to.be.oneOf([201, 503]));
+            const body = insomnia.response.json();
+            if (insomnia.response.code === 201) {
+                insomnia.test('The key is a public test key', () => insomnia.expect(body.publishableKey).to.match(/^pk_test_/));
+            } else {
+                insomnia.test('The code is PAYMENTS_UNAVAILABLE', () => insomnia.expect(body.code).to.eql('PAYMENTS_UNAVAILABLE'));
+            }
+      - name: Stripe webhook without a valid signature
+        meta: { id: req_5120a17098815d62a9001fead6df7a12, sortKey: 23, description: "Only Stripe can call this endpoint with success, so the test checks that a false signature is rejected." }
+        method: POST
+        url: "{{ _.baseUrl }}/api/webhooks/stripe"
+        headers:
+          - { name: Content-Type, value: application/json }
+          - { name: Stripe-Signature, value: "t=1,v1=not-a-valid-signature" }
+        body:
+          mimeType: application/json
+          text: '{ "id": "evt_insomnia", "type": "payment_intent.succeeded" }'
+        scripts:
+          afterResponse: |-
+            insomnia.test('Status is 400', () => insomnia.response.to.have.status(400));
+            insomnia.test('The code is INVALID_SIGNATURE', () => insomnia.expect(insomnia.response.json().code).to.eql('INVALID_SIGNATURE'));
+      - name: The staff route is closed for buyers
+        meta: { id: req_024ef30d35e5921b49690303bdde6e13, sortKey: 24, description: "Only a Keycloak token with the role `ADMIN` opens it (GPW-146). The JWT of Ana gets `401`, or `404` without Keycloak, as in QA and PROD. The sign-in of the staff is in infra/keycloak/README.md." }
+        method: GET
+        url: "{{ _.baseUrl }}/api/admin/auctions?page=1"
+        headers:
+          - { name: Accept, value: application/json }
+          - { name: Authorization, value: "Bearer {{ _.anaToken }}" }
+        scripts:
+          afterResponse: |-
+            insomnia.test('Status is 401, or 404 without Keycloak', () => insomnia.expect(insomnia.response.code).to.be.oneOf([401, 404]));
+      - name: The audit trail is closed for buyers
+        meta: { id: req_696d813ad60482394ade21f99123a645, sortKey: 25, description: "The story of the auction of the flow (GPW-149), for the staff only. The JWT of Ana gets `401`, or `404` without Keycloak or MongoDB, as in QA and PROD." }
+        method: GET
+        url: "{{ _.baseUrl }}/api/admin/auctions/{{ _.auctionId }}/audit"
+        headers:
+          - { name: Accept, value: application/json }
+          - { name: Authorization, value: "Bearer {{ _.anaToken }}" }
+        scripts:
+          afterResponse: |-
+            insomnia.test('Status is 401, or 404 without Keycloak', () => insomnia.expect(insomnia.response.code).to.be.oneOf([401, 404]));
+      - name: Search the auctions by meaning
+        meta: { id: req_fd01cd6c36c72e14fee66131a1437feb, sortKey: 26, description: "Finds open auctions close to the text (GPW-153). Without a key of Google Gemini the right answer is `503`. With it, each run uses one of the calls of the day, and the text goes to Google." }
+        method: POST
+        url: "{{ _.baseUrl }}/api/assistant/auction-search"
+        headers:
+          - { name: Accept, value: application/json }
+          - { name: Content-Type, value: application/json }
+          - { name: Authorization, value: "Bearer {{ _.anaToken }}" }
+        body:
+          mimeType: application/json
+          text: '{ "text": "algo para tomar fotos" }'
+        scripts:
+          afterResponse: |-
+            insomnia.test('Status is 200, or 503 without the assistant', () => insomnia.expect(insomnia.response.code).to.be.oneOf([200, 503]));
+            const body = insomnia.response.json();
+            if (insomnia.response.code === 200) {
+                insomnia.test('At most 10 auctions, all of them open', () => {
+                    insomnia.expect(body.length).to.be.at.most(10);
+                    body.forEach((auction) => insomnia.expect(auction.status).to.eql('OPEN'));
+                });
+            } else {
+                insomnia.test('The code is ASSISTANT_UNAVAILABLE', () => insomnia.expect(body.code).to.eql('ASSISTANT_UNAVAILABLE'));
+            }
+      - name: Ask about the rules
+        meta: { id: req_c85290e364c00b3ab69768b3a37b0f10, sortKey: 27, description: "Answers with the rules of the platform and says which ones it used (GPW-153). Without a key of Google Gemini the right answer is `503`, as in the search." }
+        method: POST
+        url: "{{ _.baseUrl }}/api/assistant/questions"
+        headers:
+          - { name: Accept, value: application/json }
+          - { name: Content-Type, value: application/json }
+          - { name: Authorization, value: "Bearer {{ _.anaToken }}" }
+        body:
+          mimeType: application/json
+          text: '{ "question": "¿Cuánto tengo que subir una puja?" }'
+        scripts:
+          afterResponse: |-
+            insomnia.test('Status is 200, or 503 without the assistant', () => insomnia.expect(insomnia.response.code).to.be.oneOf([200, 503]));
+            const body = insomnia.response.json();
+            if (insomnia.response.code === 200) {
+                insomnia.test('An answer has a source, and no answer has none', () => insomnia.expect(body.sources.length > 0).to.eql(body.answered));
+            } else {
+                insomnia.test('The code is ASSISTANT_UNAVAILABLE', () => insomnia.expect(body.code).to.eql('ASSISTANT_UNAVAILABLE'));
+            }
+      - name: Health check
+        meta: { id: req_94ee6bfe6394f82d0f23152f4456f850, sortKey: 28, description: "Public. The API answers at `/actuator/health`; in QA, Nginx answers at `/health`. The path is in the environment." }
+        method: GET
+        url: "{{ _.baseUrl }}{{ _.healthPath }}"
+        headers:
+          - { name: Accept, value: application/json }
+        scripts:
+          afterResponse: |-
+            insomnia.test('Status is 200', () => insomnia.response.to.have.status(200));
+            insomnia.test('The server is up', () => insomnia.expect(insomnia.response.json().status).to.eql('UP'));
 environments:
   name: Base environment
   meta: { id: env_88699f07a6c0181b3c08b0fdd1dd63db }
@@ -379,10 +504,10 @@ environments:
   subEnvironments:
     - name: Local
       meta: { id: env_93cbaa59a89683916fcfba5e45f0ce76, sortKey: 1 }
-      data: { baseUrl: "http://localhost:8081", allowTestData: true, testPassword: "" }
+      data: { baseUrl: "http://localhost:8081", healthPath: "/actuator/health", allowTestData: true, testPassword: "" }
     - name: QA
       meta: { id: env_f935ebac38431426b6652b76d566cea7, sortKey: 2 }
-      data: { baseUrl: "https://grupo2qa.programacionwebuce.net", allowTestData: true, testPassword: "" }
+      data: { baseUrl: "https://grupo2qa.programacionwebuce.net", healthPath: "/health", allowTestData: true, testPassword: "" }
     - name: PROD
       meta: { id: env_d141accd1d522e36a4a16a6275fff597, sortKey: 3 }
       data: { baseUrl: "https://grupo2prod.programacionwebuce.net", allowTestData: false }

@@ -57,7 +57,7 @@ function textBetween2And60(value: string) {
 function Promo() {
   return (
     <section className="auth-promo">
-      <Icon name="gavel" size={28} />
+      <img src="/icons/icon-192.png" alt="" width={88} height={88} />
       <h2>Convierte lo que no usas en una subasta en vivo.</h2>
       <p>Publica en dos minutos. Los compradores pujan en tiempo real y el servidor cierra la subasta a tiempo.</p>
       <div className="thumb-row" aria-hidden="true">
@@ -253,11 +253,19 @@ export function SignUp() {
           </div>
           <fieldset className="card-box">
             <legend>Tarjeta para pujar</legend>
-            <div className="secure-field">Número de tarjeta · MM/AA · CVC</div>
-            <p className="hint">
-              En el producto real estos campos los muestra el proveedor de pagos (Stripe) y la tarjeta nunca toca nuestros
-              servidores. En el prototipo la verificación es simulada.
-            </p>
+            {isDemo ? (
+              <>
+                <div className="secure-field">Número de tarjeta · MM/AA · CVC</div>
+                <p className="hint">
+                  En el producto real estos campos los muestra el proveedor de pagos (Stripe) y la tarjeta nunca toca nuestros
+                  servidores. En el prototipo la verificación es simulada.
+                </p>
+              </>
+            ) : (
+              <p className="hint">
+                La registras después, en Cuenta. Stripe recibe los datos de la tarjeta: nunca llegan a nuestros servidores.
+              </p>
+            )}
           </fieldset>
           <label className="check">
             <input type="checkbox" {...register('terms', { required: 'Debes aceptar los términos.' })} />

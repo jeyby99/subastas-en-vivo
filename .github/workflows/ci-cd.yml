@@ -228,6 +228,10 @@ jobs:
       - name: Check the copy of the data between two databases
         run: bash scripts/check-database-copy.sh
 
+      # GPW-227: with a pretend AWS, so it needs no account and creates nothing.
+      - name: Check the script that creates the read replica
+        run: bash scripts/check-read-replica.sh
+
       # GPW-200: what it deletes and when it refuses, without AWS.
       - name: Check the script that goes back to one server
         run: bash scripts/check-scale-down.sh
@@ -235,6 +239,10 @@ jobs:
       # GPW-200: with a pretend AWS, so it needs no account and creates nothing.
       - name: Check the script that creates the environment with two instances
         run: bash scripts/check-ha-environment.sh
+
+      # GPW-147: who can enter the load balancer, and the way back. With a pretend AWS, so it changes nothing.
+      - name: Check the script that closes the load balancer
+        run: bash scripts/check-close-load-balancer.sh
 
   sonarcloud:
     name: SonarCloud analysis
@@ -320,12 +328,13 @@ jobs:
             echo "value=qa" >> "$GITHUB_OUTPUT"; echo "label=QA" >> "$GITHUB_OUTPUT"
           fi
 
-      # GPW-100: mock data until VITE_API_MODE_QA / _PROD is "http". The browser calls its own
-      # origin through Nginx, so the image never gets the API Gateway address.
+      # GPW-100: mock data until VITE_API_MODE_QA / _PROD is "http". The browser calls
+      # the API Gateway in VITE_WEB_API_BASE_URL_QA / _PROD, or its own origin while it is unset (GPW-205).
       - name: Choose the data source
         id: api
         env:
           API_MODE: ${{ vars[format('VITE_API_MODE_{0}', steps.mode.outputs.label)] }}
+          WEB_API_BASE_URL: ${{ vars[format('VITE_WEB_API_BASE_URL_{0}', steps.mode.outputs.label)] }}
           SENTRY_DSN: ${{ vars[format('VITE_SENTRY_DSN_{0}', steps.mode.outputs.label)] }}
         run: bash scripts/api-build-config.sh "${{ steps.mode.outputs.label }}" web
 
@@ -339,6 +348,7 @@ jobs:
           build-args: |
             BUILD_MODE=${{ steps.mode.outputs.value }}
             VITE_API_MODE=${{ steps.api.outputs.mode }}
+            VITE_WEB_API_BASE_URL=${{ steps.api.outputs.web_api_base_url }}
             VITE_SENTRY_DSN=${{ steps.api.outputs.sentry_dsn }}
             VITE_RELEASE=${{ github.sha }}
             VITE_APP_VERSION=${{ needs.version.outputs.full }}
@@ -525,11 +535,13 @@ jobs:
         run: npm ci
 
       # GPW-100: mock data until VITE_API_MODE_QA / _PROD is "http"; then the app calls
-      # VITE_API_BASE_URL_QA / _PROD (the API Gateway of that environment).
+      # VITE_API_BASE_URL_QA / _PROD (the API Gateway of that environment), and opens the WebSocket on
+      # VITE_WS_BASE_URL_QA / _PROD (the domain), because the gateway does not carry it (GPW-205).
       - name: Choose the data source and the API of the ${{ matrix.label }} app
         env:
           API_MODE: ${{ vars[format('VITE_API_MODE_{0}', matrix.label)] }}
           API_BASE_URL: ${{ vars[format('VITE_API_BASE_URL_{0}', matrix.label)] }}
+          WS_BASE_URL: ${{ vars[format('VITE_WS_BASE_URL_{0}', matrix.label)] }}
           SENTRY_DSN: ${{ vars[format('VITE_SENTRY_DSN_{0}', matrix.label)] }}
         run: bash scripts/api-build-config.sh "${{ matrix.label }}" app
 
@@ -647,6 +659,7 @@ jobs:
         env:
           API_MODE: ${{ vars[format('VITE_API_MODE_{0}', steps.env.outputs.label)] }}
           API_BASE_URL: ${{ vars[format('VITE_API_BASE_URL_{0}', steps.env.outputs.label)] }}
+          WS_BASE_URL: ${{ vars[format('VITE_WS_BASE_URL_{0}', steps.env.outputs.label)] }}
           SENTRY_DSN: ${{ vars[format('VITE_SENTRY_DSN_{0}', steps.env.outputs.label)] }}
         run: bash scripts/api-build-config.sh "${{ steps.env.outputs.label }}" app
 
@@ -702,6 +715,7 @@ jobs:
         env:
           API_MODE: ${{ vars[format('VITE_API_MODE_{0}', steps.env.outputs.label)] }}
           API_BASE_URL: ${{ vars[format('VITE_API_BASE_URL_{0}', steps.env.outputs.label)] }}
+          WS_BASE_URL: ${{ vars[format('VITE_WS_BASE_URL_{0}', steps.env.outputs.label)] }}
           SENTRY_DSN: ${{ vars[format('VITE_SENTRY_DSN_{0}', steps.env.outputs.label)] }}
         run: bash scripts/api-build-config.sh "${{ steps.env.outputs.label }}" app
 
@@ -725,6 +739,14 @@ jobs:
           name: desktop-mac-${{ steps.env.outputs.name }}
           path: apps/desktop/release/*.dmg
           if-no-files-found: error
+          retention-days: 14
+
+      - name: Keep the picture of the macOS window
+        uses: actions/upload-artifact@v7
+        with:
+          name: desktop-mac-window
+          path: apps/desktop/release/mac-window.png
+          if-no-files-found: warn
           retention-days: 14
 
   # ---------------------------------------------------------------- 3. Tests on the image

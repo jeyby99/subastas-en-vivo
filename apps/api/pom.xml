@@ -16,7 +16,7 @@
 	<properties>
 		<java.version>17</java.version>
 		<!-- Error monitoring (GPW-142). sentry-spring-boot-4 is Sentry's module for Spring Boot 4. -->
-		<sentry.version>8.69.0</sentry.version>
+		<sentry.version>8.69.1</sentry.version>
 	</properties>
 	<dependencies>
 		<dependency>
@@ -43,6 +43,15 @@
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-webmvc</artifactId>
 		</dependency>
+		<!-- SOAP endpoint for partner systems (GPW-158). wsdl4j writes its WSDL. -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-webservices</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>wsdl4j</groupId>
+			<artifactId>wsdl4j</artifactId>
+		</dependency>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-websocket</artifactId>
@@ -57,17 +66,36 @@
 			<groupId>io.lettuce</groupId>
 			<artifactId>lettuce-core</artifactId>
 		</dependency>
+		<!-- MongoDB for the audit trail (GPW-149). Also without its starter, for the same reason. -->
+		<dependency>
+			<groupId>org.mongodb</groupId>
+			<artifactId>mongodb-driver-sync</artifactId>
+		</dependency>
 		<!-- Swagger UI and the generated OpenAPI document under /api/docs (GPW-132). -->
 		<dependency>
 			<groupId>org.springdoc</groupId>
 			<artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
-			<version>3.3.0</version>
+			<version>3.3.1</version>
 		</dependency>
 		<!-- Stripe in test mode: charge the winner and verify the signed webhooks (GPW-133). -->
 		<dependency>
 			<groupId>com.stripe</groupId>
 			<artifactId>stripe-java</artifactId>
 			<version>35.0.0</version>
+		</dependency>
+		<!-- gRPC client of the notification service (GPW-157). Spring Boot sets the versions. -->
+		<dependency>
+			<groupId>io.grpc</groupId>
+			<artifactId>grpc-protobuf</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>io.grpc</groupId>
+			<artifactId>grpc-stub</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>io.grpc</groupId>
+			<artifactId>grpc-okhttp</artifactId>
+			<scope>runtime</scope>
 		</dependency>
 		<dependency>
 			<groupId>org.flywaydb</groupId>
@@ -133,7 +161,7 @@
 		<dependency>
 			<groupId>com.tngtech.archunit</groupId>
 			<artifactId>archunit</artifactId>
-			<version>1.4.1</version>
+			<version>1.5.1</version>
 			<scope>test</scope>
 		</dependency>
 		<dependency>
@@ -154,6 +182,31 @@
 						<goals>
 							<goal>build-info</goal>
 						</goals>
+					</execution>
+				</executions>
+			</plugin>
+			<!-- Generates the gRPC client from src/main/proto (GPW-157), with the settings of the Spring Boot parent. -->
+			<plugin>
+				<groupId>io.github.ascopes</groupId>
+				<artifactId>protobuf-maven-plugin</artifactId>
+			</plugin>
+			<!-- Generates the classes of the SOAP contract from its XSD (GPW-158). -->
+			<plugin>
+				<groupId>org.codehaus.mojo</groupId>
+				<artifactId>jaxb2-maven-plugin</artifactId>
+				<version>4.3.1</version>
+				<executions>
+					<execution>
+						<id>soap-contract</id>
+						<goals>
+							<goal>xjc</goal>
+						</goals>
+						<configuration>
+							<sources>
+								<source>src/main/resources/soap/auctions.xsd</source>
+							</sources>
+							<packageName>com.liveauctions.api.auction.adapter.in.soap.contract</packageName>
+						</configuration>
 					</execution>
 				</executions>
 			</plugin>

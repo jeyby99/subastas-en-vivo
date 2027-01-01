@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'live-auctions-static-';
-const CACHE_NAME = `${CACHE_PREFIX}v1`;
+const CACHE_NAME = `${CACHE_PREFIX}v2`; // v2: new logo (GPW-244), so nobody keeps the old one
 const STATIC_DESTINATIONS = new Set(['font', 'image', 'script', 'style', 'worker']);
 
 self.addEventListener('install', (event) => {

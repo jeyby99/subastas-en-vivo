@@ -44,15 +44,34 @@ function setup() {
 
 const price = { type: 'price', auctionId: 'a1', currentPrice: 250, bidCount: 4, leaderId: 'u2', version: 7 };
 
+/** The desktop app: app://web is not a special scheme, so `new URL` gives it no origin. */
+const APP_PAGE = { origin: 'app://web', protocol: 'app:', host: 'web' };
+
+function page(origin: string) {
+  const { protocol, host } = new URL(origin);
+  return { origin, protocol, host };
+}
+
 describe('brokerUrl', () => {
   it('uses the page origin in the browser, with wss on https', () => {
-    expect(brokerUrl('', { protocol: 'https:', host: 'qa.example' })).toBe('wss://qa.example/ws');
-    expect(brokerUrl('', { protocol: 'http:', host: '127.0.0.1:5173' })).toBe('ws://127.0.0.1:5173/ws');
+    expect(brokerUrl({}, page('https://qa.example'))).toBe('wss://qa.example/ws');
+    expect(brokerUrl({}, page('http://127.0.0.1:5173'))).toBe('ws://127.0.0.1:5173/ws');
   });
 
-  it('uses the configured API address in the apps', () => {
-    expect(brokerUrl('https://gw.example/qa', { protocol: 'https:', host: 'localhost' })).toBe('wss://gw.example/qa/ws');
-    expect(brokerUrl('http://10.0.2.2:8081', { protocol: 'app:', host: 'web' })).toBe('ws://10.0.2.2:8081/ws');
+  it('stays on the page origin in the browser, even with other addresses in the build (GPW-205)', () => {
+    const addresses = { app: 'https://gw.example/qa', ws: 'https://other.example' };
+    expect(brokerUrl(addresses, page('https://qa.example'))).toBe('wss://qa.example/ws');
+  });
+
+  it('uses the domain in the apps, because the API Gateway does not carry WebSockets (GPW-205)', () => {
+    const addresses = { app: 'https://gw.example/qa', ws: 'https://qa.example/' };
+    expect(brokerUrl(addresses, page('https://localhost'))).toBe('wss://qa.example/ws');
+    expect(brokerUrl(addresses, APP_PAGE)).toBe('wss://qa.example/ws');
+  });
+
+  it('uses the API address in the apps when there is no other one', () => {
+    expect(brokerUrl({ app: 'https://qa.example/' }, page('https://localhost'))).toBe('wss://qa.example/ws');
+    expect(brokerUrl({ app: 'http://10.0.2.2:8081', ws: '' }, APP_PAGE)).toBe('ws://10.0.2.2:8081/ws');
   });
 });
 

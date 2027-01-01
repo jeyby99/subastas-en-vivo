@@ -46,6 +46,8 @@ flowchart LR
 - [ADR-0006](adr/0006-high-availability.md) (proposed): QA and PROD become highly available with an Application Load Balancer, two instances, an API Gateway for `/api`, Amazon RDS and Valkey for the event fan-out and the sign-in counters.
 - [ADR-0007](adr/0007-cqrs-read-side.md) (accepted): CQRS with a PostgreSQL read replica for the queries and a Valkey cache in front of them; commands and bids stay on the primary.
 
+The search by meaning and the assistant of the rules (GPW-153) are in [embeddings.md](embeddings.md).
+
 ## Front end structure (`apps/web`)
 
 ```text
