@@ -253,8 +253,7 @@ class AuditTrailIntegrationTest {
         close(auction);
         confirm(ProviderEvent.PAYMENT_FAILED, sentAttemptOf(winning, 1));
         assertThat(trailOf(auction)).extracting(event -> event.getString("type")).doesNotContain("SALE_DECIDED");
-        jdbc.update("update payment_attempts set recovery_deadline = ? where bid_id = ?",
-                Timestamp.from(Instant.now()), winning);
+        jdbc.update("update payment_attempts set recovery_deadline = ? where bid_id = ?", now(), winning);
 
         endRecovery.closeUnpaidAuctions();
 
@@ -340,8 +339,13 @@ class AuditTrailIntegrationTest {
                 .bid().id();
     }
 
+    /** PostgreSQL rounds to microseconds. Rounded up, this moment is still in the future for the job that runs next. */
+    private static Timestamp now() {
+        return Timestamp.from(Instant.now().truncatedTo(ChronoUnit.MICROS));
+    }
+
     private void close(Auction auction) {
-        jdbc.update("update auctions set closes_at = ? where id = ?", Timestamp.from(Instant.now()), auction.id());
+        jdbc.update("update auctions set closes_at = ? where id = ?", now(), auction.id());
         closing.closeDueAuctions();
     }
 
