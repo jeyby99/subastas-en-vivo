@@ -21,7 +21,7 @@ Jira: GPW-236. Reviewed on 2026-12-24 against `dev` at `827f8fa`. BR-010 and BR-
 | BR-010 The winner pays the final price, with their own card | `ChargeWinnerService`, `JdbcPaymentCards.findCardInUse` | `StripeWebhookIntegrationTest`, `ChargeWinnerServiceTest` | One dollar less; always the shared test card; the oldest card instead of the one in use |
 | BR-014 Only the token of the card is stored | `V4__payment_cards.sql`, Stripe's own fields in the browser | `CardRegistrationIntegrationTest.thePaymentTablesHaveNoPlaceForTheDataOfACard` | A column for the card number |
 | BR-015 Every account buys and sells | `UserService` | `UserServiceTest` | New accounts only buy |
-| BR-016 Two bids at once are processed in order | Row lock in `AuctionJpaRepository` | `BiddingRulesIntegrationTest`, `BiddingPersistenceTest` | Lock removed |
+| BR-016 Two bids at once are processed in order | Row lock in `AuctionJpaRepository` | `BiddingRulesIntegrationTest`, `BiddingPersistenceTest`, `k6-bids-at-once.js` | Lock removed |
 | BR-018 No bids: no winner and no charge | `Auction.outcomeWhenClosed` | `AuctionClosingTest`, `ClosingServiceTest` | Outcome left pending |
 | BR-021 The catalogue is public | `SecurityConfiguration` | `AuctionControllerTest` | Token asked for |
 
@@ -103,7 +103,29 @@ The first run proves the rules under load, but not the speed: the client, the AP
 - **The list depends on the compression** of Cloudflare and CloudFront, because our Nginx does not compress. Without it, the first visit takes 5.7 s.
 - **These times are not of QA:** in both rows everything runs on one computer.
 
-**Not measured yet:** the 10 minutes with 50 people on QA, and 1,000 bids at once.
+**1,000 bids at once (NFR-020).** `k6-bids-at-once.js` sends 1,000 bids to one auction without waiting for the answers: ten equal bids for each of 100 prices. The final price must be the highest bid that the API confirmed, and no two confirmed bids can have the same amount. CI runs it in the pull requests that change the API or the web.
+
+| API, own computer, 2027-01-01 | Accepted bids | Final price | Result |
+|---|---|---|---|
+| The real one, 14 runs | 10 to 52, all different | The highest one, $505 | Passes: every other bid is refused with `BID_TOO_LOW`, and there are no errors |
+| A copy without the row lock, 2 runs | 118 and 199, for 100 prices | $505 | Fails: there are repeated amounts, and a bid lower than the one before by $290 |
+
+With so many bids in one queue, the last answer takes between 2 and 5 seconds. NFR-005 does not ask for one second here: its load is the 50 people of NFR-007.
+
+**The targets of the SRS, with the results of this page:**
+
+| Target | Result | State |
+|---|---|---|
+| NFR-005 A bid is confirmed in 1 s (p95) | 13 ms in 10 minutes, and 27 ms in CI | Met on one computer. Not measured on QA with 50 people |
+| NFR-006 The price is on the screens in 1 s (p95) | 13 ms in 10 minutes, and 27 ms in CI | The same |
+| NFR-007 50 people in 5 auctions for 10 minutes | No room lost its connection | The same |
+| NFR-008 1 % of server errors or less | 0 of 2,661 requests | The same |
+| NFR-009 The list in 3 s on a 4G network | 2.4 to 2.7 s in the first visit, with 1,000 open auctions | Met in CI, with little room left |
+| NFR-020 1,000 bids at once | The price and the history agree | Met |
+| NFR-027 NFR-005 and NFR-009 with 1,000 items and 10,000 bids | 27 ms and 2.7 s | Met in CI |
+| NFR-032 Coverage of 70 %, and tests of the whole flow | 97.0 % and 98.8 % of the lines | Met. The browser tests run before each deployment to QA, not after it |
+
+**Not measured yet:** the 10 minutes with 50 people on QA. Until that run, the first four targets stay as "pending measurement" in the SRS.
 
 **To run it on QA** (only on a date agreed with the team, because it writes real rows):
 
