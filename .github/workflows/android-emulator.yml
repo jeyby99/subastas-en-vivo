@@ -40,18 +40,15 @@ jobs:
 
       - run: npm ci
 
-      - name: Build the app with the sample data, and with the API of QA
+      # A debug build: only that one lets the test read its page. No data of QA: it uses the sample data.
+      - name: Build the app with the sample data
         env:
+          VITE_API_MODE: mock
           VITE_APP_VERSION: ${{ env.APP_VERSION }}
         run: |
-          set -euo pipefail
-          build() {
-            npm run sync:qa -w live-auctions-mobile
-            (cd apps/mobile/android && ./gradlew assembleDebug -PliveAuctionsEnv=qa -PliveAuctionsVersionName="$APP_VERSION" --no-daemon)
-            cp apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/$1.apk"
-          }
-          VITE_API_MODE=mock build sample
-          VITE_API_MODE=http VITE_API_BASE_URL=https://grupo2qa.programacionwebuce.net build qa-api
+          npm run sync:qa -w live-auctions-mobile
+          cd apps/mobile/android
+          ./gradlew assembleDebug -PliveAuctionsEnv=qa -PliveAuctionsVersionName="$APP_VERSION" --no-daemon
 
       - name: Let the emulator use the hardware of the runner
         run: |
@@ -62,8 +59,7 @@ jobs:
       - name: Open the app on the emulator
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         env:
-          SAMPLE_APK: ${{ runner.temp }}/sample.apk
-          QA_API_APK: ${{ runner.temp }}/qa-api.apk
+          APK: apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
         with:
           api-level: 35
           target: google_apis

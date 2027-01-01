@@ -16,7 +16,8 @@ export const isInFront = () => /(topResumedActivity|mResumedActivity).*/.exec(sh
 export const keyboardIsOpen = () => shell('dumpsys input_method').includes('mInputShown=true');
 
 /** What is on the screen, with the bars of the system. */
-export function photo(name: string): void {
+export async function photo(name: string): Promise<void> {
+  await pause(1500); // the page is ready a moment before the phone draws it
   mkdirSync(SHOTS, { recursive: true });
   writeFileSync(`${SHOTS}/${name}.png`, adb('exec-out', 'screencap', '-p'));
 }
@@ -32,12 +33,17 @@ export function install(apk: string): void {
   shell('settings put secure show_ime_with_hard_keyboard 1');
 }
 
+let connected: AndroidDevice | undefined;
+
 /** Opens the app from zero, like a person who closed it, and gives its page. */
 export async function open(): Promise<Page> {
+  await connected?.close();
   shell(`am force-stop ${APP}`);
   shell(`am start -W -n ${APP}/com.liveauctions.mobile.MainActivity`);
-  const [device] = (await _android.devices({ omitDriverInstall: true })) as AndroidDevice[];
-  const page = await (await device.webView({ pkg: APP })).page();
+  [connected] = await _android.devices({ omitDriverInstall: true });
+  // By process: the page of the app that was just closed can still be in the list.
+  const socketName = `webview_devtools_remote_${shell(`pidof ${APP}`).trim()}`;
+  const page = await (await connected.webView({ socketName })).page();
   await expect(page.locator('#root > *').first()).toBeVisible();
   return page;
 }
