@@ -34,6 +34,9 @@ function closeSystemMessages(): void {
   }
 }
 
+/** Android shows its messages again: the tests can also run on the phone of a person. */
+export const restoreSystemMessages = () => shell('settings delete global hide_error_dialogs');
+
 /** Installs the app without any data of a previous test. */
 export function install(apk: string): void {
   adb('wait-for-device');

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { airplane, darkMode, install, isInFront, keyboardIsOpen, open, pause, photo, place, pressBack, touch } from './phone';
+import { airplane, darkMode, install, isInFront, keyboardIsOpen, open, pause, photo, place, pressBack, restoreSystemMessages, touch } from './phone';
 
 // The checks of the Android app that were waiting for a phone: GPW-78, GPW-197, GPW-218, GPW-231 and GPW-232.
 // The app has the sample data of the web app: no environment is read or changed.
@@ -8,6 +8,7 @@ const CAMERA = 'Cámara de rollo vintage';
 const cards = (page: Page) => page.locator('a[href^="/subastas/"]');
 
 test.beforeAll(() => install(process.env.APK!));
+test.afterAll(restoreSystemMessages);
 test.afterEach(() => {
   airplane(false);
   darkMode(false);
