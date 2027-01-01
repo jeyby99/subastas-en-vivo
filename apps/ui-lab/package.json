@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "measure": "node measure.mjs"
   },
   "devDependencies": {
     "@tailwindcss/vite": "4.3.5",

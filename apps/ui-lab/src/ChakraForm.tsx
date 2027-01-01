@@ -4,7 +4,7 @@ import { labels, textFields, useSignUp } from './useSignUp';
 
 const token = (name: string) => ({ value: `var(${name})` });
 
-// Chakra styles the whole page (html, body) by default. Without that and with its reset only inside this
+// Chakra styles the whole page (html and every element) by default. Without that and with its reset only inside this
 // form, the other versions on the page stay as they are.
 const { globalCss: _, ...config } = defaultConfig;
 
