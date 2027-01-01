@@ -36,7 +36,7 @@ The pipeline analyses every push with SonarCloud, but `publish-image` did not de
 ## Tasks
 
 - [x] Change both jobs and the guides
-- [ ] Check the gate in the pull request to `test` before 2026-12-31, so there is time to add tests
+- [x] Check the gate in the pull request to `test` before 2026-12-31, so there is time to add tests. It passed in #330: 92.4% of coverage in the new code, 0 new issues
 - [ ] Record the first run on `main` with the gate active
 
 ## Test plan

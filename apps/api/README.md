@@ -11,8 +11,8 @@ The API serves Swagger UI at `/api/docs` and the generated OpenAPI document at `
 | Environment | URL | Docs login |
 |---|---|---|
 | Local stack (`docker compose up`) | http://localhost:8081/api/docs | User `docs`, password `local-only-docs-password` (set in `compose.yaml`, local only) |
-| QA | `http://<load-balancer-dns>/api/docs` | User `docs`; the password is generated on the QA server. Read it there with `sudo grep APP_DOCS_ /opt/live-auctions/qa.env` |
-| PROD | Off (`404`) until HTTPS (GPW-121); then `https://<prod-domain>/api/docs` | User `docs`; its own password, generated on the PROD server. Read it there with `sudo grep APP_DOCS_ /opt/live-auctions/prod.env` |
+| QA | https://grupo2qa.programacionwebuce.net/api/docs | `APP_DOCS_USER` and `APP_DOCS_PASSWORD` in the [environment properties](../../infra/beanstalk/README.md) of Beanstalk. Ask the account owner |
+| PROD | Off (`404`). It can be turned on after the release that serves PROD only over HTTPS (GPW-121, GPW-167) | Its own login, different from the one of QA |
 
 To call a protected endpoint from Swagger UI:
 

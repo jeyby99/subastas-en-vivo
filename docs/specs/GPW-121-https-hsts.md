@@ -105,7 +105,7 @@ Encrypt container of #162 is not part of it. The criteria are not changed.
 
 | Criterion | QA (`1.2.0-qa.891`) | PROD (`1.1.0`) |
 |---|---|---|
-| 1. HTTPS with `/api` and `/ws` on the same origin | Yes; `/ws` not checked this day | The address is HTTPS, but the API answers `403` to that origin |
+| 1. HTTPS with `/api` and `/ws` on the same origin | Yes. `/ws` answers `101` over HTTPS (2026-12-31) | The address is HTTPS, but the API answers `403` to that origin |
 | 2. `http://` redirects | Yes | No: needs the next release |
 | 3. HSTS | Yes | No: needs the next release |
 | 4. Secure context, install on Android | Not checked this day | Not checked |
