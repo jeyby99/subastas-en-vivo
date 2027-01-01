@@ -119,9 +119,9 @@ With so many bids in one queue, the last answer takes between 2 and 5 seconds. N
 | NFR-006 The price is on the screens in 1 s (p95) | 13 ms in 10 minutes, and 27 ms in CI | The same |
 | NFR-007 50 people in 5 auctions for 10 minutes | No room lost its connection | The same |
 | NFR-008 1 % of server errors or less | 0 of 2,661 requests | The same |
-| NFR-009 The list in 3 s on a 4G network | 2.6 s in the first visit, with 1,000 open auctions | Met in CI, with little room left |
+| NFR-009 The list in 3 s on a 4G network | 2.4 to 2.7 s in the first visit, with 1,000 open auctions | Met in CI, with little room left |
 | NFR-020 1,000 bids at once | The price and the history agree | Met |
-| NFR-027 NFR-005 and NFR-009 with 1,000 items and 10,000 bids | 27 ms and 2.6 s | Met in CI |
+| NFR-027 NFR-005 and NFR-009 with 1,000 items and 10,000 bids | 27 ms and 2.7 s | Met in CI |
 | NFR-032 Coverage of 70 %, and tests of the whole flow | 97.0 % and 98.8 % of the lines | Met. The browser tests run before each deployment to QA, not after it |
 
 **Not measured yet:** the 10 minutes with 50 people on QA. Until that run, the first four targets stay as "pending measurement" in the SRS.
