@@ -1,0 +1,35 @@
+{
+  "name": "live-auctions-ui-lab",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The same sign-up form with different React libraries, to compare them (GPW-160). Not deployed.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "4.3.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "@vitest/coverage-v8": "5.1.2",
+    "axe-core": "4.14.1",
+    "jsdom": "31.3.0",
+    "tailwindcss": "4.3.5",
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
+  },
+  "dependencies": {
+    "@fontsource-variable/plus-jakarta-sans": "5.3.1",
+    "formik": "2.4.9",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "yup": "1.7.1"
+  }
+}
