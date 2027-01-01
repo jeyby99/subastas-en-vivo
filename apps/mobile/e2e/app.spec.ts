@@ -18,7 +18,9 @@ for (const dark of [false, true]) {
     darkMode(dark);
     const page = await open();
     await expect(cards(page).first()).toBeVisible();
-    await photo(`list-${dark ? 'dark' : 'light'}`);
+
+    const scheme = await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme);
+    expect(scheme, 'the app follows the theme of the phone').toBe(dark ? 'dark' : 'light');
 
     const strip = await place(page, page.getByText('QA · Entorno de pruebas', { exact: true }));
     expect(strip.safeTop, 'the phone has a status bar').toBeGreaterThan(0);
@@ -27,6 +29,8 @@ for (const dark of [false, true]) {
     const tabs = page.getByRole('navigation', { name: 'Navegación inferior' });
     const last = await place(page, tabs.getByRole('link').first());
     expect(last.bottom, 'the navigation is above the gesture bar').toBeLessThanOrEqual(last.safeBottom);
+
+    await photo(`list-${dark ? 'dark' : 'light'}`);
 
     const version = page.getByRole('contentinfo').getByText(process.env.APP_VERSION!);
     await version.scrollIntoViewIfNeeded();

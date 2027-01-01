@@ -44,6 +44,7 @@ export async function open(): Promise<Page> {
   // By process: the page of the app that was just closed can still be in the list.
   const socketName = `webview_devtools_remote_${shell(`pidof ${APP}`).trim()}`;
   const page = await (await connected.webView({ socketName })).page();
+  await page.emulateMedia({ colorScheme: null }); // Playwright says light on its own: let the phone decide
   await expect(page.locator('#root > *').first()).toBeVisible();
   return page;
 }
