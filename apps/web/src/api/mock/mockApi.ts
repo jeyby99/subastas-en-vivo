@@ -179,6 +179,13 @@ export function createMockApi(options: MockOptions = {}): AuctionApi {
       return transaction((state) => engine.createAuction(state, seller, input, now(), idempotencyKey));
     },
 
+    /** Always the same text: the prototype has no AI, and the photo does not leave the browser (GPW-152). */
+    async suggestText(token) {
+      await delay(latency);
+      await userFor(token);
+      return { title: 'Artículo de la foto', description: 'Texto de ejemplo: cuenta aquí el estado, los accesorios y los detalles.' };
+    },
+
     async placeBid(token, auctionId, amount, idempotencyKey): Promise<Bid> {
       await delay(latency);
       const bidder = await userFor(token);

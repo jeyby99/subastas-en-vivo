@@ -23,6 +23,7 @@ export type ErrorCode =
   | 'TOO_MANY_ATTEMPTS'
   | 'PAYMENTS_UNAVAILABLE'
   | 'ASSISTANT_UNAVAILABLE'
+  | 'SUGGESTION_UNAVAILABLE'
   | 'PAYMENT_PENDING'
   | 'TOO_MANY_REQUESTS'
   | 'IDEMPOTENCY_KEY_REUSED';
@@ -126,6 +127,12 @@ export interface NewAuction {
   closesAt: string;
   /** Prototype: a downscaled data URL. Sprint 2+: the URL returned by the upload endpoint. */
   imageUrl?: string | null;
+}
+
+/** A first text for an item, written by an AI from its photo (GPW-152). Plain text, never HTML. */
+export interface ItemSuggestion {
+  title: string;
+  description: string;
 }
 
 export interface Registration {

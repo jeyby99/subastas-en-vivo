@@ -71,6 +71,17 @@ describe('createHttpCatalogApi', () => {
   });
 });
 
+describe('the suggestion of a text (GPW-152)', () => {
+  it('sends the photo itself to POST /api/auctions/suggestion', async () => {
+    const answer = { title: 'Guitarra', description: 'De madera.' };
+    const { http, post } = fakeHttp(answer);
+    const photo = new Blob(['x'], { type: 'image/jpeg' });
+
+    await expect(createHttpCatalogApi(http).suggestText('jwt-1', photo)).resolves.toEqual(answer);
+    expect(post).toHaveBeenCalledWith('/api/auctions/suggestion', { token: 'jwt-1', body: photo });
+  });
+});
+
 describe('createHttpAccountsApi', () => {
   const session = { token: 'jwt-1', user: { id: 'u1' } };
 
