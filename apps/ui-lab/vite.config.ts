@@ -18,6 +18,8 @@ const contentSecurityPolicy: Plugin = {
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), contentSecurityPolicy],
+  // Small fonts stay as files: the policy does not allow data: fonts (GPW-233).
+  build: { assetsInlineLimit: (file) => (file.endsWith('.woff2') ? false : undefined) },
   server: { host: '127.0.0.1', port: 5174 },
   preview: { host: '127.0.0.1', port: 4174 },
   test: {
