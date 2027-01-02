@@ -146,7 +146,8 @@ flowchart LR
 - **Stripe webhook endpoint (test mode):** `https://d3c4b42o70et93.cloudfront.net/api/webhooks/stripe`,
   events `payment_intent.succeeded`, `payment_intent.payment_failed` and, from GPW-237,
   `setup_intent.succeeded` (without it no card is ever verified). Stripe needs HTTPS, so it
-  uses the CloudFront address, never the fixed IP.
+  uses the CloudFront address, never the fixed IP. PROD has no CloudFront, and Cloudflare would probably
+  block Stripe on its domain: see [Cloudflare](../../docs/security/cloudflare.md#payments-in-prod-need-a-way-in-for-stripe).
 - **Allowed origins:** QA already accepts the Android (`https://localhost`) and Windows (`app://web`)
   apps (GPW-196); nothing to change for GPW-170.
 - **Use the CloudFront address for the docs login.** The fixed IP is plain HTTP, so HTTP Basic would

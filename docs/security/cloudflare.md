@@ -61,7 +61,14 @@ The exact number and the date of the rule are unknown: only the instructor sees 
 | No evidence that the managed rules (WAF) are on | We cannot say that Cloudflare filters known attacks | Question 1 to the instructor |
 | Cloudflare accepts TLS 1.0 and 1.1 | Old versions with known weaknesses. A current browser uses 1.3 | Ask the instructor. The setting covers the whole zone, so it is his decision |
 | Cloudflare limits `/api` by address | A demo in a classroom can be blocked | Ask the instructor to raise the limit (question 4) |
+| Cloudflare blocks visitors from other countries | It answers `403` to the monitors that we tried outside Ecuador, and probably to Stripe (see below) | Ask the instructor for an exception for `/api/webhooks/stripe` (question 5), only if PROD gets payments |
 | The API saw the address of Cloudflare, not the visitor's | All the visitors of one Cloudflare server shared the sign-in limit | Fixed in #247, in QA since 2026-12-27 |
+
+## Payments in PROD need a way in for Stripe
+
+Found on 2027-01-01. A server of GitHub asked for `GET /api/auctions` and got `403` from `grupo2qa` and `grupo2prod`, and `200` from the CloudFront address of QA ([run](https://github.com/jeyby99/subastas-en-vivo/actions/runs/53237348036)). From Ecuador, both domains answer `200`. It looks like a country rule of the zone.
+
+Stripe verifies each card with a webhook. In QA the webhook uses the CloudFront address, so it arrives. PROD has no CloudFront, so Cloudflare would probably block it, and no card would be verified. This was **not tested with Stripe**. Before payments are turned on in PROD, one of these is needed: the exception of question 5, or a CloudFront address for PROD.
 
 ## Questions for the instructor
 
@@ -69,6 +76,7 @@ The exact number and the date of the rule are unknown: only the instructor sees 
 2. Can the minimum TLS version be 1.2 for the zone?
 3. When GPW-200 has its certificate: a Configuration Rule with *Full (strict)* only for our two domains.
 4. Which rate limiting rule is on in the zone, and can its limit be higher? A demo needs about 4 requests for each person who opens an auction.
+5. Is there a rule that blocks other countries? If PROD gets payments, can `/api/webhooks/stripe` of `grupo2prod` be an exception? The API checks the signature of each message.
 
 ## Sources
 
