@@ -10,7 +10,7 @@ University Web Programming project, Group 2: a real-time auction platform for th
 | PROD | https://grupo2prod.programacionwebuce.net | `main` |
 | Landing page | https://live-auctions.pages.dev | `dev` |
 
-The Android and Windows apps are files of each [release](https://github.com/jeyby99/subastas-en-vivo/releases); macOS is in the ones from 1.2.0. PROD 1.1.0 shows the auctions but does not accept sign-ins from its domain: try the full flow in QA.
+The Android and Windows apps are files of each [release](https://github.com/jeyby99/subastas-en-vivo/releases); macOS is in the ones from 1.2.0. Try the full flow in QA: it has the newest features and the test payments.
 
 | To see | Go to |
 |---|---|
@@ -54,7 +54,7 @@ Tasks run through [Turborepo](https://turborepo.com) (`turbo.json`), which cache
 | `npm run typecheck` | Type-checks every workspace |
 | `npx turbo run build --filter=live-auctions-web` | Builds a single app |
 
-Workspaces: `apps/web`, `apps/desktop` (Windows), `apps/mobile` (Android) and `apps/api` (Spring Boot; its `build` and `test` scripts run the Maven wrapper and need a JDK 17). `apps/landing`, `apps/cms` and `apps/notifications` keep their own install, so they stay out of the root `npm ci`.
+Workspaces: `apps/web`, `apps/desktop` (Windows and macOS), `apps/mobile` (Android) and `apps/api` (Spring Boot; its `build` and `test` scripts run the Maven wrapper and need a JDK 17). `apps/landing`, `apps/cms` and `apps/notifications` keep their own install, so they stay out of the root `npm ci`.
 
 ## Run the full stack locally
 

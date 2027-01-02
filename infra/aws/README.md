@@ -22,7 +22,7 @@ flowchart LR
     subgraph EC2[EC2 server, Docker Compose]
         W
         A1
-        D[(PostgreSQL 16)]
+        D[(PostgreSQL 17)]
     end
     A1 --> D
 ```

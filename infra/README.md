@@ -113,11 +113,11 @@ docker compose -f compose.qa.yml --env-file qa.env up -d
 |---|---|---|---|
 | `web` | 8091 | 8092 | web rule, health check `/health` |
 | `api` (1 replica, see below) | 8181 | 8281 | API target group, health check `/actuator/health` |
-| `db` (PostgreSQL 16) | not published | not published | — |
+| `db` (PostgreSQL 17) | not published | not published | — |
 
 To run or roll back to a given release, set `IMAGE_TAG=sha-<commit>` in the `.env` file and run `up -d` again.
 
-The API runs one replica until the STOMP broker is shared (Sprint 3). Each replica keeps its own in-memory broker, so with two replicas a bid accepted by one of them would not reach the screens connected to the other (GPW-98). The row lock of ADR-0002 keeps the bidding rules with one replica.
+These files run one replica of the API, because they have no Valkey to share the live events. Each replica keeps its own in-memory broker, so with two replicas a bid accepted by one of them would not reach the screens connected to the other (GPW-98). The row lock of ADR-0002 keeps the bidding rules with one replica.
 
 On the lab servers, `deploy/deploy-web.sh` deploys on port 8091 (QA) and 8092 (PROD). On a server that runs this Compose stack, it sets `IMAGE_TAG` to the new `sha-<commit>` tag and runs `up -d`, so the web app and the API move together; on a server without it, it runs the web image alone. Before starting the Compose stack on a server, stop that single container (`docker rm -f live-auctions-web-qa`), because both use the same port; the bootstrap script does it for you.
 
