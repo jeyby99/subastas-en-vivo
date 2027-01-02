@@ -11,8 +11,8 @@ The API serves Swagger UI at `/api/docs` and the generated OpenAPI document at `
 | Environment | URL | Docs login |
 |---|---|---|
 | Local stack (`docker compose up`) | http://localhost:8081/api/docs | User `docs`, password `local-only-docs-password` (set in `compose.yaml`, local only) |
-| QA | `http://<load-balancer-dns>/api/docs` | User `docs`; the password is generated on the QA server. Read it there with `sudo grep APP_DOCS_ /opt/live-auctions/qa.env` |
-| PROD | Off (`404`) until HTTPS (GPW-121); then `https://<prod-domain>/api/docs` | User `docs`; its own password, generated on the PROD server. Read it there with `sudo grep APP_DOCS_ /opt/live-auctions/prod.env` |
+| QA | https://grupo2qa.programacionwebuce.net/api/docs | `APP_DOCS_USER` and `APP_DOCS_PASSWORD` in the [environment properties](../../infra/beanstalk/README.md) of Beanstalk. Ask the account owner |
+| PROD | Off (`404`). It can be turned on after the release that serves PROD only over HTTPS (GPW-121, GPW-167) | Its own login, different from the one of QA |
 
 To call a protected endpoint from Swagger UI:
 
@@ -184,6 +184,21 @@ The normal tests use a fake Gemini, so they prove our code and not the quality o
 ```powershell
 $env:ASSISTANT_EVALUATION = "true"; $env:APP_AI_MODEL = "gemini-3.5-flash-lite"; $env:APP_AI_EMBEDDING_MODEL = "gemini-embedding-2"; ./mvnw test "-Dtest=AssistantEvaluationTest"
 ```
+
+## The catalog with GraphQL (GPW-156)
+
+`POST /api/graphql` reads the auctions and their bids. It is public, as `GET /api/auctions`, and it cannot write. The schema is [`catalog.graphqls`](src/main/resources/graphql/catalog.graphqls):
+
+```bash
+curl http://localhost:8081/api/graphql -H "Content-Type: application/json" \
+  -d '{"query": "{ auctions(status: OPEN) { title currentPrice bids(first: 3) { bidderName amount } } }"}'
+```
+
+- **Errors** come with HTTP `200`, in `errors[].extensions.code`, with the codes of REST.
+- **Limits:** a query can cost 100 at most, with 1,000 tokens and 10,000 characters. The list or one auction costs 40, the bids 10, any other field 1, and an alias 20 more. In the list, `bids(first: 30)` costs 30, because it is read for every auction. The request limits count it as a read.
+- **Failures:** the alarm of GPW-91 counts them, although their status is `200`.
+
+The Postman folder *8. Catalog over GraphQL* has examples. How it compares with REST: [the study](../../docs/training/graphql-vs-rest/README.md). Spec: [`GPW-156`](../../docs/specs/GPW-156-graphql-catalog.md).
 
 ## Tests
 

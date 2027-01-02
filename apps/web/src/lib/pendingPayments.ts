@@ -11,6 +11,10 @@ import { useSession } from './session';
 
 const NONE: PendingPayment[] = [];
 
+/** How often, and how many times, a charge in progress is asked again. */
+export const CHECK_EVERY_MS = 2_000;
+export const CHECKS = 10;
+
 /** The ones that a new card pays. The rest are already being charged. */
 export const toPay = (owed: PendingPayment[]) => owed.filter((purchase) => purchase.paymentStatus === 'FAILED');
 
@@ -60,7 +64,7 @@ export function chargeState(auction: Auction | undefined, versionBefore: number 
 
 /**
  * What the signed-in user owes, kept fresh while the screen is open: it is read again when the screen
- * opens, with each event of those auctions, and when the nearest deadline passes.
+ * opens, with each event of those auctions, while a charge is in progress, and when the nearest deadline passes.
  */
 export function usePendingPayments(): PendingPayment[] {
   const { user, token } = useSession();
@@ -79,6 +83,20 @@ export function usePendingPayments(): PendingPayment[] {
     const stops = ids.split(' ').map((id) => api.watchAuction(id, reload));
     return () => stops.forEach((stop) => stop());
   }, [client, ids, token]);
+
+  // The event can arrive before the new data can be read (between two tabs of the prototype), or not at all:
+  // without this, the screen would say "in progress" for a charge that already ended, with no way to go on.
+  const charging = owed.filter((purchase) => purchase.paymentStatus === 'PENDING').map((purchase) => purchase.auctionId).join(' ');
+  useEffect(() => {
+    if (!token || !charging) return undefined;
+    let checks = 0;
+    const timer = window.setInterval(() => {
+      checks += 1;
+      if (checks === CHECKS) window.clearInterval(timer);
+      void client.invalidateQueries({ queryKey: keys.me(token) });
+    }, CHECK_EVERY_MS);
+    return () => window.clearInterval(timer);
+  }, [charging, client, token]);
 
   // The API closes the auction and says it with an event. This is for the event that does not arrive.
   const deadline = owed[0]?.deadline;

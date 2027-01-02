@@ -11,6 +11,7 @@ flowchart LR
     subgraph IN[Inbound adapters]
         AC[AuctionController]
         BC[BidController]
+        GQL[CatalogGraphQlController]
         CS[ClosingScheduler]
         ATC[AuditTrailController]
         ASC[AuctionSearchController]
@@ -22,6 +23,7 @@ flowchart LR
         PA([PublishAuctionUseCase])
         PB([PlaceBidUseCase])
         BH([BidHistoryUseCase])
+        LB([LatestBidsUseCase])
         CA([CloseAuctionUseCase])
         CU([CurrentAuctionUseCase])
         GAT([GetAuditTrailUseCase])
@@ -60,8 +62,9 @@ flowchart LR
     ASC --> SBM
     AIX -->|its own thread| IXA
     BC --> PB & BH
+    GQL --> LA & GA & LB
     CS --> CA
-    LA & GA & BH -.-> AQS
+    LA & GA & BH & LB -.-> AQS
     PA & CU -.-> ACS
     PB -.-> BS
     CA -.-> CLS

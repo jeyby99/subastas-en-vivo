@@ -75,6 +75,7 @@ Rule: pages and components import from `api/` only through the `AuctionApi` inte
 | `POST /api/auctions` | seller | Publish an item (title, description, category, starting price, closing time) |
 | `GET /api/auctions/{id}/bids` | public | Bid history, newest first |
 | `POST /api/auctions/{id}/bids` | buyer | Place a bid; header `Idempotency-Key`; `201` with the bid |
+| `POST /api/graphql` | public | The auctions and their bids with GraphQL, only to read ([`catalog.graphqls`](../../apps/api/src/main/resources/graphql/catalog.graphqls), GPW-156) |
 
 Errors use one shape: `{ code, message, params }`. Codes: `VALIDATION_ERROR`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `AUCTION_CLOSED`, `SELLER_CANNOT_BID`, `BID_TOO_LOW`. The TypeScript types in `apps/web/src/api/types.ts` are the front-end copy of this contract; the OpenAPI file in `docs/api/` (Sprint 2) becomes the source of truth.
 

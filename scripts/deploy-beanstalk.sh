@@ -54,4 +54,24 @@ fi
 # Through Nginx to the API and the database. With API Gateway, only the gateway may call /api.
 api=${API_GATEWAY_URL:-$site}
 answers "${api%/}/api/auctions" > /dev/null
-echo "App on Beanstalk: $site (version \`$LABEL\`, health $health)" >> "$GITHUB_STEP_SUMMARY"
+
+# The app works, but the server can still have a problem that the checks above do not see, such as little memory.
+# Just after an update the health is often yellow for a moment, so it waits up to two minutes. Then it says why:
+# only the console of AWS shows it, and not everybody can open it. It is a warning, not an error.
+health_report() {
+  aws elasticbeanstalk describe-environment-health --environment-name "$BEANSTALK_ENVIRONMENT" \
+    --attribute-names "$1" --query "$1" --output text
+}
+causes=
+for try in {1..12}; do
+  health=$(health_report Color) || { health=unknown; break; }
+  [ "$health" != Green ] || break
+  [ "$try" = 12 ] || sleep "${CHECK_SECONDS:-10}"
+done
+if [ "$health" != Green ]; then
+  [ "$health" = unknown ] || causes=$(health_report Causes | tr '\t' ' ') || causes=
+  case "$causes" in ''|None) causes="AWS gives no cause." ;; esac
+  echo "::warning::The app answers, but the health of $BEANSTALK_ENVIRONMENT is $health. $causes"
+  causes=" $causes"
+fi
+echo "App on Beanstalk: $site (version \`$LABEL\`, health $health).$causes" >> "$GITHUB_STEP_SUMMARY"

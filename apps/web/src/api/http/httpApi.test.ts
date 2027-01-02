@@ -154,6 +154,28 @@ describe('createHttpBiddingApi', () => {
     expect(get).toHaveBeenCalledWith('/api/auctions/a%2F1/bids');
   });
 
+  it('finds the auctions where a person bid with one GraphQL query (GPW-156)', async () => {
+    const auctions = [{ id: 'a1', bids: [{ id: 'b1' }] }, { id: 'a2', bids: [] }];
+    const { http, post, get } = fakeHttp({ data: { auctions } });
+
+    await expect(createHttpBiddingApi(http, fakeRealtime().realtime).auctionsBidOn('u1')).resolves.toEqual(['a1']);
+    expect(post).toHaveBeenCalledExactlyOnceWith('/api/graphql', {
+      body: { query: expect.stringContaining('bids(bidderId: $userId, first: 1)'), variables: { userId: 'u1' } },
+    });
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['an error inside', { data: null, errors: [{ message: 'Something went wrong.' }] }, 'Something went wrong.'],
+    ['half of the data', { data: { auctions: [] }, errors: [{ message: 'Half.' }] }, 'Half.'],
+    ['a page that is not JSON', undefined, 'no data'],
+  ])('fails when the GraphQL answer is 200 with %s', async (_, answer, reason) => {
+    const { http } = fakeHttp();
+    vi.mocked(http.post).mockResolvedValue(answer);
+
+    await expect(createHttpBiddingApi(http, fakeRealtime().realtime).auctionsBidOn('u1')).rejects.toThrow(reason);
+  });
+
   it('places a bid with the token, the amount and the Idempotency-Key header', async () => {
     const { http, post } = fakeHttp({ id: 'b2' });
 

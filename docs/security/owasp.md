@@ -4,12 +4,12 @@ Jira: GPW-112. Owner: Joel. Reviewer: Jhon.
 
 This document maps each risk of the [OWASP Top 10:2025](https://owasp.org/Top10/) to Live Auctions. For each risk it gives the threat in our system, the control we chose and why, where the control lives, and whether it is done. The 2021 category is shown too, because some course material still uses it.
 
-**State on 2026-12-31.** The text describes the code of `dev` (commit `cb6a327`). QA and PROD run older code; [What each environment has](#what-each-environment-has) shows the difference.
+**State on 2027-01-01.** The text describes the code of `dev` (commit `2975b1c`). QA and PROD run older code; [What each environment has](#what-each-environment-has) shows the difference.
 
 | Where | Version | Code |
 |---|---|---|
-| `dev` | not released | `origin/dev`, `cb6a327` |
-| QA | `1.2.0-qa.891` | `origin/test`, `aa75dff` |
+| `dev` | not released | `origin/dev`, `2975b1c` |
+| QA | `1.2.0-qa.1090` | `origin/test`, `e0041c0` |
 | PROD | `1.1.0` | `origin/main`, `2d796a9` |
 
 Status values:
@@ -29,7 +29,7 @@ Status values:
 | A06 | A04 | Insecure Design | Done (row lock, idempotency and request limits); no request limits in PROD |
 | A07 | A07 | Authentication Failures | Partial (sign-in and request limits done; no refresh token and no sign-out on the server) |
 | A08 | A08 | Software or Data Integrity Failures | Partial (desktop installers not signed with a paid certificate) |
-| A09 | A09 | Security Logging and Alerting Failures | Partial (security events and alert lines done; e-mail alarms not recorded as turned on) |
+| A09 | A09 | Security Logging and Alerting Failures | Partial (security events and alert lines done; e-mail alarms created in QA, not tested yet, and not in PROD) |
 | A10 | — | Mishandling of Exceptional Conditions | Done |
 
 SSRF, category A10 in 2021, is now part of A01. Live Auctions makes no server-side requests to URLs that users supply, so it has no SSRF surface today: it stores the photo address of an auction and never fetches it, and the XML of SOAP cannot make it open another address (A05). A future photo upload must accept a file, not a URL to fetch.
@@ -43,14 +43,15 @@ SSRF, category A10 in 2021, is now part of A01. Live Auctions makes no server-si
 | Real address of the visitor behind Cloudflare (#247) | Yes | Yes | No: visitors behind one Cloudflare server share the count |
 | Redirect to HTTPS and HSTS (#232) | Yes | Yes | No |
 | Request limits, `429` (#257) | Yes | Yes | No |
-| One count of the limits for all the instances (#347) | Yes | No | No |
+| One count of the limits for all the instances (#347) | Where there is a Valkey | No: one instance, without Valkey | No |
+| Limits of each GraphQL query (#377) | Yes | Yes | Not in this version |
 | Security events and `X-Request-Id` (#197) | Yes | Yes | No |
 | Lines that the alarms read (#281, #287, #320) | Yes | Yes | No |
-| E-mail alarms in AWS (#275, #292) | Script | Not recorded as run | No |
+| E-mail alarms in AWS (#275, #292) | Script | Created on 2027-01-01; test pending | No |
 | Record of rejected bids (#324) | Yes | Yes | No |
 | Audit trail of each auction (#314, #315, #344) | Where there is a MongoDB | No | No |
 | Staff routes with Keycloak (GPW-146) | Local stack | Off (`404`) | Not in this version |
-| Daily database backup (GPW-92) | Script | Not turned on | No |
+| Daily database backup (GPW-92) | Script | On since 2027-01-01; restore check pending | No |
 
 QA and PROD run one instance each.
 
@@ -63,7 +64,7 @@ QA and PROD run one instance each.
 - A client could read or change another user's data by changing an ID in the URL.
 
 **Control.**
-- Deny by default. The Spring Security filter chain requires a valid JWT on every endpoint, except those marked `security: []` in [`openapi.yaml`](../api/openapi.yaml): register, login, list auctions, auction detail and bid history. The SOAP service for partner systems (`/api/soap`, GPW-158) is public too: it gives only what the auction detail already shows.
+- Deny by default. The Spring Security filter chain requires a valid JWT on every endpoint, except those marked `security: []` in [`openapi.yaml`](../api/openapi.yaml): register, login, list auctions, auction detail and bid history. The SOAP service for partner systems (`/api/soap`, GPW-158) is public too: it gives only what the auction detail already shows. So is the catalogue over GraphQL (`/api/graphql`, GPW-156): it only reads, and gives the same public data as the list, the detail and the bid history, without `idempotencyKey`.
 - Role checks: `SELLER` to publish, `BUYER` to bid. A missing role returns `403 FORBIDDEN`.
 - Staff routes (`/api/admin/**`) have their own chain and accept only Keycloak tokens with `ADMIN` (GPW-146). Without `APP_STAFF_ISSUER` they answer `404`.
 - Ownership checks inside the domain:
@@ -132,7 +133,7 @@ QA and PROD run one instance each.
 - API headers: Spring Security's defaults (`nosniff`, `X-Frame-Options`, `Cache-Control`). Only `health` is exposed, with `show-details=never`; `/actuator/health/lb` adds the database for the load balancer. Errors never carry a stack trace (`ApiExceptionHandler`), so no `qa` or `prod` profile is needed for that.
 - Release checklist item 6.1 checks CORS.
 
-**Status.** Partial. In QA the domain redirects `http://` and sends HSTS. PROD still answers `http://` with `200`, and it answers `403` to the origin of its own domain, so nobody can sign in there (both checked on 2026-12-31). The fixed IPs answer over plain `http://`, without Cloudflare, until the load balancer of GPW-200.
+**Status.** Partial. In QA the domain redirects `http://` and sends HSTS. PROD still answers `http://` with `200`; version 1.2.0 fixes it. Its API accepts the origin of its own domain since 2027-01-01 (GPW-230). Both checked on 2027-01-01. The fixed IPs answer over plain `http://`, without Cloudflare, until the load balancer of GPW-200.
 
 ## A03 Software Supply Chain Failures
 
@@ -220,6 +221,7 @@ Findings on 2026-12-02:
 - Spring Data JPA repositories with named parameters, and `JdbcTemplate` with `?` parameters. No value of a request is joined into SQL, and the Flyway migrations are static.
 - Validation of every request with the limits from the contract. The API does it in the constructors of the domain records (`Registration`, `Credentials`, `NewAuction`, `NewBid`) instead of with Bean Validation annotations, so the same rules hold for any adapter, not only HTTP.
 - SOAP messages (GPW-158) are checked against the schema `auctions.xsd`, and one with a `DOCTYPE` is rejected, so its entities are never read (`AuctionResultSoapTest`).
+- GraphQL (GPW-156) accepts only the fields and types of its schema, and has no mutations. Anything else is rejected before the database is read (`CatalogGraphQlTest`).
 - React escapes text by default. The code does not use `dangerouslySetInnerHTML`, and the CSP (A02, done in GPW-122) is a second barrier: it blocks inline scripts, so injected markup cannot run code.
 
 **Why this control.** Parameterized queries remove SQL injection at the source, while escaping and blocklists only catch the cases someone thought of. Validation at the API edge rejects bad input once, for every client: web, Android and desktop. React's escaping covers XSS without a sanitizing library, as long as we never render HTML from users.
@@ -245,6 +247,7 @@ Findings on 2026-12-02:
 - `Idempotency-Key` on every bid and on publishing (GPW-229).
 - The close is decided on the server clock.
 - In each minute, at most 10 bids per user, 10 writes and 100 reads per address (GPW-226, [sequence diagram](../diagrams/gpw-32-bid-uml.md)).
+- One GraphQL request can ask for many things, so each query also has a limit: a cost of 100, 1,000 tokens and 10,000 characters. It counts as one read (GPW-156).
 - Every rule is written as an invariant of the `Auction` aggregate and gets an acceptance criterion in a spec (GPW-111).
 
 **Why this control.** These risks come from the design, so they are fixed in the design. A row lock is simpler and safer than distributed locks at our volume. Idempotency keys make retries safe on mobile networks. The threat model is the set of SRS rules, written down as specs before coding, which is the point of SDD.
@@ -253,9 +256,10 @@ Findings on 2026-12-02:
 - Done: ADR-0002, the UML, the contract and `docs/specs/`.
 - Code, done (GPW-97): `BiddingService` locks the auction row (`AuctionJpaRepository.lockById`), checks the rules on the server clock and saves in one transaction. A retry with the same `Idempotency-Key` returns the first bid, and the key is unique per auction and bidder in the database (`uq_bids_idempotency`).
 - Limits, done: [`RequestLimitFilter`], tested by `RequestLimitFilterTest`; on in the Beanstalk bundle, off locally and in CI.
+- Limits of GraphQL, done: `GraphQlLimits`, tested by `GraphQlFailuresAndLimitsTest`. Checked in QA on 2027-01-01: seven lists in one query cost 420, and it was rejected.
 - Parallel bids, done: `BiddingRulesIntegrationTest.twentyParallelBidsOnFourPriceLevelsAcceptAtMostOnePerLevel` (GPW-105).
 
-**Status.** Done in `dev` and QA; PROD has no request limits. In QA each instance counts on its own. The shared count in `dev` needs a Valkey server, which is not recorded as created in AWS. Cloudflare has its own limit on `/api` in QA, set by the instructor ([detail](cloudflare.md#the-limit-of-cloudflare-on-api)).
+**Status.** Done in `dev` and QA; PROD has no request limits. QA has one instance, which counts in its memory. The shared count (#347) needs a Valkey server, and none is recorded in AWS. Cloudflare has its own limit on `/api` in QA, set by the instructor ([detail](cloudflare.md#the-limit-of-cloudflare-on-api)).
 
 ## A07 Authentication Failures
 
@@ -328,7 +332,7 @@ Findings on 2026-12-02:
 
 **Where.** Sentry: `apps/web/src/monitoring.ts` and `apps/api/src/main/resources/application.properties` (GPW-142). Security events and request ID: [`SecurityEventLog`], tested by `SecurityEventLogTest`; the JSON format is set in `infra/beanstalk/docker-compose.yml` (GPW-127). Alert lines: `ChargeFailedLog`, `ApiHealthTask` and `BidLimitAlertFilter`, each with its test (GPW-91). The alarm script is checked in CI against a pretend AWS (`scripts/check-alerts.sh`). The contract already says that the password is never returned or logged.
 
-**Status.** Partial. The code is in `dev` and QA, not in PROD. The four alarms have their script, and no run in QA or PROD is recorded. The audit trail of each auction (GPW-149) is in `dev`, but QA and PROD have no MongoDB for it. [Site24x7](../devops/uptime-alerts.md) checks the web and the API of QA and PROD every 5 minutes since 2026-12-30 (GPW-222); its e-mails still go to one member and not to the four.
+**Status.** Partial. The code is in `dev` and QA, not in PROD. The four alarms exist in QA since 2027-01-01. Their test is pending, because every member must first confirm the message of AWS. PROD gets them after 1.2.0. The audit trail of each auction (GPW-149) is in `dev`, but QA and PROD have no MongoDB for it. [Site24x7](../devops/uptime-alerts.md) checks the web and the API of QA and PROD every 5 minutes since 2026-12-30 (GPW-222); its e-mails still go to one member and not to the four.
 
 ## A10 Mishandling of Exceptional Conditions
 
@@ -355,7 +359,7 @@ Findings on 2026-12-02:
 - API, done: a charge that did not reach Stripe is sent again with the same key (`PaymentRetryScheduler`); without Valkey each instance counts the limits on its own.
 - API, done: a read replica that does not answer delays a query 2 seconds at most, and then the queries use the primary (GPW-227, #353, `ReadReplicaTest`).
 
-**Status.** Done in `dev`. QA and PROD do not have the change of #353, but they have no replica.
+**Status.** Done in `dev` and QA. PROD does not have the change of #353. Neither QA nor PROD has a replica.
 
 ## Sprint 2 code check
 
@@ -374,16 +378,16 @@ The other findings of the same check are in the list below.
 
 ## Open risks for the backlog
 
-What is still open on 2026-12-31, the most important first.
+What is still open on 2027-01-01, the most important first.
 
 | Gap | Category | Task | Who |
 |---|---|---|---|
-| PROD runs `1.1.0`: no HTTPS redirect or HSTS, no request limits, no security log, and it rejects its own domain | A02, A06, A09 | GPW-203 | Joel, Jhon |
-| No e-mail alarm is recorded as turned on in QA or PROD | A09 | GPW-127, GPW-91 | Jhon |
-| The database backups are not turned on | A08 | GPW-92 | Jhon |
+| PROD runs `1.1.0`: no HTTPS redirect or HSTS, no request limits and no security log | A02, A06, A09 | GPW-203 | Joel, Jhon |
+| The e-mail alarms are not tested in QA and do not exist in PROD | A09 | GPW-127, GPW-91 | Jhon |
+| No backup of QA has been restored yet, and PROD has no backups | A08 | GPW-92 | Jhon |
 | Plain HTTP from Cloudflare to AWS, and the fixed IPs answer without Cloudflare | A02, A04 | GPW-200, GPW-121 | Jhon, instructor |
 | Dependabot alerts and security updates are off | A03 | GPW-123 | Joel |
-| The public bid history and the live bid event return `idempotencyKey` and `bidderId` | A01 | No Jira task | Steven |
+| The public bid history and the live bid event return `idempotencyKey` and `bidderId`; GraphQL returns `bidderId` | A01 | No Jira task | Steven |
 | No refresh token and no sign-out on the server; `register` says that an e-mail has an account | A07 | No Jira task (refresh token: US-03) | Jhon |
 | The API accepts a photo at any `http://` or `https://` address, and the CSP shows only photos of our own origin | A02, A05 | No Jira task | Jhon, Julian |
 | QA and PROD have no MongoDB, so they keep no audit trail of the auctions | A09 | GPW-149 | Julian, Jhon |

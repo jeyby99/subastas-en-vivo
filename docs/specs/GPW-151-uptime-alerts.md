@@ -79,7 +79,8 @@ Not applicable: it watches the environments from outside and changes no domain r
 - [x] Account, four monitors and the test of the e-mail, on 2026-12-30 (GPW-222)
 - [x] Guide in `docs/devops/` (GPW-222, #358)
 - [ ] Group with the four members, and the screenshot of the "down" e-mail (GPW-222)
-- [ ] `enable-alerts.sh` in QA with its test, then in PROD (GPW-127, with Jhon)
+- [x] `enable-alerts.sh` in QA, on 2027-01-01 (GPW-127, Jhon)
+- [ ] Its test in QA, and then the script in PROD (GPW-127, with Jhon)
 - [ ] API monitors on `/health/api` after the release of GPW-200 (15 min)
 
 ## Test plan
