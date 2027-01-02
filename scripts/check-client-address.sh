@@ -7,6 +7,9 @@
 # The check starts the web image, a fake API that answers with that header, and requests from three
 # networks: one with addresses of Cloudflare, one of CloudFront and one of nobody we trust. The
 # networks exist only on this machine. Needs Docker; it removes what it creates.
+#
+# It also checks that the answers of the API have each security header once (GPW-121): Spring Security and
+# Nginx send the same ones, and the fake API does too.
 set -euo pipefail
 
 image=${1:?Usage: bash scripts/check-client-address.sh <web image>}
@@ -19,7 +22,14 @@ cleanup() {
 }
 trap cleanup EXIT
 
-echo 'server { listen 8080; location / { return 200 "$http_x_forwarded_for"; } }' > "$work/default.conf"
+cat > "$work/default.conf" << 'CONF'
+server {
+  listen 8080;
+  add_header X-Content-Type-Options nosniff;
+  add_header X-Frame-Options DENY;
+  location / { return 200 "$http_x_forwarded_for"; }
+}
+CONF
 chmod -R a+rX "$work"
 docker network create "$id-inside" > /dev/null
 docker network create --subnet 131.0.72.0/29 "$id-cloudflare" > /dev/null
@@ -65,4 +75,16 @@ check "Visitor with an address of Cloudflare"    104.28.0.9     cloudflare 131.0
 check "Visitor with IPv6 behind Cloudflare"      2001:db8::7    cloudflare 131.0.72.5     "2001:db8::7"
 check "Visitor behind CloudFront"                203.0.113.7    cloudfront 130.176.88.5   "203.0.113.7"
 check "False address sent straight to the server" 198.51.100.5  other      198.51.100.5   "192.0.2.66"
+
+headers=$(docker run --rm --network "$id-other" --entrypoint wget "$image" \
+  -S -qO /dev/null -T 5 http://web:8080/api/auctions 2>&1 || true)
+for header in X-Content-Type-Options X-Frame-Options; do
+  times=$(grep -ci "^ *$header:" <<< "$headers" || true)
+  if [ "$times" = 1 ]; then
+    echo "$header once in /api: ok"
+  else
+    echo "$header in /api: expected once, got $times" >&2
+    failed=1
+  fi
+done
 exit "$failed"

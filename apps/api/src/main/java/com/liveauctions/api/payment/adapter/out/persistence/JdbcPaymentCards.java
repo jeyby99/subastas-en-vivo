@@ -44,13 +44,17 @@ class JdbcPaymentCards implements PaymentCards {
                 userId).stream().findFirst();
     }
 
-    /** Two first registrations at the same time name the same customer: the second insert does nothing. */
+    /**
+     * Two first registrations at the same time name the same customer: the second insert does nothing. The
+     * conflict has no column, because both user_id and customer_reference are unique: with only user_id, the
+     * second insert could still fail on customer_reference.
+     */
     @Override
     public void save(CardRegistration registration) {
         Timestamp startedAt = Timestamp.from(registration.startedAt());
         jdbc.update("""
                         insert into payment_customers (user_id, customer_reference, created_at) values (?, ?, ?)
-                        on conflict (user_id) do nothing
+                        on conflict do nothing
                         """,
                 registration.userId(), registration.customerReference(), startedAt);
         jdbc.update("""

@@ -7,6 +7,10 @@
   !define MUI_FINISHPAGE_TITLE "$(finishTitle)"
   !define MUI_FINISHPAGE_TEXT "$(finishText)"
   !define MUI_FINISHPAGE_RUN_TEXT "$(finishRun)"
+!else
+  ; The titles of the uninstaller have the name of the app, and "Subastas en vivo QA" needs a third line.
+  !define MUI_WELCOMEPAGE_TITLE_3LINES
+  !define MUI_FINISHPAGE_TITLE_3LINES
 !endif
 
 !macro customHeader
@@ -43,6 +47,13 @@
       StrCpy $isForceCurrentInstall "1"
     ${endif}
   !endif
+!macroend
+
+; electron-builder keeps a copy of the setup (117 MB) for automatic updates, which this app does not have.
+; It also removes the copy of an older version. RMDir removes the folder only if it is empty.
+!macro customInstall
+  Delete "$LOCALAPPDATA\${APP_INSTALLER_STORE_FILE}"
+  RMDir "$LOCALAPPDATA\${APP_PACKAGE_NAME}-updater"
 !macroend
 
 !macro welcomeLabel TOP HEIGHT TEXT FONT COLOR

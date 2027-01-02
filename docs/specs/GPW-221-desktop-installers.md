@@ -36,12 +36,13 @@ Criterion 5 was added on 2026-12-29 at the request of Joel Paredes. It waits for
 
 - **Setup for the current user (NSIS), not for the whole computer:** it needs no administrator password. The wizard does not ask who it is for, unless an older version is installed for everybody.
 - **No paid certificates:** Windows signing costs money every year and Apple's program 99 USD. Windows SmartScreen and macOS Gatekeeper show a warning the first time; `apps/desktop/README.md` explains the steps. The macOS app has an ad-hoc signature, because Apple silicon does not start unsigned code.
+- **No copy of the Windows setup on the computer:** electron-builder keeps one (117 MB) for automatic updates, which are out of scope, and its uninstaller leaves it there. The setup removes it at the end.
 
 ## Test plan
 
 | Criterion | How it is verified | Type |
 |---|---|---|
-| 1 | `scripts/check-windows-installer.ps1` installs, starts and uninstalls the app in each run; sign-in on a real computer | CI, manual |
+| 1 | `scripts/check-windows-installer.ps1` installs, starts and uninstalls the app in each run, and checks that no copy of the setup stays; sign-in on a real computer | CI, manual |
 | 2 | `scripts/check-mac-dmg.sh` checks both files and starts the app on Apple silicon in each run; sign-in on a real Mac. Without a Mac in the team, the sign-in is recorded as *not verified* | CI, manual |
 | 3 | Install both setups on one Windows computer: sign in, place a bid and uninstall | Manual |
 | 4 | Release of the next push to `test` | CI |

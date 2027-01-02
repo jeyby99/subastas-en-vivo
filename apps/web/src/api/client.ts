@@ -17,6 +17,8 @@ export interface AuctionApi {
   listAuctions(): Promise<Auction[]>;
   getAuction(id: string): Promise<Auction>;
   bidHistory(id: string): Promise<Bid[]>;
+  /** The ids of the auctions where this person placed a bid (GPW-156). */
+  auctionsBidOn(userId: string): Promise<string[]>;
   /** The same `idempotencyKey` with the same data returns the first auction instead of a second one (GPW-229). */
   createAuction(token: string, input: NewAuction, idempotencyKey?: string): Promise<Auction>;
   /** Asks for a first title and description. The photo, a JPEG, goes to the AI provider; nothing is saved (GPW-152). */

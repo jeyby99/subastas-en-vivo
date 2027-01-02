@@ -214,11 +214,13 @@ E2E_BASE_URL=http://127.0.0.1:8080 npm run test:e2e -w live-auctions-web
 k6 run apps/web/load/k6-smoke.js
 ```
 
-Pull requests that change the API or the web app also run [`api-integration.yml`](../../.github/workflows/api-integration.yml) against the real API and database: the Postman collections, the load test of the auctions ([`k6-auctions.js`](../../apps/web/load/k6-auctions.js)) and the full flow in the browser (GPW-236).
+Pull requests that change the API or the web app also run [`api-integration.yml`](../../.github/workflows/api-integration.yml) against the real API and database: the Postman collections, the load tests of the auctions ([`k6-auctions.js`](../../apps/web/load/k6-auctions.js), [`k6-live-room.js`](../../apps/web/load/k6-live-room.js) and [`k6-bids-at-once.js`](../../apps/web/load/k6-bids-at-once.js)) and the full flow in the browser (GPW-236).
 
 ## Rollback
 
 If a new version does not start, Beanstalk goes back to the previous one by itself. The job then sees that the running version is not the new one and fails, so the run shows red and no GitHub release is created. If the version runs but `/health` or `/api/auctions` does not answer, the job also fails, but the new version stays: roll it back by hand.
+
+If the app answers but the health of the environment is not green after two minutes, the job passes with a warning, and its summary has the causes that AWS gives. Read them before the next deployment.
 
 By hand, to any earlier version: see **Roll back** in [infra/beanstalk](../../infra/beanstalk/README.md#deploy).
 

@@ -17,6 +17,7 @@ const { api, stripe } = vi.hoisted(() => ({
     listAuctions: vi.fn(),
     getAuction: vi.fn(),
     bidHistory: vi.fn(),
+    auctionsBidOn: vi.fn(() => Promise.resolve(['cam', 'cof'])),
     placeBid: vi.fn(),
     startCardRegistration: vi.fn(),
     watchAuction: vi.fn(),
@@ -257,6 +258,30 @@ describe('A declined payment (GPW-206)', () => {
       expect(api.startCardRegistration).toHaveBeenCalledTimes(2);
       expect(button('Guardar tarjeta y pagar $150')).toBeDefined();
       expect(text()).not.toContain('Cámara');
+    });
+
+    it('asks again while a charge is in progress, when the first answer was older than its event', async () => {
+      const declined = owed;
+      owed = [{ ...declined[0]!, paymentStatus: 'PENDING' }];
+      await open('/cuenta/tarjeta');
+      expect(text()).toContain('El cobro de $115 por «Cámara» ya está en curso');
+      owed = declined;
+      await settle(2_000);
+      await settle(5);
+      expect(text()).not.toContain('ya está en curso');
+      expect(button('Guardar tarjeta y pagar $115')).toBeDefined();
+    });
+
+    it('asks again ten times at most, and never when no charge is in progress', async () => {
+      await open('/cuenta/tarjeta');
+      const before = api.me.mock.calls.length;
+      await settle(60_000);
+      expect(api.me).toHaveBeenCalledTimes(before);
+
+      await change('cam', { paymentStatus: 'PENDING' }, [{ ...owed[0]!, paymentStatus: 'PENDING' }]);
+      const charging = api.me.mock.calls.length;
+      await settle(60_000);
+      expect(api.me).toHaveBeenCalledTimes(charging + 10);
     });
 
     it('waits for the purchases before it takes the card', async () => {
