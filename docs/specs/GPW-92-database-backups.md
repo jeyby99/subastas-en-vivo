@@ -44,7 +44,8 @@ Not applicable: infrastructure only. **New terms:** *backup* (one `pg_dump` file
 ## Tasks
 
 - [x] Backup script, timer, scripts of the account owner and check in CI
-- [ ] Jhon runs `enable-backups.sh` in QA, and in PROD after its next deployment
+- [x] Jhon runs `enable-backups.sh` in QA (2027-01-01)
+- [ ] Jhon runs it in PROD, after its next deployment
 - [ ] Restore check of QA, with its result in Jira
 - [ ] Drill of criterion 3 in QA, and the recovery guide with the measured time (second pull request)
 
