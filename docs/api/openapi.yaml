@@ -35,10 +35,11 @@ info:
     | 503 | `PAYMENTS_UNAVAILABLE` | Card registration only: payments are off in this environment, or Stripe did not answer |
     | 503 | `STAFF_SIGN_IN_UNAVAILABLE` | Staff routes only: Keycloak did not give the keys to check the token |
     | 503 | `ASSISTANT_UNAVAILABLE` | The two operations of the assistant only: it is off in this environment, or Google or the vector database did not answer |
+    | 503 | `SUGGESTION_UNAVAILABLE` | The suggestion of a title and a description only: it is off in this environment, or Google did not answer. The item can still be published |
 
     **Request limits (GPW-226).** Per host (client IP), in fixed minutes: 10 writes shared by
     `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auctions`, `POST /api/auctions/{id}/bids`,
-    `POST /api/payments/card-registrations` and the two operations of `/api/assistant`, and 100 reads (`GET /api/**`). A signed-in user also places at most 10 bids a minute. Over a limit the API
+    `POST /api/auctions/suggestion`, `POST /api/payments/card-registrations` and the two operations of `/api/assistant`, and 100 reads (`GET /api/**`). A signed-in user also places at most 10 bids a minute. Over a limit the API
     answers `429 TOO_MANY_REQUESTS` with `Retry-After`; nothing is changed. The Stripe webhook, the health
     checks, `/ws` and `OPTIONS` are not limited. Each environment can change the limits.
 
@@ -341,6 +342,50 @@ paths:
               example:
                 code: IDEMPOTENCY_KEY_REUSED
                 message: This Idempotency-Key was already used with other data.
+
+  /api/auctions/suggestion:
+    post:
+      tags: [Auctions]
+      operationId: suggestItemText
+      summary: Suggest the title and the description of an item from its photo
+      description: |
+        Needs the `SELLER` role. A vision model looks at the photo and writes a first text in Spanish, which the
+        seller corrects (GPW-152). Nothing is saved or published, and the texts always have the lengths that
+        `POST /api/auctions` accepts. Show them as plain text: they come from a model.
+
+        **The photo goes to Google, which can use it to improve its products.** A screen that calls this
+        operation must say so before the person sends it. Never send a photo of people or of personal data.
+
+        Each suggestion counts in the two limits of the day (UTC), shared with the assistant: 20 for each user and
+        100 for everybody together.
+      requestBody:
+        required: true
+        description: The photo, a JPEG of 700 KB at most.
+        content:
+          image/jpeg:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '200':
+          description: The first text. The description can be empty.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ItemSuggestion'
+              example:
+                title: Guitarra acústica de madera clara
+                description: Guitarra acústica de seis cuerdas con cuerpo de madera clara y golpeador negro.
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/SuggestionUnavailable'
 
   /api/auctions/{id}:
     get:
@@ -857,10 +902,21 @@ components:
           example:
             code: ASSISTANT_UNAVAILABLE
             message: The assistant is not available now. Try again later.
+    SuggestionUnavailable:
+      description: >-
+        `SUGGESTION_UNAVAILABLE`: the suggestions are off here, or Google did not give a useful answer in 15 seconds.
+        The item can still be published.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+          example:
+            code: SUGGESTION_UNAVAILABLE
+            message: The suggestion is not available now. Try again later.
     TooManyRequests:
       description: >-
         `TOO_MANY_REQUESTS`: this host sent too many requests this minute (10 writes or 100 reads), or this
-        user placed 10 bids. In the operations of the assistant, also: this user, or everybody together, used up
+        user placed 10 bids. In the operations of the assistant and in the suggestion, also: this user, or everybody together, used up
         the limit of the day. Nothing was changed; try again after the seconds of `Retry-After`.
       headers:
         Retry-After:
@@ -974,6 +1030,7 @@ components:
         - PAYMENTS_UNAVAILABLE
         - STAFF_SIGN_IN_UNAVAILABLE
         - ASSISTANT_UNAVAILABLE
+        - SUGGESTION_UNAVAILABLE
         - INTERNAL_ERROR
     ApiError:
       type: object
@@ -1274,6 +1331,18 @@ components:
           description: Depends on the type. It has the ids of the people, never their names or e-mails.
           additionalProperties:
             type: string
+
+    ItemSuggestion:
+      type: object
+      required: [title, description]
+      properties:
+        title:
+          type: string
+          minLength: 3
+          maxLength: 120
+        description:
+          type: string
+          maxLength: 2000
 
     AuctionSearch:
       type: object

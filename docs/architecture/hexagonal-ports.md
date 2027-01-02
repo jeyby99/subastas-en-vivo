@@ -15,6 +15,7 @@ flowchart LR
         CS[ClosingScheduler]
         ATC[AuditTrailController]
         ASC[AuctionSearchController]
+        ISC[ItemSuggestionController]
         AIX[AuctionIndexer]
     end
     subgraph APP[Application]
@@ -29,12 +30,14 @@ flowchart LR
         GAT([GetAuditTrailUseCase])
         SBM([SearchByMeaningUseCase])
         IXA([IndexAuctionsUseCase])
+        SIT([SuggestItemTextUseCase])
         ACS[AuctionCommandService]
         AQS[AuctionQueryService]
         BS[BiddingService]
         CLS[ClosingService]
         ATS[AuditTrailService]
         SMS[SearchByMeaningService]
+        SIS[SuggestItemTextService]
     end
     subgraph OUT[Output ports and adapters]
         AQ([AuctionQueries]) --> CAQ[CachedAuctionQueries]
@@ -60,6 +63,7 @@ flowchart LR
     AC --> LA & GA & PA
     ATC --> GAT
     ASC --> SBM
+    ISC --> SIT
     AIX -->|its own thread| IXA
     BC --> PB & BH
     GQL --> LA & GA & LB
@@ -70,12 +74,14 @@ flowchart LR
     CA -.-> CLS
     GAT -.-> ATS
     SBM & IXA -.-> SMS
+    SIT -.-> SIS
     AQS --> AQ
     ACS --> AR & TX & AE
     BS --> AR & BR & RB & TX & AE
     CLS --> AR & BR & TX & AE & WP & CN
     ATS --> AR & PH & AT
     SMS --> LA & PIX[PassageIndex, assistant module]
+    SIS --> PHD([PhotoDescriber]) & DL[DailyLimit, assistant module]
     CAQ & CCE --> VK[(Valkey)]
     MAT -->|its own thread| MDB[(MongoDB)]
     RAQ --> RDB[(PostgreSQL read replica)]
@@ -212,6 +218,7 @@ flowchart LR
 | Payment (`N8nDeclineNotices`) | Auction, user | Input ports `CurrentAuctionUseCase` and `CurrentUserUseCase` | The e-mail of a declined charge has the title and the address of the winner (GPW-85) |
 | Payment (`ChargeWinnerService`, `ConfirmPaymentService`) | Auction | Auction's output port `Transactions` | One transaction helper for both modules, behind a port |
 | Auction (`SearchByMeaningService`) | Assistant | Assistant's `PassageIndex` and `DailyLimit`, and its output port `Embeddings` | The search knows the auctions, and the assistant knows how to compare meanings and what was already spent today. The assistant never uses the auctions |
+| Auction (`SuggestItemTextService`) | Assistant | Assistant's `DailyLimit` | The suggestion of a text from a photo (GPW-152) uses the same provider and key, so it shares the count of the day |
 | Auction domain, user domain | Payment domain | `PaymentStatus` and `PaymentStep` | The auction and the account show the status of the payment, and the audit trail has each step |
 
 The wiring of each module (which adapter goes behind each port) is in its configuration class: `AuctionConfiguration`, `PaymentConfiguration`, `UserConfiguration` and `AssistantConfiguration`.

@@ -20,6 +20,11 @@ public record NewAuction(
         Instant closesAt,
         String imageUrl) {
 
+    /** Lengths of the texts. A suggestion is cut to the same ones (GPW-152). */
+    public static final int MINIMUM_TITLE = 3;
+    public static final int MAXIMUM_TITLE = 120;
+    public static final int MAXIMUM_DESCRIPTION = 2000;
+
     /** Every bid must beat the current price by at least this amount (same value as the prototype). */
     public static final BigDecimal MINIMUM_RAISE = new BigDecimal("5.00");
 
@@ -34,12 +39,12 @@ public record NewAuction(
 
     public NewAuction {
         title = title == null ? "" : title.strip();
-        if (title.length() < 3 || title.length() > 120) {
+        if (title.length() < MINIMUM_TITLE || title.length() > MAXIMUM_TITLE) {
             throw new InvalidAuctionException("title", "The title must have between 3 and 120 characters.");
         }
 
         description = description == null ? "" : description.strip();
-        if (description.length() > 2000) {
+        if (description.length() > MAXIMUM_DESCRIPTION) {
             throw new InvalidAuctionException("description", "The description can have at most 2000 characters.");
         }
 

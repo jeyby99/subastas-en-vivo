@@ -7,6 +7,7 @@ import com.liveauctions.api.auction.domain.AuctionNotFoundException;
 import com.liveauctions.api.auction.domain.IdempotencyKeyReusedException;
 import com.liveauctions.api.auction.domain.InvalidAuctionException;
 import com.liveauctions.api.auction.domain.PaymentPendingException;
+import com.liveauctions.api.auction.domain.SuggestionUnavailableException;
 import jakarta.servlet.ServletException;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -154,6 +155,13 @@ class ApiExceptionHandler {
         return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
                 .header("Retry-After", String.valueOf(seconds))
                 .body(new ApiError("TOO_MANY_REQUESTS", e.getMessage(), Map.of("retryAfterSeconds", seconds)));
+    }
+
+    /** No text can be suggested now; the item can still be published (GPW-152). The controller logged the reason. */
+    @ExceptionHandler(SuggestionUnavailableException.class)
+    @ResponseStatus(HttpStatus.SERVICE_UNAVAILABLE)
+    ApiError suggestionUnavailable() {
+        return ApiError.of("SUGGESTION_UNAVAILABLE", "The suggestion is not available now. Try again later.");
     }
 
     /** The AI provider or the vector database is off or did not answer (GPW-153). The log has the reason. */

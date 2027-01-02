@@ -8,7 +8,6 @@ import com.liveauctions.api.assistant.application.port.out.LanguageModel;
 import com.liveauctions.api.assistant.application.port.out.Rules;
 import com.liveauctions.api.assistant.application.port.out.VectorStore;
 import com.liveauctions.api.shared.assistant.ConditionalOnAssistant;
-import java.time.Clock;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -17,12 +16,6 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 @ConditionalOnAssistant
 class AssistantConfiguration {
-
-    @Bean
-    DailyLimit dailyLimit(@Value("${app.ai.daily-limit:100}") int perDay,
-                          @Value("${app.ai.daily-limit-per-user:20}") int perUser, Clock clock) {
-        return new DailyLimit(perDay, perUser, clock);
-    }
 
     @Bean
     AnswerQuestionService answerQuestionService(Rules rules, Embeddings embeddings, VectorStore vectors,
