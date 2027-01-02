@@ -52,7 +52,7 @@ class DailyLimitTest {
         DailyLimit limit = new DailyLimit(10, 2, clock);
         use(limit, ANA, 2);
 
-        assertThatThrownBy(() -> limit.use(ANA)).hasMessageStartingWith("You used all your searches and questions")
+        assertThatThrownBy(() -> limit.use(ANA)).hasMessageStartingWith("You used all your searches, questions and suggestions")
                 .asInstanceOf(type(DailyLimitReachedException.class))
                 .extracting(DailyLimitReachedException::retryAfter).isEqualTo(Duration.ofMinutes(90));
         assertThatCode(() -> use(limit, LUIS, 2)).doesNotThrowAnyException();
