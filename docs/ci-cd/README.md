@@ -1,6 +1,6 @@
 # CI/CD with GitHub Actions
 
-Jira: GPW-103 (story US-01, GPW-59). Workflows: [`.github/workflows/ci-cd.yml`](../../.github/workflows/ci-cd.yml) and the reusable [`deploy-api-beanstalk.yml`](../../.github/workflows/deploy-api-beanstalk.yml) and [`deploy-web-s3.yml`](../../.github/workflows/deploy-web-s3.yml). QA and PROD run on Elastic Beanstalk in the team AWS account (GPW-196, see [infra/beanstalk](../../infra/beanstalk/README.md)); the pipeline no longer deploys to the AWS Academy lab. The load balancer and API Gateway of the lab are created and deleted by hand with [`.github/workflows/aws-environment.yml`](../../.github/workflows/aws-environment.yml) (GPW-113, see [infra/aws](../../infra/aws/README.md#create-and-delete-with-github-actions)).
+Jira: GPW-103 (story US-01, GPW-59). Workflows: [`.github/workflows/ci-cd.yml`](../../.github/workflows/ci-cd.yml) and the reusable [`deploy-api-beanstalk.yml`](../../.github/workflows/deploy-api-beanstalk.yml) and [`deploy-web-s3.yml`](../../.github/workflows/deploy-web-s3.yml). QA and PROD run on Elastic Beanstalk in the team AWS account (GPW-196, see [infra/beanstalk](../../infra/beanstalk/README.md)); the pipeline no longer deploys to the AWS Academy lab. The template and the scripts of that lab stay in [infra/aws](../../infra/aws/README.md) (GPW-113); no workflow uses them.
 
 ## Pipeline
 
@@ -149,7 +149,7 @@ Create two environments in **Settings > Environments**:
 
 The deployments need no secrets in these environments. Each job gets temporary AWS credentials through OIDC, from an IAM role that trusts only its own GitHub environment: `live-auctions-web-qa-deploy` for `qa` and `live-auctions-prod-deploy` for `production`. The role, the Beanstalk environment and the bucket are inputs in `ci-cd.yml`; the database password and the JWT key are environment properties of Beanstalk.
 
-**Lab only.** The pipeline no longer uses `EC2_HOST`, `EC2_USER`, `EC2_SSH_KEY`, `APP_PORT` and `PUBLIC_URL`. Only the **AWS environment** workflow, run by hand, still reads the three `EC2_*` secrets, with `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN` (from **AWS Details**, they expire with each lab session) and the optional `AWS_REGION` and `AWS_INSTANCE_ID`. See [infra/aws](../../infra/aws/README.md#create-and-delete-with-github-actions). When the lab is closed for good, a repository admin can delete all of them.
+**No lab secrets.** The two workflows of the AWS Academy lab were removed in GPW-202, so nothing reads `EC2_HOST`, `EC2_USER`, `EC2_SSH_KEY`, `APP_PORT` or `PUBLIC_URL`. A repository admin can delete them from both environments. The scripts of the lab take their values from the computer that runs them, never from GitHub.
 
 Required reviewers on a private repository need a paid GitHub plan; on a public repository they are free.
 

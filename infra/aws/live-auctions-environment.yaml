@@ -423,11 +423,11 @@ Outputs:
     Value: !If [CreateInstance, !Ref Instance, !Ref ExistingInstanceId]
   InstancePublicIp:
     Condition: CreateInstance
-    Description: Public IP of the server, for SSH and the EC2_HOST secret of the GitHub environment
+    Description: Public IP of the server, for SSH and for EC2_HOST of manage-environment.sh
     Value: !If [CreateElasticIp, !Ref ElasticIp, !GetAtt Instance.PublicIp]
   InstanceSecurityGroup:
     Description: Security group of the server (attach it by hand when ExistingInstanceId is used)
     Value: !Ref InstanceSecurityGroup
   WebPort:
-    Description: Host port of the web container (APP_PORT of the GitHub environment)
+    Description: Host port of the web container
     Value: !FindInMap [Ports, !Ref EnvironmentName, Web]

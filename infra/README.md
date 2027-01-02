@@ -113,17 +113,17 @@ docker compose -f compose.qa.yml --env-file qa.env up -d
 |---|---|---|---|
 | `web` | 8091 | 8092 | web rule, health check `/health` |
 | `api` (1 replica, see below) | 8181 | 8281 | API target group, health check `/actuator/health` |
-| `db` (PostgreSQL 16) | not published | not published | — |
+| `db` (PostgreSQL 17) | not published | not published | — |
 
 To run or roll back to a given release, set `IMAGE_TAG=sha-<commit>` in the `.env` file and run `up -d` again.
 
-The API runs one replica until the STOMP broker is shared (Sprint 3). Each replica keeps its own in-memory broker, so with two replicas a bid accepted by one of them would not reach the screens connected to the other (GPW-98). The row lock of ADR-0002 keeps the bidding rules with one replica.
+These files run one replica of the API, because they have no Valkey to share the live events. Each replica keeps its own in-memory broker, so with two replicas a bid accepted by one of them would not reach the screens connected to the other (GPW-98). The row lock of ADR-0002 keeps the bidding rules with one replica.
 
 On the lab servers, `deploy/deploy-web.sh` deploys on port 8091 (QA) and 8092 (PROD). On a server that runs this Compose stack, it sets `IMAGE_TAG` to the new `sha-<commit>` tag and runs `up -d`, so the web app and the API move together; on a server without it, it runs the web image alone. Before starting the Compose stack on a server, stop that single container (`docker rm -f live-auctions-web-qa`), because both use the same port; the bootstrap script does it for you.
 
 ## AWS environments
 
-Each environment is one CloudFormation stack, created from the console with [`aws/live-auctions-environment.yaml`](aws/live-auctions-environment.yaml), or around the current server with the **AWS environment** workflow (Actions tab). Step-by-step guide, security groups and costs: [aws/README.md](aws/README.md).
+Each environment is one CloudFormation stack, created from the console with [`aws/live-auctions-environment.yaml`](aws/live-auctions-environment.yaml), or around a server that already exists with [`aws/manage-environment.sh`](aws/manage-environment.sh). Step-by-step guide, security groups and costs: [aws/README.md](aws/README.md).
 
 ```mermaid
 flowchart LR
@@ -153,11 +153,11 @@ Copied from the **Outputs** tab of each stack. They change only if the stack is 
 | Load balancer and web app (`LoadBalancerUrl`) | _pending_ | _pending_ |
 | API health through the load balancer | `<LoadBalancerUrl>/actuator/health` | `<LoadBalancerUrl>/actuator/health` |
 
-The server IPs are not listed here: they are in the stack outputs and in the `EC2_HOST` secret of each GitHub environment.
+The server IPs are not listed here: they are in the stack outputs.
 
 ### Teardown
 
-To stop paying for an environment, delete its stack in **CloudFormation > Stacks > Delete** or with the **AWS environment** workflow (action `delete`): it removes API Gateway, the load balancer, the server with its database (only if the stack created it), the Elastic IP and the security groups. Back up the database first if the data matters. Stopping the server only pauses the EC2 cost; the load balancer and the public IP keep costing. Details: [aws/README.md](aws/README.md#cost-and-teardown).
+To stop paying for an environment, delete its stack in **CloudFormation > Stacks > Delete** or with `bash infra/aws/manage-environment.sh delete qa`: it removes API Gateway, the load balancer, the server with its database (only if the stack created it), the Elastic IP and the security groups. Back up the database first if the data matters. Stopping the server only pauses the EC2 cost; the load balancer and the public IP keep costing. Details: [aws/README.md](aws/README.md#cost-and-teardown).
 
 ## Roll back
 

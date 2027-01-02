@@ -90,7 +90,7 @@ If the environment exists but its server was lost, Beanstalk should start a new 
    - It takes the newest copy that has users: a new, empty server also makes a copy at 03:00. For another one, add its name: `bash restore-server.sh "$TARGET" 2026-...dump`.
    - If it fails or you press Ctrl+C, it starts the API and removes its temporary permission. Read the message and run it again.
    - If it says that the database already has rows, **stop and ask whose data it is**. `--replace` deletes that data, after a copy to S3.
-5. Turn the backups on again: `bash enable-backups.sh "$TARGET"`. If the environment is new and had the e-mail alerts, [turn them on](../../infra/beanstalk/README.md#alert-on-failed-sign-ins-gpw-127) too.
+5. Turn the backups on again: `bash enable-backups.sh "$TARGET"`. If the environment is new and had the e-mail alerts, [turn them on](../../infra/beanstalk/README.md#alerts-by-e-mail-gpw-127-gpw-91) too.
 6. **If the IP changed**, ask the instructor to change the record of the domain in Cloudflare, and in QA check the origin of CloudFront. Ask early: this wait counts in the 4 hours, and it does not depend on us.
 7. In QA, Jhon sets the Stripe, Sentry and docs properties again ([list](../../infra/beanstalk/README.md#payments-monitoring-and-api-docs-in-qa-gpw-170)). Then [check that it works](#c-check-that-it-works).
 
