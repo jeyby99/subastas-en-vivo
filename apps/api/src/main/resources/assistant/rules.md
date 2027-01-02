@@ -4,7 +4,7 @@ El asistente responde solo con este archivo (GPW-153). Cada regla es un pasaje: 
 
 ## BR-001 Quién puede pujar
 
-Para pujar tienes que crear una cuenta e iniciar sesión. Pujar no cuesta nada.
+Para pujar tienes que crear una cuenta, iniciar sesión y registrar una tarjeta. Si el registro de tarjetas no está activo, no se pide. Pujar no cuesta nada.
 
 ## BR-002 No puedes pujar en tu propia subasta
 

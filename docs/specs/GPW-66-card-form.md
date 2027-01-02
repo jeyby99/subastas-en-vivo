@@ -7,13 +7,14 @@
 | Reviewer | Julián Guevara |
 | Approved by (Product Owner) and date | Julián Guevara, 2026-12-28 |
 | Jira | GPW-66 (US-08) |
+| Second part | Written on 2027-01-02. It needs the approval of Julián Guevara (Product Owner): see [The check before a bid](#second-part-the-check-before-a-bid-br-001) |
 | Requirements | FR-029, FR-030, BR-001, BR-014, NFR-013 |
 
 ## Context
 
 The API registers a buyer's card with Stripe since GPW-237, and the winner pays with it. The web app has no form, so nobody can register one. This task adds the screen. The contract and what the form needs are in [GPW-237](GPW-237-stripe-card.md).
 
-The story is delivered in two parts. This spec covers the first one:
+The story is delivered in two parts. The first one is in the sections below. The second one has its own section at the end:
 
 1. **The form.** It can be released at any time: nobody is forced to use it.
 2. **The check before a bid (BR-001).** The API rejects the bid of a user without a verified card, and the shared test card disappears. It stops every current user, the Postman flow and the k6 tests until they have a card, so it needs its own pull request, after the form works in QA with real test keys.
@@ -70,7 +71,8 @@ The story is delivered in two parts. This spec covers the first one:
 - [x] Content Security Policy in its three copies
 - [x] Tests
 - [ ] A test card registered in QA, with the browser, Android and Windows
-- [ ] Second part: the check before a bid (BR-001)
+- [x] Second part, code and tests: the check before a bid (BR-001)
+- [ ] Second part approved, released after 1.2.0 and checked in QA
 
 ## Test plan
 
@@ -83,6 +85,38 @@ The story is delivered in two parts. This spec covers the first one:
 
 ## Out of scope
 
-- Rejecting a bid without a card (second part).
 - Several cards per user, deleting a card, or showing its brand and last digits: the API does not keep them.
 - The notice of a declined charge and the 24 hours to change the card (GPW-206).
+
+## Second part: the check before a bid (BR-001)
+
+It closes the criterion 4 of the story: *given I have no verified card, when I try to bid, then I am told to register a card.*
+
+**Acceptance criteria**
+
+1. **Given** a user without a verified card, **when** they bid, **then** the API answers `409 CARD_REQUIRED`, the price does not change, and the attempt is in `rejected_bids` (GPW-80).
+2. **Given** that answer, **then** the room shows the reason and **Registrar tarjeta** in the place of the form. After Stripe verifies the card, the person can go back to the same auction and bid.
+3. **Given** a bid that the auction refuses anyway (closed, own auction, too low), **then** that reason comes first. Nobody registers a card for nothing.
+4. **Given** a bid accepted before this rule and sent again with its key, **then** the answer is the same bid.
+5. **Given** an environment without the two keys of Stripe, **then** bids work as today. Nobody can register a card there, so the rule would stop every bid.
+
+**Decisions for the Product Owner**
+
+| Decision | Proposal | Why |
+|---|---|---|
+| Where the rule is on | Where a card can be registered: QA today. PROD only when it gets its keys | There is no new switch that someone can forget |
+| The shared test card `pm_card_visa` | Stays for the winners who bid before the rule | An auction can be open on the day of the release. Without that card, its winner could not pay. A later pull request removes it |
+| When it is released | After 1.2.0 | It changes the demo: each person of the audience has to register a test card before the first bid |
+
+**What changes for the team**
+
+- **Postman on QA:** each run creates a new buyer, who has no card. The requests that need an accepted bid fail there with `CARD_REQUIRED`. On a computer and in CI there are no keys, so nothing changes.
+- **Database:** `V8` only adds the reason `CARD_REQUIRED` to the check of `rejected_bids`. The previous version of the API works on it.
+- **Old Android and Windows apps** do not know the code. They show a general error, and the card can be registered in "Mi cuenta".
+
+| Criterion | How it is verified | Type |
+|---|---|---|
+| 1 | `BiddingServiceTest`, `CardRegistrationIntegrationTest.aBidNeedsAVerifiedCard` with PostgreSQL | Unit, integration |
+| 2 | `AuctionRoom.pending.test.tsx`, `Card.test.tsx` | Unit |
+| 3, 4 | `BiddingServiceTest` | Unit |
+| 5 | `CardBeforeBidTest`, and the k6 and Postman runs of CI, which have no keys | Unit, CI |
