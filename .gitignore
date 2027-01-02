@@ -3,6 +3,7 @@ node_modules/
 dist/
 build/
 apps/desktop/release/
+apps/mobile/test-results/
 target/
 .astro/
 .next/

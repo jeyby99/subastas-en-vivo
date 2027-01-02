@@ -1,6 +1,7 @@
 package com.liveauctions.api.auction.adapter.out.persistence;
 
 import com.liveauctions.api.auction.application.port.in.AuctionFilter;
+import com.liveauctions.api.auction.application.port.in.BidFilter;
 import com.liveauctions.api.auction.application.port.out.AuctionQueries;
 import com.liveauctions.api.auction.domain.Auction;
 import com.liveauctions.api.auction.domain.Bid;
@@ -14,6 +15,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import org.slf4j.Logger;
@@ -73,6 +75,11 @@ class ReplicaFirstAuctionQueries implements AuctionQueries {
     @Override
     public List<Bid> history(UUID auctionId) {
         return read(queries -> queries.history(auctionId));
+    }
+
+    @Override
+    public List<Bid> latestBids(Set<UUID> auctionIds, BidFilter filter) {
+        return read(queries -> queries.latestBids(auctionIds, filter));
     }
 
     private <T> T read(Function<AuctionQueries, T> query) {

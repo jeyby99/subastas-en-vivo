@@ -3,6 +3,7 @@ package com.liveauctions.api.auction.adapter.out.cache;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.liveauctions.api.auction.application.port.in.AuctionFilter;
+import com.liveauctions.api.auction.application.port.in.BidFilter;
 import com.liveauctions.api.auction.application.port.out.AuctionEvents;
 import com.liveauctions.api.auction.application.port.out.AuctionQueries;
 import com.liveauctions.api.auction.domain.Auction;
@@ -25,6 +26,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -152,6 +154,20 @@ class CachedAuctionQueriesTest {
 
         assertThat(queries.search(new AuctionFilter(null, null, "camera"))).containsExactly(after);
         assertThat(answeredBy).containsExactly(Source.PRIMARY);
+    }
+
+    /** GPW-156: the same rule for the bids of several auctions. */
+    @Test
+    void theBidsOfSeveralAuctionsAreNotSavedAndAfterABidTheyComeFromThePrimary() throws Exception {
+        BidFilter newest = new BidFilter(null, 1);
+        assertThat(queries.latestBids(Set.of(before.id()), newest)).isEmpty();
+        assertThat(VALKEY.execInContainer("valkey-cli", "dbsize").getStdout().strip()).isEqualTo("0");
+
+        primary.bids = List.of(bid);
+        cache.changed(before.id());
+
+        assertThat(queries.latestBids(Set.of(before.id()), newest)).containsExactly(bid);
+        assertThat(answeredBy).containsExactly(Source.REPLICA, Source.PRIMARY);
     }
 
     @Test
@@ -345,6 +361,11 @@ class CachedAuctionQueriesTest {
             List<Bid> answer = bids;
             read();
             return answer;
+        }
+
+        @Override
+        public List<Bid> latestBids(Set<UUID> auctionIds, BidFilter filter) {
+            return history(auctionIds.iterator().next());
         }
     }
 

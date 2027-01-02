@@ -59,6 +59,8 @@ class SecurityConfiguration {
                         // SOAP for partner systems: only what GET /api/auctions/{id} already makes public (GPW-158).
                         .requestMatchers(HttpMethod.POST, "/api/soap").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/soap/auctions.wsdl").permitAll()
+                        // GraphQL only reads, and only what GET /api/auctions already makes public (GPW-156).
+                        .requestMatchers(HttpMethod.POST, "/api/graphql").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/lb", "/error").permitAll()
                         .requestMatchers("/ws/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auctions", "/api/auctions/suggestion").hasRole("SELLER")

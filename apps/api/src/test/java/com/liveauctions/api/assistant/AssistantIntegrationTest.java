@@ -122,10 +122,15 @@ class AssistantIntegrationTest {
         await().atMost(Duration.ofSeconds(20)).ignoreExceptions().until(() -> saved("rules").size() == 17);
     }
 
+    /** PostgreSQL rounds to microseconds. Rounded up, this moment is still in the future for the job that runs next. */
+    private static Timestamp now() {
+        return Timestamp.from(Instant.now().truncatedTo(ChronoUnit.MICROS));
+    }
+
     /** Other tests must not find these auctions. */
     @AfterEach
     void closeEverything() {
-        jdbc.update("update auctions set closes_at = ? where status = 'OPEN'", Timestamp.from(Instant.now()));
+        jdbc.update("update auctions set closes_at = ? where status = 'OPEN'", now());
         closing.closeDueAuctions();
     }
 
@@ -167,7 +172,7 @@ class AssistantIntegrationTest {
         Auction bicycle = publish("Bicicleta de montaña", "Aro 29");
         waitUntilSaved(bicycle);
 
-        jdbc.update("update auctions set closes_at = ? where id = ?", Timestamp.from(Instant.now()), bicycle.id());
+        jdbc.update("update auctions set closes_at = ? where id = ?", now(), bicycle.id());
         search("algo para pedalear").andExpect(status().isOk()).andExpect(jsonPath("$", hasSize(0)));
 
         closing.closeDueAuctions();
@@ -403,7 +408,7 @@ class AssistantIntegrationTest {
         Instant start = Instant.now();
         Auction auction = publish("Lámpara", "De escritorio");
         bidding.place(auction.id(), createUser("Luis"), new NewBid(new BigDecimal("150"), UUID.randomUUID().toString()));
-        jdbc.update("update auctions set closes_at = ? where id = ?", Timestamp.from(Instant.now()), auction.id());
+        jdbc.update("update auctions set closes_at = ? where id = ?", now(), auction.id());
         closing.closeDueAuctions();
         assertThat(Duration.between(start, Instant.now())).isLessThan(Duration.ofSeconds(1));
         http.perform(get("/api/auctions/" + auction.id())).andExpect(jsonPath("$.status").value("CLOSED"));

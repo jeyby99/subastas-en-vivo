@@ -179,6 +179,20 @@ describe('Card (GPW-66)', () => {
     expect(mocks.open).toHaveBeenCalledTimes(1);
   });
 
+  it('says how long to wait over the request limit, and lets the person try again only then', async () => {
+    const message = 'Demasiadas solicitudes. Espera 30 segundos e intenta de nuevo.';
+    mocks.start.mockRejectedValueOnce({ code: 'TOO_MANY_REQUESTS', message, params: { retryAfterSeconds: 30 } });
+    await open();
+    expect(text()).toContain(message);
+    expect(text()).not.toContain('no está disponible');
+    expect(button('Reintentar')?.disabled).toBe(true);
+    await settle(31_000);
+    expect(button('Reintentar')?.disabled).toBe(false);
+    await act(async () => button('Reintentar')!.click());
+    await settle(1);
+    expect(mocks.open).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     ['Stripe.js does not load', async () => void mocks.open.mockRejectedValueOnce(new Error('blocked')), async () => undefined],
     ['its fields fail', async () => undefined, () => act(async () => events.onFailed())],

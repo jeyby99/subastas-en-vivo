@@ -56,7 +56,7 @@ The exact number and the date of the rule are unknown: only the instructor sees 
 
 | Gap | Risk | Next step |
 |---|---|---|
-| The fixed IPs answer without Cloudflare | Who knows the IP skips its filters | With the load balancer of GPW-200, accept port 443 only from Cloudflare and from the API Gateway. Not possible before: QA on CloudFront also uses the fixed IP |
+| The fixed IPs answer without Cloudflare | Who knows the IP skips its filters | With the load balancer of GPW-200, [`close-load-balancer.sh`](../../infra/beanstalk/README.md#close-the-load-balancer-gpw-147) accepts only Cloudflare and the API Gateway. Not possible before: QA on CloudFront also uses the fixed IP |
 | Plain HTTP between Cloudflare and AWS | Passwords and tokens travel without encryption on that part | GPW-200 |
 | No evidence that the managed rules (WAF) are on | We cannot say that Cloudflare filters known attacks | Question 1 to the instructor |
 | Cloudflare accepts TLS 1.0 and 1.1 | Old versions with known weaknesses. A current browser uses 1.3 | Ask the instructor. The setting covers the whole zone, so it is his decision |

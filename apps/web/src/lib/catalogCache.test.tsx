@@ -11,10 +11,10 @@ import { useSessionStore } from '../stores/session';
 import { CATALOG_KEY, catalogPersistence } from './catalogCache';
 import { applyEvent, CATALOG_MAX_AGE_MS, keys } from './queries';
 
-const { listAuctions, bidHistory, me } = vi.hoisted(() => ({ listAuctions: vi.fn(), bidHistory: vi.fn(), me: vi.fn() }));
+const { listAuctions, auctionsBidOn, me } = vi.hoisted(() => ({ listAuctions: vi.fn(), auctionsBidOn: vi.fn(), me: vi.fn() }));
 vi.mock('../api', async (original) => {
   const actual = await original<typeof import('../api')>();
-  return { ...actual, isDemo: false, api: { ...actual.api, listAuctions, bidHistory, me } };
+  return { ...actual, isDemo: false, api: { ...actual.api, listAuctions, auctionsBidOn, me } };
 });
 
 const HOUR = 60 * 60_000;
@@ -56,6 +56,7 @@ describe('stored catalogue (GPW-231)', () => {
     client.setQueryData(keys.auctions, [auction, sold]);
     client.setQueryData(keys.auction('auc-1'), auction);
     client.setQueryData(keys.bids('auc-1'), [{ id: 'bid-secret', bidderName: 'Ana Secret' }]);
+    client.setQueryData(keys.bidOn('user-secret'), ['auction-secret']);
     client.setQueryData(keys.me('token-secret'), { email: 'secret@example.com' });
     client.getMutationCache().build(client, { mutationKey: ['secret'] });
     await save(client);
@@ -101,7 +102,7 @@ describe('screens with the stored catalogue (GPW-231)', () => {
 
   beforeEach(async () => {
     listAuctions.mockReset();
-    bidHistory.mockReset().mockResolvedValue([{ id: 'b1', auctionId: 'auc-1', bidderId: 'buyer', amount: 200 }]);
+    auctionsBidOn.mockReset().mockResolvedValue(['auc-1']);
     me.mockResolvedValue({ id: 'buyer', email: 'b@example.com', displayName: 'Buyer', city: 'Quito', roles: ['BUYER'], cardVerified: true });
     await previousVisit(HOUR);
     client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

@@ -43,7 +43,7 @@ Not applicable: this task changes how the environments are reached, not the auct
 |---|---|
 | Addresses of QA and PROD, endpoints | No change |
 | Zone of the instructor | A *Configuration Rule* with *Full (strict)* for `grupo2qa` and `grupo2prod`. He adds it with the other records of GPW-200 |
-| Load balancer of each environment | Port 443 accepts only Cloudflare, the VPC link of the API Gateway and, in QA, CloudFront |
+| Load balancer of each environment | Accepts only Cloudflare (443, and 80 for the visitors that write `http://`) and the VPC link of the API Gateway (443). CloudFront of QA enters by the gateway and by the domain (GPW-199), so it needs no rule |
 
 ## Decisions
 
@@ -54,7 +54,7 @@ Not applicable: this task changes how the environments are reached, not the auct
 ## Plan
 
 1. **After GPW-200 has QA behind its load balancer:** the instructor adds the *Configuration Rule* in the same request as the records of the certificate, so he is asked once.
-2. **Close the load balancer.** `infra/beanstalk/create-ha-environment.sh` creates its security groups from the list of ranges in the repository. AWS allows 60 rules in a group, and its list for CloudFront counts as 55, so QA needs one group for CloudFront and another for Cloudflare.
+2. **Close the load balancer.** `infra/beanstalk/close-load-balancer.sh` creates its security group from the list of ranges in the repository. It is a step of its own, after the domain moves: before that, the trial needs the direct address. AWS allows 60 rules in a group, and it uses 31.
 3. Check criteria 1 to 5 in QA, then in PROD, and update `docs/security/cloudflare.md`.
 
 | Risk | How we reduce it |
@@ -70,7 +70,8 @@ Not applicable: this task changes how the environments are reached, not the auct
 - [x] The address of each visitor behind Cloudflare (#247)
 - [ ] Send the four questions to the instructor
 - [ ] *Full (strict)* in QA, then in PROD, with GPW-200 (1 h)
-- [ ] Load balancer closed to other addresses, with its check in CI (3 h)
+- [x] Script that closes the load balancer to other addresses, with its check in CI (3 h)
+- [ ] Run it in QA, then in PROD, after the release checklist of GPW-200 (Jhon)
 - [ ] Check in both environments and update the document (1 h)
 
 ## Test plan

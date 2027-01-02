@@ -10,10 +10,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import com.liveauctions.api.TestcontainersConfiguration;
+import com.liveauctions.api.auction.application.port.out.Transactions;
 import com.liveauctions.api.payment.application.port.out.CardProvider;
+import com.liveauctions.api.payment.application.port.out.PaymentCards;
 import com.liveauctions.api.payment.application.port.out.PaymentProviderException;
+import com.liveauctions.api.payment.domain.CardRegistration;
 import com.liveauctions.api.payment.domain.CardSetup;
 import java.time.Instant;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -80,11 +84,7 @@ class CardRegistrationIntegrationTest {
             }
             customerCalls.add(userId);
             if (together != null) {
-                try {
-                    together.await();
-                } catch (Exception e) {
-                    throw new IllegalStateException(e);
-                }
+                waitFor(together);
             }
             return "cus_" + userId;
         }
@@ -104,6 +104,12 @@ class CardRegistrationIntegrationTest {
     @Autowired
     private SimulatedCards stripe;
 
+    @Autowired
+    private PaymentCards cards;
+
+    @Autowired
+    private Transactions transactions;
+
     private MockMvc mvc;
     private UUID user;
 
@@ -114,6 +120,14 @@ class CardRegistrationIntegrationTest {
         stripe.down = false;
         stripe.together = null;
         user = createUser();
+    }
+
+    private static void waitFor(CyclicBarrier together) {
+        try {
+            together.await();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private UUID createUser() {
@@ -250,6 +264,36 @@ class CardRegistrationIntegrationTest {
         assertThat(stripe.customerCalls).hasSize(2);
         assertThat(count("payment_customers", user)).isEqualTo(1);
         assertThat(count("card_registrations", user)).isEqualTo(2);
+    }
+
+    /** The error needs the two inserts in the same instant, so the test above finds it only sometimes. */
+    @Test
+    void manySimultaneousFirstRegistrationsAreAllSaved() throws Exception {
+        int threads = 4;
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        try {
+            for (int round = 0; round < 200; round++) {
+                UUID buyer = createUser();
+                CyclicBarrier together = new CyclicBarrier(threads);
+                Callable<Void> save = () -> {
+                    UUID id = UUID.randomUUID();
+                    CardRegistration registration =
+                            new CardRegistration(id, buyer, "cus_" + buyer, "seti_" + id, Instant.now());
+                    return transactions.inTransaction(() -> {
+                        waitFor(together);
+                        cards.save(registration);
+                        return null;
+                    });
+                };
+                for (Future<Void> saved : pool.invokeAll(Collections.nCopies(threads, save))) {
+                    saved.get();
+                }
+                assertThat(count("payment_customers", buyer)).isEqualTo(1);
+                assertThat(count("card_registrations", buyer)).isEqualTo(threads);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
     @Test

@@ -117,7 +117,7 @@ jobs:
           npx --yes newman@6 run docs/api/postman/live-auctions.postman_collection.json \
             --environment docs/api/postman/local.postman_environment.json \
             --env-var baseUrl=http://localhost:8081 \
-            --folder "1. Accounts" --folder "2. Catalog" --folder "3. Bidding" --folder "4. Closed auction" --folder "6. Payments webhook and health" --folder "7. Auction result over SOAP" \
+            --folder "1. Accounts" --folder "2. Catalog" --folder "3. Bidding" --folder "4. Closed auction" --folder "6. Payments webhook and health" --folder "7. Auction result over SOAP" --folder "8. Catalog over GraphQL" \
             --reporters cli,junit --reporter-junit-export newman/results.xml
 
       # GPW-220: the business flow from sign-in to payment. It waits for an auction to close (90 seconds).
@@ -144,6 +144,10 @@ jobs:
 
       - name: Bid and read at the same time with k6
         run: k6 run --summary-export newman/k6-auctions.json apps/web/load/k6-auctions.js
+
+      # GPW-93, NFR-020: the row lock must hold with many more bids than the integration tests send.
+      - name: Send 1,000 bids to one auction at once with k6
+        run: k6 run --quiet apps/web/load/k6-bids-at-once.js
 
       # GPW-227 and GPW-148: the same reads from the cache, the replica and the primary. The last run also
       # proves that the API keeps answering without the replica. Ten seconds warm up each new API.
@@ -217,6 +221,20 @@ jobs:
         run: npm run test:e2e -w live-auctions-web -- real-api
         env:
           E2E_REAL_API: 'true'
+
+      # GPW-93, criterion 2: the same targets with 1,000 items and 10,000 bids in the database.
+      - uses: grafana/setup-k6-action@v1
+
+      - name: Load 1,000 items and 10,000 bids
+        run: docker compose -f infra/compose.local.yml exec -T db psql -v ON_ERROR_STOP=1 -U live_auctions < apps/web/load/volume.sql
+
+      - name: Bid in five live rooms with that data (k6)
+        run: k6 run --quiet -e SECONDS=30 apps/web/load/k6-live-room.js
+
+      - name: Open the list on a simulated 4G network
+        run: npm run test:e2e -w live-auctions-web -- volume --workers=1
+        env:
+          E2E_VOLUME: 'true'
 
       - name: Show the API logs
         if: failure()
