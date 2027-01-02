@@ -4,12 +4,20 @@ import { createRoot, type Root } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Auction } from '../api';
 import { AuctionList } from './AuctionList';
 
 const { listAuctions } = vi.hoisted(() => ({ listAuctions: vi.fn() }));
 vi.mock('../api', async (original) => {
   const actual = await original<typeof import('../api')>();
   return { ...actual, isDemo: false, api: { ...actual.api, listAuctions } };
+});
+
+const auctionClosing = (title: string, closesAt: string, status: Auction['status']): Auction => ({
+  id: title, sellerId: 'seller', sellerName: 'Rosa', sellerCity: 'Cuenca', title, description: 'A test auction',
+  category: 'BIKES', imageUrl: null, startingPrice: 50, currentPrice: 50, minimumRaise: 5, bidCount: 0, watchers: 0,
+  status, closesAt, leaderId: null, winnerBidId: null, outcome: status === 'OPEN' ? 'PENDING' : 'CLOSED_WITHOUT_SALE',
+  winner: null, finalPrice: null, version: 1, createdAt: '2026-01-01T00:00:00.000Z',
 });
 
 describe('AuctionList header (GPW-226)', () => {
@@ -81,5 +89,26 @@ describe('AuctionList header (GPW-226)', () => {
     await open('/subastas?q=bici');
 
     await vi.waitFor(() => expect(text()).toContain('No hay subastas que coincidan con tu búsqueda.'));
+  });
+
+  it('shows first the open auction that closes soonest and the closed one that closed last (GPW-223)', async () => {
+    // The order of the API: by closing time, the oldest first.
+    listAuctions.mockResolvedValue([
+      auctionClosing('Closed first', '2026-02-01T00:00:00.000Z', 'CLOSED'),
+      auctionClosing('Closed second', '2026-02-02T00:00:00.000Z', 'CLOSED'),
+      auctionClosing('Closed last', '2026-02-03T00:00:00.000Z', 'CLOSED'),
+      auctionClosing('Closes soon', '2099-01-01T00:00:00.000Z', 'OPEN'),
+      auctionClosing('Closes later', '2099-01-02T00:00:00.000Z', 'OPEN'),
+    ]);
+    await open();
+    await vi.waitFor(() => expect(text()).toContain('Cerradas recientemente'));
+
+    const titles = [...container.querySelectorAll('.auction-list')].map((list) =>
+      [...list.querySelectorAll('.card-title')].map((title) => title.textContent),
+    );
+    expect(titles).toEqual([
+      ['Closes soon', 'Closes later'],
+      ['Closed last', 'Closed second', 'Closed first'],
+    ]);
   });
 });
