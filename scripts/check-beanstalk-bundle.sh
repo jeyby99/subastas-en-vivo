@@ -8,6 +8,8 @@
 #
 # 1. No property set (as in PROD): the file is valid, Swagger UI is off, Stripe and Sentry are empty.
 # 2. Dummy values set (as in QA after GPW-171): each one reaches the api container, and no other.
+# 3. COMPOSE_PROFILES=local-db (GPW-200): the db container runs and the API uses it, as before profiles.
+# 4. SPRING_DATASOURCE_URL without that profile: no db container, and the API uses the given database.
 #
 # Needs Docker Compose and Node.js; it never contacts Docker Hub or AWS. The dummy values are not secrets.
 set -euo pipefail
@@ -20,11 +22,17 @@ names=(APP_VALKEY_URL APP_READ_DATASOURCE_URL APP_GATEWAY_SECRET APP_DOCS_ENABLE
 base=(POSTGRES_DB=check POSTGRES_USER=check POSTGRES_PASSWORD=check APP_JWT_SECRET=check
   APP_CORS_ALLOWED_ORIGINS=http://check)
 
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cp "$bundle" "$work/docker-compose.yml"
+
 render() {
-  # A clean set of the GPW-170 names, so a value from the calling shell cannot hide a missing default.
+  # Beanstalk writes the properties in a .env file next to the bundle, so the check does the same.
+  printf '%s\n' "${base[@]}" "$@" > "$work/.env"
+  # A value from the calling shell would win over that file and hide a missing default.
   local unset_args=()
-  for name in "${names[@]}"; do unset_args+=(-u "$name"); done
-  env "${unset_args[@]}" "${base[@]}" "$@" docker compose -f "$bundle" config --format json
+  for name in "${names[@]}" "${base[@]%%=*}" COMPOSE_PROFILES SPRING_DATASOURCE_URL; do unset_args+=(-u "$name"); done
+  env "${unset_args[@]}" docker compose -f "$work/docker-compose.yml" config --format json
 }
 
 # Compares the environment of each service with the expected values. Prints one line per mismatch.
@@ -80,3 +88,23 @@ render APP_VALKEY_URL=dummy-valkey APP_READ_DATASOURCE_URL=dummy-replica APP_GAT
   "APP_RATE_LIMIT_ENABLED": "false", "APP_RATE_LIMIT_WRITES_PER_HOST": "300",
   "APP_RATE_LIMIT_BIDS_PER_USER": "20", "APP_RATE_LIMIT_READS_PER_HOST": "3000"
 }'
+
+# Compares the services that run and the database address of the API with the expected ones.
+check_database() {
+  LABEL="$1" SERVICES="$2" URL="$3" node -e '
+    const { services } = JSON.parse(require("fs").readFileSync(0, "utf8"));
+    const { LABEL, SERVICES, URL } = process.env;
+    const running = Object.keys(services).sort().join(" ");
+    const url = services.api.environment.SPRING_DATASOURCE_URL;
+    if (running !== SERVICES) console.log(`::error::${LABEL}: runs "${running}", expected "${SERVICES}"`);
+    if (url !== URL) console.log(`::error::${LABEL}: the api uses "${url}", expected "${URL}"`);
+    if (running !== SERVICES || url !== URL) process.exit(1);
+    console.log(`${LABEL}: ok`);
+  '
+}
+
+render COMPOSE_PROFILES=local-db \
+  | check_database "Local database (COMPOSE_PROFILES=local-db)" "api db web" "jdbc:postgresql://db:5432/check"
+
+render SPRING_DATASOURCE_URL=jdbc:postgresql://managed.example:5432/check?sslmode=require \
+  | check_database "Managed database (SPRING_DATASOURCE_URL)" "api web" "jdbc:postgresql://managed.example:5432/check?sslmode=require"
