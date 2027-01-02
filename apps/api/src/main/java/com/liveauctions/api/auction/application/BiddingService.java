@@ -5,6 +5,7 @@ import com.liveauctions.api.auction.application.port.in.PlaceBidUseCase;
 import com.liveauctions.api.auction.application.port.out.AuctionEvents;
 import com.liveauctions.api.auction.application.port.out.AuctionRepository;
 import com.liveauctions.api.auction.application.port.out.BidRepository;
+import com.liveauctions.api.auction.application.port.out.BidderCards;
 import com.liveauctions.api.auction.application.port.out.RejectedBids;
 import com.liveauctions.api.auction.application.port.out.Transactions;
 import com.liveauctions.api.auction.application.port.out.UnpaidPurchases;
@@ -12,6 +13,7 @@ import com.liveauctions.api.auction.domain.Auction;
 import com.liveauctions.api.auction.domain.AuctionNotFoundException;
 import com.liveauctions.api.auction.domain.Bid;
 import com.liveauctions.api.auction.domain.BidRejectedException;
+import com.liveauctions.api.auction.domain.CardRequiredException;
 import com.liveauctions.api.auction.domain.IdempotencyKeyReusedException;
 import com.liveauctions.api.auction.domain.NewBid;
 import com.liveauctions.api.auction.domain.PaymentPendingException;
@@ -33,16 +35,19 @@ public class BiddingService implements PlaceBidUseCase {
     private final AuctionRepository auctions;
     private final BidRepository bids;
     private final UnpaidPurchases unpaid;
+    private final BidderCards cards;
     private final RejectedBids rejected;
     private final Transactions transactions;
     private final AuctionEvents events;
     private final Clock clock;
 
     public BiddingService(AuctionRepository auctions, BidRepository bids, UnpaidPurchases unpaid,
-                          RejectedBids rejected, Transactions transactions, AuctionEvents events, Clock clock) {
+                          BidderCards cards, RejectedBids rejected, Transactions transactions,
+                          AuctionEvents events, Clock clock) {
         this.auctions = auctions;
         this.bids = bids;
         this.unpaid = unpaid;
+        this.cards = cards;
         this.rejected = rejected;
         this.transactions = transactions;
         this.events = events;
@@ -100,6 +105,10 @@ public class BiddingService implements PlaceBidUseCase {
         });
         Instant now = clock.instant();
         auction.requireAcceptsBid(bidderId, newBid.amount(), now);
+        // Last: nobody is asked for a card for a bid that this auction would refuse anyway.
+        if (cards.mustRegister(bidderId)) {
+            throw new CardRequiredException();
+        }
         Bid bid = bids.accept(auction, bidderId, newBid, now);
         Auction updated = auctions.findById(auctionId).orElseThrow();
         return new BidPlacement(bid, updated, false);

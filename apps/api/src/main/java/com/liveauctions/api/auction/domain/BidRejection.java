@@ -5,5 +5,6 @@ public enum BidRejection {
     AUCTION_CLOSED,
     SELLER_CANNOT_BID,
     BID_TOO_LOW,
-    PAYMENT_PENDING
+    PAYMENT_PENDING,
+    CARD_REQUIRED
 }

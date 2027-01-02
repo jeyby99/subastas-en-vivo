@@ -20,7 +20,7 @@ import org.slf4j.LoggerFactory;
  */
 class StripePaymentProvider implements PaymentProvider {
 
-    /** Stripe's test card that always succeeds, for a winner without a card. GPW-66 removes it. */
+    /** Stripe's test card that always succeeds, for a winner who bid before a card was needed (GPW-66). */
     static final String TEST_PAYMENT_METHOD = "pm_card_visa";
 
     private static final Logger log = LoggerFactory.getLogger(StripePaymentProvider.class);

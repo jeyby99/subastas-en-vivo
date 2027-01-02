@@ -1,6 +1,6 @@
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link, Navigate } from 'react-router';
+import { Link, Navigate, useLocation } from 'react-router';
 import { api, isDemo, type CardRegistration, type NewCardAnswer, type PendingPayment, type User } from '../api';
 import { Icon } from '../components/Icon';
 import { PaymentNotice, PurchasesToPay } from '../components/PaymentNotice';
@@ -251,6 +251,9 @@ async function waitForCard(refresh: () => Promise<User | null>, isCurrent: () =>
 /** The card of the buyer (GPW-66, docs/specs/GPW-66-card-form.md). */
 export function Card() {
   const { user, token, ready, refresh } = useSession();
+  /** The room that asked for a card before a bid: the way back to it. */
+  const from = (useLocation().state as { from?: unknown } | null)?.from;
+  const room = typeof from === 'string' && from.startsWith('/subastas/') ? from : null;
   const [step, setStep] = useState<Step>('form');
   const owed = usePendingPayments();
   // Every purchase seen in this visit: one whose time ends while the page is open leaves `owed`, and the
@@ -392,8 +395,8 @@ export function Card() {
               </p>
             )}
             {step !== 'waiting' && step !== 'paying' && (
-              <Link className="btn btn-primary" to="/subastas">
-                Ver subastas
+              <Link className="btn btn-primary" to={room ?? '/subastas'}>
+                {room ? 'Volver a la subasta' : 'Ver subastas'}
               </Link>
             )}
           </div>

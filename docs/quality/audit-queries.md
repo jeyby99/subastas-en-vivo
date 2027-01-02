@@ -27,7 +27,7 @@ where auction_id = :'auction_id'
 order by created_at;
 ```
 
-An accepted bid says `ACCEPTED`, `OUTBID`, `WON` or `LOST`. A rejected one says the code that the bidder got: `BID_TOO_LOW`, `AUCTION_CLOSED`, `SELLER_CANNOT_BID` or `PAYMENT_PENDING`.
+An accepted bid says `ACCEPTED`, `OUTBID`, `WON` or `LOST`. A rejected one says the code that the bidder got: `BID_TOO_LOW`, `AUCTION_CLOSED`, `SELLER_CANNOT_BID`, `PAYMENT_PENDING` or `CARD_REQUIRED`.
 
 These requests are not in the record, because they are not a bid:
 

@@ -285,6 +285,9 @@ function BidPanel({ auction, history, user, now, upToDate, notice, onResult }: B
   const { register, handleSubmit, setValue, setFocus, formState } = form;
   // Why the last bid failed (GPW-76). It stays next to the form until the buyer changes the amount or bids again.
   const [bidError, setBidError] = useState<string | null>(null);
+  // Only the API knows if a bid needs a card here: where payments are off, nobody can register one (GPW-66).
+  const [cardRequired, setCardRequired] = useState(false);
+  const needsCard = canBid && cardRequired && !user?.cardVerified;
 
   // Keep the suggested amount at the new minimum whenever someone else raises the price.
   useEffect(() => {
@@ -325,6 +328,7 @@ function BidPanel({ auction, history, user, now, upToDate, notice, onResult }: B
       if (isApiError(error)) attempt.current = null;
       // The user says what is owed, and its answer puts the way to pay in the place of the form (GPW-206).
       if (isApiError(error) && error.code === 'PAYMENT_PENDING') void client.invalidateQueries({ queryKey: keys.me(token!) });
+      if (isApiError(error) && error.code === 'CARD_REQUIRED') setCardRequired(true);
       const { text, minimum: serverMinimum } = describeBidError(error);
       setBidError(text);
       // The server knows the real minimum now: put it in the field so one click bids again.
@@ -423,7 +427,18 @@ function BidPanel({ auction, history, user, now, upToDate, notice, onResult }: B
         )}
         {!closed && isSeller && <p className="bid-note">Es tu subasta: no puedes pujar en ella.</p>}
         {couldBid && owed.length > 0 && <PaymentMessage text={blockedText(owed)} pay={toPay(owed).length > 0 ? 'Ir al pago' : null} />}
-        {canBid && (
+        {needsCard && (
+          <>
+            <p className="bid-status message pending" role="alert">
+              <Icon name="lock" />
+              <span>Para pujar, primero registra tu tarjeta. Solo se cobra si ganas.</span>
+            </p>
+            <Link className="btn btn-gold btn-block" to="/cuenta/tarjeta" state={{ from: location.pathname }}>
+              Registrar tarjeta
+            </Link>
+          </>
+        )}
+        {canBid && !needsCard && (
           <form
             className="bid-form"
             noValidate
@@ -495,7 +510,7 @@ function BidPanel({ auction, history, user, now, upToDate, notice, onResult }: B
         )}
       </section>
 
-      {canBid && (
+      {canBid && !needsCard && (
         <p className="bid-note card-note">
           <Icon name="lock" size={14} /> Solo se cobra a tu tarjeta si ganas.
         </p>

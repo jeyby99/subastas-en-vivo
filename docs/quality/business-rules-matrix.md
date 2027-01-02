@@ -28,7 +28,7 @@ Jira: GPW-236. Reviewed on 2026-12-24 against `dev` at `827f8fa`. BR-010 and BR-
 **Differences with the text of the SRS**
 
 - **BR-007:** the description can be empty, and the API accepts one image address, not five photos.
-- **BR-010:** a winner without a verified card still pays with the shared Stripe test card. It ends when a bid asks for a card (GPW-66).
+- **BR-010:** a winner without a verified card still pays with the shared Stripe test card. Since GPW-66 it can only happen with a bid placed before the rule, or without the publishable key.
 
 **BR-009 is protected twice.** The query asks for a closed auction and for its winning bid, and an open auction has no winning bid. Removing the first condition alone changes nothing, so no test can fail.
 
@@ -51,7 +51,7 @@ Jira: GPW-236. Reviewed on 2026-12-24 against `dev` at `827f8fa`. BR-010 and BR-
 
 | Rule | State | Where it will be done |
 |---|---|---|
-| BR-001 Verified card to bid | In part: it asks for a session and the buyer role, not for the card | GPW-66 |
+| BR-001 Verified card to bid | In part: a bid needs a verified card where cards can be registered (`BiddingServiceTest`, `CardBeforeBidTest`, `CardRegistrationIntegrationTest`). Without the keys of Stripe, as in PROD today, it only asks for a session and the buyer role | When PROD gets payments |
 | BR-011 24 hours to solve a declined charge, then the next bidder | In part: the 24 hours work (`PaymentRecoveryTest`, `StripeWebhookIntegrationTest`). When they end, the auction closes without a sale instead of charging the next bidder. The Product Owner accepted this exception on 2026-12-28 | GPW-88 |
 | BR-013 An account with an unpaid charge cannot bid | In part: the block starts with the decline (`BiddingServiceTest`, `StripeWebhookIntegrationTest`), but it ends with the 24 hours, paid or not. The Product Owner accepted this exception on 2026-12-28 | GPW-88 |
 | BR-019 Closed without a sale when the next bidder fails | In part: it closes when the first winner does not pay in 24 hours, because there is no next bidder yet | GPW-88 |

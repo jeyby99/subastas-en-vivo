@@ -116,7 +116,8 @@ To test it without the form, run the same SetupIntent from Postman: see
 - **With a verified card:** their Stripe Customer and their card in use, with `off_session=true`, because
   nobody is on the page when the auction closes. The attempt keeps both ids, so a retry always sends the
   first card, even if the winner has changed it.
-- **Without one:** Stripe's shared test card `pm_card_visa`, until GPW-66 asks for a card before the bid.
+- **Without one:** Stripe's shared test card `pm_card_visa`, only for a bid placed before GPW-66, or without the
+  publishable key. Since then, a bid without a verified card gets `409 CARD_REQUIRED`.
   These attempts have an empty `customer_reference`, and they do not prove that the winner's card works.
 - **If the bank declines the card,** Stripe answers `402` with the id of the payment. The API saves that id,
   and the signed event `payment_intent.payment_failed` moves the attempt to `FAILED`. It is not sent again.

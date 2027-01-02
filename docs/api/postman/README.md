@@ -24,6 +24,14 @@ Integration tests of the contract in [`docs/api/openapi.yaml`](../openapi.yaml),
 | 8. Catalog over GraphQL | Open auctions with four fields, one auction with its bids, auctions where the buyer bid, unknown auction, wrong number of bids, a query that is too expensive, a mutation (GPW-156) | Only the fields of the query, the price and the bid of folder 3; `NOT_FOUND`, `VALIDATION_ERROR`; the last two are rejected |
 | 9. Staff sign-in (local only) | Sign in with Keycloak, then the staff route with the role `ADMIN`, without a token and without the role | `200`, `401` and `403`. Not run in CI, and it sends nothing without the two passwords of Keycloak or against QA. How to run it: [`infra/keycloak`](../../../infra/keycloak/README.md#run-the-folder-of-postman) |
 
+**On QA, do not count folders 3 and 8 since GPW-66.** QA has the keys of Stripe, so a bid needs a verified card, and the buyer of each run is new:
+
+- **Folder 3:** the first bid gets `CARD_REQUIRED`, which is the right answer there. The retry, the bid that is too low, the history and the new price fail too, because they need that bid. The bid of the seller and the one without `Idempotency-Key` still get their own errors.
+- **Folder 8:** the first three requests fail, because they look for the price and the bid of folder 3. The other ones work.
+- **The other folders** do not need an accepted bid. In folder 4, `AUCTION_CLOSED` comes before the card.
+
+Run the whole collection on a computer, without the keys of Stripe, as CI does.
+
 How the variables work:
 
 - Each run registers **its own users** (`seller.<runId>@example.test`, `buyer.<runId>@example.test`), so the collection can run again and again on the same database.

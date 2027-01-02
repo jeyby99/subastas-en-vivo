@@ -206,6 +206,7 @@ flowchart LR
 | Auction (`AuditTrailService`) | Payment | Auction's output port `PaymentHistory`, implemented by payment's `JdbcPaymentHistory` | The trail is complete only when it has each payment attempt with an answer |
 | Payment (`AuctionStatusNotifier`) | Auction | Auction's input port `CurrentAuctionUseCase` and output port `AuctionEvents` | A payment result is announced with the same status event as a closing |
 | Auction (`BiddingService`) | Payment | Auction's output port `UnpaidPurchases`, implemented by payment's `JdbcPendingPayments` | A declined winner cannot bid (GPW-86) |
+| Auction (`BiddingService`) | Payment | Auction's output port `BidderCards`, implemented by payment's `CardBeforeBid` | A bid needs a verified card (GPW-66) |
 | User (`UserService`) | Payment | User's output port `PendingPayments`, implemented by the same class | `GET /api/auth/me` tells what the user must pay |
 | Payment (`ConfirmPaymentService`, `VerifyCardService`) | Auction | Auction's output port `WinnerPayments`, implemented by payment itself | The next charge of a declined purchase (GPW-85) goes out on the same threads as the first one |
 | Payment (`PaymentAudit`) | Auction | Auction's input port `CurrentAuctionUseCase` and output port `AuditTrail` | The payment is part of the story of the auction |

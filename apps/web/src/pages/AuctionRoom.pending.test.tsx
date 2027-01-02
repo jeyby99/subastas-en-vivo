@@ -30,7 +30,10 @@ vi.mock('../api', () => ({
   isApiError: (value: unknown) => typeof value === 'object' && value !== null && 'code' in value,
   isDemo: false,
 }));
-vi.mock('../lib/session', () => ({ useSession: () => ({ user: { id: 'buyer' }, token: 'test-token' }) }));
+const session = vi.hoisted(() => ({ cardVerified: false }));
+vi.mock('../lib/session', () => ({
+  useSession: () => ({ user: { id: 'buyer', cardVerified: session.cardVerified }, token: 'test-token' }),
+}));
 
 const auctionAt = (currentPrice: number, version: number, leaderId = 'other') => ({
   id: 'auc-1', sellerId: 'seller', sellerName: 'Seller', sellerCity: 'Cuenca', title: 'Test bike',
@@ -50,6 +53,7 @@ describe('A bid on its way (GPW-231)', () => {
   let answer: { accept(bid: Bid): void; reject(reason: unknown): void };
 
   beforeEach(async () => {
+    session.cardVerified = false;
     useLiveStore.setState(useLiveStore.getInitialState(), true);
     api.getAuction.mockReset().mockResolvedValue(auctionAt(240, 3));
     api.bidHistory.mockReset().mockResolvedValue([bidOf('other', 240, 'k-other')]);
@@ -142,6 +146,27 @@ describe('A bid on its way (GPW-231)', () => {
     expect(pending()).toBeNull();
     expect(history()).toEqual(['$250', '$240']);
     expect(container.querySelector('#bid-error')?.textContent).toBeTruthy();
+    expect(button().disabled).toBe(false);
+  });
+
+  it('asks for a card only when the API does, and gives the form back after it is verified (GPW-66)', async () => {
+    const register = () => container.querySelector('a[href="/cuenta/tarjeta"]');
+    expect(register()).toBeNull();
+    await sendBid();
+    await act(async () => answer.reject({ code: 'CARD_REQUIRED', message: 'Para pujar, primero registra tu tarjeta.' }));
+    await flush();
+
+    expect(container.querySelector('.bid-bar [role="alert"]')?.textContent).toBe(
+      'Para pujar, primero registra tu tarjeta. Solo se cobra si ganas.',
+    );
+    expect(register()?.textContent).toBe('Registrar tarjeta');
+    expect(container.querySelector('.bid-form')).toBeNull();
+    expect(pending()).toBeNull();
+    expect(history()).toEqual(['$240']);
+
+    session.cardVerified = true;
+    await render();
+    expect(register()).toBeNull();
     expect(button().disabled).toBe(false);
   });
 

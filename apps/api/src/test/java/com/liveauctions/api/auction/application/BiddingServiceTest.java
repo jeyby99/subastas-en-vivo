@@ -16,6 +16,7 @@ import com.liveauctions.api.auction.domain.BidStatus;
 import com.liveauctions.api.auction.domain.BidRejectedException;
 import com.liveauctions.api.auction.domain.RejectedBid;
 import com.liveauctions.api.auction.domain.BidTooLowException;
+import com.liveauctions.api.auction.domain.CardRequiredException;
 import com.liveauctions.api.auction.domain.Category;
 import com.liveauctions.api.auction.domain.NewAuction;
 import com.liveauctions.api.auction.domain.IdempotencyKeyReusedException;
@@ -28,9 +29,11 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
@@ -50,8 +53,11 @@ class BiddingServiceTest {
     private boolean recordFails;
     /** User id → the auction they must pay. */
     private final Map<UUID, UUID> unpaid = new HashMap<>();
+    /** The users who must register a card first. */
+    private final Set<UUID> withoutCard = new HashSet<>();
     private final BiddingService service = new BiddingService(store, store,
-            userId -> Optional.ofNullable(unpaid.get(userId)), this::saveRejected, transactions, events, Clock.fixed(NOW, ZoneOffset.UTC));
+            userId -> Optional.ofNullable(unpaid.get(userId)), withoutCard::contains, this::saveRejected, transactions,
+            events, Clock.fixed(NOW, ZoneOffset.UTC));
 
     private void saveRejected(RejectedBid bid) {
         assertThat(transactions.open).isTrue();
@@ -61,7 +67,7 @@ class BiddingServiceTest {
         rejected.add(bid);
     }
 
-    /** GPW-80, criterion 1: the four rules, and the server time. */
+    /** GPW-80, criterion 1: every rule, and the server time. */
     @Test
     void eachRejectedBidLeavesItsRecordInAnotherTransaction() {
         Auction auction = openAuction();
@@ -73,14 +79,18 @@ class BiddingServiceTest {
         reject(auction, SELLER, "100");
         reject(closed, BUYER, "100");
         reject(auction, owes, "100");
+        UUID noCard = UUID.randomUUID();
+        withoutCard.add(noCard);
+        reject(auction, noCard, "100");
 
         assertThat(rejected).extracting(bid -> String.join(" ", bid.auctionId().toString(), bid.bidderId().toString(),
                 bid.amount().toPlainString(), bid.reason().name(), bid.at().toString())).containsExactly(
                 auction.id() + " " + BUYER + " 99.99 BID_TOO_LOW " + NOW,
                 auction.id() + " " + SELLER + " 100.00 SELLER_CANNOT_BID " + NOW,
                 closed.id() + " " + BUYER + " 100.00 AUCTION_CLOSED " + NOW,
-                auction.id() + " " + owes + " 100.00 PAYMENT_PENDING " + NOW);
-        assertThat(transactions.count).isEqualTo(8);
+                auction.id() + " " + owes + " 100.00 PAYMENT_PENDING " + NOW,
+                auction.id() + " " + noCard + " 100.00 CARD_REQUIRED " + NOW);
+        assertThat(transactions.count).isEqualTo(10);
         // GPW-149: the same ones, told after their record is saved.
         assertThat(events.rejected).isEqualTo(rejected);
         assertThat(events.publishedInsideTransaction).isFalse();
@@ -140,6 +150,44 @@ class BiddingServiceTest {
 
         unpaid.clear();
         assertThat(service.place(auction.id(), BUYER, new NewBid(new BigDecimal("105"), "key-1")).replayed()).isFalse();
+    }
+
+    /** GPW-66, BR-001. */
+    @Test
+    void aBidderWithoutACardCannotBidUntilTheyRegisterOne() {
+        Auction auction = openAuction();
+        withoutCard.add(BUYER);
+        NewBid bid = new NewBid(new BigDecimal("100"), "key-1");
+
+        assertThatThrownBy(() -> service.place(auction.id(), BUYER, bid)).isInstanceOf(CardRequiredException.class);
+        assertThat(store.bids).isEmpty();
+        assertThat(events.published).isEmpty();
+
+        withoutCard.clear();
+        assertThat(service.place(auction.id(), BUYER, bid).replayed()).isFalse();
+    }
+
+    /** Nobody is asked for a card for a bid that the auction refuses anyway. */
+    @Test
+    void theRulesOfTheAuctionComeBeforeTheCard() {
+        Auction auction = openAuction();
+        withoutCard.addAll(List.of(BUYER, SELLER));
+
+        reject(auction, BUYER, "99.99");
+        reject(auction, SELLER, "100");
+
+        assertThat(rejected).extracting(each -> each.reason().name()).containsExactly("BID_TOO_LOW", "SELLER_CANNOT_BID");
+    }
+
+    /** A bid accepted before the rule: the answer that was lost must not change. */
+    @Test
+    void aBidderWithoutACardWhoRepeatsAnAcceptedBidGetsTheOriginalOne() {
+        Auction auction = openAuction();
+        NewBid bid = new NewBid(new BigDecimal("100"), "key-1");
+        BidPlacement first = service.place(auction.id(), BUYER, bid);
+        withoutCard.add(BUYER);
+
+        assertThat(service.place(auction.id(), BUYER, bid).bid().id()).isEqualTo(first.bid().id());
     }
 
     @Test

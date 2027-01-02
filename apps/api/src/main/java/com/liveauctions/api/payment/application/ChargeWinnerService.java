@@ -24,8 +24,8 @@ import java.util.UUID;
  * any lock, so a slow provider never blocks bids.
  *
  * <p>The winner pays with their verified card (GPW-237). The attempt keeps the card it started with, so a
- * retry repeats the same request even if the winner has changed it. A winner without one pays with the
- * shared test card until GPW-66 asks for a card before the bid.
+ * retry repeats the same request even if the winner has changed it. A bid needs a card since GPW-66, so
+ * only a winner who bid before that, or where nobody can register one, pays with the shared test card.
  */
 public class ChargeWinnerService implements ChargeWinnerUseCase {
 

@@ -1186,7 +1186,7 @@
                 }
               }
             },
-            "description": "**Place a bid** (`placeBid`)\n\n- **Access:** JWT with the role `BUYER`\n- **Receives:** path `id`; header `Idempotency-Key`; body `NewBid`: `amount`\n- **Returns:** `201` `Bid` or `200` `Bid`\n- **Errors:** `400` VALIDATION_ERROR; `401` UNAUTHORIZED; `403` FORBIDDEN, SELLER_CANNOT_BID; `404` NOT_FOUND; `409` AUCTION_CLOSED, BID_TOO_LOW, IDEMPOTENCY_KEY_REUSED, PAYMENT_PENDING; `429` TOO_MANY_REQUESTS\n\n`PAYMENT_PENDING` is for a buyer whose payment was declined: `params.auctionId` is the purchase to pay first (GPW-86). It needs a declined charge in Stripe, so it is only a saved answer here."
+            "description": "**Place a bid** (`placeBid`)\n\n- **Access:** JWT with the role `BUYER`\n- **Receives:** path `id`; header `Idempotency-Key`; body `NewBid`: `amount`\n- **Returns:** `201` `Bid` or `200` `Bid`\n- **Errors:** `400` VALIDATION_ERROR; `401` UNAUTHORIZED; `403` FORBIDDEN, SELLER_CANNOT_BID; `404` NOT_FOUND; `409` AUCTION_CLOSED, BID_TOO_LOW, IDEMPOTENCY_KEY_REUSED, PAYMENT_PENDING, CARD_REQUIRED; `429` TOO_MANY_REQUESTS\n\n`PAYMENT_PENDING` is for a buyer whose payment was declined: `params.auctionId` is the purchase to pay first (GPW-86). It needs a declined charge in Stripe, so it is only a saved answer here.\n\n`CARD_REQUIRED` is for a buyer without a verified card, only where the keys of Stripe are set (GPW-66)."
           },
           "event": [
             {

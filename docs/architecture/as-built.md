@@ -297,7 +297,7 @@ flowchart LR
     subgraph App["application"]
         PIn["port/in<br/>PlaceBidUseCase, PublishAuctionUseCase,<br/>ListAuctionsUseCase, GetAuctionUseCase,<br/>BidHistoryUseCase, LatestBidsUseCase,<br/>CloseAuctionUseCase, CurrentAuctionUseCase,<br/>ListAuctionsForStaffUseCase, LoginUseCase, RegisterUseCase,<br/>CurrentUserUseCase, ChargeWinnerUseCase, ConfirmPaymentUseCase,<br/>RegisterCardUseCase, VerifyCardUseCase,<br/>EndRecoveryUseCase"]
         Svc["Services<br/>AuctionCommandService, AuctionQueryService,<br/>StaffAuctionService, BiddingService, ClosingService,<br/>UserService, ChargeWinnerService, ConfirmPaymentService,<br/>RegisterCardService, VerifyCardService, EndRecoveryService"]
-        POut["port/out<br/>AuctionRepository, AuctionQueries, StaffAuctions,<br/>BidRepository, RejectedBids, UnpaidPurchases,<br/>Transactions, AuctionEvents, WinnerPayments,<br/>UserAccounts, PendingPayments, PasswordHasher,<br/>TokenIssuer, LoginAttempts, PaymentProvider,<br/>PaymentAttempts, PaymentCards, CardProvider,<br/>CardVerifications, AuctionSettlement, ProviderEvents,<br/>PaymentNotifications, PaymentAlerts"]
+        POut["port/out<br/>AuctionRepository, AuctionQueries, StaffAuctions,<br/>BidRepository, RejectedBids, UnpaidPurchases, BidderCards,<br/>Transactions, AuctionEvents, WinnerPayments,<br/>UserAccounts, PendingPayments, PasswordHasher,<br/>TokenIssuer, LoginAttempts, PaymentProvider,<br/>PaymentAttempts, PaymentCards, CardProvider,<br/>CardVerifications, AuctionSettlement, ProviderEvents,<br/>PaymentNotifications, PaymentAlerts"]
         PIn --> Svc --> POut
     end
 
@@ -401,7 +401,7 @@ sequenceDiagram
     BS->>DB: INSERT bid, UPDATE current price, COMMIT
     BS->>ST: after the commit
     ST-->>Others: /topic/auctions/{id}/price and /bids
-    BC-->>Buyer: 201 Created (200 on a retry with the same key,<br/>403 SELLER_CANNOT_BID, 409 AUCTION_CLOSED, BID_TOO_LOW or PAYMENT_PENDING)
+    BC-->>Buyer: 201 Created (200 on a retry with the same key,<br/>403 SELLER_CANNOT_BID, 409 AUCTION_CLOSED, BID_TOO_LOW, PAYMENT_PENDING or CARD_REQUIRED)
     Note over BS,DB: a bid that breaks a rule rolls back and leaves<br/>a row in rejected_bids, in its own transaction (GPW-80)
 ```
 
@@ -494,7 +494,7 @@ erDiagram
     uuid auction_id FK
     uuid user_id FK
     numeric amount
-    varchar reason "AUCTION_CLOSED, SELLER_CANNOT_BID, BID_TOO_LOW, PAYMENT_PENDING"
+    varchar reason "AUCTION_CLOSED, SELLER_CANNOT_BID, BID_TOO_LOW, PAYMENT_PENDING, CARD_REQUIRED"
     timestamptz created_at
   }
   PAYMENT_CUSTOMERS {
