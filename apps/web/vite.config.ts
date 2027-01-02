@@ -1,3 +1,4 @@
+import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { loadEnv, type Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
@@ -40,7 +41,7 @@ function buildAddresses(mode: string): BuildAddresses {
 }
 
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), contentSecurityPolicy(buildAddresses(mode))],
+  plugins: [react(), tailwindcss(), contentSecurityPolicy(buildAddresses(mode))],
   // Small fonts stay as files: the policy allows fonts from 'self' only, not data: (GPW-233).
   build: { assetsInlineLimit: (file) => (file.endsWith('.woff2') ? false : undefined) },
   // The photo codecs find their .wasm file next to their own code (GPW-155).

@@ -1,0 +1,42 @@
+/*
+ * Tailwind with the design tokens of tokens.css (GPW-160). `@theme inline` writes the token itself in
+ * each class, so a class follows the theme: light, dark, or the one of the system.
+ *
+ * Only the theme and the utilities: the reset of Tailwind (preflight) would change the screens that exist.
+ *
+ * Use these classes in new elements. The rules of app.css are in no layer, so they win over a Tailwind
+ * class on the same element.
+ */
+@layer theme, utilities;
+@import 'tailwindcss/theme.css' layer(theme);
+/* Classes are looked for in the code of the app only, and not in its tests. */
+@import 'tailwindcss/utilities.css' layer(utilities) source('..');
+@source not '../**/*.test.{ts,tsx}';
+/* app.css has its own sr-only: the one of Tailwind would add a margin to it. */
+@source not inline('sr-only');
+
+@theme inline {
+  /* Only our colours. There is no "primary": Tailwind would give text-primary and bg-primary the same
+     one, and they are two tokens, ink (the dark text) and action (the blue of the buttons). */
+  --color-*: initial;
+  --color-page: var(--color-bg-page);
+  --color-surface: var(--color-bg-surface);
+  --color-subtle: var(--color-bg-subtle);
+  --color-ink: var(--color-text-primary);
+  --color-ink-soft: var(--color-text-secondary);
+  --color-link: var(--color-text-link);
+  --color-line: var(--color-border-default);
+  --color-action: var(--color-action-primary);
+  --color-action-hover: var(--color-action-primary-hover);
+  --color-success: var(--color-status-success-text);
+  --color-danger: var(--color-status-danger-text);
+
+  /* The spaces of tokens.css under the same numbers: p-4 is --space-4. */
+  --spacing-1: var(--space-1);
+  --spacing-2: var(--space-2);
+  --spacing-3: var(--space-3);
+  --spacing-4: var(--space-4);
+  --spacing-6: var(--space-6);
+  --spacing-8: var(--space-8);
+  --spacing-12: var(--space-12);
+}

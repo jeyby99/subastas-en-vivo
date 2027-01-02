@@ -6,6 +6,7 @@ import { startThemeSync } from './lib/theme';
 import { markedTitle } from './lib/version';
 import '@fontsource-variable/plus-jakarta-sans/wght.css';
 import './styles/tokens.css';
+import './styles/tailwind.css';
 import './styles/app.css';
 
 // First, so errors while the app starts are reported too (GPW-142). Off when the build has no DSN.

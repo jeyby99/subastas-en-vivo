@@ -103,7 +103,10 @@ export function AuctionList() {
           <div className="phone-only">
             <Icon name="search" size={32} />
           </div>
-          <p>{searching ? 'No hay subastas que coincidan con tu búsqueda.' : 'Ahora no hay subastas abiertas.'}</p>
+          {/* Tailwind with our tokens (GPW-160). It looks as before: app.css has no rule for these three on this element. */}
+          <p className="bg-surface text-ink md:px-4">
+            {searching ? 'No hay subastas que coincidan con tu búsqueda.' : 'Ahora no hay subastas abiertas.'}
+          </p>
           <div className="phone-only">
             <p>{searching ? 'Prueba con otra palabra o mira todas las subastas.' : 'Las nuevas aparecen aquí. También puedes publicar la tuya.'}</p>
             <Link className="btn btn-secondary btn-block" to={searching ? '/subastas' : '/vender'}>
