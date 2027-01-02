@@ -62,11 +62,11 @@ describe('Card (GPW-66)', () => {
   });
 
   const settle = (ms = 0) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
-  async function open() {
+  async function open(from?: string) {
     await act(async () =>
       root.render(
         <QueryClientProvider client={new QueryClient()}>
-          <MemoryRouter initialEntries={['/cuenta/tarjeta']}>
+          <MemoryRouter initialEntries={[{ pathname: '/cuenta/tarjeta', state: from ? { from } : null }]}>
             <Routes>
               <Route path="/cuenta/tarjeta" element={<Card />} />
             </Routes>
@@ -76,8 +76,8 @@ describe('Card (GPW-66)', () => {
     );
     await settle(1);
   }
-  async function openReady() {
-    await open();
+  async function openReady(from?: string) {
+    await open(from);
     await act(async () => events.onReady());
   }
   const text = () => container.textContent ?? '';
@@ -94,6 +94,20 @@ describe('Card (GPW-66)', () => {
     expect(button('Guardar tarjeta')?.disabled).toBe(false);
     expect(text()).toContain('nunca una real');
     expect(text()).toContain('se cobre en ella');
+  });
+
+  it.each([
+    ['/subastas/auc-1', '/subastas/auc-1', 'Volver a la subasta'],
+    [undefined, '/subastas', 'Ver subastas'],
+    ['https://example.com', '/subastas', 'Ver subastas'],
+  ])('goes back to the auction that asked for the card: %s', async (from, href, name) => {
+    mocks.refresh.mockResolvedValue({ cardVerified: true });
+    await openReady(from);
+    await act(async () => button('Guardar tarjeta')!.click());
+    await settle(10);
+
+    const link = [...container.querySelectorAll('a.btn')].find((each) => each.textContent === name);
+    expect(link?.getAttribute('href')).toBe(href);
   });
 
   it('says verified only when the API does, not when Stripe accepts the card', async () => {

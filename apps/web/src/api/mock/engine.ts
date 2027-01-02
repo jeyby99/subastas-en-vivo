@@ -99,6 +99,7 @@ export function placeBid(
   if (auction.sellerId === bidder.id) fail('SELLER_CANNOT_BID', 'No puedes pujar en tu propia subasta.');
   const minimum = minimumBid(auction);
   if (amount < minimum) fail('BID_TOO_LOW', `La puja mínima es $${minimum}.`, { minimum });
+  if (!bidder.cardVerified) fail('CARD_REQUIRED', 'Para pujar, primero registra tu tarjeta.');
 
   for (const bid of state.bids) {
     if (bid.auctionId === auctionId && bid.status === 'ACCEPTED') bid.status = 'OUTBID';

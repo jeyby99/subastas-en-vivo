@@ -40,6 +40,7 @@ const MESSAGES: Record<ErrorCode, string> = {
   PAYMENTS_UNAVAILABLE: 'El registro de tarjetas no está disponible en este momento.',
   ASSISTANT_UNAVAILABLE: 'El asistente no está disponible en este momento.',
   PAYMENT_PENDING: 'Tienes un pago pendiente. Podrás pujar cuando se resuelva.',
+  CARD_REQUIRED: 'Para pujar, primero registra tu tarjeta.',
   TOO_MANY_REQUESTS: 'Demasiadas solicitudes. Espera unos segundos e intenta de nuevo.',
   IDEMPOTENCY_KEY_REUSED: 'Esta solicitud ya se envió con otros datos. Revisa el formulario e intenta de nuevo.',
 };
