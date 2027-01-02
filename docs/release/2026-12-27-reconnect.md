@@ -26,5 +26,17 @@ The client tries again every 3 seconds, so the wait depends on the moment when t
 ## Not measured
 
 - A phone that loses its signal without closing the channel. The version measured does not detect that drop with heartbeats, because its server sends none. They are in `dev` (GPW-200) and reach QA with pull request #274. Measure again then.
-- A room with bids arriving during the drop.
 - PROD, which is out of the scope of the spec.
+
+## Update of 2 January 2027: bids during the drop
+
+**Result: 1.4 to 3.0 seconds, sixteen times out of sixteen.** In every one, the room came back with the last price and the three bids.
+
+- The local stack (API of `dev` at commit `5d2a200`, PostgreSQL and Valkey) and the build of the web app, in Edge. Eight times at the desktop size and eight at the size of a phone.
+- A buyer leads with $50 and loses the network. Another person bids $60 and $70. Then the network returns.
+- During the drop, the room says "Sin conexión", keeps $50 and does not let the buyer bid.
+- The time goes from the return of the network to the button "Pujar $75", which only works after the reload succeeds. Then the buyer bids $75 and the other person sees it without a reload.
+
+It is now an automatic test, `apps/web/e2e/real-api.spec.ts`, and `api-integration.yml` runs it against the real API.
+
+**Found, not fixed:** the notices "Conexión recuperada" and "Te superaron" share one place, so the last one replaces the other. The bid panel always keeps "Te superaron con $70", so the buyer does not lose that information.
