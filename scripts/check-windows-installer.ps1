@@ -31,4 +31,6 @@ Start-Sleep 2
 $uninstaller = Get-ChildItem $exe.DirectoryName -Filter 'Uninstall*.exe' | Select-Object -First 1
 Start-Process $uninstaller.FullName -ArgumentList '/S', '/currentuser' -Wait
 Wait-Until { -not (Test-Path $exe.FullName) -and -not (Get-Shortcut) } 60 'The uninstaller left the app or its shortcuts'
+$copy = Get-ChildItem "$env:LOCALAPPDATA\live-auctions-desktop*-updater\*" -File -ErrorAction SilentlyContinue
+if ($copy) { throw "A copy of the setup stays on the computer: $($copy.FullName)" }
 Write-Output 'Uninstalled'
