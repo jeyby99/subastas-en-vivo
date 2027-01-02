@@ -55,6 +55,9 @@ services:
       APP_READ_DATASOURCE_URL: ${APP_READ_DATASOURCE_URL:-}
       # Secret of the API Gateway (GPW-200). Empty, without a gateway: the API ignores X-Client-Ip.
       APP_GATEWAY_SECRET: ${APP_GATEWAY_SECRET:-}
+      # Address of the SOAP service in its WSDL (GPW-158). Empty: the one of the request, which behind
+      # CloudFront is the server and not the domain.
+      APP_SOAP_ADDRESS: ${APP_SOAP_ADDRESS:-}
       # One JSON object per log line, so a log store can filter by field (GPW-127).
       LOGGING_STRUCTURED_FORMAT_CONSOLE: logstash
       # Request limits per host and per user (GPW-226). On in QA and PROD, unlike the local stack and CI.

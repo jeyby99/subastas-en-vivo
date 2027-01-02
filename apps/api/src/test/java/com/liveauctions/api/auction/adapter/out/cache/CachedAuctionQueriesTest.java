@@ -3,6 +3,7 @@ package com.liveauctions.api.auction.adapter.out.cache;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.liveauctions.api.auction.application.port.in.AuctionFilter;
+import com.liveauctions.api.auction.application.port.in.BidFilter;
 import com.liveauctions.api.auction.application.port.out.AuctionEvents;
 import com.liveauctions.api.auction.application.port.out.AuctionQueries;
 import com.liveauctions.api.auction.domain.Auction;
@@ -25,6 +26,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -154,6 +156,20 @@ class CachedAuctionQueriesTest {
         assertThat(answeredBy).containsExactly(Source.PRIMARY);
     }
 
+    /** GPW-156: the same rule for the bids of several auctions. */
+    @Test
+    void theBidsOfSeveralAuctionsAreNotSavedAndAfterABidTheyComeFromThePrimary() throws Exception {
+        BidFilter newest = new BidFilter(null, 1);
+        assertThat(queries.latestBids(Set.of(before.id()), newest)).isEmpty();
+        assertThat(VALKEY.execInContainer("valkey-cli", "dbsize").getStdout().strip()).isEqualTo("0");
+
+        primary.bids = List.of(bid);
+        cache.changed(before.id());
+
+        assertThat(queries.latestBids(Set.of(before.id()), newest)).containsExactly(bid);
+        assertThat(answeredBy).containsExactly(Source.REPLICA, Source.PRIMARY);
+    }
+
     @Test
     void afterABidNobodySeesTheOldPriceAlthoughTheReplicaIsBehind() {
         readEverything();
@@ -250,11 +266,10 @@ class CachedAuctionQueriesTest {
     }
 
     @Test
-    void withoutValkeyTheQueriesReadThePrimaryAndTheEventsStillGoOut() {
-        List<Auction> told = new ArrayList<>();
+    void withoutValkeyTheQueriesReadThePrimaryAndTheEventsDoNotFail() {
         try (AuctionCache unreachable = new AuctionCache("redis://localhost:1", clock)) {
             queries = new CachedAuctionQueries(unreachable, replica, primary, sources);
-            AuctionEvents events = new CacheClearingAuctionEvents(unreachable, new Listener(told::add));
+            AuctionEvents events = new CacheClearingAuctionEvents(unreachable);
 
             queries.search(new AuctionFilter(null, null, "camera"));
             readEverything();
@@ -264,7 +279,6 @@ class CachedAuctionQueriesTest {
         }
 
         assertThat(answeredBy).hasSize(4).containsOnly(Source.PRIMARY);
-        assertThat(told).containsExactly(after, after, after);
     }
 
     /** A bid that could not clear the cache: what it left there has expired when the cache is used again. */
@@ -281,18 +295,20 @@ class CachedAuctionQueriesTest {
     }
 
     @Test
-    void theCacheIsClearBeforeAnyoneIsTold() {
-        List<Optional<Auction>> seen = new ArrayList<>();
-        AuctionEvents events = new CacheClearingAuctionEvents(cache,
-                new Listener(auction -> seen.add(queries.findById(auction.id()))));
-        readEverything();
-        primary.auction = after;
+    void eachEventClearsTheCache() {
+        AuctionEvents events = new CacheClearingAuctionEvents(cache);
+        List<Runnable> changes = List.of(() -> events.bidAccepted(after, bid), () -> events.auctionPublished(after),
+                () -> events.auctionClosed(after));
+        for (Runnable change : changes) {
+            primary.auction = before;
+            cache.changed(before.id());
+            assertThat(queries.findById(before.id())).contains(before);
+            primary.auction = after;
 
-        events.bidAccepted(after, bid);
-        events.auctionPublished(after);
-        events.auctionClosed(after);
+            change.run();
 
-        assertThat(seen).containsExactly(Optional.of(after), Optional.of(after), Optional.of(after));
+            assertThat(queries.findById(before.id())).contains(after);
+        }
     }
 
     private void readEverything() {
@@ -346,23 +362,10 @@ class CachedAuctionQueriesTest {
             read();
             return answer;
         }
-    }
-
-    private record Listener(java.util.function.Consumer<Auction> told) implements AuctionEvents {
 
         @Override
-        public void bidAccepted(Auction auction, Bid bid) {
-            told.accept(auction);
-        }
-
-        @Override
-        public void auctionPublished(Auction auction) {
-            told.accept(auction);
-        }
-
-        @Override
-        public void auctionClosed(Auction auction) {
-            told.accept(auction);
+        public List<Bid> latestBids(Set<UUID> auctionIds, BidFilter filter) {
+            return history(auctionIds.iterator().next());
         }
     }
 

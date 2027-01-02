@@ -63,6 +63,18 @@ class RequestLimitFilterTest {
                 UsernamePasswordAuthenticationToken.authenticated(user, null, List.of()));
     }
 
+    /** GPW-153, criterion 6: one person cannot use the limit of the day of the assistant in a few seconds. */
+    @Test
+    void theOperationsOfTheAssistantShareTheWritesOfTheHost() throws Exception {
+        for (int i = 0; i < 5; i++) {
+            assertThat(send("POST", "/api/assistant/auction-search", "203.0.113.7").getStatus()).isEqualTo(200);
+            assertThat(send("POST", "/api/assistant/questions", "203.0.113.7").getStatus()).isEqualTo(200);
+        }
+
+        assertThat(send("POST", "/api/assistant/questions", "203.0.113.7").getStatus()).isEqualTo(429);
+        assertThat(send("POST", "/api/assistant/auction-search", "203.0.113.7").getStatus()).isEqualTo(429);
+    }
+
     @Test
     void theEleventhWriteOfAHostInOneMinuteGets429WithRetryAfter() throws Exception {
         for (int i = 0; i < 4; i++) {
@@ -118,6 +130,33 @@ class RequestLimitFilterTest {
             assertThat(send("GET", "/actuator/health", "203.0.113.7").getStatus()).isEqualTo(200);
             assertThat(send("OPTIONS", "/api/auctions", "203.0.113.7").getStatus()).isEqualTo(200);
         }
+    }
+
+    /** GPW-158: a SOAP request is always a POST, but it only reads. */
+    @Test
+    void soapAndRestShareTheLimitOfReads() throws Exception {
+        for (int i = 0; i < 50; i++) {
+            assertThat(send("GET", "/api/auctions", "203.0.113.7").getStatus()).isEqualTo(200);
+            assertThat(send("POST", "/api/soap", "203.0.113.7").getStatus()).isEqualTo(200);
+        }
+
+        assertThat(send("POST", "/api/soap", "203.0.113.7").getStatus()).isEqualTo(429);
+        assertThat(lastRequest.getAttribute(RequestLimitFilter.GROUP_ATTRIBUTE)).isEqualTo("reads");
+        assertThat(send("GET", "/api/auctions", "203.0.113.7").getStatus()).isEqualTo(429);
+    }
+
+    /** GPW-156, criterion 10: GraphQL is always a POST, but it is a read, also with another way to write its path. */
+    @Test
+    void graphQlSharesTheReadsOfRestAndNotTheWrites() throws Exception {
+        for (int i = 0; i < 50; i++) {
+            assertThat(send("POST", "/api/graphql", "203.0.113.7").getStatus()).isEqualTo(200);
+            assertThat(send("GET", "/api/auctions", "203.0.113.7").getStatus()).isEqualTo(200);
+        }
+
+        assertThat(send("POST", "/api/%67raphql", "203.0.113.7").getStatus()).isEqualTo(429);
+        assertThat(lastRequest.getAttribute(RequestLimitFilter.GROUP_ATTRIBUTE)).isEqualTo("reads");
+        assertThat(send("GET", "/api/auctions", "203.0.113.7").getStatus()).isEqualTo(429);
+        assertThat(send("POST", "/api/auth/login", "203.0.113.7").getStatus()).isEqualTo(200);
     }
 
     /** Spring decodes the path before it chooses the controller, so every spelling is the same request. */

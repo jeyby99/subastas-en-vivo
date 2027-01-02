@@ -11,10 +11,10 @@ import { useSessionStore } from '../stores/session';
 import { CATALOG_KEY, catalogPersistence } from './catalogCache';
 import { applyEvent, CATALOG_MAX_AGE_MS, keys } from './queries';
 
-const { listAuctions, bidHistory, me } = vi.hoisted(() => ({ listAuctions: vi.fn(), bidHistory: vi.fn(), me: vi.fn() }));
+const { listAuctions, auctionsBidOn, me } = vi.hoisted(() => ({ listAuctions: vi.fn(), auctionsBidOn: vi.fn(), me: vi.fn() }));
 vi.mock('../api', async (original) => {
   const actual = await original<typeof import('../api')>();
-  return { ...actual, isDemo: false, api: { ...actual.api, listAuctions, bidHistory, me } };
+  return { ...actual, isDemo: false, api: { ...actual.api, listAuctions, auctionsBidOn, me } };
 });
 
 const HOUR = 60 * 60_000;
@@ -56,6 +56,7 @@ describe('stored catalogue (GPW-231)', () => {
     client.setQueryData(keys.auctions, [auction, sold]);
     client.setQueryData(keys.auction('auc-1'), auction);
     client.setQueryData(keys.bids('auc-1'), [{ id: 'bid-secret', bidderName: 'Ana Secret' }]);
+    client.setQueryData(keys.bidOn('user-secret'), ['auction-secret']);
     client.setQueryData(keys.me('token-secret'), { email: 'secret@example.com' });
     client.getMutationCache().build(client, { mutationKey: ['secret'] });
     await save(client);
@@ -101,7 +102,7 @@ describe('screens with the stored catalogue (GPW-231)', () => {
 
   beforeEach(async () => {
     listAuctions.mockReset();
-    bidHistory.mockReset().mockResolvedValue([{ id: 'b1', auctionId: 'auc-1', bidderId: 'buyer', amount: 200 }]);
+    auctionsBidOn.mockReset().mockResolvedValue(['auc-1']);
     me.mockResolvedValue({ id: 'buyer', email: 'b@example.com', displayName: 'Buyer', city: 'Quito', roles: ['BUYER'], cardVerified: true });
     await previousVisit(HOUR);
     client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -140,6 +141,23 @@ describe('screens with the stored catalogue (GPW-231)', () => {
     await vi.waitFor(() => expect(text()).toContain('$350'));
     expect(text()).not.toContain('No pudimos actualizar');
     expect(text()).toContain('1 subasta recibe pujas');
+  });
+
+  it('stays on screen when the reload fails, instead of a blank page', async () => {
+    listAuctions.mockRejectedValue(new Error('500'));
+    // As in the app: the screen loads apart, so the copy is already in memory when the list appears.
+    await persistQueryClientRestore({ queryClient: client, ...catalogPersistence('1.0.0', 0) });
+    await open(<AuctionList />);
+    await vi.waitFor(() => expect(text()).toContain('No pudimos actualizar las subastas.'));
+
+    // A counter that is not a number is never equal to itself: the list would be painted without end.
+    expect(client.getQueryState(keys.auctions)?.errorUpdateCount).toBe(1);
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 1200)));
+    expect(text()).toContain('Test bike');
+
+    listAuctions.mockResolvedValue([auction]);
+    await act(async () => container.querySelector<HTMLButtonElement>('.toast button')!.click());
+    await vi.waitFor(() => expect(client.getQueryState(keys.auctions)?.dataUpdateCount).toBe(1));
   });
 
   it('asks the API again even when the copy was stored a moment ago', async () => {

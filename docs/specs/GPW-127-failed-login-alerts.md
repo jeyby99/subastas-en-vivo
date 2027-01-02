@@ -52,8 +52,8 @@ The API blocks an e-mail after 5 failed sign-ins (GPW-95) and an IP after 20 (GP
 
 ## Tasks
 
-- [x] Filter, JSON format and tests
-- [x] Script for the log streaming, metric filter, alarm and e-mails, checked in CI against a pretend AWS
+- [x] Filter, JSON format and tests (#197)
+- [x] Script for the log streaming, metric filter, alarm and e-mails, checked in CI against a pretend AWS (#275)
 - [ ] Script run in QA, then in PROD
 - [ ] Alarm tested in QA, with a screenshot
 

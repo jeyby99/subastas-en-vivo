@@ -12,7 +12,7 @@ Something is broken and people are waiting. Choose your case, follow the steps i
 **What has been tested:** each step says it. **[CI]** means that a check runs it on GitHub with a temporary database. **[NEVER RUN IN AWS]** means that nobody has done it on a real server: read the answer of each command before the next one.
 
 > [!WARNING]
-> Case B needs a backup and the restore command. On 2026-12-29:
+> Case B needs a backup and the restore command. On 2026-12-30:
 > - **QA** has the command since `1.2.0-qa.750`. Its backups start when Jhon runs `enable-backups.sh`, a task that is still open in the [spec](../specs/GPW-92-database-backups.md). Until then, losing the server means **losing all its data**.
 > - **PROD** runs 1.1.0, which has neither of them. It cannot follow case B until its next release.
 
@@ -41,7 +41,13 @@ The data stays: the database is in a volume that a new version does not touch. T
 
    Choose the one before the bad one. It must start with `sha-`. **Never choose `initial-qa` or `initial-prod`:** they use the images `qa` and `prod`, which are always the newest ones, so they bring the bad version back.
 
-   On 2026-12-29 QA runs `sha-263fdc1-run52430056338-1`, and the one before is `sha-7f252ef-run52152198788-1`. CI tested that step back over the new payment tables ([run](https://github.com/jeyby99/subastas-en-vivo/actions/runs/52219450533)). That older version has no restore command.
+   On 2026-12-30:
+
+   | | Runs now | The one before |
+   |---|---|---|
+   | QA | `sha-aa75dff-run52799518879-1` | `sha-263fdc1-run52430056338-1`. It has the restore command, and CI tested this step back ([job](https://github.com/jeyby99/subastas-en-vivo/actions/runs/52794556579/job/163418889870)) |
+   | PROD | `sha-2d796a9-run50184814916-1` (1.1.0) | After the release of 1.2.0, this same version is the one to go back to. It has no restore command. CI tests that step back in the pull request to `main`: read its result before the merge |
+
 3. Deploy it. `/api` answers `502` for about a minute. **[NEVER RUN IN AWS]** by hand; the pipeline uses the same commands.
 
    ```bash
@@ -53,7 +59,7 @@ The data stays: the database is in a volume that a new version does not touch. T
 4. [Check that it works](#c-check-that-it-works). In QA, the CloudFront address still shows the new web: its files are in S3.
 5. Fix the error in a `hotfix/GPW-<n>-<name>` branch, and only then merge again.
 
-**Jhon does not answer?** In GitHub > Actions > CI/CD, open the last good run of `test` (or `main`), and run again only the job **Deploy QA to Beanstalk** (or **PROD**, which needs its reviewer). It deploys the images of that run. GitHub allows it for 30 days; if the release job after it fails, ignore it. For the web of CloudFront, do the same with **Deploy QA web to S3**. **[NEVER RUN IN AWS]**
+**Jhon does not answer?** In GitHub > Actions > CI/CD, open the last good run of `test` (or `main`), and run again only the job **Deploy QA to Beanstalk** (or **PROD**, which needs its reviewer). It deploys the images of that run. GitHub allows it for 30 days (for PROD 1.1.0, until about 2027-01-16); if the release job after it fails, ignore it. For the web of CloudFront, do the same with **Deploy QA web to S3**. **[NEVER RUN IN AWS]**
 
 ## B. Create the server again and restore the data
 
@@ -99,7 +105,7 @@ curl -fsS "$SITE/api/auctions" | cut -c 1-300    # the auctions, not a web page
 ```
 
 - `/health/api` shows a **web page**: that version is older than this address (PROD 1.1.0 is). Trust `/api/auctions`.
-- `/api/auctions` shows `[]`: there are no auctions. In QA the data is missing. In PROD it was normal on 2026-12-29, so compare it with what you saw before the problem.
+- `/api/auctions` shows `[]`: there are no auctions. In QA the data is missing. In PROD it was normal on 2026-12-30, so compare it with what you saw before the problem.
 - Open the site, find an auction that you know, and sign in with your account. In QA, also place a bid.
 - Write in the Jira task what happened, the version, the age of the copy, and the start and end times.
 

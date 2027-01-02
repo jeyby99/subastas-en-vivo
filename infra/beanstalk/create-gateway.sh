@@ -4,7 +4,7 @@
 # already added HTTPS to the load balancer:
 #
 #   bash create-gateway.sh qa            # shows what is missing; creates nothing
-#   bash create-gateway.sh qa --apply    # creates it (about 5 minutes) and calls the API through it
+#   bash create-gateway.sh qa --apply    # creates it, calls the API through it and gives the API its secret
 #   bash create-gateway.sh qa --close    # /api answers only through the gateway
 #   bash create-gateway.sh qa --open     # undoes --close
 #
@@ -216,4 +216,28 @@ url=https://$api.execute-api.us-east-1.amazonaws.com/$TARGET
 answers 200 "$url/api/auctions" \
   || stop "$url/api/auctions does not answer 200. This connection may not work with a public load balancer:
 GPW-199 (point 1) has the alternative, through the domain"
+
+# Without the secret the API ignores X-Client-Ip and counts all the visitors as one (GPW-226). It comes after
+# the check above because the change restarts the servers: an API that move-data.sh stopped must stay stopped.
+known_secret() {
+  find_one aws elasticbeanstalk describe-configuration-settings --application-name live-auctions \
+    --environment-name "$NAME" --query \
+    "ConfigurationSettings[0].OptionSettings[?OptionName=='APP_GATEWAY_SECRET'].Value | [0]"
+}
+known=$(known_secret)
+if [ "$known" != "$secret" ]; then
+  echo "Giving the secret to the API: its servers restart"
+  printf '[{"Namespace": "aws:elasticbeanstalk:application:environment", "OptionName": "APP_GATEWAY_SECRET",
+    "Value": "%s"}]' "$secret" > "$work/property.json"
+  aws elasticbeanstalk update-environment --environment-name "$NAME" \
+    --option-settings "file://$work/property.json" > /dev/null
+fi
+for try in 1 2 3; do # each wait gives up after about 7 minutes
+  if aws elasticbeanstalk wait environment-updated --environment-names "$NAME"; then break; fi
+  [ "$try" -lt 3 ] || stop "$NAME is still updating after 20 minutes. Look at its events, and run this again"
+done
+known=$(known_secret)
+if [ "$known" != "$secret" ] || ! answers 200 "$url/api/auctions"; then
+  stop "The API did not take the secret. Look at the events of $NAME, and run this again"
+fi
 echo "Ready: $url. The load balancer still answers /api without it, until --close"

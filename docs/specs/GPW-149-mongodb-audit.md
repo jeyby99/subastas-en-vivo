@@ -90,11 +90,11 @@ One event of the collection:
 
 ## Tasks
 
-- [ ] Call the listeners of `AuctionEvents` and `PaymentNotifications` in a fixed order
-- [ ] Port and MongoDB adapter, with the queue and the events built before it
-- [ ] MongoDB in the local stack
-- [ ] Use case and staff route
-- [ ] Rejected bids, when GPW-80 is in `dev`
+- [x] Call the listeners of `AuctionEvents` and `PaymentNotifications` in a fixed order
+- [x] Port and MongoDB adapter, with the queue and the events built before it
+- [x] MongoDB in the local stack
+- [x] Use case and staff route
+- [x] Rejected bids, with the record of GPW-80
 
 ## Test plan
 

@@ -122,6 +122,8 @@ export function buildExamples(now = Date.now()) {
         empty: [],
       },
     },
+    // The closest first (GPW-153): the mock does not compare meanings.
+    searchAuctionsByMeaning: { 200: { open: list((auction) => auction.status === 'OPEN'), empty: [] } },
     createAuction: { 201: { published: model.find((entry) => entry.key === 'openNoBids').auction } },
     getAuction: { 200: named((entry) => entry.auction) },
     bidHistory: { 200: named((entry) => [...entry.bids].reverse()) },

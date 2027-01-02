@@ -67,6 +67,9 @@ jobs:
           fetch-depth: 0 # every merge commit and tag since the last release
           fetch-tags: true
 
+      - name: Check the script that works out the version
+        run: bash scripts/check-release-version.sh
+
       - name: Compute the version from the pull request titles
         id: version
         run: |
@@ -228,6 +231,10 @@ jobs:
       - name: Check the copy of the data between two databases
         run: bash scripts/check-database-copy.sh
 
+      # GPW-227: with a pretend AWS, so it needs no account and creates nothing.
+      - name: Check the script that creates the read replica
+        run: bash scripts/check-read-replica.sh
+
       # GPW-200: what it deletes and when it refuses, without AWS.
       - name: Check the script that goes back to one server
         run: bash scripts/check-scale-down.sh
@@ -235,6 +242,10 @@ jobs:
       # GPW-200: with a pretend AWS, so it needs no account and creates nothing.
       - name: Check the script that creates the environment with two instances
         run: bash scripts/check-ha-environment.sh
+
+      # GPW-147: who can enter the load balancer, and the way back. With a pretend AWS, so it changes nothing.
+      - name: Check the script that closes the load balancer
+        run: bash scripts/check-close-load-balancer.sh
 
   sonarcloud:
     name: SonarCloud analysis

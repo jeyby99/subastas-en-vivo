@@ -36,12 +36,14 @@ else
   IFS=. read -r major minor patch <<<"${previous#v}"
   messages=$(git log --format='%B' "$range")
   titles=$(printf '%s\n' "$messages" | grep -E "$title_re" || true)
+  # grep -q stops at the first match. With a pipe, printf then fails and pipefail says that there was no match
+  # (GPW-203: 1.1.1 instead of 1.2.0), so the text goes in with <<<.
   if [ -z "$(git rev-list "$range")" ]; then
     bump="none"
-  elif printf '%s\n' "$titles" | grep -Eq "^${type_re}(\\([^)]*\\))?!: " \
-    || printf '%s\n' "$messages" | grep -q '^BREAKING CHANGE:'; then
+  elif grep -Eq "^${type_re}(\\([^)]*\\))?!: " <<<"$titles" \
+    || grep -q '^BREAKING CHANGE:' <<<"$messages"; then
     bump="major"; major=$((major + 1)); minor=0; patch=0
-  elif printf '%s\n' "$titles" | grep -Eq '^feat(\([^)]*\))?: '; then
+  elif grep -Eq '^feat(\([^)]*\))?: ' <<<"$titles"; then
     bump="minor"; minor=$((minor + 1)); patch=0
   else
     bump="patch"; patch=$((patch + 1))

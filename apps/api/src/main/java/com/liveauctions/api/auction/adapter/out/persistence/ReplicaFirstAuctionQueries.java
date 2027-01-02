@@ -1,6 +1,7 @@
 package com.liveauctions.api.auction.adapter.out.persistence;
 
 import com.liveauctions.api.auction.application.port.in.AuctionFilter;
+import com.liveauctions.api.auction.application.port.in.BidFilter;
 import com.liveauctions.api.auction.application.port.out.AuctionQueries;
 import com.liveauctions.api.auction.domain.Auction;
 import com.liveauctions.api.auction.domain.Bid;
@@ -14,12 +15,12 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.annotation.Primary;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -33,7 +34,6 @@ import org.springframework.stereotype.Component;
  * {@code /actuator/health} DOWN.
  */
 @Component
-@Primary
 class ReplicaFirstAuctionQueries implements AuctionQueries {
 
     private static final Logger log = LoggerFactory.getLogger(ReplicaFirstAuctionQueries.class);
@@ -77,6 +77,11 @@ class ReplicaFirstAuctionQueries implements AuctionQueries {
         return read(queries -> queries.history(auctionId));
     }
 
+    @Override
+    public List<Bid> latestBids(Set<UUID> auctionIds, BidFilter filter) {
+        return read(queries -> queries.latestBids(auctionIds, filter));
+    }
+
     private <T> T read(Function<AuctionQueries, T> query) {
         if (replica != null && !clock.instant().isBefore(retryAt)) {
             try {
@@ -109,8 +114,9 @@ class ReplicaFirstAuctionQueries implements AuctionQueries {
         config.setInitializationFailTimeout(-1); // the API starts also when the replica is down
         config.setConnectionTimeout(PATIENCE.toMillis());
         config.setValidationTimeout(PATIENCE.toMillis() / 2);
-        config.addDataSourceProperty("connectTimeout", PATIENCE.toSeconds());
-        config.addDataSourceProperty("socketTimeout", PATIENCE.toSeconds());
+        // As text: the PostgreSQL driver ignores a number without a warning, and then it waits for ever.
+        config.addDataSourceProperty("connectTimeout", String.valueOf(PATIENCE.toSeconds()));
+        config.addDataSourceProperty("socketTimeout", String.valueOf(PATIENCE.toSeconds()));
         return new HikariDataSource(config);
     }
 

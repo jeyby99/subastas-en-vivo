@@ -4,6 +4,7 @@ import com.liveauctions.api.auction.application.port.out.Transactions;
 import com.liveauctions.api.auction.application.port.out.WinnerPayments;
 import com.liveauctions.api.payment.application.port.in.ConfirmPaymentUseCase;
 import com.liveauctions.api.payment.application.port.out.AuctionSettlement;
+import com.liveauctions.api.payment.application.port.out.DeclineNotices;
 import com.liveauctions.api.payment.application.port.out.PaymentAlerts;
 import com.liveauctions.api.payment.application.port.out.PaymentAttempts;
 import com.liveauctions.api.payment.application.port.out.PaymentNotifications;
@@ -36,13 +37,14 @@ public class ConfirmPaymentService implements ConfirmPaymentUseCase {
     private final WinnerPayments charges;
     private final PaymentNotifications notifications;
     private final PaymentAlerts alerts;
+    private final DeclineNotices declines;
     private final Transactions transactions;
     private final Clock clock;
 
     public ConfirmPaymentService(ProviderEvents events, PaymentAttempts attempts, AuctionSettlement settlement,
                                  PaymentRecovery recovery, WinnerPayments charges,
                                  PaymentNotifications notifications, PaymentAlerts alerts,
-                                 Transactions transactions, Clock clock) {
+                                 DeclineNotices declines, Transactions transactions, Clock clock) {
         this.events = events;
         this.attempts = attempts;
         this.settlement = settlement;
@@ -50,6 +52,7 @@ public class ConfirmPaymentService implements ConfirmPaymentUseCase {
         this.charges = charges;
         this.notifications = notifications;
         this.alerts = alerts;
+        this.declines = declines;
         this.transactions = transactions;
         this.clock = clock;
     }
@@ -65,6 +68,8 @@ public class ConfirmPaymentService implements ConfirmPaymentUseCase {
             }
             if (outcome.nextCharge()) {
                 charges.chargeWinner(outcome.attempt().auctionId());
+            } else if (outcome.failed()) {
+                declines.chargeDeclined(outcome.attempt(), outcome.deadline());
             }
         }
         return outcome.confirmation();
@@ -98,10 +103,10 @@ public class ConfirmPaymentService implements ConfirmPaymentUseCase {
             return ignore(event, "it names another provider payment than " + attempt.id());
         }
         boolean succeeded = next == PaymentStatus.SUCCEEDED;
-        attempts.settle(attempt.id(), next, event.paymentReference(),
-                succeeded ? attempt.recoveryDeadline() : attempt.deadlineAfterDecline(now), now);
+        Instant deadline = succeeded ? attempt.recoveryDeadline() : attempt.deadlineAfterDecline(now);
+        attempts.settle(attempt.id(), next, event.paymentReference(), deadline, now);
         settlement.recordPayment(auctionId, succeeded);
-        return new Outcome(Confirmation.APPLIED, attempt, !succeeded,
+        return new Outcome(Confirmation.APPLIED, attempt, deadline, !succeeded,
                 !succeeded && recovery.startNextCharge(auctionId, now));
     }
 
@@ -121,9 +126,10 @@ public class ConfirmPaymentService implements ConfirmPaymentUseCase {
         return Outcome.of(Confirmation.IGNORED);
     }
 
-    private record Outcome(Confirmation confirmation, PaymentAttempt attempt, boolean failed, boolean nextCharge) {
+    private record Outcome(Confirmation confirmation, PaymentAttempt attempt, Instant deadline, boolean failed,
+            boolean nextCharge) {
         static Outcome of(Confirmation confirmation) {
-            return new Outcome(confirmation, null, false, false);
+            return new Outcome(confirmation, null, null, false, false);
         }
     }
 }
