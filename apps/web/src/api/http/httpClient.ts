@@ -12,6 +12,7 @@ export interface HttpClientOptions {
 
 export interface RequestOptions {
   token?: string;
+  /** Sent as JSON, or as it is when it is a file (GPW-152). */
   body?: unknown;
   /** Extra headers, such as `Idempotency-Key`. */
   headers?: Record<string, string>;
@@ -39,16 +40,24 @@ const MESSAGES: Record<ErrorCode, string> = {
   TOO_MANY_ATTEMPTS: 'Demasiados intentos fallidos. Intenta de nuevo en 15 minutos.',
   PAYMENTS_UNAVAILABLE: 'El registro de tarjetas no está disponible en este momento.',
   ASSISTANT_UNAVAILABLE: 'El asistente no está disponible en este momento.',
+  SUGGESTION_UNAVAILABLE: 'Las sugerencias no están disponibles en este momento.',
   PAYMENT_PENDING: 'Tienes un pago pendiente. Podrás pujar cuando se resuelva.',
   TOO_MANY_REQUESTS: 'Demasiadas solicitudes. Espera unos segundos e intenta de nuevo.',
   IDEMPOTENCY_KEY_REUSED: 'Esta solicitud ya se envió con otros datos. Revisa el formulario e intenta de nuevo.',
 };
 
+/** The limit of the day of the AI can ask for hours (GPW-152); the other limits, for a minute at most. */
+function waitText(seconds: number): string {
+  const [value, unit] =
+    seconds <= 60 ? [seconds, 'segundo'] : seconds < 3600 ? [Math.ceil(seconds / 60), 'minuto'] : [Math.ceil(seconds / 3600), 'hora'];
+  return `${value} ${unit}${value === 1 ? '' : 's'}`;
+}
+
 /** GPW-226: the API says how long to wait in `params.retryAfterSeconds`; API Gateway only in `Retry-After`. */
 function waitMessage(seconds: unknown): string {
   const value = Number(seconds);
   return Number.isInteger(value) && value > 0
-    ? `Demasiadas solicitudes. Espera ${value} ${value === 1 ? 'segundo' : 'segundos'} e intenta de nuevo.`
+    ? `Demasiadas solicitudes. Espera ${waitText(value)} e intenta de nuevo.`
     : MESSAGES.TOO_MANY_REQUESTS;
 }
 
@@ -76,13 +85,14 @@ export function createHttpClient({ baseUrl, fetch: fetchImpl, onUnauthorized }: 
 
   async function request<T>(method: 'GET' | 'POST', path: string, { token, body, headers: extra }: RequestOptions = {}): Promise<T> {
     const headers: Record<string, string> = { ...extra, Accept: 'application/json' };
-    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    const isFile = body instanceof Blob;
+    if (body !== undefined) headers['Content-Type'] = isFile ? body.type : 'application/json';
     if (token) headers.Authorization = `Bearer ${token}`;
 
     const response = await send(`${baseUrl}${path}`, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined || isFile ? body : JSON.stringify(body),
     });
     const payload = await readJson(response);
 

@@ -150,7 +150,34 @@ describe('apiBaseUrl', () => {
   });
 });
 
+describe('a file as the body (GPW-152)', () => {
+  it('goes as it is, with its own type', async () => {
+    const fetch = vi.fn().mockResolvedValue(jsonResponse(200, {}));
+    const photo = new Blob(['x'], { type: 'image/jpeg' });
+
+    await createHttpClient({ baseUrl: '', fetch }).post('/api/auctions/suggestion', { body: photo });
+
+    const [, sent] = fetch.mock.calls[0];
+    expect(sent.headers['Content-Type']).toBe('image/jpeg');
+    expect(sent.body).toBe(photo);
+  });
+});
+
 describe('request limit (GPW-226)', () => {
+  it.each([
+    [61, '2 minutos'],
+    [3_600, '1 hora'],
+    [18_000, '5 horas'],
+    [86_400, '24 horas'],
+  ])('says %i seconds, as the limit of the day does, as %s (GPW-152)', async (seconds, text) => {
+    const body = { code: 'TOO_MANY_REQUESTS', message: 'Limit of today.', params: { retryAfterSeconds: seconds } };
+    const http = createHttpClient({ baseUrl: '', fetch: vi.fn().mockResolvedValue(jsonResponse(429, body)) });
+
+    const error = (await failure(http.post('/api/auctions/suggestion'))) as ApiError;
+
+    expect(error.message).toBe(`Demasiadas solicitudes. Espera ${text} e intenta de nuevo.`);
+  });
+
   it('says how many seconds to wait when the API answers TOO_MANY_REQUESTS', async () => {
     const body = { code: 'TOO_MANY_REQUESTS', message: 'Too many requests.', params: { retryAfterSeconds: 42 } };
     const http = createHttpClient({ baseUrl: '', fetch: vi.fn().mockResolvedValue(jsonResponse(429, body)) });

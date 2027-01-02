@@ -1,11 +1,11 @@
 import type { AuctionApi } from '../client';
-import type { Auction, Bid, CardRegistration, NewAuction, Session, User } from '../types';
+import type { Auction, Bid, CardRegistration, ItemSuggestion, NewAuction, Session, User } from '../types';
 import { graphql } from './graphql';
 import type { HttpClient } from './httpClient';
 import type { Realtime } from './realtime';
 
 /** The Catalog part of AuctionApi over REST (GPW-100). */
-export type CatalogApi = Pick<AuctionApi, 'listAuctions' | 'getAuction' | 'createAuction'>;
+export type CatalogApi = Pick<AuctionApi, 'listAuctions' | 'getAuction' | 'createAuction' | 'suggestText'>;
 
 /** The Accounts part of AuctionApi over REST (GPW-99). */
 export type AccountsApi = Pick<AuctionApi, 'register' | 'login' | 'me' | 'startCardRegistration'>;
@@ -62,6 +62,8 @@ export function createHttpCatalogApi(http: HttpClient): CatalogApi {
         body: { ...input, imageUrl: publicImageUrl(input.imageUrl) },
         headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
       }),
+
+    suggestText: (token, photo) => http.post<ItemSuggestion>('/api/auctions/suggestion', { token, body: photo }),
   };
 }
 
