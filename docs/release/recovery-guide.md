@@ -12,8 +12,8 @@ Something is broken and people are waiting. Choose your case, follow the steps i
 **What has been tested:** each step says it. **[CI]** means that a check runs it on GitHub with a temporary database. **[NEVER RUN IN AWS]** means that nobody has done it on a real server: read the answer of each command before the next one.
 
 > [!WARNING]
-> Case B needs a backup and the restore command. On 2026-12-30:
-> - **QA** has the command since `1.2.0-qa.750`. Its backups start when Jhon runs `enable-backups.sh`, a task that is still open in the [spec](../specs/GPW-92-database-backups.md). Until then, losing the server means **losing all its data**.
+> Case B needs a backup and the restore command. On 2027-01-01:
+> - **QA** has the command since `1.2.0-qa.750`. Jhon turned on its backups on 2027-01-01, and the first copy is at 03:00 on 2027-01-02. Before that copy, losing the server means **losing all its data**. No copy has been restored yet: `restore-backup.sh qa` is still open in the [spec](../specs/GPW-92-database-backups.md).
 > - **PROD** runs 1.1.0, which has neither of them. It cannot follow case B until its next release.
 
 Start in AWS CloudShell, region us-east-1. For PROD, change the first two values to `prod` and `live-auctions-prod`:
@@ -41,12 +41,12 @@ The data stays: the database is in a volume that a new version does not touch. T
 
    Choose the one before the bad one. It must start with `sha-`. **Never choose `initial-qa` or `initial-prod`:** they use the images `qa` and `prod`, which are always the newest ones, so they bring the bad version back.
 
-   On 2026-12-30:
+   On 2027-01-01:
 
    | | Runs now | The one before |
    |---|---|---|
-   | QA | `sha-aa75dff-run52799518879-1` | `sha-263fdc1-run52430056338-1`. It has the restore command, and CI tested this step back ([job](https://github.com/jeyby99/subastas-en-vivo/actions/runs/52794556579/job/163418889870)) |
-   | PROD | `sha-2d796a9-run50184814916-1` (1.1.0) | After the release of 1.2.0, this same version is the one to go back to. It has no restore command. CI tests that step back in the pull request to `main`: read its result before the merge |
+   | QA | `sha-e0041c0-run53195416661-1` | `sha-eb9a306-run53160528755-1`. It has the restore command, and CI tested this step back ([job](https://github.com/jeyby99/subastas-en-vivo/actions/runs/53193982622/job/164727843448)) |
+   | PROD | `sha-2d796a9-run50184814916-1` (1.1.0) | After the release of 1.2.0, this same version is the one to go back to. It has no restore command. Rehearsed in CI on 2027-01-01 with the images of 1.1.0 and 1.2.0 and test data ([run](https://github.com/jeyby99/subastas-en-vivo/actions/runs/53236072412)). The pull request to `main` repeats it: read its result before the merge |
 
 3. Deploy it. `/api` answers `502` for about a minute. **[NEVER RUN IN AWS]** by hand; the pipeline uses the same commands.
 
@@ -90,7 +90,7 @@ If the environment exists but its server was lost, Beanstalk should start a new 
    - It takes the newest copy that has users: a new, empty server also makes a copy at 03:00. For another one, add its name: `bash restore-server.sh "$TARGET" 2026-...dump`.
    - If it fails or you press Ctrl+C, it starts the API and removes its temporary permission. Read the message and run it again.
    - If it says that the database already has rows, **stop and ask whose data it is**. `--replace` deletes that data, after a copy to S3.
-5. Turn the backups on again: `bash enable-backups.sh "$TARGET"`. If the environment is new and had the e-mail alerts, [turn them on](../../infra/beanstalk/README.md#alert-on-failed-sign-ins-gpw-127) too.
+5. Turn the backups on again: `bash enable-backups.sh "$TARGET"`. If the environment is new and had the e-mail alerts, [turn them on](../../infra/beanstalk/README.md#alerts-by-e-mail-gpw-127-gpw-91) too.
 6. **If the IP changed**, ask the instructor to change the record of the domain in Cloudflare, and in QA check the origin of CloudFront. Ask early: this wait counts in the 4 hours, and it does not depend on us.
 7. In QA, Jhon sets the Stripe, Sentry and docs properties again ([list](../../infra/beanstalk/README.md#payments-monitoring-and-api-docs-in-qa-gpw-170)). Then [check that it works](#c-check-that-it-works).
 

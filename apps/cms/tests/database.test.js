@@ -41,6 +41,15 @@ test('checks the certificate of the server when SSL is on', () => {
   assert.deepEqual(connection.ssl, { rejectUnauthorized: true });
 });
 
+test('stops when DATABASE_SSL is not true or false, instead of connecting without encryption', () => {
+  for (const value of ['1', 'True', 'yes', ' true']) {
+    assert.throws(() => withVariables({ ...server, DATABASE_SSL: value }), /DATABASE_SSL/);
+  }
+  for (const value of ['', 'false']) {
+    assert.equal(withVariables({ ...server, DATABASE_SSL: value }).connection.ssl, false);
+  }
+});
+
 test('stops, without showing any value, when the settings are not complete', () => {
   for (const name of ['DATABASE_NAME', 'DATABASE_USERNAME', 'DATABASE_PASSWORD']) {
     assert.throws(() => withVariables({ ...server, [name]: '' }), (error) => {

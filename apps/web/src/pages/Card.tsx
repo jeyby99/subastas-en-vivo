@@ -4,7 +4,9 @@ import { Link, Navigate } from 'react-router';
 import { api, isDemo, type CardRegistration, type NewCardAnswer, type PendingPayment, type User } from '../api';
 import { Icon } from '../components/Icon';
 import { PaymentNotice, PurchasesToPay } from '../components/PaymentNotice';
+import { RetryButton } from '../components/RetryButton';
 import { formatPrice } from '../lib/format';
+import { loadErrorText } from '../lib/loadError';
 import { CHECK_EVERY_MS, CHECKS, chargeState, formatDeadline, toPay, totalOf, usePendingPayments, type ChargeState } from '../lib/pendingPayments';
 import { keys } from '../lib/queries';
 import { useSession } from '../lib/session';
@@ -18,13 +20,12 @@ import { useTheme } from '../lib/theme';
  */
 type Step = 'form' | 'waiting' | 'late' | 'verified' | 'replaced' | 'paying';
 
-function Problem({ text, onRetry }: { text: string; onRetry(): void }) {
+/** `error` and `failedAt` come from a query: over the request limit, the button waits as long as the API asks. */
+function Problem({ text, error, failedAt = 0, onRetry }: { text: string; error?: unknown; failedAt?: number; onRetry(): void }) {
   return (
-    <div className="card-step" role="alert">
-      <p>{text}</p>
-      <button className="btn btn-secondary" type="button" onClick={onRetry}>
-        Reintentar
-      </button>
+    <div className="card-step">
+      <p role="alert">{text}</p>
+      <RetryButton error={error} failedAt={failedAt} onRetry={onRetry} />
     </div>
   );
 }
@@ -334,7 +335,14 @@ export function Card() {
     }
     if (isDemo) return <p className="card-step">El prototipo no registra tarjetas: todas las cuentas de ejemplo ya tienen una.</p>;
     if (registration.isError) {
-      return <Problem text="El registro de tarjetas no está disponible en este momento." onRetry={() => void registration.refetch()} />;
+      return (
+        <Problem
+          text={loadErrorText(registration.error, 'El registro de tarjetas no está disponible en este momento.')}
+          error={registration.error}
+          failedAt={registration.errorUpdatedAt}
+          onRetry={() => void registration.refetch()}
+        />
+      );
     }
     if (!registration.data) return <p className="muted card-step" role="status">Preparando el registro…</p>;
     return <CardForm registration={registration.data} total={totalOf(due)} onSend={send} onAccepted={accepted} />;

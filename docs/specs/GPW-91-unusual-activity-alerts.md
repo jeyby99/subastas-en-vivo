@@ -58,7 +58,8 @@ Sentry already e-mails the team when a new kind of error appears (GPW-142), but 
 - [x] `ERROR_RATE_HIGH` and `API_STATS`, tests first (3 h): #286 and #287, `ApiHealthTest` and `ApiHealthTaskTest`
 - [x] `BID_LIMIT_REPEATED`, tests first, after #257 (2 h): #320, `RepeatedBidLimitTest` and `BidLimitAlertFilterTest`
 - [x] The three alarms in `enable-alerts.sh` and `check-alerts.sh`, after #275 (1 h): #292
-- [ ] Run it in QA with the account owner, and evidence (1 h)
+- [x] Run it in QA with the account owner: the four alarms exist since 2027-01-01
+- [ ] Evidence of the e-mails in QA (1 h)
 
 Three pull requests to `dev`: the first two tasks, the third, and the fourth.
 

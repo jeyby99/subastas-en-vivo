@@ -34,7 +34,9 @@ export function AuctionList() {
     .filter((auction) => !query || auction.title.toLocaleLowerCase('es').includes(query))
     .sort((a, b) => Date.parse(a.closesAt) - Date.parse(b.closesAt));
   // Closing auctions join the closed ones: they no longer take bids and wait for the server's result.
-  const closed = (auctions ?? []).filter((auction) => !acceptsBids(displayStatus(auction, now)));
+  const closed = (auctions ?? [])
+    .filter((auction) => !acceptsBids(displayStatus(auction, now)))
+    .sort((a, b) => Date.parse(b.closesAt) - Date.parse(a.closesAt));
   const searching = !!category || !!query;
 
   return (

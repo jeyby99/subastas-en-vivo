@@ -5,6 +5,8 @@ When a pull request to `main` is opened, reopened or marked ready for review, th
 the group, the pull request number and title, the author, a short summary and the link. Spec:
 [`docs/specs/GPW-162-whatsapp-main-pr.md`](../specs/GPW-162-whatsapp-main-pr.md).
 
+> **Status on 2027-01-01: no message is sent.** The two secrets are not set, so the job only writes a warning. Until someone does the set-up below, send the link of the pull request by hand.
+
 ## How it works
 
 ```
