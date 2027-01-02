@@ -46,7 +46,7 @@ The data stays: the database is in a volume that a new version does not touch. T
    | | Runs now | The one before |
    |---|---|---|
    | QA | `sha-e0041c0-run53195416661-1` | `sha-eb9a306-run53160528755-1`. It has the restore command, and CI tested this step back ([job](https://github.com/jeyby99/subastas-en-vivo/actions/runs/53193982622/job/164727843448)) |
-   | PROD | `sha-2d796a9-run50184814916-1` (1.1.0) | After the release of 1.2.0, this same version is the one to go back to. It has no restore command. CI tests that step back in the pull request to `main`: read its result before the merge |
+   | PROD | `sha-2d796a9-run50184814916-1` (1.1.0) | After the release of 1.2.0, this same version is the one to go back to. It has no restore command. Rehearsed in CI on 2027-01-01 with the images of 1.1.0 and 1.2.0 and test data ([run](https://github.com/jeyby99/subastas-en-vivo/actions/runs/53236072412)). The pull request to `main` repeats it: read its result before the merge |
 
 3. Deploy it. `/api` answers `502` for about a minute. **[NEVER RUN IN AWS]** by hand; the pipeline uses the same commands.
 
