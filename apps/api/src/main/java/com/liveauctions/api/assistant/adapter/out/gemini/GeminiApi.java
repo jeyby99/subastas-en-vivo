@@ -1,9 +1,10 @@
 package com.liveauctions.api.assistant.adapter.out.gemini;
 
 import com.liveauctions.api.assistant.domain.AssistantUnavailableException;
-import com.liveauctions.api.shared.assistant.ConditionalOnAssistant;
+import com.liveauctions.api.shared.assistant.ConditionalOnLanguageModel;
 import java.net.http.HttpClient;
 import java.time.Duration;
+import java.util.function.Supplier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -16,7 +17,7 @@ import tools.jackson.databind.JsonNode;
 
 /** One call to the Gemini API of Google. The key goes in a header, so it is never in an address or a log. */
 @Component
-@ConditionalOnAssistant
+@ConditionalOnLanguageModel
 class GeminiApi {
 
     private static final Duration TO_CONNECT = Duration.ofSeconds(2);
@@ -35,8 +36,28 @@ class GeminiApi {
 
     /** @param operation for example {@code generateContent} */
     JsonNode call(String model, String operation, Object body) {
+        return answerOf(operation, () -> send(model, operation, body));
+    }
+
+    /** Like {@link #call}, without the second try, so the timeout is the most that a person waits (GPW-152). */
+    JsonNode callOnce(String model, String operation, Object body) {
+        return answerOf(operation, () -> sendOnce(model, operation, body));
+    }
+
+    /** What the model wrote in an answer of {@code generateContent}. Empty when Google stopped it. */
+    static String textOf(JsonNode answer) {
+        StringBuilder written = new StringBuilder();
+        for (JsonNode part : answer.path("candidates").path(0).path("content").path("parts")) {
+            if (!part.path("thought").asBoolean(false)) {
+                written.append(part.path("text").asString(""));
+            }
+        }
+        return written.toString();
+    }
+
+    private static JsonNode answerOf(String operation, Supplier<JsonNode> request) {
         try {
-            JsonNode answer = send(model, operation, body);
+            JsonNode answer = request.get();
             if (answer == null) {
                 throw new AssistantUnavailableException("Gemini answered nothing to " + operation);
             }

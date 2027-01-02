@@ -44,6 +44,7 @@ class RequestLimitFilter extends OncePerRequestFilter {
             matcher(HttpMethod.POST, "/api/auth/register"),
             matcher(HttpMethod.POST, "/api/auth/login"),
             matcher(HttpMethod.POST, "/api/auctions"),
+            matcher(HttpMethod.POST, "/api/auctions/suggestion"), // GPW-152
             matcher(HttpMethod.POST, "/api/payments/card-registrations"), // GPW-237
             matcher(HttpMethod.POST, "/api/assistant/auction-search"), // GPW-153
             matcher(HttpMethod.POST, "/api/assistant/questions"));

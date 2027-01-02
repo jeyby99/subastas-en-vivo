@@ -171,7 +171,7 @@ After each close, and after a declined charge (GPW-85), the API calls a workflow
 | `APP_AI_API_KEY` | Key of Google Gemini. It is a secret: keep it in the `.env` file next to `compose.yaml` |
 | `APP_AI_MODEL` | Language model, `gemini-3.5-flash-lite` in the local stack |
 | `APP_AI_EMBEDDING_MODEL` | Model of the embeddings, `gemini-embedding-2` in the local stack. A change prepares all the vectors again |
-| `APP_AI_DAILY_LIMIT` | Searches and questions of everybody in one day (UTC). 100 by default. `0` stops them |
+| `APP_AI_DAILY_LIMIT` | Searches, questions and suggestions of everybody in one day (UTC). 100 by default. `0` stops them |
 | `APP_AI_DAILY_LIMIT_PER_USER` | The most of them that one user can make. 20 by default. The counts are in memory: they start again with the API |
 | `APP_ASSISTANT_MAXIMUM_DISTANCE` | A rule farther than this from the question is not used. The evaluation below decides it |
 
@@ -184,6 +184,12 @@ The normal tests use a fake Gemini, so they prove our code and not the quality o
 ```powershell
 $env:ASSISTANT_EVALUATION = "true"; $env:APP_AI_MODEL = "gemini-3.5-flash-lite"; $env:APP_AI_EMBEDDING_MODEL = "gemini-embedding-2"; ./mvnw test "-Dtest=AssistantEvaluationTest"
 ```
+
+## Suggestion of a title and a description from a photo (GPW-152)
+
+`POST /api/auctions/suggestion` sends the photo of the form to Gemini and answers a first text. It needs only `APP_AI_API_KEY` and `APP_AI_MODEL`; without one of them it answers `503 SUGGESTION_UNAVAILABLE`, and publishing works the same. It shares the limits of the day with the assistant. Each request writes one line, `Item suggestion: <result>, in <n> ms`, without the photo, the texts or the key.
+
+The tests use a fake Gemini. A real call, with photos of the team and without people, is done by hand.
 
 ## The catalog with GraphQL (GPW-156)
 

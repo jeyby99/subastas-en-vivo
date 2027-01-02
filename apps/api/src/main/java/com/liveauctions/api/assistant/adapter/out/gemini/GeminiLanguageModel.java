@@ -64,18 +64,13 @@ class GeminiLanguageModel implements LanguageModel {
     }
 
     private Draft draft(JsonNode answer) {
-        StringBuilder written = new StringBuilder();
-        for (JsonNode part : answer.path("candidates").path(0).path("content").path("parts")) {
-            if (!part.path("thought").asBoolean(false)) {
-                written.append(part.path("text").asString(""));
-            }
-        }
+        String written = GeminiApi.textOf(answer);
         if (written.isEmpty()) {
             // The safety filters of Google stopped it. For the person it is a question without an answer.
             return new Draft(false, "", List.of());
         }
         try {
-            JsonNode draft = json.readTree(written.toString());
+            JsonNode draft = json.readTree(written);
             List<String> rules = new ArrayList<>();
             draft.path("rules").forEach(rule -> rules.add(rule.asString("")));
             String text = draft.path("answer").asString("");

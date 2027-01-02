@@ -14,6 +14,8 @@ import java.util.Queue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.function.Function;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -34,10 +36,14 @@ public class FakeGemini implements AutoCloseable {
 
     private final JsonMapper json = new JsonMapper();
     private final HttpServer server;
+    private final ExecutorService threads = Executors.newCachedThreadPool();
     private final List<String> requests = new CopyOnWriteArrayList<>();
     /** Gets the codes of the rules that arrived and gives the text that the model writes. */
     private volatile Function<List<String>, String> writer;
     private volatile int status = 200;
+    /** How long the body waits after the headers, for a provider that starts to answer and stops. */
+    private volatile long stallMillis;
+    private volatile long delayMillis;
     private final Map<String, Queue<Integer>> nextStatuses = new ConcurrentHashMap<>();
 
     public FakeGemini() {
@@ -47,6 +53,7 @@ public class FakeGemini implements AutoCloseable {
             throw new UncheckedIOException(e);
         }
         server.createContext("/", this::answer);
+        server.setExecutor(threads); // a slow answer does not stop the next one
         server.start();
         reset();
     }
@@ -58,12 +65,22 @@ public class FakeGemini implements AutoCloseable {
     public void reset() {
         requests.clear();
         status = 200;
+        delayMillis = 0;
+        stallMillis = 0;
         nextStatuses.clear();
         writer = codes -> draft(true, "Respuesta de prueba.", codes);
     }
 
     public void failWith(int status) {
         this.status = status;
+    }
+
+    public void answerAfter(long millis) {
+        this.delayMillis = millis;
+    }
+
+    public void stallTheBody(long millis) {
+        this.stallMillis = millis;
     }
 
     /** Only the next calls to one operation fail, one for each status, and the ones after them work. */
@@ -97,10 +114,23 @@ public class FakeGemini implements AutoCloseable {
         Object answer = code != 200 ? Map.of("error", Map.of("message", "echo: " + body))
                 : operation.equals("batchEmbedContents") ? embeddings(json.readTree(body)) : content(json.readTree(body));
         byte[] bytes = json.writeValueAsBytes(answer);
+        pause(delayMillis);
         exchange.getResponseHeaders().add("Content-Type", "application/json; charset=UTF-8");
         exchange.sendResponseHeaders(code, bytes.length);
         try (exchange) {
+            if (stallMillis > 0) {
+                exchange.getResponseBody().flush(); // the headers leave now, and the body later
+                pause(stallMillis);
+            }
             exchange.getResponseBody().write(bytes);
+        }
+    }
+
+    private static void pause(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
     }
 
@@ -132,7 +162,9 @@ public class FakeGemini implements AutoCloseable {
     }
 
     private Object content(JsonNode body) {
-        JsonNode message = json.readTree(body.path("contents").path(0).path("parts").path(0).path("text").asString());
+        // The suggestion of a text sends a photo (GPW-152), and the assistant a JSON with the rules.
+        String sent = body.path("contents").path(0).path("parts").path(0).path("text").asString("");
+        JsonNode message = json.readTree(sent.startsWith("{") ? sent : "{}");
         List<String> codes = new ArrayList<>();
         message.path("reglas").forEach(rule -> codes.add(rule.path("codigo").asString()));
         String text = writer.apply(codes);
@@ -143,5 +175,6 @@ public class FakeGemini implements AutoCloseable {
     @Override
     public void close() {
         server.stop(0);
+        threads.shutdownNow();
     }
 }

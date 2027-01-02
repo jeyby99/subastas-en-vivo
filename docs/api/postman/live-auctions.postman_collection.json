@@ -2203,6 +2203,50 @@
           ]
         },
         {
+          "id": "f620d196-9ad1-5363-97dc-662d13c6dfd7",
+          "name": "Suggest a text from a file that is not a photo",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "image/jpeg"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{sellerToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "this is not a photo"
+            },
+            "url": "{{baseUrl}}/api/auctions/suggestion",
+            "description": "**Suggest the title and the description of an item from its photo** (`suggestItemText`)\n\n- **Access:** sellers\n- **Receives:** the photo, a JPEG of 700 KB at most\n- **Returns:** `200` `ItemSuggestion`: `title`, `description`\n- **Errors:** `400` VALIDATION_ERROR, `401` UNAUTHORIZED, `403` FORBIDDEN, `429` TOO_MANY_REQUESTS, `503` SUGGESTION_UNAVAILABLE\n\nThis request sends a text, so the answer is the same with and without a key of Google Gemini, and it uses none of the calls of the day. To try a real photo, choose it in **Body > binary**: it goes to Google."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400', () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test('The photo is the wrong field', () => {",
+                  "    pm.expect(body.code).to.eql('VALIDATION_ERROR');",
+                  "    pm.expect(body.params.field).to.eql('photo');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
           "id": "bb26c2a5-b24b-5c1d-a7e3-d20e9bdebf04",
           "name": "Health check",
           "request": {

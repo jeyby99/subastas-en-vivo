@@ -482,8 +482,23 @@ collection:
             } else {
                 insomnia.test('The code is ASSISTANT_UNAVAILABLE', () => insomnia.expect(body.code).to.eql('ASSISTANT_UNAVAILABLE'));
             }
+      - name: Suggest a text from a file that is not a photo
+        meta: { id: req_2fdf0548414d5352a89e237db8f4705b, sortKey: 28, description: "The suggestion of a title and a description from a photo (GPW-152), for sellers. This request sends a text, so the answer is `400` with and without a key of Google Gemini, and it uses none of the calls of the day." }
+        method: POST
+        url: "{{ _.baseUrl }}/api/auctions/suggestion"
+        headers:
+          - { name: Accept, value: application/json }
+          - { name: Content-Type, value: image/jpeg }
+          - { name: Authorization, value: "Bearer {{ _.sellerToken }}" }
+        body:
+          mimeType: image/jpeg
+          text: this is not a photo
+        scripts:
+          afterResponse: |-
+            insomnia.test('Status is 400', () => insomnia.response.to.have.status(400));
+            insomnia.test('The photo is the wrong field', () => insomnia.expect(insomnia.response.json().params.field).to.eql('photo'));
       - name: Health check
-        meta: { id: req_94ee6bfe6394f82d0f23152f4456f850, sortKey: 28, description: "Public. The API answers at `/actuator/health`; in QA, Nginx answers at `/health`. The path is in the environment." }
+        meta: { id: req_94ee6bfe6394f82d0f23152f4456f850, sortKey: 29, description: "Public. The API answers at `/actuator/health`; in QA, Nginx answers at `/health`. The path is in the environment." }
         method: GET
         url: "{{ _.baseUrl }}{{ _.healthPath }}"
         headers:

@@ -82,7 +82,9 @@ class OpenApiConfiguration {
             Map.entry("STAFF_SIGN_IN_UNAVAILABLE", new ErrorExample("503",
                     "The staff sign-in is not available now. Try again later.", Map.of())),
             Map.entry("ASSISTANT_UNAVAILABLE", new ErrorExample("503",
-                    "The assistant is not available now. Try again later.", Map.of())));
+                    "The assistant is not available now. Try again later.", Map.of())),
+            Map.entry("SUGGESTION_UNAVAILABLE", new ErrorExample("503",
+                    "The suggestion is not available now. Try again later.", Map.of())));
 
     /** Key: "METHOD path", as in docs/api/openapi.yaml. */
     static final Map<String, ContractOperation> CONTRACT = Map.ofEntries(
@@ -98,6 +100,10 @@ class OpenApiConfiguration {
                     List.of("201", "200", "400", "401", "403", "409", "429"),
                     List.of("VALIDATION_ERROR", "UNAUTHORIZED", "FORBIDDEN", "IDEMPOTENCY_KEY_REUSED",
                             "TOO_MANY_REQUESTS"))),
+            Map.entry("POST /api/auctions/suggestion", new ContractOperation("Auctions", false,
+                    List.of("200", "400", "401", "403", "429", "503"),
+                    List.of("VALIDATION_ERROR", "UNAUTHORIZED", "FORBIDDEN", "TOO_MANY_REQUESTS",
+                            "SUGGESTION_UNAVAILABLE"))),
             Map.entry("GET /api/auctions/{id}", new ContractOperation("Auctions", true, List.of("200", "404", "429"),
                     List.of("NOT_FOUND", "TOO_MANY_REQUESTS"))),
             Map.entry("GET /api/auctions/{id}/bids", new ContractOperation("Bids", true, List.of("200", "404", "429"),
@@ -135,7 +141,7 @@ class OpenApiConfiguration {
                     + "IDEMPOTENCY_KEY_REUSED",
             "429", "Too many requests (TOO_MANY_REQUESTS, see Retry-After) or failed sign-ins (TOO_MANY_ATTEMPTS)",
             "503", "The service behind this operation is off or did not answer (PAYMENTS_UNAVAILABLE, "
-                    + "STAFF_SIGN_IN_UNAVAILABLE or ASSISTANT_UNAVAILABLE)");
+                    + "STAFF_SIGN_IN_UNAVAILABLE, ASSISTANT_UNAVAILABLE or SUGGESTION_UNAVAILABLE)");
 
     private static ContractOperation assistantOperation() {
         return new ContractOperation("Assistant", false, List.of("200", "400", "401", "429", "503"),

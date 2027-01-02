@@ -53,7 +53,7 @@ for (const [template, path] of Object.entries(contract.paths)) {
   for (const [method, operation] of Object.entries(path)) {
     if (!operation?.operationId) continue;
     const id = operation.operationId;
-    const content = operation.requestBody?.content['application/json'];
+    const [type, content] = Object.entries(operation.requestBody?.content ?? {})[0] ?? [];
     const needsToken = (operation.security ?? contract.security).length > 0;
     const headers = {};
     for (const parameter of (operation.parameters ?? []).map(resolve)) {
@@ -63,8 +63,8 @@ for (const [template, path] of Object.entries(contract.paths)) {
       path: template.replaceAll(/\{\w+\}/g, 'b0000000-0000-4000-8000-000000000001'),
       init: {
         method: method.toUpperCase(),
-        headers: { ...headers, ...(content && { 'Content-Type': 'application/json' }), ...extra },
-        ...(content && { body: JSON.stringify(body) }),
+        headers: { ...headers, ...(content && { 'Content-Type': type }), ...extra },
+        ...(content && { body: type === 'application/json' ? JSON.stringify(body) : 'a file' }),
       },
     });
     const token = needsToken ? { Authorization: 'Bearer mock' } : {};

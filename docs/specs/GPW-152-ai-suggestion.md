@@ -78,10 +78,19 @@ Prices read on 2026-12-28 at `ai.google.dev/gemini-api/docs/pricing`. The tokens
 
 ## Tasks
 
-- [ ] Contract and API with a fake provider
-- [ ] Adapter of the provider
+- [x] Contract and API with a fake provider
+- [x] Adapter of the provider
 - [ ] Button in the form
 - [ ] Key in QA, one real call, and the real cost
+
+## Notes of the implementation
+
+- GPW-153 was built first, so the count of the day is the one it agreed: a suggestion, a search and a question add one each, and one person can use 20 of the 100. `APP_AI_DAILY_LIMIT` and `APP_AI_DAILY_LIMIT_PER_USER` are the same variables. Criterion 7 is also true for the limit of one person.
+- The suggestion is also one of the 10 writes that a host can send in one minute (GPW-226).
+- The assistant sends its call again after a `503` of Google. The suggestion does not, because both calls could take more than 15 seconds: the seller can choose the button again.
+- The adapter is next to the ones of the assistant, and uses the same class for the calls to Gemini. It needs the key and the model, but not the vector database.
+- The first bytes of the file decide whether it is a JPEG, not the type that the client writes.
+- A suggestion without a title cannot be used, so it answers `503`. One without a description can: publishing accepts it.
 
 ## Test plan
 

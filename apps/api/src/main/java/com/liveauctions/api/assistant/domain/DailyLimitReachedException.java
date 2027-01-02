@@ -14,7 +14,8 @@ public class DailyLimitReachedException extends RuntimeException {
 
     public static DailyLimitReachedException ofOneUser(Duration retryAfter) {
         return new DailyLimitReachedException(
-                "You used all your searches and questions of today. The count starts again at 00:00 UTC.", retryAfter);
+                "You used all your searches, questions and suggestions of today. The count starts again at 00:00 UTC.",
+                retryAfter);
     }
 
     public static DailyLimitReachedException ofEverybody(Duration retryAfter) {
