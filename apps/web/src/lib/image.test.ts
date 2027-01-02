@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { shrinkPhoto } from './image';
+import { jpegToSend, shrinkPhoto } from './image';
 import type { PhotoAnswer } from './photo.worker';
 
 // The real codecs and the real canvas run in photo.test.ts and e2e/photo.spec.ts. Here: which way is used.
@@ -82,5 +82,34 @@ describe('shrinkPhoto (GPW-155)', () => {
   it('refuses a file that is not an image, without starting a worker', async () => {
     await expect(shrinkPhoto(photoFile(5, 'text/plain'))).rejects.toThrow('Elige un archivo de imagen.');
     expect(workers).toHaveLength(0);
+  });
+
+  describe('jpegToSend (GPW-152)', () => {
+    const PNG = 'data:image/png;base64,AQID';
+
+    it('draws the photo again, so it is a JPEG without the notes of the camera', async () => {
+      const jpeg = await jpegToSend(PNG);
+
+      expect(jpeg).toBe(canvasGives);
+      expect(drawImage).toHaveBeenCalledWith(bitmap, 0, 0, 1200, 600);
+      expect(bitmap.close).toHaveBeenCalled();
+    });
+
+    it('lowers the quality until it has the 700 KB that the API accepts', async () => {
+      const sizes = [900_000, 700 * 1024];
+      const toBlob = vi
+        .spyOn(HTMLCanvasElement.prototype, 'toBlob')
+        .mockImplementation((give) => give(new Blob([new Uint8Array(sizes.shift()!)], { type: 'image/jpeg' })));
+
+      expect((await jpegToSend(PNG)).size).toBe(700 * 1024);
+      expect(toBlob).toHaveBeenCalledTimes(2);
+    });
+
+    it('fails when it is still too heavy, or the canvas gives nothing', async () => {
+      canvasGives = new Blob([new Uint8Array(700 * 1024 + 1)]);
+      await expect(jpegToSend(PNG)).rejects.toThrow();
+      canvasGives = null;
+      await expect(jpegToSend(PNG)).rejects.toThrow();
+    });
   });
 });

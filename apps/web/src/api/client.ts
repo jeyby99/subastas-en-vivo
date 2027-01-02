@@ -1,4 +1,4 @@
-import type { Auction, AuctionEvent, Bid, CardRegistration, NewAuction, Registration, Session, User } from './types';
+import type { Auction, AuctionEvent, Bid, CardRegistration, ItemSuggestion, NewAuction, Registration, Session, User } from './types';
 
 /** `first-paid`: with several purchases, only the one with the nearest deadline is paid. */
 export type NewCardAnswer = 'paid' | 'declined' | 'first-paid';
@@ -21,6 +21,8 @@ export interface AuctionApi {
   auctionsBidOn(userId: string): Promise<string[]>;
   /** The same `idempotencyKey` with the same data returns the first auction instead of a second one (GPW-229). */
   createAuction(token: string, input: NewAuction, idempotencyKey?: string): Promise<Auction>;
+  /** Asks for a first title and description. The photo, a JPEG, goes to the AI provider; nothing is saved (GPW-152). */
+  suggestText(token: string, photo: Blob): Promise<ItemSuggestion>;
   placeBid(token: string, auctionId: string, amount: number, idempotencyKey: string): Promise<Bid>;
 
   /** Receives the realtime events (STOMP /topic/auctions/{id}/...). Returns an unsubscribe function. */
