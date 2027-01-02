@@ -7,7 +7,7 @@
 | Reviewer | Julián Guevara |
 | Approved by (Product Owner) and date | Julián Guevara, 2026-12-28 |
 | Jira | GPW-66 (US-08) |
-| Second part | Written on 2027-01-02. It needs the approval of Julián Guevara (Product Owner): see [The check before a bid](#second-part-the-check-before-a-bid-br-001) |
+| Second part | Approved by Julián Guevara (Product Owner), 2027-01-02: see [The check before a bid](#second-part-the-check-before-a-bid-br-001) |
 | Requirements | FR-029, FR-030, BR-001, BR-014, NFR-013 |
 
 ## Context
@@ -100,9 +100,9 @@ It closes the criterion 4 of the story: *given I have no verified card, when I t
 4. **Given** a bid accepted before this rule and sent again with its key, **then** the answer is the same bid.
 5. **Given** an environment without the two keys of Stripe, **then** bids work as today. Nobody can register a card there, so the rule would stop every bid.
 
-**Decisions for the Product Owner**
+**Decisions of the Product Owner** (Julián Guevara, 2027-01-02: the three proposals are accepted)
 
-| Decision | Proposal | Why |
+| Decision | Answer | Why |
 |---|---|---|
 | Where the rule is on | Where a card can be registered: QA today. PROD only when it gets its keys | There is no new switch that someone can forget |
 | The shared test card `pm_card_visa` | Stays for the winners who bid before the rule | An auction can be open on the day of the release. Without that card, its winner could not pay. A later pull request removes it |
@@ -110,7 +110,7 @@ It closes the criterion 4 of the story: *given I have no verified card, when I t
 
 **What changes for the team**
 
-- **Postman on QA:** each run creates a new buyer, who has no card. The requests that need an accepted bid fail there with `CARD_REQUIRED`. On a computer and in CI there are no keys, so nothing changes.
+- **Postman on QA:** each run creates a new buyer, who has no card. The requests that need an accepted bid fail there with `CARD_REQUIRED`; the [README of Postman](../api/postman/README.md) says which ones. On a computer and in CI there are no keys, so nothing changes.
 - **Database:** `V8` only adds the reason `CARD_REQUIRED` to the check of `rejected_bids`. The previous version of the API works on it.
 - **Old Android and Windows apps** do not know the code. They show a general error, and the card can be registered in "Mi cuenta".
 
