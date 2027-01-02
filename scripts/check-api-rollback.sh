@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Proves that the API can go back to its previous version (GPW-92). Flyway never undoes a migration, so
-# the previous version must work on the tables that the new one leaves.
+# Proves that the API can be updated from its previous version and go back to it (GPW-92). A migration can
+# pass on an empty database and fail on one with rows. Flyway never undoes it, so the previous version
+# must also work on the tables that the new one leaves.
 #
 #   bash scripts/check-api-rollback.sh <image of this commit> <previous image>
 #
-# With a temporary PostgreSQL: the new version migrates it and writes data; then the previous one must
-# start on it, show that data and write more. Everything runs in a Docker network without a way out: no
+# With a temporary PostgreSQL: the previous version writes data; the new one must migrate it, keep it and
+# write more; then the previous one must start again, show that data and write more. Everything runs in a Docker network without a way out: no
 # port is published, and the pretend Stripe key never leaves it. Needs Docker and jq.
 set -euo pipefail
 
@@ -27,6 +28,10 @@ fail() {
 }
 no_way_back() {
   fail "$1 After this commit is deployed, nobody can go back to $previous. Make the migration compatible: add now, and remove or rename in a later release."
+}
+
+no_update() {
+  fail "$1 This commit cannot be deployed over $previous. Look at the new migrations: they must work on tables with rows."
 }
 
 sql() { docker exec -i "$db" psql -XqtA -v ON_ERROR_STOP=1 -U check -d check; }
@@ -79,16 +84,51 @@ APP_JWT_SECRET=$(openssl rand -base64 48 | tr -d '\n')
 STRIPE_SECRET_KEY=sk_test_pretend
 ENV
 
-echo "1/4 The version of this commit creates the tables"
-start "$new" || fail "The version of this commit does not start on an empty database."
-schema=$(sql <<< "SELECT max(version::int) FROM flyway_schema_history WHERE success")
-echo "  schema version $schema"
-
-echo "2/4 It writes data: two users, two auctions, bids and a charge on a saved card"
+schema_version() { sql <<< "SELECT max(version::int) FROM flyway_schema_history WHERE success"; }
 password=$(openssl rand -hex 12)
 register() {
   call /api/auth/register "{\"displayName\": \"$1\", \"email\": \"$1@example.test\", \"password\": \"$password\", \"city\": \"Quito\"}" | jq -er .token
 }
+# One line for each table of the previous version: its name and its rows.
+count_rows() {
+  local table rows
+  while read -r table; do
+    rows=$(sql <<< "SELECT count(*) FROM \"$table\"") || return 1
+    echo "$table $rows"
+  done < "$work/tables"
+}
+
+echo "1/5 The previous version, $previous, creates the tables and writes data"
+start "$previous" || fail "The previous version does not start on an empty database."
+echo "  schema version $(schema_version)"
+seller=$(register old-seller) || fail "The previous version does not register a user."
+buyer=$(register old-buyer) || fail "The previous version does not register a user."
+old_sold=$(publish "Old, sold") || fail "The previous version does not publish an auction."
+old_open=$(publish "Old, open") || fail "The previous version does not publish an auction."
+for auction in "$old_sold" "$old_open"; do
+  call "/api/auctions/$auction/bids" '{"amount": 120}' "$buyer" > /dev/null || fail "The previous version does not accept a bid."
+done
+close_and_charge "$old_sold" || fail "The previous version does not save the charge of a winner."
+docker stop "$api" > /dev/null
+sql <<< "SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'flyway_schema_history' ORDER BY 1" > "$work/tables"
+count_rows > "$work/before"
+
+echo "2/5 The version of this commit updates that database"
+start "$new" || no_update "The new version does not start on the data of the previous one."
+schema=$(schema_version)
+echo "  schema version $schema"
+count_rows > "$work/after" || no_update "A table of the previous version is gone."
+while read -r table before after; do
+  [ "$after" -ge "$before" ] || no_update "The table $table had $before rows and now has $after."
+  echo "  $table: $before rows before, $after after"
+done < <(LC_ALL=C join "$work/before" "$work/after")
+call /api/auctions > "$work/catalogue" || no_update "The catalogue of the new version fails."
+jq -e --arg id "$old_open" 'any(.[]; .id == $id and .title == "Old, open" and .currentPrice == 120)' "$work/catalogue" > /dev/null \
+  || no_update "The new version does not show an open auction of the previous one, with its price."
+call /api/auth/login "{\"email\": \"old-seller@example.test\", \"password\": \"$password\"}" | jq -e .token > /dev/null \
+  || no_update "A user of the previous version cannot sign in to the new one."
+
+echo "3/5 It writes data: two users, two auctions, bids and a charge on a saved card"
 seller=$(register seller) || fail "The new version does not register a user."
 buyer=$(register buyer) || fail "The new version does not register a user."
 sold=$(publish "Sold before") || fail "The new version does not publish an auction."
@@ -105,14 +145,14 @@ INSERT INTO card_registrations (id, user_id, setup_reference, payment_method_ref
 SQL
 close_and_charge "$sold" || fail "The new version does not save the charge of a winner."
 
-echo "3/4 The previous version, $previous, starts on the same database"
+echo "4/5 The previous version starts again, on the updated database"
 docker stop "$api" > /dev/null
 start "$previous" || no_way_back "The previous version does not start on schema version $schema."
 docker logs "$api" 2>&1 | grep -iE "flyway|migrat|schema|Started " | cut -c 1-250 | sed 's/^/  /'
 
-echo "4/4 It shows that data and writes more"
+echo "5/5 It shows that data and writes more"
 call /api/auctions > "$work/catalogue" || no_way_back "The catalogue of the previous version fails."
-for auction in "$sold" "$open"; do
+for auction in "$old_open" "$sold" "$open"; do
   jq -e --arg id "$auction" 'any(.[]; .id == $id)' "$work/catalogue" > /dev/null \
     || no_way_back "The previous version does not show an auction of the new one."
 done
@@ -121,4 +161,4 @@ buyer=$(call /api/auth/login "{\"email\": \"buyer@example.test\", \"password\": 
 call "/api/auctions/$open/bids" '{"amount": 500}' "$buyer" > /dev/null \
   || no_way_back "The previous version does not accept a bid."
 close_and_charge "$open" || no_way_back "The previous version does not save the charge of a winner."
-echo "Going back from schema version $schema to $previous: ok, in $SECONDS seconds"
+echo "Update from $previous to schema version $schema, and back: ok, in $SECONDS seconds"

@@ -29,7 +29,7 @@ An answer with a version: the environment exists. `None`: it is gone, so go to c
 
 ## A. Go back to the previous version
 
-The data stays: the database is in a volume that a new version does not touch. The new tables stay too, and the previous version ignores them. The CI job *API - go back to the previous version* starts the previous API on the new tables in every pull request **[CI]**.
+The data stays: the database is in a volume that a new version does not touch. The new tables stay too, and the previous version ignores them. In every pull request, the CI job *API - update from the previous version and go back* updates a database with data of the previous API, and then starts that API again on the new tables **[CI]**.
 
 1. Tell the team: **nobody merges into `test` (QA) or `main` (PROD)**. A merge deploys again.
 2. Find the previous version. **[NEVER RUN IN AWS]**
