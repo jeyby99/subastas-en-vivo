@@ -123,7 +123,7 @@ On the lab servers, `deploy/deploy-web.sh` deploys on port 8091 (QA) and 8092 (P
 
 ## AWS environments
 
-Each environment is one CloudFormation stack, created from the console with [`aws/live-auctions-environment.yaml`](aws/live-auctions-environment.yaml), or around the current server with the **AWS environment** workflow (Actions tab). Step-by-step guide, security groups and costs: [aws/README.md](aws/README.md).
+Each environment is one CloudFormation stack, created from the console with [`aws/live-auctions-environment.yaml`](aws/live-auctions-environment.yaml), or around a server that already exists with [`aws/manage-environment.sh`](aws/manage-environment.sh). Step-by-step guide, security groups and costs: [aws/README.md](aws/README.md).
 
 ```mermaid
 flowchart LR
@@ -153,11 +153,11 @@ Copied from the **Outputs** tab of each stack. They change only if the stack is 
 | Load balancer and web app (`LoadBalancerUrl`) | _pending_ | _pending_ |
 | API health through the load balancer | `<LoadBalancerUrl>/actuator/health` | `<LoadBalancerUrl>/actuator/health` |
 
-The server IPs are not listed here: they are in the stack outputs and in the `EC2_HOST` secret of each GitHub environment.
+The server IPs are not listed here: they are in the stack outputs.
 
 ### Teardown
 
-To stop paying for an environment, delete its stack in **CloudFormation > Stacks > Delete** or with the **AWS environment** workflow (action `delete`): it removes API Gateway, the load balancer, the server with its database (only if the stack created it), the Elastic IP and the security groups. Back up the database first if the data matters. Stopping the server only pauses the EC2 cost; the load balancer and the public IP keep costing. Details: [aws/README.md](aws/README.md#cost-and-teardown).
+To stop paying for an environment, delete its stack in **CloudFormation > Stacks > Delete** or with `bash infra/aws/manage-environment.sh delete qa`: it removes API Gateway, the load balancer, the server with its database (only if the stack created it), the Elastic IP and the security groups. Back up the database first if the data matters. Stopping the server only pauses the EC2 cost; the load balancer and the public IP keep costing. Details: [aws/README.md](aws/README.md#cost-and-teardown).
 
 ## Roll back
 

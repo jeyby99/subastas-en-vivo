@@ -9,8 +9,7 @@
 #   delete: takes the stack's security group off the server and deletes the stack. The server and
 #           its containers keep running, and the server's other security groups are never changed.
 #
-# The GitHub Actions workflow .github/workflows/aws-environment.yml runs it. It also works from a
-# computer with the AWS CLI, ssh and curl:
+# Run it from a computer with the AWS CLI, ssh and curl:
 #
 #   bash infra/aws/manage-environment.sh create qa      # or: delete qa, create prod, delete prod
 #

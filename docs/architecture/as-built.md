@@ -152,7 +152,7 @@ Until Sprint 3, QA and PROD also ran on EC2 servers of the AWS Academy lab, with
 API Gateway (GPW-113). Those servers stop when a lab session ends, so GPW-196 moved both environments
 to the team account and the pipeline stopped deploying to the lab. The template
 [`infra/aws/live-auctions-environment.yaml`](../../infra/aws/live-auctions-environment.yaml) and the
-**AWS environment** workflow stay in the repository as a reference for ADR-0006; no lab stack is part
+scripts next to it stay in the repository as a reference for ADR-0006; no lab stack is part
 of the running system.
 
 ### What the infrastructure does not use, and why
@@ -210,8 +210,8 @@ flowchart LR
 
 Other workflows: `pr-checks.yml` (title and branch name of each pull request), `api-integration.yml`
 (the Postman collection with Newman), `notify-main-pr.yml` (a WhatsApp notice for pull requests to
-`main`), and the reusable `deploy-web-s3.yml` and `deploy-api-beanstalk.yml`. `aws-environment.yml` and
-`deploy-web.yml` belong to the retired lab and are no longer called. `landing.yml`, `cms.yml` and
+`main`), and the reusable `deploy-web-s3.yml` and `deploy-api-beanstalk.yml`. The workflows of
+the retired lab were removed in GPW-202. `landing.yml`, `cms.yml` and
 `notifications.yml` check the landing page, the CMS and the notification service in the pull requests that change
 them. Cloudflare Pages publishes the landing page on each commit to `dev`; the other two have no server.
 `real-ip-ranges.yml` looks for changes in the addresses of Cloudflare and CloudFront.
