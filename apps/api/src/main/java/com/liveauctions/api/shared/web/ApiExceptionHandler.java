@@ -6,6 +6,7 @@ import com.liveauctions.api.assistant.domain.InvalidTextException;
 import com.liveauctions.api.auction.domain.AuctionNotFoundException;
 import com.liveauctions.api.auction.domain.IdempotencyKeyReusedException;
 import com.liveauctions.api.auction.domain.InvalidAuctionException;
+import com.liveauctions.api.auction.domain.CardRequiredException;
 import com.liveauctions.api.auction.domain.PaymentPendingException;
 import jakarta.servlet.ServletException;
 import java.util.UUID;
@@ -81,6 +82,13 @@ class ApiExceptionHandler {
     @ResponseStatus(HttpStatus.CONFLICT)
     ApiError paymentPending(PaymentPendingException e) {
         return new ApiError("PAYMENT_PENDING", e.getMessage(), Map.of("auctionId", e.auctionId()));
+    }
+
+    /** No verified card (BR-001): the client opens the card form. */
+    @ExceptionHandler(CardRequiredException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    ApiError cardRequired(CardRequiredException e) {
+        return ApiError.of("CARD_REQUIRED", e.getMessage());
     }
 
     /** A query or path value of the wrong type, e.g. ?status=FINISHED or an id that is not a UUID. */

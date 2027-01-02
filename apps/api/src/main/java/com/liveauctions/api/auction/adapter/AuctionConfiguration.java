@@ -25,6 +25,7 @@ import com.liveauctions.api.auction.application.ClosingService;
 import com.liveauctions.api.auction.application.SearchByMeaningService;
 import com.liveauctions.api.auction.application.StaffAuctionService;
 import com.liveauctions.api.auction.application.port.out.BidRepository;
+import com.liveauctions.api.auction.application.port.out.BidderCards;
 import com.liveauctions.api.auction.application.port.out.ClosingNotices;
 import com.liveauctions.api.auction.application.port.out.RejectedBids;
 import com.liveauctions.api.auction.application.port.out.Transactions;
@@ -90,9 +91,10 @@ class AuctionConfiguration {
 
     @Bean
     BiddingService biddingService(AuctionRepository auctionRepository, BidRepository bidRepository,
-                                  UnpaidPurchases unpaid, RejectedBids rejected, Transactions transactions,
-                                  AuctionEvents events, Clock clock) {
-        return new BiddingService(auctionRepository, bidRepository, unpaid, rejected, transactions, events, clock);
+                                  UnpaidPurchases unpaid, BidderCards cards, RejectedBids rejected,
+                                  Transactions transactions, AuctionEvents events, Clock clock) {
+        return new BiddingService(auctionRepository, bidRepository, unpaid, cards, rejected, transactions, events,
+                clock);
     }
 
     @Bean

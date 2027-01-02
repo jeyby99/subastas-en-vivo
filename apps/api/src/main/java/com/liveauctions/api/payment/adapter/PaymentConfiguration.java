@@ -2,6 +2,7 @@ package com.liveauctions.api.payment.adapter;
 
 import com.liveauctions.api.auction.application.port.out.Transactions;
 import com.liveauctions.api.auction.application.port.out.WinnerPayments;
+import com.liveauctions.api.payment.application.CardBeforeBid;
 import com.liveauctions.api.payment.application.ChargeWinnerService;
 import com.liveauctions.api.payment.application.ConfirmPaymentService;
 import com.liveauctions.api.payment.application.EndRecoveryService;
@@ -66,6 +67,11 @@ class PaymentConfiguration {
                                           PaymentNotifications notifications, Transactions transactions,
                                           Clock clock) {
         return new EndRecoveryService(attempts, settlement, notifications, transactions, clock);
+    }
+
+    @Bean
+    CardBeforeBid cardBeforeBid(CardProvider provider, PaymentCards cards) {
+        return new CardBeforeBid(provider, cards);
     }
 
     @Bean

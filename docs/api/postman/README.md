@@ -24,6 +24,8 @@ Integration tests of the contract in [`docs/api/openapi.yaml`](../openapi.yaml),
 | 8. Catalog over GraphQL | Open auctions with four fields, one auction with its bids, auctions where the buyer bid, unknown auction, wrong number of bids, a query that is too expensive, a mutation (GPW-156) | Only the fields of the query, the price and the bid of folder 3; `NOT_FOUND`, `VALIDATION_ERROR`; the last two are rejected |
 | 9. Staff sign-in (local only) | Sign in with Keycloak, then the staff route with the role `ADMIN`, without a token and without the role | `200`, `401` and `403`. Not run in CI, and it sends nothing without the two passwords of Keycloak or against QA. How to run it: [`infra/keycloak`](../../../infra/keycloak/README.md#run-the-folder-of-postman) |
 
+**On QA, the folders that need an accepted bid fail since GPW-66.** QA has the keys of Stripe, so a bid needs a verified card, and the buyer of each run is new. `CARD_REQUIRED` is the right answer there. Run them on a computer, without keys.
+
 How the variables work:
 
 - Each run registers **its own users** (`seller.<runId>@example.test`, `buyer.<runId>@example.test`), so the collection can run again and again on the same database.

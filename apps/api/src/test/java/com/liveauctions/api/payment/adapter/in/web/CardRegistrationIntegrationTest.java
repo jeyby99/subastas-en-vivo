@@ -10,12 +10,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import com.liveauctions.api.TestcontainersConfiguration;
+import com.liveauctions.api.auction.application.port.out.AuctionRepository;
 import com.liveauctions.api.auction.application.port.out.Transactions;
+import com.liveauctions.api.auction.domain.Category;
+import com.liveauctions.api.auction.domain.NewAuction;
 import com.liveauctions.api.payment.application.port.out.CardProvider;
 import com.liveauctions.api.payment.application.port.out.PaymentCards;
 import com.liveauctions.api.payment.application.port.out.PaymentProviderException;
 import com.liveauctions.api.payment.domain.CardRegistration;
 import com.liveauctions.api.payment.domain.CardSetup;
+import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
@@ -36,6 +41,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -109,6 +115,9 @@ class CardRegistrationIntegrationTest {
 
     @Autowired
     private Transactions transactions;
+
+    @Autowired
+    private AuctionRepository auctions;
 
     private MockMvc mvc;
     private UUID user;
@@ -294,6 +303,31 @@ class CardRegistrationIntegrationTest {
         } finally {
             pool.shutdownNow();
         }
+    }
+
+    /** GPW-66, BR-001: the same bid is refused, and accepted after the signed event. The refusal is in the record. */
+    @Test
+    void aBidNeedsAVerifiedCard() throws Exception {
+        UUID auction = auctions.create(createUser(), new NewAuction("Vintage camera", "Good condition", Category.CAMERAS,
+                new BigDecimal("120"), Instant.now().plus(Duration.ofHours(2)), null)).id();
+        String setup = start(user); // a registration that is not confirmed is not enough
+
+        bid(auction).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CARD_REQUIRED"))
+                .andExpect(jsonPath("$.params").isEmpty());
+        assertThat(jdbc.queryForList("select reason from rejected_bids where user_id = ?", String.class, user))
+                .containsExactly("CARD_REQUIRED");
+
+        deliver(event(newEventId(), setup, user, "pm_" + UUID.randomUUID()), "APPLIED", 200);
+        bid(auction).andExpect(status().isCreated());
+    }
+
+    private ResultActions bid(UUID auctionId) throws Exception {
+        return mvc.perform(post("/api/auctions/{id}/bids", auctionId)
+                .with(jwt().jwt(token -> token.subject(user.toString()))
+                        .authorities(new SimpleGrantedAuthority("ROLE_BUYER")))
+                .header("Idempotency-Key", "key-1")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"amount\": 120}"));
     }
 
     @Test

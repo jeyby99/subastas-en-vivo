@@ -29,6 +29,7 @@ info:
     | 409 | `BID_TOO_LOW` | `amount` is below the minimum; `params.minimum` carries it |
     | 409 | `IDEMPOTENCY_KEY_REUSED` | The `Idempotency-Key` of a publication or a bid came back with other data; nothing changed |
     | 409 | `PAYMENT_PENDING` | The bidder won an auction and its charge was declined; `params.auctionId` is the one to pay first |
+    | 409 | `CARD_REQUIRED` | The bidder has no verified card. Only where cards can be registered |
     | 429 | `TOO_MANY_ATTEMPTS` | Five failed sign-ins for the same email within 15 minutes |
     | 429 | `TOO_MANY_REQUESTS` | A request limit was reached; `Retry-After` and `params.retryAfterSeconds` say how many seconds to wait |
     | 500 | `INTERNAL_ERROR` | An unexpected error on the server; the message never carries details. Any operation |
@@ -83,8 +84,9 @@ info:
     **Cards (GPW-237).** A signed-in user starts a registration with `POST /api/payments/card-registrations`
     and types the card in Stripe's own fields: its number, expiry date and security code never reach this
     API. `cardVerified` becomes `true` only when Stripe reports it to `POST /api/webhooks/stripe`. A
-    winner pays with their verified card. Bids do not ask for one yet, so a winner without a card pays
-    with Stripe's shared test card.
+    bid needs a verified card (`409 CARD_REQUIRED`), and the winner pays with it. Where the keys of Stripe
+    are not set nobody can register a card, so bids do not ask for one. A winner who bid without a card
+    before this rule pays with Stripe's shared test card.
 
     **Commands and queries (GPW-227, ADR-0007).** The three auction queries (`GET /api/auctions`,
     `GET /api/auctions/{id}` and its bids) can come from a cache or from a replica of the database;
@@ -637,7 +639,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: '`AUCTION_CLOSED`, `BID_TOO_LOW`, `PAYMENT_PENDING` or `IDEMPOTENCY_KEY_REUSED` (the same key with another amount). For `BID_TOO_LOW`, `params.minimum` is the lowest valid amount now. For `PAYMENT_PENDING`, `params.auctionId` is the purchase to pay first; it is checked before the rules of the auction.'
+          description: '`AUCTION_CLOSED`, `BID_TOO_LOW`, `PAYMENT_PENDING`, `CARD_REQUIRED` or `IDEMPOTENCY_KEY_REUSED` (the same key with another amount). For `BID_TOO_LOW`, `params.minimum` is the lowest valid amount now. For `PAYMENT_PENDING`, `params.auctionId` is the purchase to pay first; it is checked before the rules of the auction. `CARD_REQUIRED` is checked after them: the bidder registers a card and sends the bid again.'
           content:
             application/json:
               schema:
@@ -659,6 +661,10 @@ paths:
                     message: You have a pending payment. Pay it with another card to bid again.
                     params:
                       auctionId: 7f3f7c1e-52a8-4f0a-9a55-6f3b1a0c9d21
+                cardRequired:
+                  value:
+                    code: CARD_REQUIRED
+                    message: Register a card before you bid.
                 idempotencyKeyReused:
                   value:
                     code: IDEMPOTENCY_KEY_REUSED
@@ -970,6 +976,7 @@ components:
         - TOO_MANY_REQUESTS
         - IDEMPOTENCY_KEY_REUSED
         - PAYMENT_PENDING
+        - CARD_REQUIRED
         - INVALID_SIGNATURE
         - PAYMENTS_UNAVAILABLE
         - STAFF_SIGN_IN_UNAVAILABLE
